@@ -31,7 +31,7 @@ export function App() {
         <Canvas
           shadows
           dpr={maxDpr}
-          camera={{ fov: settings.fov, near: 0.15, far: 4500, position: [0, 6.15, -34] }}
+          camera={{ fov: settings.fov, near: 0.32, far: 3600, position: [0, 6.15, -34] }}
           gl={{
             antialias: qualityPreset === 'low',
             // Single-pass ACES rule: EffectComposer applies ACES when active; renderer applies it on Low fallback.

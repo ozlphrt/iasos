@@ -143,19 +143,19 @@ export function MosaicsHouseComplex({
         onSelect();
       }}
     >
-      {/* Heavy ashlar downhill terrace retaining base anchoring level pad cleanly into slope */}
-      <mesh position={[0, -2.1, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
+      {/* Heavy ashlar downhill terrace retaining base (top -0.08, well under floor slab) */}
+      <mesh position={[0, -2.18, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
         <boxGeometry args={[21.8, 4.2, 22.8]} />
       </mesh>
 
-      {/* Main peristyle & room floor slab */}
-      <mesh position={[0, 0.02, 0]} receiveShadow material={mat(kit.stoneRoad, 'C')}>
-        <boxGeometry args={[21.0, 0.14, 22.0]} />
+      {/* Main peristyle & room floor slab (top +0.16) */}
+      <mesh position={[0, 0.04, 0]} receiveShadow material={mat(kit.stoneRoad, 'C')}>
+        <boxGeometry args={[21.0, 0.24, 22.0]} />
       </mesh>
 
-      {/* 13 × 12 m peristyle original procedural geometric mosaic floor (C) */}
+      {/* 13 × 12 m peristyle original procedural geometric mosaic floor (4 cm clear above floor) */}
       <mesh
-        position={[0, 0.105, 0]}
+        position={[0, 0.2, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         receiveShadow
         material={mat(kit.mosaicFloor, 'C')}
@@ -164,28 +164,28 @@ export function MosaicsHouseComplex({
       </mesh>
 
       {/* Low central stone impluvium curb */}
-      <mesh position={[0, 0.16, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+      <mesh position={[0, 0.28, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
         <boxGeometry args={[3.4, 0.16, 2.8]} />
       </mesh>
-      <mesh position={[0, 0.25, 0]}>
+      <mesh position={[0, 0.38, 0]}>
         <boxGeometry args={[2.8, 0.04, 2.2]} />
         <meshStandardMaterial color="#2a6e7c" roughness={0.18} metalness={0.08} />
       </mesh>
 
-      {/* Surviving lower wall plinths (C) — north wall split cleanly around 2.0 m entry */}
-      <mesh position={[-5.75, 0.7, -m.outerHalfZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
+      {/* Surviving lower wall plinths (W/E trimmed cleanly between N/S inner faces) */}
+      <mesh position={[-5.75, 0.86, -m.outerHalfZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
         <boxGeometry args={[9.5, 1.4, 0.65]} />
       </mesh>
-      <mesh position={[5.75, 0.7, -m.outerHalfZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
+      <mesh position={[5.75, 0.86, -m.outerHalfZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
         <boxGeometry args={[9.5, 1.4, 0.65]} />
       </mesh>
-      <mesh position={[-m.outerHalfX, 0.7, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[0.65, 1.4, 22]} />
+      <mesh position={[-m.outerHalfX, 0.86, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
+        <boxGeometry args={[0.65, 1.4, 20.7]} />
       </mesh>
-      <mesh position={[m.outerHalfX, 0.7, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[0.65, 1.4, 22]} />
+      <mesh position={[m.outerHalfX, 0.86, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
+        <boxGeometry args={[0.65, 1.4, 20.7]} />
       </mesh>
-      <mesh position={[0, 0.7, m.outerHalfZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
+      <mesh position={[0, 0.86, m.outerHalfZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
         <boxGeometry args={[21, 1.4, 0.65]} />
       </mesh>
 
@@ -216,28 +216,28 @@ export function MosaicsHouseComplex({
           <mesh position={[0, 2.95, -m.outerHalfZ]} castShadow material={mat(kit.limestoneTrim, 'D')}>
             <boxGeometry args={[2.5, 1.7, 0.68]} />
           </mesh>
-          <mesh position={[-m.outerHalfX, 2.6, 0]} castShadow material={mat(kit.plasterOchre, 'D')}>
-            <boxGeometry args={[0.58, 2.4, 22]} />
+          <mesh position={[-m.outerHalfX, 2.76, 0]} castShadow material={mat(kit.plasterOchre, 'D')}>
+            <boxGeometry args={[0.58, 2.4, 20.7]} />
           </mesh>
-          <mesh position={[m.outerHalfX, 2.6, 0]} castShadow material={mat(kit.plasterOchre, 'D')}>
-            <boxGeometry args={[0.58, 2.4, 22]} />
+          <mesh position={[m.outerHalfX, 2.76, 0]} castShadow material={mat(kit.plasterOchre, 'D')}>
+            <boxGeometry args={[0.58, 2.4, 20.7]} />
           </mesh>
-          <mesh position={[0, 2.6, m.outerHalfZ]} castShadow material={mat(kit.plasterWarm, 'D')}>
+          <mesh position={[0, 2.76, m.outerHalfZ]} castShadow material={mat(kit.plasterWarm, 'D')}>
             <boxGeometry args={[21, 2.4, 0.58]} />
           </mesh>
 
-          {/* Inward-sloping courtyard portico eaves */}
-          <mesh position={[0, 3.85, -8.5]} castShadow material={mat(kit.terracottaRoof, 'D')}>
+          {/* Inward-sloping courtyard portico eaves (W/E trimmed between N/S) */}
+          <mesh position={[0, 4.0, -8.5]} castShadow material={mat(kit.terracottaRoof, 'D')}>
             <boxGeometry args={[21.8, 0.35, 5.8]} />
           </mesh>
-          <mesh position={[0, 3.85, 8.5]} castShadow material={mat(kit.terracottaRoof, 'D')}>
+          <mesh position={[0, 4.0, 8.5]} castShadow material={mat(kit.terracottaRoof, 'D')}>
             <boxGeometry args={[21.8, 0.35, 5.8]} />
           </mesh>
-          <mesh position={[-8.2, 3.85, 0]} castShadow material={mat(kit.terracottaRoof, 'D')}>
-            <boxGeometry args={[5.4, 0.35, 12.2]} />
+          <mesh position={[-8.2, 4.0, 0]} castShadow material={mat(kit.terracottaRoof, 'D')}>
+            <boxGeometry args={[5.4, 0.35, 11.2]} />
           </mesh>
-          <mesh position={[8.2, 3.85, 0]} castShadow material={mat(kit.terracottaRoof, 'D')}>
-            <boxGeometry args={[5.4, 0.35, 12.2]} />
+          <mesh position={[8.2, 4.0, 0]} castShadow material={mat(kit.terracottaRoof, 'D')}>
+            <boxGeometry args={[5.4, 0.35, 11.2]} />
           </mesh>
         </group>
       )}

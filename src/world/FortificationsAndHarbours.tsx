@@ -186,11 +186,11 @@ export function FortificationsAndHarbours({
           <mesh position={[0, 1.1, -23.6]} material={mat(kit.limestoneDark, 'C')}>
             <boxGeometry args={[40, 1.8, 0.8]} />
           </mesh>
-          <mesh position={[-19.6, 1.1, 0]} material={mat(kit.limestoneDark, 'C')}>
-            <boxGeometry args={[0.8, 1.8, 48]} />
+          <mesh position={[-19.6, 1.1, 0.4]} material={mat(kit.limestoneDark, 'C')}>
+            <boxGeometry args={[0.8, 1.8, 46.4]} />
           </mesh>
-          <mesh position={[19.6, 1.1, 0]} material={mat(kit.limestoneDark, 'C')}>
-            <boxGeometry args={[0.8, 1.8, 48]} />
+          <mesh position={[19.6, 1.1, 0.4]} material={mat(kit.limestoneDark, 'C')}>
+            <boxGeometry args={[0.8, 1.8, 46.4]} />
           </mesh>
           {/* Funerary temple-form tomb podium (NOT a fish market!) */}
           <mesh position={[0, 2.2, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>

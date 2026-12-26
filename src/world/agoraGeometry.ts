@@ -66,7 +66,9 @@ export function getAgoraBackWalls(): AgoraWallSpec[] {
   const segLen = AGORA_METRICS.outerHalf - p;
   const mid = p + segLen / 2;
   const sideP = 3.0;
-  const sideSeg = AGORA_METRICS.outerHalf - sideP;
+  // Trim W/E back walls strictly inside N/S back walls (zero corner overlap)
+  const sideOuter = AGORA_METRICS.outerHalf - 0.7;
+  const sideSeg = sideOuter - sideP;
   const sideMid = sideP + sideSeg / 2;
 
   return [

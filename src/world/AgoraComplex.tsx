@@ -61,7 +61,8 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
   const shaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.88), []);
   const capGeo = useMemo(() => createClassicalCapitalGeometry(), []);
   const roofNSGeo = useMemo(() => createShedRoofGeometry(49.2, 8.6, 1.35, 0.12), []);
-  const roofEWGeo = useMemo(() => createShedRoofGeometry(34.2, 8.6, 1.35, 0.12), []);
+  // Trimmed to fit cleanly between N/S stoa roof inner edges (zero corner overlap)
+  const roofEWGeo = useMemo(() => createShedRoofGeometry(32.4, 8.6, 1.35, 0.12), []);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
 
   useEffect(() => {
@@ -75,23 +76,24 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
     };
   }, [atticGeo, shaftGeo, capGeo, roofNSGeo, roofEWGeo, amphoraGeo]);
 
+  // Columns sit cleanly on raised stylobate top (baseY + 0.30)
   const plinthRef = useInstanced(cols.length, (d, i) => {
-    d.position.set(cols[i].x, baseY + 0.14, cols[i].z);
+    d.position.set(cols[i].x, baseY + 0.40, cols[i].z);
   });
   const atticRef = useInstanced(cols.length, (d, i) => {
-    d.position.set(cols[i].x, baseY + 0.24, cols[i].z);
-  });
-  const shaftRef = useInstanced(cols.length, (d, i) => {
     d.position.set(cols[i].x, baseY + 0.50, cols[i].z);
   });
+  const shaftRef = useInstanced(cols.length, (d, i) => {
+    d.position.set(cols[i].x, baseY + 0.76, cols[i].z);
+  });
   const capRef = useInstanced(cols.length, (d, i) => {
-    d.position.set(cols[i].x, baseY + 4.38, cols[i].z);
+    d.position.set(cols[i].x, baseY + 4.64, cols[i].z);
   });
   const abacusRef = useInstanced(cols.length, (d, i) => {
-    d.position.set(cols[i].x, baseY + colH - 0.1, cols[i].z);
+    d.position.set(cols[i].x, baseY + colH + 0.16, cols[i].z);
   });
   const aoRef = useInstanced(cols.length, (d, i) => {
-    d.position.set(cols[i].x, baseY + 0.088, cols[i].z);
+    d.position.set(cols[i].x, baseY + 0.312, cols[i].z);
     d.rotation.set(-Math.PI / 2, 0, 0);
     d.scale.set(1.55, 1.55, 1);
   });
@@ -111,53 +113,53 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
 
   return (
     <group name="feature-agora" onClick={(e) => { e.stopPropagation(); onSelect(); }}>
-      {/* Main fBM veined marble civic plaza (B) */}
-      <mesh position={[0, baseY - 0.15, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'B')}>
-        <boxGeometry args={[48, 0.3, 48]} />
+      {/* Main fBM veined marble civic plaza — top at baseY + 0.18 (18 cm cleanly above terrain!) */}
+      <mesh position={[0, baseY - 0.02, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'B')}>
+        <boxGeometry args={[48, 0.4, 48]} />
       </mesh>
 
-      {/* Recessed perimeter stone rainwater gutter framing the plaza */}
-      <mesh position={[0, baseY + 0.008, -15.2]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <boxGeometry args={[31.2, 0.02, 0.42]} />
+      {/* Recessed perimeter stone rainwater gutter (top baseY + 0.21) */}
+      <mesh position={[0, baseY + 0.195, -15.2]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <boxGeometry args={[31.2, 0.03, 0.42]} />
       </mesh>
-      <mesh position={[0, baseY + 0.008, 15.2]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <boxGeometry args={[31.2, 0.02, 0.42]} />
+      <mesh position={[0, baseY + 0.195, 15.2]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <boxGeometry args={[31.2, 0.03, 0.42]} />
       </mesh>
-      <mesh position={[-15.2, baseY + 0.008, 0]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <boxGeometry args={[0.42, 0.02, 30.8]} />
+      <mesh position={[-15.2, baseY + 0.195, 0]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <boxGeometry args={[0.42, 0.03, 30.0]} />
       </mesh>
-      <mesh position={[15.2, baseY + 0.008, 0]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <boxGeometry args={[0.42, 0.02, 30.8]} />
-      </mesh>
-
-      {/* Raised marble stylobate curbs framing all four colonnade wings */}
-      <mesh position={[0, baseY + 0.04, -20.2]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-        <boxGeometry args={[48, 0.08, 7.6]} />
-      </mesh>
-      <mesh position={[0, baseY + 0.04, 20.2]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-        <boxGeometry args={[48, 0.08, 7.6]} />
-      </mesh>
-      <mesh position={[-20.2, baseY + 0.04, 0]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-        <boxGeometry args={[7.6, 0.08, 32.8]} />
-      </mesh>
-      <mesh position={[20.2, baseY + 0.04, 0]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-        <boxGeometry args={[7.6, 0.08, 32.8]} />
+      <mesh position={[15.2, baseY + 0.195, 0]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <boxGeometry args={[0.42, 0.03, 30.0]} />
       </mesh>
 
-      {/* Polychrome central plaza inlay (marmor Iassense accent interpretation, C) */}
-      <mesh position={[0, baseY + 0.015, 0]} receiveShadow material={mat(kit.polychromeAccentMarble, 'C')}>
-        <boxGeometry args={[12.4, 0.03, 12.4]} />
+      {/* Raised marble stylobate curbs (top baseY + 0.30; W/E trimmed cleanly between N/S) */}
+      <mesh position={[0, baseY + 0.24, -20.2]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+        <boxGeometry args={[48, 0.12, 7.6]} />
       </mesh>
-      <mesh position={[0, baseY + 0.02, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <boxGeometry args={[9.2, 0.032, 9.2]} />
+      <mesh position={[0, baseY + 0.24, 20.2]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+        <boxGeometry args={[48, 0.12, 7.6]} />
+      </mesh>
+      <mesh position={[-20.2, baseY + 0.24, 0]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+        <boxGeometry args={[7.6, 0.12, 32.78]} />
+      </mesh>
+      <mesh position={[20.2, baseY + 0.24, 0]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+        <boxGeometry args={[7.6, 0.12, 32.78]} />
       </mesh>
 
-      {/* North arrival stone causeway & threshold apron toward Bouleuterion */}
-      <mesh position={[0, baseY - 0.06, -39]} receiveShadow material={mat(kit.stoneRoad, 'C')}>
-        <boxGeometry args={[8.8, 0.28, 30]} />
+      {/* Polychrome central plaza inlay (3 cm clean vertical separation) */}
+      <mesh position={[0, baseY + 0.198, 0]} receiveShadow material={mat(kit.polychromeAccentMarble, 'C')}>
+        <boxGeometry args={[12.4, 0.035, 12.4]} />
       </mesh>
-      <mesh position={[0, baseY + 0.04, 26.2]} receiveShadow material={mat(kit.agoraMarblePaving, 'B')}>
-        <boxGeometry args={[29, 0.22, 5.2]} />
+      <mesh position={[0, baseY + 0.23, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+        <boxGeometry args={[9.2, 0.03, 9.2]} />
+      </mesh>
+
+      {/* North arrival stone causeway & threshold apron toward Bouleuterion (cleanly above terrain) */}
+      <mesh position={[0, baseY - 0.04, -39]} receiveShadow material={mat(kit.stoneRoad, 'C')}>
+        <boxGeometry args={[8.8, 0.4, 30]} />
+      </mesh>
+      <mesh position={[0, baseY - 0.02, 26.0]} receiveShadow material={mat(kit.agoraMarblePaving, 'B')}>
+        <boxGeometry args={[29, 0.36, 3.2]} />
       </mesh>
 
       {isRoman && (
@@ -211,70 +213,70 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
             </group>
           ))}
 
-          {/* Layered entablature (architrave + rose frieze + projecting cornice) */}
+          {/* Layered entablature — W/E trimmed cleanly between N/S wings (zero corner overlap) */}
           {[
-            { pos: [0, -20.2] as [number, number], size: [48.2, 7.6] as [number, number] },
-            { pos: [0, 20.2] as [number, number], size: [48.2, 7.6] as [number, number] },
-            { pos: [-20.2, 0] as [number, number], size: [7.6, 32.8] as [number, number] },
-            { pos: [20.2, 0] as [number, number], size: [7.6, 32.8] as [number, number] },
+            { pos: [0, -20.2] as [number, number], arch: [48.2, 7.6] as [number, number], frie: [48.36, 7.76] as [number, number], corn: [48.82, 8.22] as [number, number] },
+            { pos: [0, 20.2] as [number, number], arch: [48.2, 7.6] as [number, number], frie: [48.36, 7.76] as [number, number], corn: [48.82, 8.22] as [number, number] },
+            { pos: [-20.2, 0] as [number, number], arch: [7.6, 32.6] as [number, number], frie: [7.76, 32.4] as [number, number], corn: [8.22, 31.8] as [number, number] },
+            { pos: [20.2, 0] as [number, number], arch: [7.6, 32.6] as [number, number], frie: [7.76, 32.4] as [number, number], corn: [8.22, 31.8] as [number, number] },
           ].map((wing, idx) => (
             <group key={`wing-${idx}`}>
-              <mesh position={[wing.pos[0], baseY + 5.02, wing.pos[1]]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-                <boxGeometry args={[wing.size[0], 0.42, wing.size[1]]} />
+              <mesh position={[wing.pos[0], baseY + 5.28, wing.pos[1]]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                <boxGeometry args={[wing.arch[0], 0.42, wing.arch[1]]} />
               </mesh>
-              <mesh position={[wing.pos[0], baseY + 5.38, wing.pos[1]]} castShadow receiveShadow material={mat(kit.polychromeAccentMarble, 'C')}>
-                <boxGeometry args={[wing.size[0] + 0.16, 0.3, wing.size[1] + 0.16]} />
+              <mesh position={[wing.pos[0], baseY + 5.64, wing.pos[1]]} castShadow receiveShadow material={mat(kit.polychromeAccentMarble, 'C')}>
+                <boxGeometry args={[wing.frie[0], 0.3, wing.frie[1]]} />
               </mesh>
-              <mesh position={[wing.pos[0], baseY + 5.66, wing.pos[1]]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-                <boxGeometry args={[wing.size[0] + 0.62, 0.24, wing.size[1] + 0.62]} />
+              <mesh position={[wing.pos[0], baseY + 5.92, wing.pos[1]]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                <boxGeometry args={[wing.corn[0], 0.24, wing.corn[1]]} />
               </mesh>
             </group>
           ))}
 
           {/* True sloped shed terracotta portico roofs pitching smoothly into the Agora square */}
-          <mesh position={[0, baseY + 5.74, -20.2]} geometry={roofNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[0, baseY + 5.74, 20.2]} rotation={[0, Math.PI, 0]} geometry={roofNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[-20.2, baseY + 5.74, 0]} rotation={[0, Math.PI / 2, 0]} geometry={roofEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[20.2, baseY + 5.74, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={roofEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[0, baseY + 6.0, -20.2]} geometry={roofNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[0, baseY + 6.0, 20.2]} rotation={[0, Math.PI, 0]} geometry={roofNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[-20.2, baseY + 6.0, 0]} rotation={[0, Math.PI / 2, 0]} geometry={roofEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[20.2, baseY + 6.0, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={roofEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
 
           {/* Exposed dark cedar portico ceiling rafters underneath */}
           {raftersNS.map((rx) => (
             <group key={`raf-ns-${rx}`}>
-              <mesh position={[rx, baseY + 4.72, -20.2]} material={mat(kit.timberDark, 'C')}>
+              <mesh position={[rx, baseY + 4.98, -20.2]} material={mat(kit.timberDark, 'C')}>
                 <boxGeometry args={[0.2, 0.26, 7.2]} />
               </mesh>
-              <mesh position={[rx, baseY + 4.72, 20.2]} material={mat(kit.timberDark, 'C')}>
+              <mesh position={[rx, baseY + 4.98, 20.2]} material={mat(kit.timberDark, 'C')}>
                 <boxGeometry args={[0.2, 0.26, 7.2]} />
               </mesh>
             </group>
           ))}
           {raftersEW.map((rz) => (
             <group key={`raf-ew-${rz}`}>
-              <mesh position={[-20.2, baseY + 4.72, rz]} material={mat(kit.timberDark, 'C')}>
+              <mesh position={[-20.2, baseY + 4.98, rz]} material={mat(kit.timberDark, 'C')}>
                 <boxGeometry args={[7.2, 0.26, 0.2]} />
               </mesh>
-              <mesh position={[20.2, baseY + 4.72, rz]} material={mat(kit.timberDark, 'C')}>
+              <mesh position={[20.2, baseY + 4.98, rz]} material={mat(kit.timberDark, 'C')}>
                 <boxGeometry args={[7.2, 0.26, 0.2]} />
               </mesh>
             </group>
           ))}
 
-          {/* Contextual period dressing (sculpted amphorae, linen stalls, stone benches, plinths) */}
+          {/* Contextual period dressing resting cleanly on raised plaza (baseY + 0.18) / stylobate (baseY + 0.30) */}
           {showDressing && (
             <group name="agora-dressing">
               {[-10, 10].map((z) => (
                 <group key={`bench-${z}`}>
-                  <mesh position={[-22.3, baseY + 0.28, z]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <mesh position={[-22.3, baseY + 0.58, z]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
                     <boxGeometry args={[0.72, 0.56, 3.2]} />
                   </mesh>
-                  <mesh position={[22.3, baseY + 0.28, z]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <mesh position={[22.3, baseY + 0.58, z]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
                     <boxGeometry args={[0.72, 0.56, 3.2]} />
                   </mesh>
                 </group>
               ))}
 
               {[{ x: -11.5, z: -11.8 }, { x: 11.5, z: 11.8 }].map((st, idx) => (
-                <group key={`stall-${idx}`} position={[st.x, baseY, st.z]}>
+                <group key={`stall-${idx}`} position={[st.x, baseY + 0.18, st.z]}>
                   {[[-1.4, -0.9], [1.4, -0.9], [-1.4, 0.9], [1.4, 0.9]].map(([px, pz], pi) => (
                     <mesh key={pi} position={[px, 1.25, pz]} castShadow material={kit.timberDark}>
                       <boxGeometry args={[0.1, 2.5, 0.1]} />
@@ -293,7 +295,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
               ))}
 
               {[[-12.2, 12.2], [12.2, -12.2]].map(([px, pz], idx) => (
-                <group key={`plinth-${idx}`} position={[px, baseY, pz]}>
+                <group key={`plinth-${idx}`} position={[px, baseY + 0.18, pz]}>
                   <mesh position={[0, 0.15, 0]} castShadow receiveShadow material={kit.limestoneDark}>
                     <boxGeometry args={[1.5, 0.3, 1.5]} />
                   </mesh>

@@ -108,8 +108,11 @@ export function getBouleuterionWallSpecs(): BouleuterionWallSpec[] {
   // Front NE facade split into two piers around the exact opening 'a' (width 1.614 m)
   const frontLeftW = doorLeft - -halfK;
   const frontRightW = halfK - doorRight;
-  const sideLen = m.backZ - m.facadeZ;
-  const sideMidZ = (m.facadeZ + m.backZ) / 2;
+  // Trim side walls strictly between inner faces of front & back walls (zero corner overlap)
+  const sideStartZ = m.facadeZ + t / 2;
+  const sideEndZ = m.backZ - t;
+  const sideLen = sideEndZ - sideStartZ;
+  const sideMidZ = (sideStartZ + sideEndZ) / 2;
 
   return [
     {

@@ -8,14 +8,22 @@ interface CityPathwaysProps {
   kit: MaterialKit;
 }
 
+function insidePavedPlaza(x: number, z: number): boolean {
+  // Exclude Agora, North causeway, Bouleuterion & South Agora paved interiors
+  if (Math.abs(x) < 24.5 && Math.abs(z) < 24.5) return true;
+  if (Math.abs(x) < 5.0 && z <= -24 && z >= -54) return true;
+  if (Math.abs(x) < 13.5 && z > 24 && z < 47) return true;
+  if (x > -21.5 && x < 9.5 && z > 52.5 && z < 79.5) return true;
+  return false;
+}
+
 /**
- * Renders terrain-hugging ribbon geometries for all connected city routes
- * defined in data/site/routes.json. Sampled densely along sampleTerrainHeight()
- * so paths never float above slopes or sink beneath the GLO-30 surface.
+ * Renders terrain-hugging ribbon geometries for exterior routes in data/site/routes.json.
+ * Skips triangles inside dedicated paved marble interiors to eliminate z-fighting!
  */
 export function CityPathways({ kit }: CityPathwaysProps) {
   const ribbons = useMemo(() => {
-    return ROUTES.map((route) => {
+    return ROUTES.filter((r) => r.id !== 'route-agora-bouleuterion').map((route) => {
       const positions: number[] = [];
       const uvs: number[] = [];
       const indices: number[] = [];
@@ -39,15 +47,19 @@ export function CityPathways({ kit }: CityPathwaysProps) {
           const lz = cz - rz;
           const rxp = cx + rx;
           const rzp = cz + rz;
-          const ly = sampleTerrainHeight(lx, lz) + 0.08;
-          const ry = sampleTerrainHeight(rxp, rzp) + 0.08;
+          const ly = sampleTerrainHeight(lx, lz) + 0.14;
+          const ry = sampleTerrainHeight(rxp, rzp) + 0.14;
 
           positions.push(lx, ly, lz, rxp, ry, rzp);
           uvs.push(0, t * segLen * 0.25, 1, t * segLen * 0.25);
 
           if (s > 0) {
-            const b = vOffset + (s - 1) * 2;
-            indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+            const prevCx = p0.x + (p1.x - p0.x) * ((s - 0.5) / steps);
+            const prevCz = p0.z + (p1.z - p0.z) * ((s - 0.5) / steps);
+            if (!insidePavedPlaza(prevCx, prevCz)) {
+              const b = vOffset + (s - 1) * 2;
+              indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+            }
           }
         }
         vOffset += (steps + 1) * 2;

@@ -76,8 +76,20 @@ export function IasosWorld() {
   const isStrict = evidenceOverlay === 'strict';
   const showD = !isStrict && isRoman;
 
-  const clickFeature = (id: string) => (e: { stopPropagation: () => void }) => {
+  const clickFeature = (id: string) => (e: { stopPropagation: () => void; delta?: number }) => {
     e.stopPropagation();
+    const st = useIasosStore.getState();
+    // Never hijack clicks/drags while looking around in Walk mode!
+    if (st.cameraMode === 'walk') return;
+    if (typeof e.delta === 'number' && e.delta > 4) return;
+    selectFeature(id);
+  };
+
+  const selectFromChild = (id: string) => {
+    const st = useIasosStore.getState();
+    // Child monument components only open the Field Guide outside Walk mode
+    // (Walk mode uses explicit 'E' hotkey or the 'Field Guide' HUD button).
+    if (st.cameraMode === 'walk') return;
     selectFeature(id);
   };
 
@@ -196,7 +208,7 @@ export function IasosWorld() {
         isRoman={isRoman}
         isStrict={isStrict}
         evidenceOverlay={evidenceOverlay}
-        onSelect={() => selectFeature('agora')}
+        onSelect={() => selectFromChild('agora')}
       />
 
       {/* P1 HERO: Sculpted Bouleuterion (exact E02 Table 1 anchor) */}
@@ -206,7 +218,7 @@ export function IasosWorld() {
         isStrict={isStrict}
         evidenceOverlay={evidenceOverlay}
         showDevOverlay={showDevOverlay}
-        onSelect={() => selectFeature('bouleuterion')}
+        onSelect={() => selectFromChild('bouleuterion')}
       />
 
       <SouthAgoraComplex
@@ -214,28 +226,28 @@ export function IasosWorld() {
         isRoman={isRoman}
         isStrict={isStrict}
         evidenceOverlay={evidenceOverlay}
-        onSelect={() => selectFeature('south-agora')}
+        onSelect={() => selectFromChild('south-agora')}
       />
       <TheatreComplex
         kit={kit}
         isRoman={isRoman}
         isStrict={isStrict}
         evidenceOverlay={evidenceOverlay}
-        onSelect={() => selectFeature('theatre')}
+        onSelect={() => selectFromChild('theatre')}
       />
       <MosaicsHouseComplex
         kit={kit}
         isRoman={isRoman}
         isStrict={isStrict}
         evidenceOverlay={evidenceOverlay}
-        onSelect={() => selectFeature('mosaics-house')}
+        onSelect={() => selectFromChild('mosaics-house')}
       />
       <FortificationsAndHarbours
         kit={kit}
         isRoman={isRoman}
         isStrict={isStrict}
         evidenceOverlay={evidenceOverlay}
-        onSelectFeature={selectFeature}
+        onSelectFeature={selectFromChild}
       />
 
       {/* Two-tone domestic houses with shuttered window facades & true pitched terracotta gables */}

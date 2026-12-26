@@ -677,15 +677,15 @@ export function createMaterialKit(): MaterialKit {
     })),
     agoraMarblePaving: trackMat(new THREE.MeshStandardMaterial({
       map: paving.map, roughnessMap: paving.roughnessMap, normalMap: paving.normalMap,
-      normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.52, metalness: 0.02, envMapIntensity: 1.1,
+      normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.72, metalness: 0.01, envMapIntensity: 0.55,
     })),
     agoraMarbleColumn: trackMat(new THREE.MeshStandardMaterial({
-      map: fluted.map, normalMap: fluted.normalMap, normalScale: new THREE.Vector2(1.15, 1.15),
-      roughness: 0.48, metalness: 0.02, envMapIntensity: 0.95,
+      map: fluted.map, normalMap: fluted.normalMap, normalScale: new THREE.Vector2(1.1, 1.1),
+      roughness: 0.56, metalness: 0.02, envMapIntensity: 0.85,
     })),
     polychromeAccentMarble: trackMat(new THREE.MeshStandardMaterial({
       map: polyMarble.map, roughnessMap: polyMarble.roughnessMap,
-      roughness: 0.42, metalness: 0.03, envMapIntensity: 1.15,
+      roughness: 0.62, metalness: 0.02, envMapIntensity: 0.65,
     })),
     plasterWarm: trackMat(new THREE.MeshStandardMaterial({ color: '#dfd3bc', roughness: 0.92, metalness: 0.0 })),
     plasterOchre: trackMat(new THREE.MeshStandardMaterial({ color: '#caa87b', roughness: 0.91, metalness: 0.0 })),
@@ -709,11 +709,16 @@ export function createMaterialKit(): MaterialKit {
     stoneRoad: trackMat(new THREE.MeshStandardMaterial({
       map: darkStone.map, normalMap: darkStone.normalMap, normalScale: new THREE.Vector2(0.65, 0.65),
       color: '#c2b8a5', roughness: 0.9, metalness: 0.0,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     })),
-    interpretivePath: trackMat(new THREE.MeshStandardMaterial({ color: '#cbbe9f', roughness: 0.95, metalness: 0.0 })),
+    interpretivePath: trackMat(new THREE.MeshStandardMaterial({
+      color: '#cbbe9f', roughness: 0.95, metalness: 0.0,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    })),
     mosaicFloor: trackMat(new THREE.MeshStandardMaterial({
       map: mosaic.map, normalMap: mosaic.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.52, metalness: 0.02, envMapIntensity: 0.9,
+      roughness: 0.58, metalness: 0.01, envMapIntensity: 0.7,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     })),
     theatreStone: trackMat(new THREE.MeshStandardMaterial({ color: '#d6cebf', roughness: 0.76, metalness: 0.0 })),
     quayStone: trackMat(new THREE.MeshStandardMaterial({
@@ -726,7 +731,10 @@ export function createMaterialKit(): MaterialKit {
     })),
     foliageCypress: trackMat(new THREE.MeshStandardMaterial({ color: '#334a2d', roughness: 0.94, metalness: 0.0 })),
     foliageTrunk: trackMat(new THREE.MeshStandardMaterial({ color: '#5c4837', roughness: 0.95, metalness: 0.0 })),
-    contactAo: trackMat(new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false })),
+    contactAo: trackMat(new THREE.MeshBasicMaterial({
+      map: aoTex, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    })),
     evidenceWire: trackMat(new THREE.MeshBasicMaterial({ color: '#f59e0b', wireframe: true, transparent: true, opacity: 0.78 })),
     confidenceMaterials: {
       A: trackMat(new THREE.MeshStandardMaterial({ map: confTexA, roughness: 0.7 })),

@@ -1,4 +1,5 @@
 import { useIasosStore, type CameraMode, type EvidenceOverlay } from '../state/useIasosStore.ts';
+import { FEATURES } from '../data/siteData.ts';
 import { compassCardinal } from '../world/coordinates.ts';
 
 export function Hud() {
@@ -25,6 +26,20 @@ export function Hud() {
 
   const cardinal = compassCardinal(playerPose.yawDeg);
   const headingInt = Math.round(playerPose.yawDeg);
+
+  const openNearestGuide = () => {
+    let bestId = 'agora';
+    let bestDist = Infinity;
+    for (const f of FEATURES) {
+      if (historicalLayer === 'roman_150ce' && !f.phaseInterval.includes150CE) continue;
+      const d = Math.hypot(playerPose.x - f.center.x, playerPose.z - f.center.z);
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = f.id;
+      }
+    }
+    selectFeature(bestId);
+  };
 
   return (
     <>
@@ -82,6 +97,9 @@ export function Hud() {
             <option value="strict">Overlay: Strict (No D)</option>
           </select>
 
+          <button className="hud-btn" onClick={openNearestGuide} title="Inspect nearest monument (E)">
+            Field Guide
+          </button>
           <button className="hud-btn" onClick={() => setShowMap(true)} title="Open North-up Map (M)">
             Map
           </button>
@@ -161,17 +179,13 @@ export function Hud() {
           <div className="hud-pill hud-hint">
             {cameraMode === 'walk'
               ? pointerLocked
-                ? 'WASD move · Esc release cursor · T mode · E inspect · M map'
-                : 'WASD / Arrows move · Drag look · T 150 CE/Evidence · E inspect · M map'
+                ? 'WASD move · Esc release cursor · E field guide · T mode · M map'
+                : 'WASD move · Drag to look · E field guide · T mode · M map'
               : cameraMode === 'overview'
-                ? 'Drag to orbit · Scroll to zoom · Click monument or Map to teleport'
+                ? 'Drag to orbit · Scroll to zoom · Click monument for Field Guide'
                 : 'Boat-level harbour view · Switch to Walk anytime'}
           </div>
           <div className="hud-pill hud-stats">
-            <button className="link-btn" onClick={() => selectFeature('bouleuterion')}>
-              Bouleuterion (E02)
-            </button>
-            <span className="hud-sep">·</span>
             <span>{perfStats.fps} fps</span>
             <span>{perfStats.frameMs} ms</span>
             <span>{perfStats.drawCalls} dc</span>

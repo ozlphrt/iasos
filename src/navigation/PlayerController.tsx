@@ -11,7 +11,7 @@ import {
 } from './collisionEngine.ts';
 import { sampleTerrainHeight } from '../world/terrain.ts';
 import { DEG2RAD } from '../world/coordinates.ts';
-import { WAYPOINTS } from '../data/siteData.ts';
+import { FEATURES, WAYPOINTS } from '../data/siteData.ts';
 
 /**
  * First-person walking controller with fixed 60 Hz accumulator,
@@ -126,19 +126,36 @@ export function PlayerController() {
         useIasosStore.getState().resetToNearestSafeWaypoint();
         return;
       }
+      if (code === 'Escape') {
+        const st = useIasosStore.getState();
+        if (st.selectedFeatureId) {
+          st.selectFeature(null);
+        } else if (st.showMap) {
+          st.setShowMap(false);
+        } else if (st.showSettings) {
+          st.setShowSettings(false);
+        }
+        return;
+      }
       if (code === 'KeyE' && useIasosStore.getState().started && cameraMode === 'walk') {
-        const cur = useIasosStore.getState().selectedFeatureId;
-        if (cur) {
-          useIasosStore.getState().selectFeature(null);
+        const st = useIasosStore.getState();
+        if (st.selectedFeatureId) {
+          st.selectFeature(null);
         } else {
-          // Pick closest landmark within view / district
+          // Pick closest feature visible in current layer
           const px = playerRef.current.x;
           const pz = playerRef.current.z;
-          const distBoul = Math.hypot(px - 0, pz - 36);
-          const distAgora = Math.hypot(px - 0, pz - 0);
-          useIasosStore
-            .getState()
-            .selectFeature(distBoul < distAgora && pz > 20 ? 'bouleuterion' : 'agora');
+          let bestId = 'agora';
+          let bestDist = Infinity;
+          for (const f of FEATURES) {
+            if (st.historicalLayer === 'roman_150ce' && !f.phaseInterval.includes150CE) continue;
+            const d = Math.hypot(px - f.center.x, pz - f.center.z);
+            if (d < bestDist) {
+              bestDist = d;
+              bestId = f.id;
+            }
+          }
+          st.selectFeature(bestId);
         }
         return;
       }
