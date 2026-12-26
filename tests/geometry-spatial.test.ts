@@ -11,6 +11,9 @@ import {
   BOULEUTERION_METRICS,
   getBouleuterionMeasurementEndpoints,
 } from '../src/world/bouleuterionGeometry.ts';
+import { AGORA_METRICS } from '../src/world/agoraGeometry.ts';
+import { THEATRE_SURVEY_METRICS } from '../src/world/TheatreComplex.tsx';
+import { HARBOUR_MOLE_METRICS } from '../src/world/FortificationsAndHarbours.tsx';
 import {
   BUILDABLE_ZONES,
   EXCLUSION_ZONES,
@@ -150,5 +153,31 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
         expect(inside, `tree overlaps house ${h.id}`).toBe(false);
       }
     }
+  });
+
+  it('GEO-06: enforces published measured dimensions from IASOS_MEASURED_GEOMETRY.md (AG, TH, NK, HB)', () => {
+    // Roman Agora (Berti 2015, E19)
+    expect(AGORA_METRICS.colHeight).toBeCloseTo(4.14, 3); // AG-01
+    expect(AGORA_METRICS.eastElevationTop).toBeCloseTo(6.17, 3); // AG-02
+    expect(AGORA_METRICS.westStoaDepth).toBeCloseTo(7.25, 3); // AG-03
+    expect(AGORA_METRICS.eastStoaDepth).toBeCloseTo(7.40, 3); // AG-04
+    expect(AGORA_METRICS.westMarbleDadoH).toBeCloseTo(1.30, 3); // AG-08
+
+    // Central Agora Naiskos (Masturzo 1995, E24)
+    expect(AGORA_METRICS.naiskosExtW).toBeCloseTo(2.454, 3); // NK-01
+    expect(AGORA_METRICS.naiskosExtD).toBeCloseTo(2.144, 3); // NK-01
+    expect(AGORA_METRICS.naiskosOrthostatH).toBeCloseTo(3.130, 3); // NK-04
+
+    // Theatre 2010 CAD module values (Berti/Masturzo/Vittori 2015, E22)
+    expect(THEATRE_SURVEY_METRICS.caveaMaxWidth).toBeCloseTo(65.375, 3); // TH-01
+    expect(THEATRE_SURVEY_METRICS.centrelineDepth).toBeCloseTo(39.225, 3); // TH-02
+    expect(THEATRE_SURVEY_METRICS.rearEntranceWidth).toBeCloseTo(5.230, 3); // TH-03
+    expect(THEATRE_SURVEY_METRICS.orchestraDiameter).toBeCloseTo(8.154, 3); // TH-04
+    expect(THEATRE_SURVEY_METRICS.skeneDoorwayWidth).toBeCloseTo(1.208, 3); // TH-10
+
+    // Western Harbour dual moles (Baldıran & Görgülü 2023, E11)
+    expect(HARBOUR_MOLE_METRICS.eastMoleStartX - HARBOUR_MOLE_METRICS.eastMoleTipX).toBe(55); // HB-05
+    expect(HARBOUR_MOLE_METRICS.westMoleTipX - HARBOUR_MOLE_METRICS.westMoleStartX).toBe(115); // HB-09
+    expect(HARBOUR_MOLE_METRICS.eastMoleTipX - HARBOUR_MOLE_METRICS.westMoleTipX).toBe(54); // HB-04
   });
 });

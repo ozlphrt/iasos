@@ -11,9 +11,28 @@ import {
   createPitchedGableRoofGeometry,
   createRomanShipHullGeometry,
   createTerrainConformingWallGeometry,
+  createTrapezoidalMoleGeometry,
 } from './architecturalGeometries.ts';
 import { PENINSULA_WALL_SEGMENTS } from './cityBlockouts.ts';
 import { sampleTerrainHeight } from './terrain.ts';
+
+/**
+ * Western Harbour published mole dimensions from Baldıran & Görgülü 2023 (Höyük 12,
+ * E11 / docs/IASOS_HARBOUR_SOURCE_2023.pdf Figs. 7 & 9, HB-01..11).
+ */
+export const HARBOUR_MOLE_METRICS = {
+  eastMoleStartX: 84,
+  eastMoleTipX: 29, // length = 55 m preserved above sea (HB-05)
+  eastMoleLengthAboveWater: 55, // HB-05
+  eastMoleSeabedLength: 65, // HB-06
+  westMoleStartX: -140,
+  westMoleTipX: -25, // length = 115 m submerged mole (HB-09)
+  westMoleLength: 115, // HB-09
+  moleBaseWidth: 20, // HB-07 & HB-10
+  eastMoleTopWidth: 5, // HB-08
+  entranceWidth: 54, // HB-04 (29 - (-25) = 54 m!)
+  moleZ: 615,
+} as const;
 
 export function getEastGateColliders(layer: HistoricalLayer): BoxCollider[] {
   const baseY = sampleTerrainHeight(286, 20);
@@ -121,6 +140,26 @@ export function FortificationsAndHarbours({
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
   const mausRoofGeo = useMemo(() => createPitchedGableRoofGeometry(10.6, 7.6, 2.2, 0.4), []);
   const mausPedGeo = useMemo(() => createPedimentTriangleGeometry(10.2, 2.1, 0.5), []);
+  const eastMoleGeo = useMemo(
+    () =>
+      createTrapezoidalMoleGeometry(
+        HARBOUR_MOLE_METRICS.eastMoleLengthAboveWater,
+        HARBOUR_MOLE_METRICS.moleBaseWidth,
+        HARBOUR_MOLE_METRICS.eastMoleTopWidth,
+        4.6
+      ),
+    []
+  );
+  const westMoleGeo = useMemo(
+    () =>
+      createTrapezoidalMoleGeometry(
+        HARBOUR_MOLE_METRICS.westMoleLength,
+        HARBOUR_MOLE_METRICS.moleBaseWidth,
+        6.0,
+        3.2
+      ),
+    []
+  );
 
   useEffect(() => {
     return () => {
@@ -132,6 +171,8 @@ export function FortificationsAndHarbours({
       amphoraGeo.dispose();
       mausRoofGeo.dispose();
       mausPedGeo.dispose();
+      eastMoleGeo.dispose();
+      westMoleGeo.dispose();
     };
   }, [
     wallGeos,
@@ -142,6 +183,8 @@ export function FortificationsAndHarbours({
     amphoraGeo,
     mausRoofGeo,
     mausPedGeo,
+    eastMoleGeo,
+    westMoleGeo,
   ]);
 
   return (
@@ -230,11 +273,23 @@ export function FortificationsAndHarbours({
         </group>
       )}
 
-      {/* Western Harbour: OSM-verified breakwater (54, 615), waterline quay at x=-71, warehouse & ships */}
+      {/* Western Harbour: dual trapezoidal rubble-core moles framing EXACT 54 m entrance (HB-04..10, E11 Fig. 7 & Fig. 9) */}
       <group name="feature-harbour-west" onClick={select('harbour-west')}>
-        <mesh position={[54, 0.35, 615]} rotation={[0, -0.1, 0]} castShadow receiveShadow material={mat(kit.quayStone, 'B')}>
-          <boxGeometry args={[43, 4.2, 6.2]} />
-        </mesh>
+        {/* Eastern mole: 55 m preserved above water, 20 m base tapering to 5 m top (NO Byzantine tower in 150 CE!) */}
+        <mesh
+          position={[(HARBOUR_MOLE_METRICS.eastMoleStartX + HARBOUR_MOLE_METRICS.eastMoleTipX) * 0.5, -3.2, HARBOUR_MOLE_METRICS.moleZ]}
+          geometry={eastMoleGeo}
+          castShadow
+          receiveShadow
+          material={mat(kit.quayStone, 'B')}
+        />
+        {/* Western submerged mole: 115 m long × 20 m base projecting toward tip x=-25 */}
+        <mesh
+          position={[(HARBOUR_MOLE_METRICS.westMoleStartX + HARBOUR_MOLE_METRICS.westMoleTipX) * 0.5, -3.45, HARBOUR_MOLE_METRICS.moleZ]}
+          geometry={westMoleGeo}
+          receiveShadow
+          material={mat(kit.limestoneDark, 'B')}
+        />
 
         {/* Waterfront quay seated on exact OSM 0.0 m shoreline (x=-67 -> quay spans [-78, -64], top +1.35 m) */}
         <mesh position={[-71, -0.925, 110]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
@@ -347,6 +402,23 @@ export function FortificationsAndHarbours({
           <mesh position={[0, 4.78, 3.5]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
           <mesh position={[0, 4.78, -3.5]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
           <mesh position={[0, 4.78, 0]} geometry={mausRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+
+          {/* Source B pp. 122-123: Western barrel-vaulted superstructure chamber & Eastern monumental entry portal */}
+          <mesh
+            position={[-7.8, 2.2, 0]}
+            rotation={[0, 0, Math.PI / 2]}
+            castShadow
+            receiveShadow
+            material={mat(kit.limestoneWall, 'C')}
+          >
+            <cylinderGeometry args={[2.6, 2.6, 5.2, 16, 1, false, 0, Math.PI]} />
+          </mesh>
+          <mesh position={[19.6, 2.2, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[1.4, 4.4, 5.8]} />
+          </mesh>
+          <mesh position={[19.6, 1.5, 0]} material={kit.darkRecess}>
+            <boxGeometry args={[1.5, 3.0, 2.6]} />
+          </mesh>
         </group>
       )}
 

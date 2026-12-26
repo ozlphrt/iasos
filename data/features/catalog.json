@@ -98,13 +98,19 @@
       "E01",
       "E03",
       "E04",
-      "E05"
+      "E05",
+      "E19",
+      "E20",
+      "E21",
+      "E26"
     ],
     "summary": "Monumental civic plaza of Roman Iasos, anchored by the 136/7 CE and 138/9 CE imperial redevelopment of the eastern stoa.",
     "knownFacts": [
       "E03 p. 370 confirms the eastern stoa was divided into dedications to Artemis Astias & Hadrian (136/7 CE) and Artemis Astias & Antoninus Pius (138/9 CE).",
       "E04 notes a varied polychrome marble architectural programme during the mid-2nd-century CE redevelopment (full text not yet acquired).",
-      "The Bouleuterion sits immediately behind the southern stoa."
+      "The Bouleuterion sits immediately behind the southern stoa.",
+      "AG-01..08 (E19): E cols 4.14 m, E elev 6.17 m, W stoa depth 7.25 m, E stoa depth 7.40 m, W marble dado 1.30 m; Corinthian order & double-aisled N/S porticoes (E20).",
+      "E21 Table 1: gray-veined stepped shafts (Euromos/Ephesos compatible) contrasted with white Milas capitals/friezes and Proconnesos paving; East vestibule opus sectile (E26)."
     ],
     "conjecturalNotes": [
       "Exact 48 × 48 m plaza dimensions are provisional until georeferenced survey vectors (E09/E13) are obtained.",
@@ -112,6 +118,110 @@
     ],
     "alternatives": [
       "Later Christian basilica and medieval overbuilding inside the Agora are excluded from 150 CE and shown only as Evidence outlines."
+    ]
+  },
+  {
+    "id": "agora-naiskos",
+    "label": "Central Agora Naiskos a Edicola",
+    "bilingualLabel": "Agora Küçük Tapınağı / Naiskos",
+    "type": "sanctuary",
+    "district": "Civic Centre",
+    "priority": "P1",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Late Hellenistic structure persisting in Imperial Agora (no invented roof)",
+      "earliestYearCE": -150,
+      "latestYearCE": 200,
+      "includes150CE": true,
+      "datingNote": "Per Masturzo 1995 (E24) Figs. 3, 5-9; Roman walking level encountered step 1."
+    },
+    "center": {
+      "x": -8.5,
+      "z": -4.5
+    },
+    "footprintPolygon": [
+      {
+        "x": -9.73,
+        "z": -5.57
+      },
+      {
+        "x": -7.27,
+        "z": -5.57
+      },
+      {
+        "x": -7.27,
+        "z": -3.43
+      },
+      {
+        "x": -9.73,
+        "z": -3.43
+      }
+    ],
+    "baseElevationMeters": 4.68,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "B",
+      "footprint": "A",
+      "elevation": "B",
+      "dating": "B",
+      "function": "B",
+      "facadeOrRoof": null,
+      "materials": "B",
+      "accessibility": "B"
+    },
+    "measuredSpans": [
+      {
+        "marker": "NK-01",
+        "description": "Exterior cella wall width (course III, excluding moulding)",
+        "traditionalMeters": 2.454,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E24",
+        "figureOrTable": "pp. 5-8, Figs. 5-9",
+        "confidence": "A"
+      },
+      {
+        "marker": "NK-02",
+        "description": "Inner cella width",
+        "traditionalMeters": 1.886,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E24",
+        "figureOrTable": "pp. 5-8",
+        "confidence": "A"
+      }
+    ],
+    "components": [
+      {
+        "id": "naiskos-orthostats",
+        "label": "Crepidoma, base moulding, 4 orthostat courses & surviving architrave",
+        "assetRef": "procedural:agora-naiskos/orthostats",
+        "geometryConfidence": "B",
+        "appearanceConfidence": "B",
+        "layerVisibility": "both",
+        "sourceIds": [
+          "E24"
+        ],
+        "rationale": "2.454 x 2.144 m exterior, 3.130 m orthostat total, 0.285 m surviving architrave, 0.196/0.303 m step. Upper entablature & roof explicitly left open/unresolved."
+      }
+    ],
+    "sourceIds": [
+      "E24",
+      "E20"
+    ],
+    "summary": "Small Late Hellenistic marble naiskos standing inside the Roman Agora, modeled strictly to Masturzo 1995 (E24) measured block courses without an invented roof.",
+    "knownFacts": [
+      "NK-01: exterior footprint 2.454 x 2.144 m; NK-02: inner cella 1.886 x 1.867 m.",
+      "NK-04: four orthostat courses total ca. 3.130 m; NK-05: surviving architrave height 0.285 m.",
+      "NK-07: crepidoma step rise 0.196 m / tread 0.303 m; Roman walking level met step 1."
+    ],
+    "conjecturalNotes": [
+      "Upper entablature and roof are explicitly unknown in E24 — no roof is fabricated."
+    ],
+    "alternatives": [
+      "Exact placement inside the Agora awaits SAIA N.I.G. 519/557 & Masturzo/Nafissi 2015 Fig. 20."
     ]
   },
   {
@@ -341,14 +451,17 @@
     "sourceIds": [
       "E01",
       "E02",
-      "E10"
+      "E10",
+      "E20",
+      "E23"
     ],
     "summary": "Primary dimensional anchor for the project: surviving +0.65 m plan documented by traditional survey, UAV photogrammetry, and Leica P20 laser scanning (E02).",
     "knownFacts": [
       "Photogrammetry vs. laser scan agreement on facade k: 25.644 m vs. 25.662 m (Δ = 0.018 m).",
       "NE entry opening a = 1.614 m allows safe first-person walk-through at exact measured width.",
       "Straight horseshoe orchestra span e = 2.798 m; NW corner-to-jamb span j = 11.051 m.",
-      "Global site orientation in this provisional scene simplifies E02's tilted north arrow until full GIS georeferencing."
+      "Global site orientation in this provisional scene simplifies E02's tilted north arrow until full GIS georeferencing.",
+      "Parapetti (E20): 3 seating wedges, 2 central stairs, inner diazoma, two-order bema ornament. Modern concrete repairs documented by Tekin (E23) excluded from 150 CE."
     ],
     "conjecturalNotes": [
       "Upper wall heights, clerestory openings, interior plaster, and entire timber-truss roof are hypothetical (C/D) — toggle 'Strict' or 'Evidence Mode' to inspect the surviving lower shell."
@@ -427,7 +540,8 @@
     "sourceIds": [
       "E03",
       "E05",
-      "E07"
+      "E07",
+      "E20"
     ],
     "summary": "Peribolos courtyard south of the Agora traditionally labeled 'Artemis Astias', whose cult identity is actively debated in recent scholarship (E03).",
     "knownFacts": [
@@ -511,12 +625,14 @@
       "E01",
       "E03",
       "E06",
-      "E10"
+      "E10",
+      "E22"
     ],
     "summary": "Public hillside theatre overlooking the eastern harbour, connected to the Agora by an interpretive terrace ascent route.",
     "knownFacts": [
       "Positioned on the eastern flank of the rocky central hill facing the eastern harbour (E03 Fig. 1).",
-      "No seating capacity is claimed here pending verified tier measurements."
+      "No seating capacity is claimed here pending verified tier measurements.",
+      "TH-01..11 (E22 Fig. 8, 2010 CAD): semi-elliptical cavea 65.375 m wide x 39.225 m deep facing NE; 8.154 m orchestra, 5.230 m rear entry, 1.208 m skene doorways spaced 5.436 m."
     ],
     "conjecturalNotes": [
       "The ascending walkway from the Agora to the theatre overlook is labeled as an interpretive visitor connector."
@@ -788,7 +904,8 @@
     ],
     "sourceIds": [
       "E10",
-      "E12"
+      "E12",
+      "E20"
     ],
     "summary": "Notable Roman peristyle residence conditionally included in ~150 CE view pending exact chronological refinement.",
     "knownFacts": [
@@ -919,7 +1036,8 @@
       "E01",
       "E03",
       "E05",
-      "E10"
+      "E10",
+      "E25"
     ],
     "summary": "Sacred enclosure near the East Gate; modeled conservatively without inventing an unverified temple order.",
     "knownFacts": [
@@ -1159,7 +1277,8 @@
     "summary": "Sheltered artificial western bay (~575 m long, ~54 m breakwater-narrowed entrance) serving trade and defense. Byzantine tower excluded.",
     "knownFacts": [
       "E11 p. 161 reports a ~100,000 m² basin narrowed from ~240 m to ~54 m by two opposing breakwaters.",
-      "The iconic standing tower on the eastern breakwater dates to the 12th–13th centuries CE (E11 pp. 157–158)."
+      "The iconic standing tower on the eastern breakwater dates to the 12th–13th centuries CE (E11 pp. 157–158).",
+      "HB-01..11 (E11, Fig. 7 & Fig. 9): basin 575 x 270 m, narrowed entrance 54 m, E mole 55 m above sea (65 m seabed, 20->5 m taper), W submerged mole ~115 m (20 m base)."
     ],
     "conjecturalNotes": [
       "Ancient sea level and seabed bathymetry are NOT established; current water plane (y=0) is a provisional approximation."
@@ -1303,7 +1422,8 @@
     "sourceIds": [
       "E03",
       "E10",
-      "E15"
+      "E15",
+      "E20"
     ],
     "summary": "Temple-form Roman funerary mausoleum set within a rectangular porticoed court on the mainland. Historically misnamed 'Balik Pazari' (Fish Market).",
     "knownFacts": [

@@ -243,6 +243,24 @@ export function MosaicsHouseComplex({
           <mesh position={[0, 3.98, 8.5]} rotation={[0, Math.PI, 0]} geometry={roofNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
           <mesh position={[-8.2, 3.98, 0]} rotation={[0, Math.PI / 2, 0]} geometry={roofEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
           <mesh position={[8.2, 3.98, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={roofEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+
+          {/* Source B pp. 106-107 (Tomasello): Western upper-storey wing & three communicating north room bays */}
+          <mesh position={[-8.6, 5.25, 0]} castShadow receiveShadow material={mat(kit.domesticFacadeOchre, 'D')}>
+            <boxGeometry args={[3.8, 2.3, 18.0]} />
+          </mesh>
+          <mesh position={[-8.6, 6.52, 0]} castShadow material={mat(kit.terracottaRoof, 'D')}>
+            <boxGeometry args={[4.2, 0.24, 18.6]} />
+          </mesh>
+          {/* Three north room dividers */}
+          {[-3.4, 3.4].map((rx, ri) => (
+            <mesh key={`mh-ndiv-${ri}`} position={[rx, 1.56, -8.4]} material={mat(kit.limestoneWall, 'C')}>
+              <boxGeometry args={[0.35, 2.6, 4.4]} />
+            </mesh>
+          ))}
+          {/* Courtyard cistern stone rim */}
+          <mesh position={[3.8, 0.34, 3.2]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <cylinderGeometry args={[0.62, 0.68, 0.36, 12]} />
+          </mesh>
         </group>
       )}
     </group>

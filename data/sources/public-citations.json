@@ -178,5 +178,85 @@
     "pageOrFigure": "All 31 techniques, relative cost estimates",
     "rightsCredit": "Project reference (not archaeological evidence)",
     "accessStatus": "local_spec"
+  },
+  {
+    "id": "E19",
+    "title": "La stoa occidentale dell'agora di Iasos in eta romana (SCO 61, pp. 5-22)",
+    "authorsOrInstitution": "Berti, F.",
+    "year": 2015,
+    "urlOrRef": "https://www.academia.edu/19509625/La_sto%C3%A0_occidentale_dellagor%C3%A0_di_Iasos_in_et%C3%A0_romana",
+    "pageOrFigure": "pp. 10-15, Figs. 1-2, 5-7 (AG-01..10 extracted via docs/IASOS_MEASURED_GEOMETRY.md)",
+    "rightsCredit": "Author copy / SCO; factual published dimensions extracted only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E20",
+    "title": "Carian Iasos (illustrated archaeological guide)",
+    "authorsOrInstitution": "Baldoni, D., Franco, C., Belli, P. & Berti, F.",
+    "year": 2004,
+    "urlOrRef": "https://www.academia.edu/16697699/Carian_Iasos",
+    "pageOrFigure": "Printed pp. 74-81 (Pagello Agora section, Parapetti Bouleuterion), pp. 86-88 (8x17 m temple), p. 92 (E gate), pp. 104-108 (Tomasello house), pp. 122-123 (Mausoleum)",
+    "rightsCredit": "Authors / Homer Yayinlari; factual dimensions extracted via docs/IASOS_MEASURED_GEOMETRY.md",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E21",
+    "title": "Architectural Decoration of the Imperial Agora's Porticoes at Iasos (pp. 321-328)",
+    "authorsOrInstitution": "Bianchi, B., Attanasio, D. & Prochaska, W.",
+    "year": null,
+    "urlOrRef": "https://www.academia.edu/90129121/Architectural_Decoration_of_the_Imperial_Agora_s_Porticoes_at_Iasos",
+    "pageOrFigure": "Table 1 marble provenance; Figs. 2-16 (extracted via docs/IASOS_MEASURED_GEOMETRY.md)",
+    "rightsCredit": "Authors; provenance summary cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E22",
+    "title": "New Studies of the Theatre at Iasos: 50 Years since the First Excavation (MDIA 17, pp. 131 ff.)",
+    "authorsOrInstitution": "Berti, F., Masturzo, N. & Vittori, M.",
+    "year": 2015,
+    "urlOrRef": "https://www.academia.edu/102737708/N_Masturzo_New_Studies_of_the_Theatre_at_Iasos_F_Berti_M_Vittori_",
+    "pageOrFigure": "pp. 139-141, Figs. 8-10 (2010 CAD semi-elliptical survey; TH-01..11)",
+    "rightsCredit": "Danish Institute at Athens / Authors; module values cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E23",
+    "title": "Assessment of Conservation Conditions at Iasos Bouleuterion",
+    "authorsOrInstitution": "Tekin, T. (IZTECH / IYTE)",
+    "year": null,
+    "urlOrRef": "https://gcris.iyte.edu.tr/bitstreams/7e0381a7-ef2e-4c2e-b55b-8b24a070914c/download",
+    "pageOrFigure": "Printed pp. 82-95, Figs. 4.42, 4.48-4.53 (extracted via docs/IASOS_MEASURED_GEOMETRY.md)",
+    "rightsCredit": "IYTE institutional repository; reference only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E24",
+    "title": "Naiskos a edicola nell'agora di Iasos. Elementi per la definizione del tipo (Palladio 15 n.s.)",
+    "authorsOrInstitution": "Masturzo, N.",
+    "year": 1995,
+    "urlOrRef": "https://iris.unito.it/retrieve/3993d058-ad60-4547-a14b-fd64f964ac22/1995_Masturzo_Naiskos_a_edicola_Palladio15ns.pdf",
+    "pageOrFigure": "pp. 5-8, Figs. 3, 5-9 (NK-01..08 extracted via docs/IASOS_MEASURED_GEOMETRY.md)",
+    "rightsCredit": "University of Turin IRIS / Author; published dimensions cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E25",
+    "title": "Iasos. I naiskoi ad ante nel santuario di Zeus (Suppl. ASAIA 5)",
+    "authorsOrInstitution": "Masturzo, N.",
+    "year": 2020,
+    "urlOrRef": "https://iris.unito.it/retrieve/e27ce431-d584-2581-e053-d805fe0acbaa/2019_Masturzo_Iasos_Zeus-ed-Hera_Suppl-ASAIA-5_2020.pdf#page=7",
+    "pageOrFigure": "Fig. 1 p. 37, Fig. 16 p. 49 (7.050 x 4.832 m grid), Figs. 17-18",
+    "rightsCredit": "SAIA / University of Turin IRIS; dimensions cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E26",
+    "title": "Sectilia Pavimenta at Iasos (Journal of Mosaic Research, pp. 49-58)",
+    "authorsOrInstitution": "Angiolillo, S.",
+    "year": 2022,
+    "urlOrRef": "https://dergipark.org.tr/en/download/article-file/2538154",
+    "pageOrFigure": "pp. 49-58, Figs. 1-3 (East Agora entrance vestibule opus sectile)",
+    "rightsCredit": "JMR / Author; original procedural pattern synthesized, no copied photos",
+    "accessStatus": "local_spec"
   }
 ]

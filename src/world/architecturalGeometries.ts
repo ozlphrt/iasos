@@ -74,6 +74,56 @@ export function createClassicalCapitalGeometry(): THREE.LatheGeometry {
 }
 
 /**
+ * Corinthian bell-calathus capital with two tiered acanthus flare collars (Source A/C:
+ * Roman Agora W/E porticoes use Corinthian order, NOT generic Doric!).
+ */
+export function createCorinthianCapitalGeometry(height = 0.44): THREE.LatheGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.285, 0.0),
+    new THREE.Vector2(0.315, height * 0.12), // astragal collar
+    new THREE.Vector2(0.305, height * 0.20),
+    new THREE.Vector2(0.355, height * 0.34), // lower acanthus tier flare
+    new THREE.Vector2(0.335, height * 0.44),
+    new THREE.Vector2(0.405, height * 0.64), // upper acanthus leaf flare
+    new THREE.Vector2(0.390, height * 0.74),
+    new THREE.Vector2(0.445, height * 0.90), // volute lip
+    new THREE.Vector2(0.455, height),
+    new THREE.Vector2(0.0, height),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 18);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Trapezoidal rubble-core harbour breakwater mole (HB-07: 20 m seabed base tapering up
+ * to HB-08: 5 m top deck width). Oriented along X axis, bottom at y = 0, top at y = height.
+ */
+export function createTrapezoidalMoleGeometry(
+  lengthX: number,
+  baseWidthZ: number,
+  topWidthZ: number,
+  height: number
+): THREE.BufferGeometry {
+  const hx = lengthX * 0.5;
+  const hb = baseWidthZ * 0.5;
+  const ht = topWidthZ * 0.5;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hb, 0);
+  shape.lineTo(hb, 0);
+  shape.lineTo(ht, height);
+  shape.lineTo(-ht, height);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: lengthX, bevelEnabled: false });
+  geo.translate(0, 0, -hx);
+  geo.rotateY(Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
  * True two-slope pitched gable roof extruded along X axis (centered at X=0, Y=0 base, Z=0 ridge).
  * Used for domestic terrace houses and temple/council roofs (zero flat boxes or cones!).
  */
@@ -391,7 +441,8 @@ export function createCaveaTierArcGeometry(
   height: number,
   thetaStart: number,
   thetaLength: number,
-  segments = 36
+  segments = 36,
+  ellipseRatioZ = 1.0
 ): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -417,8 +468,8 @@ export function createCaveaTierArcGeometry(
   for (let i = 0; i < segments; i++) {
     const t0 = thetaStart + (i / segments) * thetaLength;
     const t1 = thetaStart + ((i + 1) / segments) * thetaLength;
-    const s0 = Math.sin(t0), c0 = Math.cos(t0);
-    const s1 = Math.sin(t1), c1 = Math.cos(t1);
+    const s0 = Math.sin(t0), c0 = Math.cos(t0) * ellipseRatioZ;
+    const s1 = Math.sin(t1), c1 = Math.cos(t1) * ellipseRatioZ;
     const u0 = ((i / segments) * thetaLength * midR) / 3.0;
     const u1 = (((i + 1) / segments) * thetaLength * midR) / 3.0;
 

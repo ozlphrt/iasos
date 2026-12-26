@@ -270,7 +270,7 @@ export function IasosWorld() {
         isRoman={isRoman}
         isStrict={isStrict}
         evidenceOverlay={evidenceOverlay}
-        onSelect={() => selectFromChild('agora')}
+        onSelect={(id) => selectFromChild(id ?? 'agora')}
       />
       <BouleuterionComplex
         kit={kit}
@@ -334,9 +334,32 @@ export function IasosWorld() {
 
       {showD && (
         <>
-          <mesh position={[252, sampleTerrainHeight(252, 26) + 0.9, 26]} onClick={clickFeature('zeus-precinct')} material={mat(kit.limestoneWall, 'D')}>
-            <boxGeometry args={[16, 2.0, 12]} />
-          </mesh>
+          {/* Zeus Megistos Sanctuary: two distinct naiskoi ad ante (A & B, 7.05 × 4.83 m grid per Masturzo 2020 Fig. 16, E25) */}
+          <group
+            name="feature-zeus-precinct"
+            position={[252, sampleTerrainHeight(252, 26), 26]}
+            onClick={clickFeature('zeus-precinct')}
+          >
+            <mesh position={[0, 0.45, 0]} receiveShadow material={mat(kit.limestoneDark, 'C')}>
+              <boxGeometry args={[18.5, 0.9, 13.0]} />
+            </mesh>
+            {[-4.2, 4.2].map((nx, ni) => (
+              <group key={`zeus-nk-${ni}`} position={[nx, 0.9, 0]}>
+                <mesh position={[0, 1.5, 0.4]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+                  <boxGeometry args={[4.83, 3.0, 5.6]} />
+                </mesh>
+                <mesh position={[-1.95, 1.5, -2.95]} castShadow material={mat(kit.limestoneWall, 'C')}>
+                  <boxGeometry args={[0.9, 3.0, 1.2]} />
+                </mesh>
+                <mesh position={[1.95, 1.5, -2.95]} castShadow material={mat(kit.limestoneWall, 'C')}>
+                  <boxGeometry args={[0.9, 3.0, 1.2]} />
+                </mesh>
+                <mesh position={[0, 3.12, -0.1]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+                  <boxGeometry args={[5.1, 0.24, 7.05]} />
+                </mesh>
+              </group>
+            ))}
+          </group>
           <mesh position={[165, sampleTerrainHeight(165, 576) + 0.8, 576]} onClick={clickFeature('demeter-kore')} material={mat(kit.limestoneWall, 'D')}>
             <boxGeometry args={[16, 1.8, 14]} />
           </mesh>

@@ -18,6 +18,8 @@ export interface MaterialKit {
   limestoneTrim: THREE.MeshStandardMaterial;
   agoraMarblePaving: THREE.MeshStandardMaterial;
   agoraMarbleColumn: THREE.MeshStandardMaterial;
+  agoraMarbleShaftGray: THREE.MeshStandardMaterial;
+  opusSectileVestibule: THREE.MeshStandardMaterial;
   polychromeAccentMarble: THREE.MeshStandardMaterial;
   plasterWarm: THREE.MeshStandardMaterial;
   plasterOchre: THREE.MeshStandardMaterial;
@@ -914,6 +916,96 @@ function createConfidenceTexture(code: 'A' | 'B' | 'C' | 'D' | 'null'): THREE.Ca
   return finalizeTexture(canvas, true, 3, 3);
 }
 
+/** Gray-veined stepped marble column shaft texture (Euromos/Ephesos-compatible, Source C Table 1). */
+function createGrayVeinedShaftKit(seed: number) {
+  const size = 256;
+  const [cAlb, ctxA] = makeCanvas(size);
+  const imgA = ctxA.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const n = fbmTile(u, v, 5, seed, 4);
+      const wave = Math.sin((u * 4 + v * 7) * Math.PI + n * 5.2);
+      const vein = Math.pow(Math.max(0, 1 - Math.abs(wave) * 3.8), 2);
+      const idx = (y * size + x) * 4;
+      const lum = 198 + n * 24 - vein * 42;
+      imgA.data[idx] = Math.round(lum * 0.96);
+      imgA.data[idx + 1] = Math.round(lum * 0.98);
+      imgA.data[idx + 2] = Math.round(Math.min(255, lum * 1.02));
+      imgA.data[idx + 3] = 255;
+    }
+  }
+  ctxA.putImageData(imgA, 0, 0);
+  return { map: finalizeTexture(cAlb, true, 1, 1) };
+}
+
+/**
+ * Original procedural irregular polychrome marble opus sectile pattern for the
+ * EAST Agora entrance vestibule ONLY (Angiolillo 2022, E26: white/gray/red/black pieces
+ * separated by thin white tesserae seams, off-center geometric inlay frame).
+ */
+function createOpusSectileVestibuleKit() {
+  const size = 512;
+  const rand = createSeededRandom(919);
+  const [cAlb, ctx] = makeCanvas(size);
+  ctx.fillStyle = '#e8e2d5'; // thin white tesserae mortar field
+  ctx.fillRect(0, 0, size, size);
+
+  // Border frame bands
+  ctx.strokeStyle = '#313235';
+  ctx.lineWidth = 18;
+  ctx.strokeRect(18, 18, size - 36, size - 36);
+  ctx.strokeStyle = '#9c4c40';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(38, 38, size - 76, size - 76);
+
+  const palette = ['#dedad0', '#8f9296', '#9b4b3e', '#323438', '#c8c0b4', '#a87d6d'];
+  const grid = 8;
+  const cell = (size - 104) / grid;
+  for (let r = 0; r < grid; r++) {
+    for (let c = 0; c < grid; c++) {
+      const cx = 52 + c * cell;
+      const cy = 52 + r * cell;
+      const inset = 3.5;
+      ctx.fillStyle = palette[Math.floor(rand() * palette.length)];
+      // Alternating diamond / irregular polygon inlay inside white tesserae surround
+      if ((r + c) % 3 === 0) {
+        ctx.beginPath();
+        ctx.moveTo(cx + cell * 0.5, cy + inset);
+        ctx.lineTo(cx + cell - inset, cy + cell * 0.5);
+        ctx.lineTo(cx + cell * 0.5, cy + cell - inset);
+        ctx.lineTo(cx + inset, cy + cell * 0.5);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillRect(cx + inset, cy + inset, cell - inset * 2, cell - inset * 2);
+      }
+    }
+  }
+  // Off-center framed polychrome lozenge medallion per Angiolillo 2022 Fig. 1
+  const mx = size * 0.44;
+  const my = size * 0.52;
+  ctx.fillStyle = '#e8e2d5';
+  ctx.fillRect(mx - 62, my - 62, 124, 124);
+  ctx.strokeStyle = '#323438';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(mx - 58, my - 58, 116, 116);
+  ctx.beginPath();
+  ctx.moveTo(mx, my - 46);
+  ctx.lineTo(mx + 46, my);
+  ctx.lineTo(mx, my + 46);
+  ctx.lineTo(mx - 46, my);
+  ctx.closePath();
+  ctx.fillStyle = '#9b4b3e';
+  ctx.fill();
+  ctx.strokeStyle = '#e8e2d5';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  return { map: finalizeTexture(cAlb, true, 1, 1) };
+}
+
 export function createMaterialKit(): MaterialKit {
   const textures: THREE.Texture[] = [];
   const materials: THREE.Material[] = [];
@@ -927,6 +1019,8 @@ export function createMaterialKit(): MaterialKit {
   const paving = createMarblePavingKit(303);
   const polyMarble = createPolychromeMarbleKit(333);
   const fluted = createFlutedColumnKit();
+  const grayShaft = createGrayVeinedShaftKit(355);
+  const opusSectile = createOpusSectileVestibuleKit();
   const roof = createTerracottaKit(404, 6, 2);
   const domWarm = createDomesticFacadeKit(611, '#e1d5be');
   const domOchre = createDomesticFacadeKit(622, '#cfa97e');
@@ -944,6 +1038,7 @@ export function createMaterialKit(): MaterialKit {
     paving.map, paving.roughnessMap,
     polyMarble.map, polyMarble.roughnessMap,
     fluted.map, fluted.normalMap,
+    grayShaft.map, opusSectile.map,
     roof.map, roof.normalMap,
     domWarm.map, domWarm.normalMap,
     domOchre.map, domOchre.normalMap,
@@ -978,6 +1073,13 @@ export function createMaterialKit(): MaterialKit {
     agoraMarbleColumn: trackMat(new THREE.MeshStandardMaterial({
       map: fluted.map, normalMap: fluted.normalMap, normalScale: new THREE.Vector2(1.0, 1.0),
       roughness: 0.58, metalness: 0.02, envMapIntensity: 0.75,
+    })),
+    agoraMarbleShaftGray: trackMat(new THREE.MeshStandardMaterial({
+      map: grayShaft.map, roughness: 0.52, metalness: 0.02, envMapIntensity: 0.72,
+    })),
+    opusSectileVestibule: trackMat(new THREE.MeshStandardMaterial({
+      map: opusSectile.map, roughness: 0.62, metalness: 0.01, envMapIntensity: 0.62,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     })),
     polychromeAccentMarble: trackMat(new THREE.MeshStandardMaterial({
       map: polyMarble.map, roughnessMap: polyMarble.roughnessMap,

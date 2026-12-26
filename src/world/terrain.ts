@@ -135,19 +135,19 @@ export function sampleTerrainHeight(x: number, z: number): number {
     (1 - smoothstep(13, 22, Math.abs(z - 517)));
   h = h * (1 - mosaicsFlat) + MOSAICS_BASE_Y * mosaicsFlat;
 
-  // 9. Oriented Theatre orchestra & conical cavea bowl excavation (201, 150, rot = -PI/4)
+  // 9. Oriented semi-elliptical Theatre orchestra & conical cavea bowl excavation (TH-01/02: 65.375 x 39.225 m)
   {
     const dx = x - 201;
     const dz = z - 150;
     const lx = dx * Math.SQRT1_2 - dz * Math.SQRT1_2;
     const lz = dx * Math.SQRT1_2 + dz * Math.SQRT1_2;
-    const r = Math.hypot(lx, lz);
+    const r = Math.hypot(lx, lz / 1.20);
     // Flat orchestra floor pad
     const orchFlat = 1 - smoothstep(12, 17, r);
     h = h * (1 - orchFlat) + THEATRE_ORCHESTRA_Y * orchFlat;
-    // Excavate hillside cleanly underneath all 14 marble seating tiers (lz > -3)
-    if (lz > -3 && r < 39) {
-      const bowlMask = (1 - smoothstep(33, 39, r)) * smoothstep(-3, 2, lz);
+    // Excavate hillside cleanly underneath all 14 semi-elliptical marble tiers (lz > -3)
+    if (lz > -3 && r < 40) {
+      const bowlMask = (1 - smoothstep(33.5, 40, r)) * smoothstep(-3, 2, lz);
       const bowlMaxY = THEATRE_ORCHESTRA_Y - 0.6 + Math.max(0, r - 9.0) * 0.42;
       if (h > bowlMaxY) {
         h = h * (1 - bowlMask) + bowlMaxY * bowlMask;

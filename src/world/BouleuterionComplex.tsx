@@ -57,7 +57,7 @@ export function BouleuterionComplex({
   const measurePairs = useMemo(() => getBouleuterionMeasurementEndpoints(), []);
   const showD = !isStrict && isRoman;
 
-  // Build 10 true hollow-ring horseshoe marble seating tiers (riser + overhanging tread)
+  // Build 10 true hollow-ring horseshoe marble seating tiers with inner diazoma break between tiers 5 & 6 (Source B)
   const tierGeos = useMemo(() => {
     const out: Array<{
       riser: THREE.BufferGeometry;
@@ -67,8 +67,9 @@ export function BouleuterionComplex({
       outerR: number;
     }> = [];
     for (let i = 0; i < CAVEA_TIER_COUNT; i++) {
-      const innerR = CAVEA_INNER_R + i * CAVEA_STEP_W;
-      const outerR = innerR + CAVEA_STEP_W;
+      const diazomaGap = i >= 5 ? 0.55 : 0;
+      const innerR = CAVEA_INNER_R + i * 0.68 + diazomaGap;
+      const outerR = innerR + 0.68;
       out.push({
         riser: createCaveaTierArcGeometry(innerR + 0.08, outerR, 0.30, THETA_START, THETA_LENGTH, 34),
         tread: createCaveaTierArcGeometry(innerR, outerR + 0.04, 0.12, THETA_START, THETA_LENGTH, 34),
@@ -79,6 +80,11 @@ export function BouleuterionComplex({
     }
     return out;
   }, [m.baseY]);
+
+  const innerDiazomaGeo = useMemo(
+    () => createCaveaTierArcGeometry(CAVEA_INNER_R + 5 * 0.68, CAVEA_INNER_R + 5 * 0.68 + 0.55, 0.18, THETA_START, THETA_LENGTH, 34),
+    []
+  );
 
   // Curved inner auditorium masonry drum wall wrapping behind tier 10
   const outerDrumGeo = useMemo(
@@ -108,6 +114,7 @@ export function BouleuterionComplex({
         t.riser.dispose();
         t.tread.dispose();
       });
+      innerDiazomaGeo.dispose();
       outerDrumGeo.dispose();
       eaveNSGeo.dispose();
       eaveEWGeo.dispose();
@@ -119,7 +126,7 @@ export function BouleuterionComplex({
   const upperH = 3.6;
   const wallTopY = m.baseY + m.lowerWallHeight + upperH; // baseY + 5.15
   const midZ = (m.facadeZ + m.backZ) / 2;
-  const klimaxAnglesDeg = [-45, 0, 45];
+  const klimaxAnglesDeg = [-32, 32]; // 2 radial stairways dividing 3 seating wedges (kerkides) per Source B (Parapetti)
 
   return (
     <group name="feature-bouleuterion" onClick={(e) => { e.stopPropagation(); onSelect(); }}>
@@ -133,13 +140,35 @@ export function BouleuterionComplex({
         <boxGeometry args={[m.orchestraFlatSpanE, 0.1, 0.5]} />
       </mesh>
 
-      {/* Pilastered marble speaker's bema ledge (B) facing south toward cavea */}
+      {/* Red-and-white polychrome marble orchestra inlay (Source B Parapetti) */}
+      <mesh position={[0, m.baseY + 0.18, CAVEA_CENTER_Z]} receiveShadow material={mat(kit.polychromeAccentMarble, 'B')}>
+        <cylinderGeometry args={[2.5, 2.5, 0.04, 28]} />
+      </mesh>
+      <mesh position={[0, m.baseY + 0.205, CAVEA_CENTER_Z]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+        <cylinderGeometry args={[1.65, 1.65, 0.02, 24]} />
+      </mesh>
+
+      {/* Pilastered marble speaker's bema ledge (B) + two vertical orders of stage ornament (Source B Parapetti) */}
       <mesh position={[0, m.baseY + 0.48, m.orchestraZ - 2.3]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')}>
         <boxGeometry args={[7.4, 0.64, 1.15]} />
       </mesh>
       <mesh position={[0, m.baseY + 0.82, m.orchestraZ - 2.3]} castShadow receiveShadow material={mat(kit.polychromeAccentMarble, 'B')}>
         <boxGeometry args={[7.7, 0.12, 1.32]} />
       </mesh>
+      {isRoman &&
+        [-2.8, -0.95, 0.95, 2.8].map((bx, bi) => (
+          <group key={`bema-ord-${bi}`} position={[bx, m.baseY + 0.88, m.orchestraZ - 2.6]}>
+            <mesh position={[0, 0.85, 0]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+              <cylinderGeometry args={[0.14, 0.16, 1.7, 12]} />
+            </mesh>
+            <mesh position={[0, 1.78, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+              <boxGeometry args={[0.42, 0.14, 0.42]} />
+            </mesh>
+            <mesh position={[0, 2.48, 0]} castShadow material={mat(kit.agoraMarbleShaftGray, 'D')}>
+              <cylinderGeometry args={[0.11, 0.13, 1.25, 12]} />
+            </mesh>
+          </group>
+        ))}
 
       {/* Surviving lower walls (A - exact E02 k & doorway a = 1.614 m) */}
       {walls.map((w) => (
@@ -289,7 +318,15 @@ export function BouleuterionComplex({
           </group>
         ))}
 
-        {/* 3 radial stepped stone klimax stairways slicing crisply up the horseshoe tiers */}
+        {/* Inner diazoma walkway between tier 5 and tier 6 (Source B Parapetti) */}
+        <mesh
+          position={[0, m.baseY + 0.20 + 5 * CAVEA_STEP_RISE, 0]}
+          geometry={innerDiazomaGeo}
+          receiveShadow
+          material={mat(kit.stoneRoad, 'B')}
+        />
+
+        {/* 2 radial stepped stone klimax stairways dividing 3 seating wedges (kerkides) */}
         {klimaxAnglesDeg.map((deg) => {
           const rad = (deg * Math.PI) / 180;
           return (

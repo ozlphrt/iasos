@@ -128,9 +128,9 @@ describe('Dataset integrity & provenance gates (DATA-01..07, SEC-01)', () => {
     expect(gitignore).toContain('assets/authoring/');
   });
 
-  it('G4-COVERAGE: all 19 catalog features have valid phases and 7 routes are registered', () => {
+  it('G4-COVERAGE: all 20 catalog features have valid phases and 7 routes are registered', () => {
     const bundle = loadBundle();
-    expect(bundle.features.length).toBe(19);
+    expect(bundle.features.length).toBe(20);
     const routes = JSON.parse(
       fs.readFileSync(path.resolve(process.cwd(), 'data/site/routes.json'), 'utf-8')
     ) as Array<{ id: string; routeType: string; points: Array<{ x: number; z: number }> }>;
