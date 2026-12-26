@@ -11,7 +11,7 @@ import type { HistoricalLayer } from '../data/schemas.ts';
  */
 
 export const AGORA_METRICS = {
-  baseY: 3.0,
+  baseY: 4.5,
   outerHalf: 24.0,
   colLineHalf: 16.5,
   colHeight: 4.8,
@@ -19,7 +19,7 @@ export const AGORA_METRICS = {
   colSpacing: 3.3,
   stoaDepth: 6.8,
   wallHeight: 5.8,
-  roofTopY: 3.0 + 7.2,
+  roofTopY: 4.5 + 7.2,
   portalHalfWidth: 4.2,
 } as const;
 

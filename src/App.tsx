@@ -27,7 +27,7 @@ export function App() {
         <Canvas
           shadows
           dpr={maxDpr}
-          camera={{ fov: settings.fov, near: 0.15, far: 1200, position: [0, 4.65, -34] }}
+          camera={{ fov: settings.fov, near: 0.15, far: 4500, position: [0, 6.15, -34] }}
           gl={{
             antialias: qualityPreset !== 'low',
             toneMapping: THREE.ACESFilmicToneMapping,

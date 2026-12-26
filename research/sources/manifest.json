@@ -274,18 +274,21 @@
       "id": "E16",
       "title": "Copernicus DEM GLO-30 / GLO-90 Digital Surface Model",
       "authorsOrInstitution": "Copernicus Data Space Ecosystem / ESA",
-      "year": null,
-      "urlOrRef": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
-      "secondaryUrls": ["https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf"],
-      "pageOrFigure": "Portal & license verified reachable; AOI tile NOT yet downloaded",
+      "year": 2023,
+      "urlOrRef": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_E027_00_DEM/Copernicus_DSM_COG_10_N37_00_E027_00_DEM.tif",
+      "secondaryUrls": [
+        "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+        "https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf"
+      ],
+      "pageOrFigure": "Tile N37_00_E027_00 (30 m DSM, WGS84 / EGM2008); derived near/distant grids exported to data/site/",
       "dateAccessed": "2026-12-26",
-      "rightsCredit": "COP-DEM-30 license with required attribution",
+      "rightsCredit": "Contains modified Copernicus Sentinel/DEM data (© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COP-DEM-30 license)",
       "redistributableInPublicBuild": false,
-      "accessStatus": "not_acquired",
-      "localRawPath": null,
-      "byteSize": null,
-      "sha256": null,
-      "notes": "30 m DSM provides broad relief only — NOT ground-model or archaeological survey precision."
+      "accessStatus": "acquired_private",
+      "localRawPath": "research/sources/raw/E16_Copernicus_GLO30_N37_E027.tif",
+      "byteSize": 34497652,
+      "sha256": "3aecaa74d2db4489b5207f2e37c57e533fa986ceb023090051a8ac9de0c143f8",
+      "notes": "30 m DSM provides broad relief & coastal silhouette only — NOT ground-model or archaeological survey precision. Raw GeoTIFF kept private in gitignored raw/ folder; compact derived height grids used at runtime with COP-DEM-30 attribution."
     },
     {
       "id": "E17",

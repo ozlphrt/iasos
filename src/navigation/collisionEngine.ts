@@ -206,11 +206,11 @@ export function stepKinematicCapsule(
   let nextX = state.x + (fwd.x * moveF + rgt.x * moveR) * speed * dt;
   let nextZ = state.z + (fwd.z * moveF + rgt.z * moveR) * speed * dt;
 
-  // World safe perimeter clamp
-  const boundMinX = -225;
-  const boundMaxX = 185;
-  const boundMinZ = -225;
-  const boundMaxZ = 220;
+  // World safe perimeter clamp (Copernicus GLO-30 near bounds)
+  const boundMinX = -380;
+  const boundMaxX = 380;
+  const boundMinZ = -320;
+  const boundMaxZ = 620;
   if (nextX < boundMinX || nextX > boundMaxX || nextZ < boundMinZ || nextZ > boundMaxZ) {
     nextX = Math.max(boundMinX, Math.min(boundMaxX, nextX));
     nextZ = Math.max(boundMinZ, Math.min(boundMaxZ, nextZ));

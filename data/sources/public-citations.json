@@ -151,13 +151,13 @@
   },
   {
     "id": "E16",
-    "title": "Copernicus DEM GLO-30 / GLO-90 Digital Surface Model",
-    "authorsOrInstitution": "Copernicus Data Space Ecosystem / ESA",
-    "year": null,
+    "title": "Copernicus DEM GLO-30 Digital Surface Model (N37_00_E027_00)",
+    "authorsOrInstitution": "Copernicus Data Space Ecosystem / ESA / DLR / Airbus",
+    "year": 2023,
     "urlOrRef": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
-    "pageOrFigure": "Portal verified; AOI tile not yet downloaded",
-    "rightsCredit": "COP-DEM-30 license with attribution",
-    "accessStatus": "not_acquired"
+    "pageOrFigure": "30 m DSM tile N37_00_E027_00 (derived fallback relief grids)",
+    "rightsCredit": "© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 (COP-DEM-30 license)",
+    "accessStatus": "acquired_private"
   },
   {
     "id": "E17",

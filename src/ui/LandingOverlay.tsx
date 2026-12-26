@@ -16,10 +16,10 @@ export function LandingOverlay() {
         <p className="landing-subtitle">Evidence-based historical reconstruction</p>
 
         <div className="provisional-banner" role="status">
-          <strong>Provisional georeferencing; not survey accurate.</strong>{' '}
-          Peninsula relief qualitatively follows Masturzo 2013 (E03 Fig. 1); Bouleuterion
-          ground dimensions match E02 Table 1 (k = 25.644 m). Raw 2021 photogrammetry
-          and laser scan files have not yet been obtained.
+          <strong>Fallback 30 m DEM (Copernicus GLO-30, E16); broad relief only.</strong>{' '}
+          Real peninsula silhouette, 53.94 m Acropolis ridge, and Güllük Gulf horizon are
+          projected to EPSG:32635 (UTM 35N). Bouleuterion ground dimensions match E02 Table 1
+          (k = 25.644 m). Street-scale 2021 photogrammetry (E09) has not yet been obtained.
         </div>
 
         <p className="landing-copy">

@@ -23,7 +23,7 @@
       { "x": 24, "z": 24 },
       { "x": -24, "z": 24 }
     ],
-    "baseElevationMeters": 3.0,
+    "baseElevationMeters": 4.5,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "B",
@@ -107,7 +107,7 @@
       { "x": 12.822, "z": 46.5 },
       { "x": -12.822, "z": 46.5 }
     ],
-    "baseElevationMeters": 3.15,
+    "baseElevationMeters": 4.65,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "B",
@@ -322,7 +322,7 @@
       { "x": 10, "z": 80 },
       { "x": -22, "z": 80 }
     ],
-    "baseElevationMeters": 3.4,
+    "baseElevationMeters": 4.9,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "B",
@@ -379,9 +379,9 @@
       "includes150CE": true,
       "datingNote": "Substantial seating survived into the Roman period; exact stage wall elevation at 150 CE unresolved."
     },
-    "center": { "x": 48, "z": 68 },
+    "center": { "x": 175, "z": 280 },
     "footprintPolygon": null,
-    "baseElevationMeters": 14.0,
+    "baseElevationMeters": 27.0,
     "orientationDeg": 90,
     "attributeConfidence": {
       "position": "B",
@@ -494,7 +494,7 @@
       "includes150CE": true,
       "datingNote": "Later rebuild arches excluded from 150 CE."
     },
-    "center": { "x": 66, "z": 28 },
+    "center": { "x": 205, "z": 34 },
     "footprintPolygon": null,
     "baseElevationMeters": 4.2,
     "orientationDeg": 90,
@@ -544,9 +544,9 @@
       "includes150CE": true,
       "datingNote": "Domestic terraces occupied across Roman period; individual house phases vary."
     },
-    "center": { "x": 62, "z": 106 },
+    "center": { "x": 156, "z": 186 },
     "footprintPolygon": null,
-    "baseElevationMeters": 11.0,
+    "baseElevationMeters": 18.0,
     "orientationDeg": 15,
     "attributeConfidence": {
       "position": "C",
@@ -594,12 +594,12 @@
       "includes150CE": true,
       "datingNote": "Conditionally included per D06 because E12's broad 2nd c. CE date does not verify exact state at 150 CE."
     },
-    "center": { "x": -12, "z": 134 },
+    "center": { "x": 34, "z": 160 },
     "footprintPolygon": [
-      { "x": -22, "z": 124 },
-      { "x": -2, "z": 124 },
-      { "x": -2, "z": 144 },
-      { "x": -22, "z": 144 }
+      { "x": 24, "z": 150 },
+      { "x": 44, "z": 150 },
+      { "x": 44, "z": 170 },
+      { "x": 24, "z": 170 }
     ],
     "baseElevationMeters": 14.0,
     "orientationDeg": 0,
@@ -749,9 +749,9 @@
       "includes150CE": true,
       "datingNote": "Long-lived sanctuary at southern end of peninsula (E10 p. 2)."
     },
-    "center": { "x": 8, "z": 182 },
+    "center": { "x": 62, "z": 540 },
     "footprintPolygon": null,
-    "baseElevationMeters": 9.0,
+    "baseElevationMeters": 25.1,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "C",
@@ -799,9 +799,9 @@
       "includes150CE": true,
       "datingNote": "Present-day hilltop castle/kastron is post-Roman and shown only in Evidence mode."
     },
-    "center": { "x": 16, "z": 110 },
+    "center": { "x": 48, "z": 342 },
     "footprintPolygon": null,
-    "baseElevationMeters": 48.0,
+    "baseElevationMeters": 53.94,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "B",
@@ -849,7 +849,7 @@
       "includes150CE": true,
       "datingNote": "E11 dates western harbour traces to Early Imperial/Agora level and the standing tower to 12th–13th c. CE."
     },
-    "center": { "x": -92, "z": 68 },
+    "center": { "x": -160, "z": 260 },
     "footprintPolygon": null,
     "baseElevationMeters": 0.0,
     "orientationDeg": 0,
@@ -945,7 +945,7 @@
       "includes150CE": true,
       "datingNote": "Broad natural anchorage with few surviving quay remains (E11 p. 159)."
     },
-    "center": { "x": 124, "z": 16 },
+    "center": { "x": 340, "z": 120 },
     "footprintPolygon": null,
     "baseElevationMeters": 0.0,
     "orientationDeg": 90,
@@ -995,14 +995,14 @@
       "includes150CE": true,
       "datingNote": "Conditionally included per D06 pending exact chronological evidence."
     },
-    "center": { "x": -38, "z": -162 },
+    "center": { "x": -60, "z": -180 },
     "footprintPolygon": [
-      { "x": -58, "z": -186 },
-      { "x": -18, "z": -186 },
-      { "x": -18, "z": -138 },
-      { "x": -58, "z": -138 }
+      { "x": -80, "z": -204 },
+      { "x": -40, "z": -204 },
+      { "x": -40, "z": -156 },
+      { "x": -80, "z": -156 }
     ],
-    "baseElevationMeters": 4.0,
+    "baseElevationMeters": 2.4,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "B",
@@ -1053,7 +1053,7 @@
       "includes150CE": true,
       "datingNote": "Documented fragment north of Iasos (E15); exact route toward isthmus uncertain."
     },
-    "center": { "x": -14, "z": -196 },
+    "center": { "x": -40, "z": -240 },
     "footprintPolygon": null,
     "baseElevationMeters": 5.0,
     "orientationDeg": 0,

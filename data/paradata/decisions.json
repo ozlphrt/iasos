@@ -85,5 +85,20 @@
     "author": "Project Spec & Technical Director",
     "sourceIds": ["E10", "E12", "E15"],
     "reconsiderIf": "Stratigraphic dating refines completion dates relative to 150 CE."
+  },
+  {
+    "id": "D07",
+    "date": "2026-12-26",
+    "affectedFeatures": ["terrain", "acropolis-ridge", "theatre", "harbour-west", "harbour-east"],
+    "competingInterpretations": [
+      "Hand-authored qualitative peninsula prototype",
+      "Copernicus GLO-30 30 m DSM fallback (EPSG:32635)",
+      "2021 105-ha photogrammetric DTM/orthophoto (not yet acquired)"
+    ],
+    "selectedChoice": "Upgrade to Copernicus GLO-30 (E16) fallback terrain with localized analytic monument pads",
+    "reason": "Replaces synthetic peninsula with real satellite-derived Güllük Gulf coastline, 53.94 m Acropolis ridge, and Grion/Paşalı Dağı horizon. Explicitly marked 30 m DSM fallback, NOT survey-grade.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E16"],
+    "reconsiderIf": "Authorized 2021 photogrammetric DTM/GIS files (E09) are obtained."
   }
 ]

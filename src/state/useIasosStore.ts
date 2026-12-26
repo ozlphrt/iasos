@@ -87,6 +87,7 @@ export interface IasosState {
   qualityPreset: QualityPreset;
   showMap: boolean;
   showSettings: boolean;
+  showDevOverlay: boolean;
   selectedFeatureId: string | null;
   hoveredFeatureId: string | null;
   pointerLocked: boolean;
@@ -109,6 +110,8 @@ export interface IasosState {
   setQualityPreset: (preset: QualityPreset) => void;
   setShowMap: (open: boolean) => void;
   setShowSettings: (open: boolean) => void;
+  setShowDevOverlay: (open: boolean) => void;
+  jumpToValidationShot: (shot: 'A' | 'B' | 'C' | 'D' | 'E' | 'F') => void;
   selectFeature: (id: string | null) => void;
   setHoveredFeature: (id: string | null) => void;
   setPointerLocked: (locked: boolean) => void;
@@ -133,6 +136,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   qualityPreset: 'balanced',
   showMap: false,
   showSettings: false,
+  showDevOverlay: false,
   selectedFeatureId: null,
   hoveredFeatureId: null,
   pointerLocked: false,
@@ -190,6 +194,35 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   setShowMap: (open) => set({ showMap: open, pointerLocked: open ? false : get().pointerLocked }),
   setShowSettings: (open) =>
     set({ showSettings: open, pointerLocked: open ? false : get().pointerLocked }),
+  setShowDevOverlay: (open) => set({ showDevOverlay: open }),
+  jumpToValidationShot: (shot) => {
+    const shots: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F', { label: string; x: number; z: number; yawDeg: number; pitchDeg: number }> = {
+      A: { label: 'Shot A — Agora North Entry', x: 0, z: -20, yawDeg: 180, pitchDeg: -2 },
+      B: { label: 'Shot B — Shaded Colonnade Looking Out', x: -20.2, z: 4, yawDeg: 62, pitchDeg: -1 },
+      C: { label: 'Shot C — Bouleuterion Interior (E02)', x: -1.5, z: 33.8, yawDeg: 170, pitchDeg: 8 },
+      D: { label: 'Shot D — Eastern Terrace Slope', x: 140, z: 165, yawDeg: 155, pitchDeg: -4 },
+      E: { label: 'Shot E — Theatre Hillside Overlook', x: 225, z: 280, yawDeg: 75, pitchDeg: -6 },
+      F: { label: 'Shot F — Western Harbour Quay', x: -122, z: 140, yawDeg: 220, pitchDeg: -3 },
+    };
+    const s = shots[shot];
+    const gy = sampleTerrainHeight(s.x, s.z);
+    set((state) => ({
+      started: true,
+      cameraMode: 'walk',
+      showMap: false,
+      poseVersion: state.poseVersion + 1,
+      blockedCue: null,
+      playerPose: {
+        x: s.x,
+        y: Math.max(0.35, gy),
+        z: s.z,
+        yawDeg: s.yawDeg,
+        pitchDeg: s.pitchDeg,
+        district: inferDistrictAt(s.x, s.z),
+      },
+      recoveryNotice: s.label,
+    }));
+  },
   selectFeature: (id) =>
     set({
       selectedFeatureId: id,

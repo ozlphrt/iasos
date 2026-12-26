@@ -45,12 +45,16 @@ describe('Dataset integrity & provenance gates (DATA-01..07, SEC-01)', () => {
     expect(errors.some((e) => e.rule === 'DATA-01' && e.severity === 'error')).toBe(true);
   });
 
-  it('DATA-02: keeps unresolved spatial origin as explicit null (never 0)', () => {
+  it('DATA-02: calibrated_fallback spatial ref records real EPSG:32635 origin and 30 m native resolution', () => {
     const bundle = loadBundle();
-    expect(bundle.spatialRef.status).toBe('provisional_prototype');
-    expect(bundle.spatialRef.originEasting).toBeNull();
-    expect(bundle.spatialRef.originNorthing).toBeNull();
-    expect(bundle.spatialRef.originElevation).toBeNull();
+    expect(bundle.spatialRef.status).toBe('calibrated_fallback');
+    expect(bundle.spatialRef.projectedCrs).toContain('EPSG:32635');
+    expect(bundle.spatialRef.originEasting).toBeCloseTo(551877.56, 2);
+    expect(bundle.spatialRef.originNorthing).toBeCloseTo(4126083.8, 2);
+    expect(bundle.spatialRef.originElevation).toBeCloseTo(5.44, 2);
+    expect(bundle.spatialRef.sourceResolutionMeters).toBe(30);
+    // Horizontal RMSE remains explicit null until independent survey checkpoints exist
+    expect(bundle.spatialRef.horizontalRmseMeters).toBeNull();
   });
 
   it('DATA-03: excludes post-150 CE features from roman_150ce layer', () => {

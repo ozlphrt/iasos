@@ -623,6 +623,48 @@ body,
   touch-action: none;
 }
 
+.profile-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.profile-title {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.profile-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.dem-credit {
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.shot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.shot-btn {
+  min-height: 34px;
+  background: rgba(217, 155, 67, 0.16);
+  border: 1px solid rgba(217, 155, 67, 0.45);
+  color: #ffe3b0;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.shot-btn:hover {
+  background: rgba(217, 155, 67, 0.3);
+}
+
 @media (max-width: 780px) {
   .map-body {
     grid-template-columns: 1fr;

@@ -37,31 +37,28 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
     expect(headingDegFromVector(0, -1)).toBeCloseTo(0, 5);
     expect(headingDegFromVector(0, 1)).toBeCloseTo(180, 5);
 
-    // Uncalibrated provisional ref returns null explicitly
-    expect(
-      projectedToLocal(
-        { easting: 550000, northing: 4120000, elevation: 10 },
-        spatialRefJson as SpatialReference
-      )
-    ).toBeNull();
+    // Real EPSG:32635 calibrated_fallback ref round-trips cleanly within 1e-5 m
+    const ref = spatialRefJson as SpatialReference;
+    const orig = { easting: 551890.38, northing: 4126055.8, elevation: 8.59 };
+    const local = projectedToLocal(orig, ref)!;
+    expect(local.x).toBeCloseTo(12.82, 2);
+    expect(local.z).toBeCloseTo(28.0, 2);
+    expect(local.y).toBeCloseTo(3.15, 2);
 
-    // Calibrated synthetic ref round-trips within 1e-6 m
-    const calibratedRef: SpatialReference = {
-      ...(spatialRefJson as SpatialReference),
-      originEasting: 552000,
-      originNorthing: 4125000,
-      originElevation: 3.0,
-    };
-    const orig = { easting: 552012.345, northing: 4124972.125, elevation: 6.15 };
-    const local = projectedToLocal(orig, calibratedRef)!;
-    expect(local.x).toBeCloseTo(12.345, 5);
-    expect(local.z).toBeCloseTo(27.875, 5);
-    expect(local.y).toBeCloseTo(3.15, 5);
-
-    const back = localToProjected(local, calibratedRef)!;
+    const back = localToProjected(local, ref)!;
     expect(back.easting).toBeCloseTo(orig.easting, 5);
     expect(back.northing).toBeCloseTo(orig.northing, 5);
     expect(back.elevation).toBeCloseTo(orig.elevation, 5);
+
+    // Explicitly returns null if origin fields are missing
+    expect(
+      projectedToLocal(orig, {
+        ...ref,
+        originEasting: null,
+        originNorthing: null,
+        originElevation: null,
+      })
+    ).toBeNull();
   });
 
   it('GEO-03: keeps all approved walking waypoints safely above sea level & harbour basins submerged', () => {
@@ -69,18 +66,19 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
       const y = sampleTerrainHeight(wp.position.x, wp.position.z);
       expect(y, `${wp.id} must be dry above sea`).toBeGreaterThan(SEA_LEVEL_Y + 0.5);
     }
-    // Western harbour center and eastern harbour open sea are submerged
-    expect(sampleTerrainHeight(-92, 84)).toBeLessThan(SEA_LEVEL_Y);
-    expect(sampleTerrainHeight(152, 22)).toBeLessThan(SEA_LEVEL_Y);
-    // Acropolis ridge rises meaningfully above civic Agora
-    expect(sampleTerrainHeight(16, 110)).toBeGreaterThan(sampleTerrainHeight(0, 0) + 30);
+    // Real GLO-30 Western & Eastern Harbour basins are submerged
+    expect(sampleTerrainHeight(-160, 260)).toBeLessThan(SEA_LEVEL_Y);
+    expect(sampleTerrainHeight(340, 120)).toBeLessThan(SEA_LEVEL_Y);
+    // Real GLO-30 Acropolis summit (53.94 m) rises sharply above Agora civic saddle (4.5 m)
+    expect(sampleTerrainHeight(48, 342)).toBeGreaterThan(sampleTerrainHeight(0, 0) + 45);
   });
 
-  it('GEO-04: matches E02 Bouleuterion measured endpoints k, a, e, j within 0.001 m', () => {
+  it('GEO-04: matches E02 Bouleuterion measured endpoints k, a, c, e, j within 0.001 m', () => {
     const pairs = getBouleuterionMeasurementEndpoints();
     const expectedMap: Record<string, number> = {
       k: 25.644,
       a: 1.614,
+      c: 1.516,
       e: 2.798,
       j: 11.051,
     };

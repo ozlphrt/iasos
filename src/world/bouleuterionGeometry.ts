@@ -13,20 +13,23 @@ import type { BoxCollider } from '../navigation/collisionEngine.ts';
  */
 
 export const BOULEUTERION_METRICS = {
-  baseY: 3.15,
+  baseY: 4.65,
   facadeZ: 28.0,
   backZ: 46.5, // depth = 18.5 m (provisional envelope matching Fig. 4 aspect ratio)
   facadeWidthK: 25.644, // E02 Table 1 marker 'k' (photogrammetry)
   facadeWidthKLaser: 25.662, // E02 Table 1 marker 'k' (laser)
   doorWidthA: 1.614, // E02 Table 1 marker 'a' (NE entrance opening)
   doorCenterX: -6.0, // offset inside NE facade aligned with wp-bouleuterion-door
+  nicheWidthC: 1.516, // E02 Table 1 marker 'c' (NE wall niche)
+  nicheCenterX: 6.5,
   orchestraFlatSpanE: 2.798, // E02 Table 1 marker 'e'
   orchestraZ: 34.4,
   nwWallSpanJ: 11.051, // E02 Table 1 marker 'j'
+  klimaxStepF: 0.295, // E02 Table 1 marker 'f' (first step of klimax)
   wallThickness: 0.78,
   lowerWallHeight: 1.55, // surviving shell proxy (A/B)
   upperWallHeight: 5.4, // reconstructed upper wall above lower shell (C)
-  roofPeakY: 3.15 + 1.55 + 5.4 + 2.3, // conjectural timber truss peak (D)
+  roofPeakY: 4.65 + 1.55 + 5.4 + 2.3, // conjectural timber truss peak (D)
   caveaRadiusInner: 3.2,
   caveaRadiusOuter: 9.8,
   caveaTiers: 9,
@@ -46,6 +49,7 @@ export function getBouleuterionMeasurementEndpoints(): MeasurementEndpointPair[]
   const halfK = m.facadeWidthK / 2;
   const halfA = m.doorWidthA / 2;
   const halfE = m.orchestraFlatSpanE / 2;
+  const halfC = m.nicheWidthC / 2;
   const y = m.baseY;
 
   return [
@@ -60,6 +64,12 @@ export function getBouleuterionMeasurementEndpoints(): MeasurementEndpointPair[]
       expectedMeters: m.doorWidthA,
       start: { x: m.doorCenterX - halfA, y, z: m.facadeZ },
       end: { x: m.doorCenterX + halfA, y, z: m.facadeZ },
+    },
+    {
+      marker: 'c',
+      expectedMeters: m.nicheWidthC,
+      start: { x: m.nicheCenterX - halfC, y, z: m.facadeZ },
+      end: { x: m.nicheCenterX + halfC, y, z: m.facadeZ },
     },
     {
       marker: 'e',

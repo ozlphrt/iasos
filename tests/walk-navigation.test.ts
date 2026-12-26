@@ -164,11 +164,11 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
     );
     expect(kept.relocatedTo).toBeNull();
 
-    // If somehow placed inside a wall or underwater, relocate to safe waypoint
+    // If somehow placed inside Western Harbour water, relocate to safe dry waypoint
     const badPos: PlayerState = {
       ...validPos,
-      x: -92,
-      z: 84, // inside Western Harbour water
+      x: -160,
+      z: 260, // inside real GLO-30 Western Harbour water
     };
     const recovered = resolveSafePositionAfterLayerSwap(
       badPos,

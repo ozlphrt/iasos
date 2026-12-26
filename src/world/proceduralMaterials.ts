@@ -4,17 +4,19 @@ import { getConfidenceMeta } from '../data/schemas.ts';
 import { createSeededRandom } from './coordinates.ts';
 
 /**
- * Deterministic procedural PBR material library for Iasos ~150 CE.
- * Follows docs/IASOS_VISUAL_DIRECTION.md:
- *   - Base color / albedo textures in sRGB
- *   - Normal and roughness maps in Linear color space
- *   - No pure spotless white fantasy marble; weathered but inhabited stone & plaster
- *   - Accessible color + hatched/striped pattern overlays for Confidence mode (A–D)
+ * M3 Art-Quality Deterministic Procedural PBR Material Library for Iasos ~150 CE.
+ * Applies Core techniques from docs/IASOS_VISUAL_DIRECTION.md:
+ *   - Beveling / mortar relief via Sobel tangent-space normal maps (linear)
+ *   - Procedural noise & textures (512px cached once, never rebuilt per frame)
+ *   - Roughness maps distinguishing satin marble, matte limestone, cedar & clay
+ *   - Proper color spaces: albedo sRGB, normal/roughness linear (NoColorSpace)
+ *   - Subtle contact-AO decal material for grounding column bases & thresholds
  */
 
 export interface MaterialKit {
   limestoneWall: THREE.MeshStandardMaterial;
   limestoneDark: THREE.MeshStandardMaterial;
+  limestoneTrim: THREE.MeshStandardMaterial;
   agoraMarblePaving: THREE.MeshStandardMaterial;
   agoraMarbleColumn: THREE.MeshStandardMaterial;
   polychromeAccentMarble: THREE.MeshStandardMaterial;
@@ -22,17 +24,22 @@ export interface MaterialKit {
   plasterOchre: THREE.MeshStandardMaterial;
   terracottaRoof: THREE.MeshStandardMaterial;
   timberDark: THREE.MeshStandardMaterial;
+  bronzeHardware: THREE.MeshStandardMaterial;
+  linenCanopy: THREE.MeshStandardMaterial;
   stoneRoad: THREE.MeshStandardMaterial;
   theatreStone: THREE.MeshStandardMaterial;
   quayStone: THREE.MeshStandardMaterial;
+  terrainDetail: THREE.MeshStandardMaterial;
   foliageCanopy: THREE.MeshStandardMaterial;
+  foliageCypress: THREE.MeshStandardMaterial;
   foliageTrunk: THREE.MeshStandardMaterial;
+  contactAo: THREE.MeshBasicMaterial;
   evidenceWire: THREE.MeshBasicMaterial;
   confidenceMaterials: Record<'A' | 'B' | 'C' | 'D' | 'null', THREE.MeshStandardMaterial>;
   dispose: () => void;
 }
 
-function makeCanvas(size = 256): [HTMLCanvasElement, CanvasRenderingContext2D] {
+function makeCanvas(size = 512): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -56,27 +63,74 @@ function finalizeTexture(
   return tex;
 }
 
-function createAshlarTextures(
+/** Converts a grayscale height canvas into a proper OpenGL tangent-space Normal Map canvas. */
+function heightToNormalCanvas(heightCanvas: HTMLCanvasElement, strength = 2.6): HTMLCanvasElement {
+  const w = heightCanvas.width;
+  const h = heightCanvas.height;
+  const hCtx = heightCanvas.getContext('2d')!;
+  const src = hCtx.getImageData(0, 0, w, h).data;
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = w;
+  outCanvas.height = h;
+  const oCtx = outCanvas.getContext('2d')!;
+  const dst = oCtx.createImageData(w, h);
+
+  const sample = (x: number, y: number) => {
+    const wx = ((x % w) + w) % w;
+    const wy = ((y % h) + h) % h;
+    return src[(wy * w + wx) * 4] / 255;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      // 3x3 Sobel filter
+      const tl = sample(x - 1, y - 1);
+      const t = sample(x, y - 1);
+      const tr = sample(x + 1, y - 1);
+      const l = sample(x - 1, y);
+      const r = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1);
+      const b = sample(x, y + 1);
+      const br = sample(x + 1, y + 1);
+
+      const dx = (tr + 2 * r + br) - (tl + 2 * l + bl);
+      const dy = (bl + 2 * b + br) - (tl + 2 * t + tr);
+      const dz = 1.0 / strength;
+
+      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const idx = (y * w + x) * 4;
+      dst.data[idx] = Math.round(((-dx * invLen) * 0.5 + 0.5) * 255);
+      dst.data[idx + 1] = Math.round(((dy * invLen) * 0.5 + 0.5) * 255);
+      dst.data[idx + 2] = Math.round(((dz * invLen) * 0.5 + 0.5) * 255);
+      dst.data[idx + 3] = 255;
+    }
+  }
+  oCtx.putImageData(dst, 0, 0);
+  return outCanvas;
+}
+
+function createAshlarKit(
   seed: number,
   baseHex: string,
   mortarHex: string,
-  rows = 6,
-  cols = 3,
-  repeatX = 2,
-  repeatY = 1
+  rows: number,
+  cols: number,
+  repeatX: number,
+  repeatY: number
 ) {
-  const size = 256;
+  const size = 512;
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
-  const [cBump, ctxB] = makeCanvas(size);
+  const [cHeight, ctxH] = makeCanvas(size);
 
   ctxA.fillStyle = mortarHex;
   ctxA.fillRect(0, 0, size, size);
-  ctxR.fillStyle = '#e5e5e5'; // rough mortar
+  ctxR.fillStyle = '#ebebeb';
   ctxR.fillRect(0, 0, size, size);
-  ctxB.fillStyle = '#303030'; // recessed mortar
-  ctxB.fillRect(0, 0, size, size);
+  ctxH.fillStyle = '#181818';
+  ctxH.fillRect(0, 0, size, size);
 
   const baseCol = new THREE.Color(baseHex);
   const rh = size / rows;
@@ -87,25 +141,32 @@ function createAshlarTextures(
     for (let c = -1; c <= cols; c++) {
       const x = c * cw + offset;
       const y = r * rh;
-      const tint = (rand() - 0.5) * 0.1;
-      const bc = baseCol.clone().offsetHSL((rand() - 0.5) * 0.015, (rand() - 0.5) * 0.04, tint);
+      const bc = baseCol
+        .clone()
+        .offsetHSL((rand() - 0.5) * 0.015, (rand() - 0.5) * 0.05, (rand() - 0.5) * 0.09);
+
+      // Slight beveled block edge inside heightmap
+      ctxH.fillStyle = '#a0a0a0';
+      ctxH.fillRect(x + 2, y + 2, cw - 4, rh - 4);
+      const bv = Math.floor(205 + rand() * 35);
+      ctxH.fillStyle = `rgb(${bv},${bv},${bv})`;
+      ctxH.fillRect(x + 5, y + 5, cw - 10, rh - 10);
+
       ctxA.fillStyle = `#${bc.getHexString()}`;
-      ctxA.fillRect(x + 2, y + 2, cw - 4, rh - 4);
+      ctxA.fillRect(x + 3, y + 3, cw - 6, rh - 6);
 
-      const rough = Math.floor(175 + rand() * 50);
+      const rough = Math.floor(178 + rand() * 52);
       ctxR.fillStyle = `rgb(${rough},${rough},${rough})`;
-      ctxR.fillRect(x + 2, y + 2, cw - 4, rh - 4);
+      ctxR.fillRect(x + 3, y + 3, cw - 6, rh - 6);
 
-      const bVal = Math.floor(185 + rand() * 45);
-      ctxB.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
-      ctxB.fillRect(x + 2, y + 2, cw - 4, rh - 4);
-
-      // subtle surface weathering flecks
-      for (let k = 0; k < 18; k++) {
-        const px = x + 3 + rand() * (cw - 6);
-        const py = y + 3 + rand() * (rh - 6);
-        ctxA.fillStyle = rand() > 0.5 ? 'rgba(60,50,40,0.08)' : 'rgba(255,248,235,0.07)';
-        ctxA.fillRect(px, py, 2 + rand() * 5, 1 + rand() * 3);
+      // Tooling chisels & subtle weathering streaks
+      for (let k = 0; k < 34; k++) {
+        const px = x + 6 + rand() * (cw - 12);
+        const py = y + 6 + rand() * (rh - 12);
+        ctxA.fillStyle = rand() > 0.5 ? 'rgba(65,52,38,0.08)' : 'rgba(255,248,232,0.06)';
+        ctxA.fillRect(px, py, 2 + rand() * 8, 1 + rand() * 4);
+        ctxH.fillStyle = rand() > 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)';
+        ctxH.fillRect(px, py, 2 + rand() * 5, 2 + rand() * 3);
       }
     }
   }
@@ -113,102 +174,205 @@ function createAshlarTextures(
   return {
     map: finalizeTexture(cAlb, true, repeatX, repeatY),
     roughnessMap: finalizeTexture(cRough, false, repeatX, repeatY),
-    bumpMap: finalizeTexture(cBump, false, repeatX, repeatY),
+    normalMap: finalizeTexture(heightToNormalCanvas(cHeight, 2.8), false, repeatX, repeatY),
   };
 }
 
-function createMarblePavingTextures(seed: number, repeat = 6) {
-  const size = 256;
+function createMarblePavingKit(seed: number, repeat = 8) {
+  const size = 512;
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
-  const [cBump, ctxB] = makeCanvas(size);
+  const [cHeight, ctxH] = makeCanvas(size);
 
-  ctxA.fillStyle = '#8b8173';
+  ctxA.fillStyle = '#8b8071';
   ctxA.fillRect(0, 0, size, size);
-  ctxR.fillStyle = '#d4d4d4';
+  ctxR.fillStyle = '#dcdcdc';
   ctxR.fillRect(0, 0, size, size);
-  ctxB.fillStyle = '#404040';
-  ctxB.fillRect(0, 0, size, size);
+  ctxH.fillStyle = '#202020';
+  ctxH.fillRect(0, 0, size, size);
 
   const tiles = 4;
   const s = size / tiles;
-  const palette = ['#ddd5c7', '#cfc5b4', '#c9bdb0', '#d6c8bc', '#c4bbb0'];
+  // Subtle warm ivory, pale grey & marmor Iassense rose-toned accents (C - E04 pending full text)
+  const palette = ['#ddd5c7', '#d2c7b6', '#cbbfb2', '#d7c8bd', '#c7bdb2', '#d4c3b8'];
 
   for (let r = 0; r < tiles; r++) {
     for (let c = 0; c < tiles; c++) {
-      const col = palette[Math.floor(rand() * palette.length)];
-      ctxA.fillStyle = col;
+      ctxA.fillStyle = palette[Math.floor(rand() * palette.length)];
       ctxA.fillRect(c * s + 2, r * s + 2, s - 4, s - 4);
 
-      // subtle marble veins (original artistic interpretation per E04)
-      ctxA.strokeStyle = 'rgba(135, 118, 108, 0.22)';
-      ctxA.lineWidth = 1.2;
-      ctxA.beginPath();
-      ctxA.moveTo(c * s + 3, r * s + rand() * s);
-      ctxA.quadraticCurveTo(
-        c * s + s * 0.5,
-        r * s + rand() * s,
-        c * s + s - 3,
-        r * s + rand() * s
-      );
-      ctxA.stroke();
+      ctxH.fillStyle = '#b4b4b4';
+      ctxH.fillRect(c * s + 2, r * s + 2, s - 4, s - 4);
+      ctxH.fillStyle = '#e8e8e8';
+      ctxH.fillRect(c * s + 5, r * s + 5, s - 10, s - 10);
 
-      const rv = Math.floor(110 + rand() * 55); // gently polished foot-worn marble
+      // Gentle veined stone figure
+      for (let v = 0; v < 2; v++) {
+        ctxA.strokeStyle = v === 0 ? 'rgba(130, 112, 102, 0.22)' : 'rgba(165, 118, 108, 0.14)';
+        ctxA.lineWidth = 1.6;
+        ctxA.beginPath();
+        ctxA.moveTo(c * s + 4, r * s + rand() * s);
+        ctxA.bezierCurveTo(
+          c * s + s * 0.3,
+          r * s + rand() * s,
+          c * s + s * 0.7,
+          r * s + rand() * s,
+          c * s + s - 4,
+          r * s + rand() * s
+        );
+        ctxA.stroke();
+      }
+
+      const rv = Math.floor(108 + rand() * 52); // foot-worn satin marble
       ctxR.fillStyle = `rgb(${rv},${rv},${rv})`;
       ctxR.fillRect(c * s + 2, r * s + 2, s - 4, s - 4);
-
-      ctxB.fillStyle = '#d8d8d8';
-      ctxB.fillRect(c * s + 2, r * s + 2, s - 4, s - 4);
     }
   }
 
   return {
     map: finalizeTexture(cAlb, true, repeat, repeat),
     roughnessMap: finalizeTexture(cRough, false, repeat, repeat),
-    bumpMap: finalizeTexture(cBump, false, repeat, repeat),
+    normalMap: finalizeTexture(heightToNormalCanvas(cHeight, 2.0), false, repeat, repeat),
   };
 }
 
-function createTerracottaTextures(seed: number, repeatX = 6, repeatY = 2) {
+/** 20-flute vertical marble column normal & subtle drum joint albedo. */
+function createFlutedColumnKit() {
   const size = 256;
+  const [cAlb, ctxA] = makeCanvas(size);
+  const [cHeight, ctxH] = makeCanvas(size);
+
+  ctxA.fillStyle = '#dfd7c8';
+  ctxA.fillRect(0, 0, size, size);
+
+  const flutes = 20;
+  const fw = size / flutes;
+  for (let i = 0; i < flutes; i++) {
+    const g = ctxH.createLinearGradient(i * fw, 0, (i + 1) * fw, 0);
+    g.addColorStop(0.0, '#f2f2f2'); // sharp arris
+    g.addColorStop(0.14, '#707070');
+    g.addColorStop(0.5, '#383838'); // deep flute channel
+    g.addColorStop(0.86, '#707070');
+    g.addColorStop(1.0, '#f2f2f2');
+    ctxH.fillStyle = g;
+    ctxH.fillRect(i * fw, 0, fw, size);
+
+    ctxA.fillStyle = 'rgba(120,108,92,0.09)';
+    ctxA.fillRect(i * fw + fw * 0.35, 0, fw * 0.3, size);
+  }
+
+  // Subtle horizontal column drum seams
+  for (const dy of [64, 128, 192]) {
+    ctxA.fillStyle = 'rgba(92,80,68,0.22)';
+    ctxA.fillRect(0, dy, size, 2);
+    ctxH.fillStyle = '#202020';
+    ctxH.fillRect(0, dy, size, 2);
+  }
+
+  return {
+    map: finalizeTexture(cAlb, true, 1, 1),
+    normalMap: finalizeTexture(heightToNormalCanvas(cHeight, 3.2), false, 1, 1),
+  };
+}
+
+function createTerracottaKit(seed: number, repeatX = 8, repeatY = 2) {
+  const size = 512;
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
-  const [cBump, ctxB] = makeCanvas(size);
+  const [cHeight, ctxH] = makeCanvas(size);
 
-  const cols = 8;
+  const cols = 10;
   const w = size / cols;
   for (let i = 0; i < cols; i++) {
-    const shade = (rand() - 0.5) * 20;
-    const r = Math.min(255, Math.max(0, 168 + shade));
-    const g = Math.min(255, Math.max(0, 88 + shade * 0.6));
+    const shade = (rand() - 0.5) * 26;
+    const r = Math.min(255, Math.max(0, 174 + shade));
+    const g = Math.min(255, Math.max(0, 91 + shade * 0.6));
     const b = Math.min(255, Math.max(0, 58 + shade * 0.4));
     ctxA.fillStyle = `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
     ctxA.fillRect(i * w, 0, w, size);
 
-    ctxA.fillStyle = 'rgba(40,18,10,0.28)';
-    ctxA.fillRect(i * w, 0, 3, size);
+    // Imbrex curved cover ridge highlight + shadow valley
+    const hg = ctxH.createLinearGradient(i * w, 0, (i + 1) * w, 0);
+    hg.addColorStop(0.0, '#383838');
+    hg.addColorStop(0.28, '#e8e8e8');
+    hg.addColorStop(0.56, '#383838');
+    hg.addColorStop(1.0, '#787878');
+    ctxH.fillStyle = hg;
+    ctxH.fillRect(i * w, 0, w, size);
 
-    // horizontal overlap lines
-    for (let y = 0; y < size; y += 64) {
-      ctxA.fillStyle = 'rgba(30,15,10,0.22)';
-      ctxA.fillRect(i * w, y, w, 3);
-      ctxB.fillStyle = '#505050';
-      ctxB.fillRect(i * w, y, w, 4);
+    ctxA.fillStyle = 'rgba(42,18,8,0.28)';
+    ctxA.fillRect(i * w, 0, 4, size);
+
+    // Tegula horizontal overlap lines
+    for (let y = 0; y < size; y += 85) {
+      ctxA.fillStyle = 'rgba(30,14,8,0.24)';
+      ctxA.fillRect(i * w, y, w, 4);
+      ctxH.fillStyle = '#242424';
+      ctxH.fillRect(i * w, y, w, 5);
     }
-
-    const grad = ctxB.createLinearGradient(i * w, 0, (i + 1) * w, 0);
-    grad.addColorStop(0, '#555');
-    grad.addColorStop(0.5, '#e8e8e8');
-    grad.addColorStop(1, '#555');
-    ctxB.fillStyle = grad;
-    ctxB.fillRect(i * w, 0, w, size);
   }
 
   return {
     map: finalizeTexture(cAlb, true, repeatX, repeatY),
-    bumpMap: finalizeTexture(cBump, false, repeatX, repeatY),
+    normalMap: finalizeTexture(heightToNormalCanvas(cHeight, 3.0), false, repeatX, repeatY),
   };
+}
+
+function createTimberKit(seed: number) {
+  const size = 256;
+  const rand = createSeededRandom(seed);
+  const [cAlb, ctxA] = makeCanvas(size);
+  const [cHeight, ctxH] = makeCanvas(size);
+
+  ctxA.fillStyle = '#5c412c';
+  ctxA.fillRect(0, 0, size, size);
+  ctxH.fillStyle = '#909090';
+  ctxH.fillRect(0, 0, size, size);
+
+  for (let y = 0; y < size; y += 2) {
+    const v = (Math.sin(y * 0.23) + (rand() - 0.5)) * 12;
+    ctxA.fillStyle = `rgb(${Math.round(92 + v)},${Math.round(65 + v * 0.7)},${Math.round(44 + v * 0.5)})`;
+    ctxA.fillRect(0, y, size, 2);
+    const hv = Math.round(135 + v * 2.5);
+    ctxH.fillStyle = `rgb(${hv},${hv},${hv})`;
+    ctxH.fillRect(0, y, size, 2);
+  }
+  return {
+    map: finalizeTexture(cAlb, true, 2, 1),
+    normalMap: finalizeTexture(heightToNormalCanvas(cHeight, 1.8), false, 2, 1),
+  };
+}
+
+function createTerrainMicroNormal() {
+  const size = 256;
+  const rand = createSeededRandom(707);
+  const [cH, ctx] = makeCanvas(size);
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 4200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 1 + rand() * 3.5;
+    const v = Math.floor(85 + rand() * 85);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, r, r);
+  }
+  return finalizeTexture(heightToNormalCanvas(cH, 1.4), false, 36, 42);
+}
+
+function createContactAoTexture(): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(128);
+  const g = ctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+  g.addColorStop(0.0, 'rgba(18, 16, 12, 0.42)');
+  g.addColorStop(0.55, 'rgba(18, 16, 12, 0.16)');
+  g.addColorStop(1.0, 'rgba(18, 16, 12, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function createConfidenceTexture(code: 'A' | 'B' | 'C' | 'D' | 'null'): THREE.CanvasTexture {
@@ -216,41 +380,26 @@ function createConfidenceTexture(code: 'A' | 'B' | 'C' | 'D' | 'null'): THREE.Ca
   const [canvas, ctx] = makeCanvas(128);
   ctx.fillStyle = meta.color;
   ctx.fillRect(0, 0, 128, 128);
-
   ctx.strokeStyle = 'rgba(255,255,255,0.45)';
   ctx.lineWidth = 6;
   if (meta.pattern === 'stripe-light') {
     for (let x = -128; x < 256; x += 32) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + 128, 128);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 128, 128); ctx.stroke();
     }
   } else if (meta.pattern === 'stripe-diagonal') {
     for (let x = -128; x < 256; x += 20) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + 128, 128);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 128, 128); ctx.stroke();
     }
   } else if (meta.pattern === 'crosshatch') {
     for (let x = -128; x < 256; x += 24) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + 128, 128);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(x + 128, 0);
-      ctx.lineTo(x, 128);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 128, 128); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + 128, 0); ctx.lineTo(x, 128); ctx.stroke();
     }
   } else if (meta.pattern === 'dotted') {
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
     for (let y = 16; y < 128; y += 32) {
       for (let x = 16; x < 128; x += 32) {
-        ctx.beginPath();
-        ctx.arc(x, y, 5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
       }
     }
   }
@@ -270,23 +419,31 @@ export function createMaterialKit(): MaterialKit {
     return m;
   };
 
-  const limestone = createAshlarTextures(101, '#cbbda4', '#8f816b', 6, 3, 2, 1);
-  const darkStone = createAshlarTextures(202, '#9a9080', '#635b4e', 5, 2, 2, 1);
-  const paving = createMarblePavingTextures(303, 7);
-  const roof = createTerracottaTextures(404, 6, 2);
+  const limestone = createAshlarKit(101, '#cfc0a6', '#8d7d66', 6, 3, 3, 1.5);
+  const darkStone = createAshlarKit(202, '#9a8f7e', '#5c5448', 5, 2, 3, 1);
+  const paving = createMarblePavingKit(303, 9);
+  const fluted = createFlutedColumnKit();
+  const roof = createTerracottaKit(404, 10, 2.5);
+  const timber = createTimberKit(505);
+  const terrainNormal = track(createTerrainMicroNormal());
+  const aoTex = track(createContactAoTexture());
 
   [
     limestone.map,
     limestone.roughnessMap,
-    limestone.bumpMap,
+    limestone.normalMap,
     darkStone.map,
     darkStone.roughnessMap,
-    darkStone.bumpMap,
+    darkStone.normalMap,
     paving.map,
     paving.roughnessMap,
-    paving.bumpMap,
+    paving.normalMap,
+    fluted.map,
+    fluted.normalMap,
     roof.map,
-    roof.bumpMap,
+    roof.normalMap,
+    timber.map,
+    timber.normalMap,
   ].forEach(track);
 
   const confTexA = track(createConfidenceTexture('A'));
@@ -295,14 +452,14 @@ export function createMaterialKit(): MaterialKit {
   const confTexD = track(createConfidenceTexture('D'));
   const confTexN = track(createConfidenceTexture('null'));
 
-  const kit: MaterialKit = {
+  return {
     limestoneWall: trackMat(
       new THREE.MeshStandardMaterial({
         map: limestone.map,
         roughnessMap: limestone.roughnessMap,
-        bumpMap: limestone.bumpMap,
-        bumpScale: 0.04,
-        roughness: 0.88,
+        normalMap: limestone.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.9,
         metalness: 0.0,
       })
     ),
@@ -310,46 +467,55 @@ export function createMaterialKit(): MaterialKit {
       new THREE.MeshStandardMaterial({
         map: darkStone.map,
         roughnessMap: darkStone.roughnessMap,
-        bumpMap: darkStone.bumpMap,
-        bumpScale: 0.06,
+        normalMap: darkStone.normalMap,
+        normalScale: new THREE.Vector2(1.0, 1.0),
         roughness: 0.92,
         metalness: 0.0,
+      })
+    ),
+    limestoneTrim: trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#dfd5c3',
+        roughness: 0.72,
+        metalness: 0.01,
       })
     ),
     agoraMarblePaving: trackMat(
       new THREE.MeshStandardMaterial({
         map: paving.map,
         roughnessMap: paving.roughnessMap,
-        bumpMap: paving.bumpMap,
-        bumpScale: 0.02,
-        roughness: 0.62,
+        normalMap: paving.normalMap,
+        normalScale: new THREE.Vector2(0.65, 0.65),
+        roughness: 0.58,
         metalness: 0.02,
       })
     ),
     agoraMarbleColumn: trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#ded6c8',
-        roughness: 0.56,
+        map: fluted.map,
+        normalMap: fluted.normalMap,
+        normalScale: new THREE.Vector2(0.95, 0.95),
+        roughness: 0.52,
         metalness: 0.02,
       })
     ),
     polychromeAccentMarble: trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#b88f80', // subtle rose-red Carian-style marble interpretation (E04 pending full text)
-        roughness: 0.48,
+        color: '#b58474', // marmor Iassense rose-toned accent interpretation (C - E04 pending full text)
+        roughness: 0.44,
         metalness: 0.03,
       })
     ),
     plasterWarm: trackMat(
       new THREE.MeshStandardMaterial({
         color: '#dfd3bc',
-        roughness: 0.9,
+        roughness: 0.91,
         metalness: 0.0,
       })
     ),
     plasterOchre: trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#ccb089',
+        color: '#c9a87c',
         roughness: 0.9,
         metalness: 0.0,
       })
@@ -357,29 +523,49 @@ export function createMaterialKit(): MaterialKit {
     terracottaRoof: trackMat(
       new THREE.MeshStandardMaterial({
         map: roof.map,
-        bumpMap: roof.bumpMap,
-        bumpScale: 0.05,
-        roughness: 0.86,
+        normalMap: roof.normalMap,
+        normalScale: new THREE.Vector2(1.1, 1.1),
+        roughness: 0.85,
         metalness: 0.0,
       })
     ),
     timberDark: trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#5a412d',
-        roughness: 0.86,
+        map: timber.map,
+        normalMap: timber.normalMap,
+        normalScale: new THREE.Vector2(0.8, 0.8),
+        roughness: 0.84,
         metalness: 0.0,
+      })
+    ),
+    bronzeHardware: trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#7a5f32',
+        roughness: 0.36,
+        metalness: 0.85,
+      })
+    ),
+    linenCanopy: trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#e5dcc8',
+        roughness: 0.95,
+        metalness: 0.0,
+        side: THREE.DoubleSide,
       })
     ),
     stoneRoad: trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#a89e8c',
+        map: darkStone.map,
+        normalMap: darkStone.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        color: '#bfb5a2',
         roughness: 0.92,
         metalness: 0.0,
       })
     ),
     theatreStone: trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#d2cabd',
+        color: '#d4ccbe',
         roughness: 0.78,
         metalness: 0.0,
       })
@@ -387,25 +573,48 @@ export function createMaterialKit(): MaterialKit {
     quayStone: trackMat(
       new THREE.MeshStandardMaterial({
         map: darkStone.map,
-        bumpMap: darkStone.bumpMap,
-        bumpScale: 0.06,
+        normalMap: darkStone.normalMap,
+        normalScale: new THREE.Vector2(0.95, 0.95),
         color: '#b5aa98',
         roughness: 0.82,
         metalness: 0.0,
       })
     ),
+    terrainDetail: trackMat(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        normalMap: terrainNormal,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughness: 0.94,
+        metalness: 0.0,
+      })
+    ),
     foliageCanopy: trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#4c633b',
-        roughness: 0.95,
+        color: '#536841',
+        roughness: 0.94,
+        metalness: 0.0,
+      })
+    ),
+    foliageCypress: trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#344c2e',
+        roughness: 0.94,
         metalness: 0.0,
       })
     ),
     foliageTrunk: trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#594738',
+        color: '#5a4738',
         roughness: 0.95,
         metalness: 0.0,
+      })
+    ),
+    contactAo: trackMat(
+      new THREE.MeshBasicMaterial({
+        map: aoTex,
+        transparent: true,
+        depthWrite: false,
       })
     ),
     evidenceWire: trackMat(
@@ -413,7 +622,7 @@ export function createMaterialKit(): MaterialKit {
         color: '#f59e0b',
         wireframe: true,
         transparent: true,
-        opacity: 0.75,
+        opacity: 0.78,
       })
     ),
     confidenceMaterials: {
@@ -428,8 +637,6 @@ export function createMaterialKit(): MaterialKit {
       materials.forEach((m) => m.dispose());
     },
   };
-
-  return kit;
 }
 
 export function pickConfidenceMaterial(kit: MaterialKit, c: Confidence): THREE.MeshStandardMaterial {

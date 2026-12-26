@@ -1,25 +1,31 @@
 import { useEffect, useRef } from 'react';
 import { useIasosStore } from '../state/useIasosStore.ts';
-import { FEATURES, WAYPOINTS } from '../data/siteData.ts';
+import { FEATURES, SPATIAL_REF, WAYPOINTS } from '../data/siteData.ts';
 import {
+  sampleElevationProfile,
   sampleTerrainHeight,
   TERRAIN_MAX_X,
   TERRAIN_MAX_Z,
   TERRAIN_MIN_X,
   TERRAIN_MIN_Z,
 } from '../world/terrain.ts';
+import { localToProjected } from '../world/coordinates.ts';
 import { getConfidenceMeta } from '../data/schemas.ts';
 
 /**
- * North-up orthographic site map rendered from the EXACT same terrain heightfield,
- * monument footprints, and waypoints as the 3D scene.
+ * North-up orthographic site map rendered from the EXACT same Copernicus GLO-30
+ * terrain heightfield as the 3D scene, plus live EPSG:32635 UTM readout,
+ * W→E and N→S elevation cross-sections, and Validation Shots A–F jump strip.
  */
 export function OrthoMapModal() {
   const showMap = useIasosStore((s) => s.showMap);
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const playerPose = useIasosStore((s) => s.playerPose);
+  const showDevOverlay = useIasosStore((s) => s.showDevOverlay);
   const setShowMap = useIasosStore((s) => s.setShowMap);
+  const setShowDevOverlay = useIasosStore((s) => s.setShowDevOverlay);
   const teleportToWaypoint = useIasosStore((s) => s.teleportToWaypoint);
+  const jumpToValidationShot = useIasosStore((s) => s.jumpToValidationShot);
   const selectFeature = useIasosStore((s) => s.selectFeature);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -36,7 +42,7 @@ export function OrthoMapModal() {
     const worldZ = TERRAIN_MAX_Z - TERRAIN_MIN_Z;
 
     const toPxX = (x: number) => ((x - TERRAIN_MIN_X) / worldW) * W;
-    const toPxY = (z: number) => ((z - TERRAIN_MIN_Z) / worldZ) * H; // -Z is north (top)
+    const toPxY = (z: number) => ((z - TERRAIN_MIN_Z) / worldZ) * H;
 
     const img = ctx.createImageData(W, H);
     for (let py = 0; py < H; py++) {
@@ -44,42 +50,32 @@ export function OrthoMapModal() {
       for (let px = 0; px < W; px++) {
         const x = TERRAIN_MIN_X + (px / W) * worldW;
         const h = sampleTerrainHeight(x, z);
-        let r = 30;
-        let g = 102;
-        let b = 122;
+        let r = 24;
+        let g = 88;
+        let b = 110;
         if (h < -2) {
-          r = 24;
-          g = 86;
-          b = 106;
+          r = 18; g = 70; b = 92;
         } else if (h < 0) {
-          r = 60;
-          g = 148;
-          b = 160;
-        } else if (h < 2) {
-          r = 194;
-          g = 178;
-          b = 142;
-        } else if (h < 15) {
-          const t = (h - 2) / 13;
+          r = 46; g = 138; b = 152;
+        } else if (h < 2.2) {
+          r = 192; g = 176; b = 140;
+        } else if (h < 18) {
+          const t = (h - 2.2) / 15.8;
           r = Math.round(166 - t * 24);
           g = Math.round(156 - t * 22);
           b = Math.round(118 - t * 18);
-        } else if (h < 35) {
-          const t = (h - 15) / 20;
+        } else if (h < 38) {
+          const t = (h - 18) / 20;
           r = Math.round(142 + t * 28);
           g = Math.round(134 + t * 26);
-          b = Math.round(100 + t * 28);
+          b = Math.round(100 + t * 26);
         } else {
-          r = 186;
-          g = 178;
-          b = 166;
+          r = 186; g = 176; b = 162;
         }
-
-        // subtle contour lines every 5 m
-        if (h > 0 && Math.abs(h % 5) < 0.35) {
-          r = Math.max(0, r - 18);
-          g = Math.max(0, g - 18);
-          b = Math.max(0, b - 18);
+        if (h > 0 && Math.abs(h % 10) < 0.55) {
+          r = Math.max(0, r - 20);
+          g = Math.max(0, g - 20);
+          b = Math.max(0, b - 20);
         }
 
         const idx = (py * W + px) * 4;
@@ -91,7 +87,6 @@ export function OrthoMapModal() {
     }
     ctx.putImageData(img, 0, 0);
 
-    // Draw feature markers & footprints
     for (const f of FEATURES) {
       if (historicalLayer === 'roman_150ce' && !f.phaseInterval.includes150CE) continue;
       const meta = getConfidenceMeta(f.attributeConfidence.footprint);
@@ -104,7 +99,7 @@ export function OrthoMapModal() {
           else ctx.lineTo(px, py);
         });
         ctx.closePath();
-        ctx.fillStyle = `${meta.color}66`;
+        ctx.fillStyle = `${meta.color}77`;
         ctx.fill();
         ctx.strokeStyle = meta.color;
         ctx.lineWidth = 1.5;
@@ -112,12 +107,11 @@ export function OrthoMapModal() {
       } else {
         ctx.fillStyle = meta.color;
         ctx.beginPath();
-        ctx.arc(toPxX(f.center.x), toPxY(f.center.z), 3.5, 0, Math.PI * 2);
+        ctx.arc(toPxX(f.center.x), toPxY(f.center.z), 3.8, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // Waypoint dots
     for (const wp of WAYPOINTS) {
       const px = toPxX(wp.position.x);
       const py = toPxY(wp.position.z);
@@ -130,7 +124,7 @@ export function OrthoMapModal() {
       ctx.stroke();
     }
 
-    // Live player marker + heading arrow
+    // Player marker
     const plx = toPxX(playerPose.x);
     const ply = toPxY(playerPose.z);
     const rad = (playerPose.yawDeg * Math.PI) / 180;
@@ -140,7 +134,6 @@ export function OrthoMapModal() {
     ctx.moveTo(plx, ply);
     ctx.lineTo(plx + Math.sin(rad) * 18, ply - Math.cos(rad) * 18);
     ctx.stroke();
-
     ctx.fillStyle = '#ef4444';
     ctx.beginPath();
     ctx.arc(plx, ply, 5.5, 0, Math.PI * 2);
@@ -149,8 +142,8 @@ export function OrthoMapModal() {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // North Arrow
-    ctx.fillStyle = '#0f172a';
+    // North arrow
+    ctx.fillStyle = 'rgba(15,23,42,0.85)';
     ctx.fillRect(W - 48, 12, 36, 46);
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 13px sans-serif';
@@ -158,9 +151,9 @@ export function OrthoMapModal() {
     ctx.fillText('N', W - 30, 28);
     ctx.fillText('▲', W - 30, 48);
 
-    // 100 m Metric Scale Bar
-    const barPx = (100 / worldW) * W;
-    ctx.fillStyle = 'rgba(15,23,42,0.82)';
+    // 200 m Metric Scale Bar
+    const barPx = (200 / worldW) * W;
+    ctx.fillStyle = 'rgba(15,23,42,0.84)';
     ctx.fillRect(14, H - 36, barPx + 24, 24);
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(26, H - 22, barPx, 4);
@@ -168,20 +161,42 @@ export function OrthoMapModal() {
     ctx.textAlign = 'left';
     ctx.fillText('0', 24, H - 26);
     ctx.textAlign = 'right';
-    ctx.fillText('100 m', 26 + barPx, H - 26);
+    ctx.fillText('200 m', 26 + barPx, H - 26);
   }, [showMap, historicalLayer, playerPose]);
 
   if (!showMap) return null;
+
+  const utm = localToProjected(
+    { x: playerPose.x, y: playerPose.y, z: playerPose.z },
+    SPATIAL_REF
+  );
+
+  // N→S elevation cross-section through the Agora & Acropolis peak
+  const profileNS = sampleElevationProfile(40, -240, 48, 560, 72);
+  const maxY = 60;
+  const minY = -8;
+  const svgPts = profileNS
+    .map((p, i) => {
+      const px = (i / (profileNS.length - 1)) * 340;
+      const py = 74 - ((p.y - minY) / (maxY - minY)) * 68;
+      return `${px.toFixed(1)},${py.toFixed(1)}`;
+    })
+    .join(' ');
+  const seaY = 74 - ((0 - minY) / (maxY - minY)) * 68;
 
   return (
     <div className="modal-backdrop" role="dialog" aria-labelledby="map-title">
       <div className="map-modal">
         <div className="modal-header">
           <div>
-            <h2 id="map-title">Iasos — North-Up Orthographic Map (Provisional)</h2>
+            <h2 id="map-title">Iasos — North-Up Orthographic Map (Copernicus GLO-30)</h2>
             <div className="modal-sub">
-              Local coords: X {playerPose.x.toFixed(1)} m · Z {playerPose.z.toFixed(1)} m · Y{' '}
-              {playerPose.y.toFixed(1)} m · Not survey-aligned
+              Local: X {playerPose.x.toFixed(1)} · Z {playerPose.z.toFixed(1)} · Y {playerPose.y.toFixed(1)} m
+              {utm && (
+                <>
+                  {' · '}UTM 35N: E {utm.easting.toFixed(1)} · N {utm.northing.toFixed(1)} (EGM2008)
+                </>
+              )}
             </div>
           </div>
           <button className="sc-close" onClick={() => setShowMap(false)} aria-label="Close map">
@@ -190,11 +205,45 @@ export function OrthoMapModal() {
         </div>
 
         <div className="map-body">
-          <div className="map-canvas-wrap">
-            <canvas ref={canvasRef} width={440} height={460} className="map-canvas" />
+          <div className="map-left">
+            <canvas ref={canvasRef} width={380} height={460} className="map-canvas" />
+            <div className="profile-box">
+              <div className="profile-title">N→S Elevation Cross-Section (Mainland → Agora → Acropolis 53.9 m)</div>
+              <svg width="340" height="80" viewBox="0 0 340 80" className="profile-svg">
+                <line x1="0" y1={seaY} x2="340" y2={seaY} stroke="#38bdf8" strokeDasharray="4 3" strokeWidth="1" />
+                <polyline fill="none" stroke="#d99b43" strokeWidth="2" points={svgPts} />
+                <text x="4" y={seaY - 3} fill="#7dd3fc" fontSize="9">0 m sea</text>
+                <text x="275" y="14" fill="#e2e8f0" fontSize="9">peak 54 m</text>
+              </svg>
+            </div>
+            <div className="dem-credit">
+              DEM: Copernicus GLO-30 (30 m native, fallback only) · © DLR / Airbus
+            </div>
           </div>
 
           <div className="map-sidebar">
+            <h3>Validation Shots (A–F)</h3>
+            <div className="shot-grid">
+              {(['A', 'B', 'C', 'D', 'E', 'F'] as const).map((id) => (
+                <button
+                  key={id}
+                  className="shot-btn"
+                  onClick={() => jumpToValidationShot(id)}
+                >
+                  Shot {id}
+                </button>
+              ))}
+            </div>
+
+            <label className="setting-check" style={{ marginBottom: 12 }}>
+              <input
+                type="checkbox"
+                checked={showDevOverlay}
+                onChange={(e) => setShowDevOverlay(e.target.checked)}
+              />
+              Show 10 m grid & E02 Bouleuterion rulers
+            </label>
+
             <h3>Safe Walking Waypoints</h3>
             <div className="wp-list">
               {WAYPOINTS.map((wp) => (
@@ -216,7 +265,7 @@ export function OrthoMapModal() {
               {FEATURES.filter((f) =>
                 historicalLayer === 'roman_150ce' ? f.phaseInterval.includes150CE : true
               )
-                .slice(0, 8)
+                .slice(0, 6)
                 .map((f) => (
                   <button
                     key={f.id}

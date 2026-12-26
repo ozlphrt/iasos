@@ -18,12 +18,12 @@ export function CameraRig() {
       if (!reducedMotion) {
         angleRef.current += delta * 0.065;
       }
-      // Safe maritime viewing path outside the western & southern bays
+      // Safe maritime viewing path around the real GLO-30 peninsula & bays
       const a = angleRef.current;
-      const cx = 8 + Math.cos(a) * 145;
-      const cz = 95 + Math.sin(a) * 155;
-      camera.position.set(cx, 3.4, cz);
-      camera.lookAt(8, 12, 48);
+      const cx = 40 + Math.cos(a) * 380;
+      const cz = 220 + Math.sin(a) * 480;
+      camera.position.set(cx, 5.5, cz);
+      camera.lookAt(40, 18, 220);
     }
   });
 
@@ -31,9 +31,9 @@ export function CameraRig() {
     return (
       <OrbitControls
         makeDefault
-        target={[6, 8, 52]}
-        minDistance={35}
-        maxDistance={420}
+        target={[40, 12, 180]}
+        minDistance={45}
+        maxDistance={1200}
         maxPolarAngle={Math.PI * 0.46}
         enableDamping
         dampingFactor={0.07}

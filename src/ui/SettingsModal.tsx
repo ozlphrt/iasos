@@ -4,8 +4,10 @@ export function SettingsModal() {
   const showSettings = useIasosStore((s) => s.showSettings);
   const settings = useIasosStore((s) => s.settings);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
+  const showDevOverlay = useIasosStore((s) => s.showDevOverlay);
   const perfStats = useIasosStore((s) => s.perfStats);
   const setShowSettings = useIasosStore((s) => s.setShowSettings);
+  const setShowDevOverlay = useIasosStore((s) => s.setShowDevOverlay);
   const updateSettings = useIasosStore((s) => s.updateSettings);
   const setQualityPreset = useIasosStore((s) => s.setQualityPreset);
 
@@ -95,6 +97,15 @@ export function SettingsModal() {
               onChange={(e) => updateSettings({ showTouchControls: e.target.checked })}
             />
             Show on-screen touch controls
+          </label>
+
+          <label className="setting-check">
+            <input
+              type="checkbox"
+              checked={showDevOverlay}
+              onChange={(e) => setShowDevOverlay(e.target.checked)}
+            />
+            Developer 10 m grid & E02 Bouleuterion rulers
           </label>
 
           <div className="perf-readout">

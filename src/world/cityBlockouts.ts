@@ -2,9 +2,9 @@ import { createSeededRandom } from './coordinates.ts';
 import { sampleTerrainHeight, SEA_LEVEL_Y } from './terrain.ts';
 
 /**
- * Deterministic, zone-constrained domestic infill & secondary city geometry.
- * Enforces GEO-05: procedural house placements stay strictly inside allowed
- * terrace buildable zones and never overlap monuments, reserved paths, or water.
+ * Deterministic, zone-constrained domestic infill & secondary city geometry,
+ * registered onto the Copernicus GLO-30 (E16) peninsula footprint.
+ * Enforces GEO-05: procedural houses never overlap monuments, reserved paths, or water.
  */
 
 export interface RectZone {
@@ -16,26 +16,19 @@ export interface RectZone {
 }
 
 export const BUILDABLE_ZONES: RectZone[] = [
-  { id: 'zone-se-terraces', minX: 40, maxX: 84, minZ: 92, maxZ: 146 },
-  { id: 'zone-south-quarter', minX: 4, maxX: 38, minZ: 148, maxZ: 176 },
-  { id: 'zone-sw-slope', minX: -48, maxX: -24, minZ: 88, maxZ: 128 },
+  { id: 'zone-se-terraces', minX: 118, maxX: 196, minZ: 148, maxZ: 224 },
+  { id: 'zone-south-quarter', minX: 24, maxX: 120, minZ: 430, maxZ: 500 },
+  { id: 'zone-west-slope', minX: -95, maxX: -46, minZ: 68, maxZ: 148 },
 ];
 
 export const EXCLUSION_ZONES: RectZone[] = [
-  // Agora + north approach + Bouleuterion
-  { id: 'excl-agora', minX: -28, maxX: 28, minZ: -38, maxZ: 50 },
-  // South Agora complex
-  { id: 'excl-south-agora', minX: -25, maxX: 13, minZ: 50, maxZ: 83 },
-  // Theatre cavea + overlook
-  { id: 'excl-theatre', minX: 30, maxX: 74, minZ: 46, maxZ: 86 },
-  // House of the Mosaics footprint
-  { id: 'excl-mosaics-house', minX: -24, maxX: 0, minZ: 122, maxZ: 146 },
-  // Demeter & Kore sanctuary
-  { id: 'excl-demeter', minX: -6, maxX: 22, minZ: 172, maxZ: 194 },
-  // Acropolis summit ridge
-  { id: 'excl-acropolis', minX: -8, maxX: 38, minZ: 92, maxZ: 130 },
-  // Interpretive Agora -> Theatre corridor
-  { id: 'excl-theatre-path', minX: 24, maxX: 68, minZ: 20, maxZ: 42 },
+  { id: 'excl-agora', minX: -32, maxX: 32, minZ: -44, maxZ: 52 },
+  { id: 'excl-south-agora', minX: -28, maxX: 14, minZ: 50, maxZ: 84 },
+  { id: 'excl-theatre', minX: 138, maxX: 238, minZ: 242, maxZ: 318 },
+  { id: 'excl-mosaics-house', minX: 20, maxX: 48, minZ: 145, maxZ: 175 },
+  { id: 'excl-demeter', minX: 40, maxX: 82, minZ: 520, maxZ: 562 },
+  { id: 'excl-acropolis', minX: -12, maxX: 112, minZ: 295, maxZ: 398 },
+  { id: 'excl-east-approach', minX: 42, maxX: 165, minZ: 12, maxZ: 58 },
 ];
 
 export interface HousePlacement {
@@ -62,29 +55,23 @@ export function overlapsRect(
   return axMin < r.maxX && axMax > r.minX && azMin < r.maxZ && azMax > r.minZ;
 }
 
-/**
- * Generates repeatable terrace houses inside BUILDABLE_ZONES only.
- * Changing seed alters house sizes/heights/orientations while strictly preserving
- * monument, path, and shoreline exclusion guarantees.
- */
 export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
   const rand = createSeededRandom(seed);
   const placements: HousePlacement[] = [];
   let counter = 0;
 
   for (const zone of BUILDABLE_ZONES) {
-    const stepX = 11.5;
-    const stepZ = 11.5;
-    for (let x = zone.minX + 4; x <= zone.maxX - 4; x += stepX) {
-      for (let z = zone.minZ + 4; z <= zone.maxZ - 4; z += stepZ) {
-        if (rand() < 0.18) continue; // organic spacing / courtyards
+    const stepX = 13.5;
+    const stepZ = 13.5;
+    for (let x = zone.minX + 5; x <= zone.maxX - 5; x += stepX) {
+      for (let z = zone.minZ + 5; z <= zone.maxZ - 5; z += stepZ) {
+        if (rand() < 0.2) continue;
 
-        const sizeX = 5.4 + rand() * 2.6;
-        const sizeZ = 5.2 + rand() * 2.6;
-        const px = x + (rand() - 0.5) * 1.4;
-        const pz = z + (rand() - 0.5) * 1.4;
+        const sizeX = 6.2 + rand() * 3.0;
+        const sizeZ = 5.8 + rand() * 3.0;
+        const px = x + (rand() - 0.5) * 1.8;
+        const pz = z + (rand() - 0.5) * 1.8;
 
-        // Clamp strictly inside zone bounds
         const halfX = sizeX / 2;
         const halfZ = sizeZ / 2;
         if (
@@ -96,13 +83,14 @@ export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
           continue;
         }
 
-        // Check exclusion zones (monuments, paths, sanctuaries)
-        const hitsExcl = EXCLUSION_ZONES.some((ex) =>
-          overlapsRect(px - halfX, px + halfX, pz - halfZ, pz + halfZ, ex)
-        );
-        if (hitsExcl) continue;
+        if (
+          EXCLUSION_ZONES.some((ex) =>
+            overlapsRect(px - halfX, px + halfX, pz - halfZ, pz + halfZ, ex)
+          )
+        ) {
+          continue;
+        }
 
-        // Must be clearly on dry land above sea level
         const y = sampleTerrainHeight(px, pz);
         if (y < SEA_LEVEL_Y + 2.5) continue;
 
@@ -114,9 +102,9 @@ export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
           z: pz,
           sizeX,
           sizeZ,
-          wallHeight: 3.1 + rand() * 2.2, // modest 1-2 story domestic scale
-          roofHeight: 1.1 + rand() * 0.6,
-          rotationY: (rand() - 0.5) * 0.16,
+          wallHeight: 3.3 + rand() * 2.4,
+          roofHeight: 1.2 + rand() * 0.65,
+          rotationY: (rand() - 0.5) * 0.18,
           paletteIndex: rand() > 0.45 ? 0 : 1,
         });
       }
@@ -132,40 +120,39 @@ export interface TreePlacement {
   z: number;
   scale: number;
   rotY: number;
+  kind: 'olive' | 'cypress';
 }
 
-/** Sparse Mediterranean olive/cypress/maquis clusters outside civic paving. */
 export function getSeededTreePlacements(seed = 2026): TreePlacement[] {
   const rand = createSeededRandom(seed);
   const trees: TreePlacement[] = [];
 
-  for (let i = 0; i < 160; i++) {
-    const x = -210 + rand() * 340;
-    const z = -220 + rand() * 440;
+  for (let i = 0; i < 240; i++) {
+    const x = -380 + rand() * 720;
+    const z = -320 + rand() * 920;
     const y = sampleTerrainHeight(x, z);
-    if (y < SEA_LEVEL_Y + 2.2 || y > 44) continue;
+    if (y < SEA_LEVEL_Y + 2.2 || y > 52) continue;
 
-    // Keep Agora, Bouleuterion, South Agora, and Mausoleum clear
-    const inExcl = EXCLUSION_ZONES.some((ex) =>
-      overlapsRect(x - 2, x + 2, z - 2, z + 2, ex)
-    );
-    if (inExcl) continue;
-    if (Math.abs(x + 38) < 26 && Math.abs(z + 162) < 28) continue;
+    if (
+      EXCLUSION_ZONES.some((ex) => overlapsRect(x - 3, x + 3, z - 3, z + 3, ex))
+    ) {
+      continue;
+    }
+    if (Math.abs(x + 60) < 30 && Math.abs(z + 180) < 34) continue;
 
-    // Keep clear of houses
     trees.push({
       x,
       y,
       z,
-      scale: 0.75 + rand() * 0.9,
+      scale: 0.78 + rand() * 0.95,
       rotY: rand() * Math.PI * 2,
+      kind: rand() > 0.68 ? 'cypress' : 'olive',
     });
   }
 
   return trees;
 }
 
-/** Wall circuit schematic segments (E03 Fig. 1 qualitative perimeter; E08 unacquired). */
 export interface WallSegmentSpec {
   id: string;
   x1: number;
@@ -175,20 +162,17 @@ export interface WallSegmentSpec {
   height: number;
 }
 
+/** Schematic peninsula circuit wall aligned roughly to the GLO-30 shoreline rim (E08 unacquired). */
 export const PENINSULA_WALL_SEGMENTS: WallSegmentSpec[] = [
-  // Eastern shoreline wall running south to East Gate
-  { id: 'w-e1', x1: 42, z1: -28, x2: 58, z2: -6, height: 3.8 },
-  { id: 'w-e2', x1: 58, z1: -6, x2: 65, z2: 22, height: 3.8 },
-  // Gap at East Gate z in [22, 32]
-  { id: 'w-e3', x1: 65, z1: 32, x2: 72, z2: 68, height: 3.8 },
-  { id: 'w-e4', x1: 72, z1: 68, x2: 76, z2: 120, height: 3.6 },
-  // Southern perimeter edge
-  { id: 'w-s1', x1: 60, z1: 162, x2: 28, z2: 192, height: 3.4 },
-  { id: 'w-s2', x1: 28, z1: 192, x2: -18, z2: 186, height: 3.4 },
-  // Western harbour-side wall edge
-  { id: 'w-w1', x1: -44, z1: 140, x2: -54, z2: 78, height: 3.6 },
-  { id: 'w-w2', x1: -54, z1: 78, x2: -46, z2: 20, height: 3.4 },
-  // Northern neck wall flanking approach
-  { id: 'w-n1', x1: -34, z1: -30, x2: -16, z2: -36, height: 3.6 },
-  { id: 'w-n2', x1: 16, z1: -36, x2: 42, z2: -28, height: 3.6 },
+  { id: 'w-e1', x1: 42, z1: -32, x2: 148, z2: -8, height: 4.0 },
+  { id: 'w-e2', x1: 148, z1: -8, x2: 205, z2: 26, height: 4.0 },
+  { id: 'w-e3', x1: 205, z1: 42, x2: 235, z2: 165, height: 3.8 },
+  { id: 'w-e4', x1: 235, z1: 165, x2: 220, z2: 330, height: 3.6 },
+  { id: 'w-s1', x1: 220, z1: 330, x2: 132, z2: 520, height: 3.4 },
+  { id: 'w-s2', x1: 132, z1: 520, x2: 18, z2: 555, height: 3.4 },
+  { id: 'w-w1', x1: 18, z1: 555, x2: -86, z2: 390, height: 3.6 },
+  { id: 'w-w2', x1: -86, z1: 390, x2: -102, z2: 170, height: 3.6 },
+  { id: 'w-w3', x1: -102, z1: 170, x2: -76, z2: 22, height: 3.4 },
+  { id: 'w-n1', x1: -76, z1: 22, x2: -24, z2: -38, height: 3.6 },
+  { id: 'w-n2', x1: 18, z1: -38, x2: 42, z2: -32, height: 3.6 },
 ];

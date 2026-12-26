@@ -39,8 +39,8 @@ export function Hud() {
           </span>
         </div>
 
-        <div className="hud-pill hud-warning-chip" title="Raw 2021 survey & GLO-30 not yet acquired">
-          Provisional map
+        <div className="hud-pill hud-warning-chip" title="Copernicus GLO-30 30 m DSM fallback; raw 2021 survey not yet acquired">
+          30 m DEM fallback
         </div>
 
         <div className="hud-controls">

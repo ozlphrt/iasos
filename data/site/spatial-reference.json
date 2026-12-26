@@ -1,39 +1,75 @@
 {
-  "version": "0.1.0-provisional",
-  "status": "provisional_prototype",
-  "datum": null,
-  "projectedCrs": "EPSG:32635 (candidate, uncalibrated)",
+  "version": "0.2.0-copdem30",
+  "status": "calibrated_fallback",
+  "datum": "WGS84 / EGM2008",
+  "projectedCrs": "EPSG:32635 (UTM Zone 35N)",
   "unit": "metre",
-  "originName": "Provisional local origin at center of Agora civic square",
-  "originEasting": null,
-  "originNorthing": null,
-  "originElevation": null,
-  "verticalDatum": null,
+  "originName": "Agora civic saddle center (37.279900°N, 27.585200°E)",
+  "originEasting": 551877.56,
+  "originNorthing": 4126083.8,
+  "originElevation": 5.44,
+  "verticalDatum": "EGM2008",
   "orientationConvention": "+X east, +Y up, -Z north; metres; navigation heading clockwise from true north",
-  "sourceResolutionMeters": null,
+  "sourceResolutionMeters": 30,
   "horizontalRmseMeters": null,
-  "uncertaintyNote": "Provisional georeferencing; not survey accurate. Peninsula proportions and harbour orientation qualitatively follow E03 Fig. 1 (Masturzo 2013), while Bouleuterion ground dimensions strictly match E02 Table 1. Neither the 2021 105-ha photogrammetric survey (E09) nor the Copernicus GLO-30 tile (E16) has been obtained yet.",
+  "uncertaintyNote": "Fallback 30 m DSM (Copernicus GLO-30, E16) for broad peninsula topography, coastline, and surrounding Güllük Gulf/Grion horizon; NOT street-scale archaeological survey. Localized monument platforms are flattened analytically until 2021 photogrammetry (E09) and E13 GIS vectors are acquired.",
   "sourceBounds": {
-    "minX": -260,
-    "maxX": 260,
-    "minZ": -260,
-    "maxZ": 360
+    "minX": -420,
+    "maxX": 420,
+    "minZ": -360,
+    "maxZ": 660
   },
   "controlPoints": [
     {
-      "id": "CP-PROVISIONAL-01",
-      "description": "Agora center local origin (uncalibrated to UTM)",
-      "sourceEasting": null,
-      "sourceNorthing": null,
+      "id": "CP-GLO30-AGORA",
+      "description": "Agora civic saddle local origin (37.279900°N, 27.585200°E)",
+      "sourceEasting": 551877.56,
+      "sourceNorthing": 4126083.8,
       "localX": 0,
       "localZ": 0,
       "residualMeters": null
     },
     {
+      "id": "CP-GLO30-ACROPOLIS",
+      "description": "Acropolis peninsula peak (53.94 m EGM2008 in GLO-30 DSM)",
+      "sourceEasting": 551925.56,
+      "sourceNorthing": 4125741.8,
+      "localX": 48,
+      "localZ": 342,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-GLO30-WEST-BAY",
+      "description": "Western Harbour basin water center (submerged -2.0 m approximation)",
+      "sourceEasting": 551717.56,
+      "sourceNorthing": 4125823.8,
+      "localX": -160,
+      "localZ": 260,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-GLO30-EAST-BAY",
+      "description": "Eastern Harbour open bay (submerged -6.2 m approximation)",
+      "sourceEasting": 552217.56,
+      "sourceNorthing": 4125963.8,
+      "localX": 340,
+      "localZ": 120,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-GLO30-THEATRE-SLOPE",
+      "description": "Eastern hillside slope hosting the Theatre",
+      "sourceEasting": 552052.56,
+      "sourceNorthing": 4125803.8,
+      "localX": 175,
+      "localZ": 280,
+      "residualMeters": null
+    },
+    {
       "id": "CP-E02-K-START",
-      "description": "Bouleuterion NE facade baseline k west/NW corner (E02 Fig. 4)",
-      "sourceEasting": null,
-      "sourceNorthing": null,
+      "description": "Bouleuterion NE facade baseline k west/NW corner (E02 Fig. 4, 25.644 m span)",
+      "sourceEasting": 551864.74,
+      "sourceNorthing": 4126055.8,
       "localX": -12.822,
       "localZ": 28.0,
       "residualMeters": null
@@ -41,8 +77,8 @@
     {
       "id": "CP-E02-K-END",
       "description": "Bouleuterion NE facade baseline k east/SE corner (E02 Fig. 4, 25.644 m span)",
-      "sourceEasting": null,
-      "sourceNorthing": null,
+      "sourceEasting": 551890.38,
+      "sourceNorthing": 4126055.8,
       "localX": 12.822,
       "localZ": 28.0,
       "residualMeters": null
