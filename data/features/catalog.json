@@ -462,7 +462,8 @@
       "NE entry opening a = 1.614 m allows safe first-person walk-through at exact measured width.",
       "Straight horseshoe orchestra span e = 2.798 m; NW corner-to-jamb span j = 11.051 m.",
       "Global site orientation in this provisional scene simplifies E02's tilted north arrow until full GIS georeferencing.",
-      "Parapetti (E20): 3 seating wedges, 2 central stairs, inner diazoma, two-order bema ornament. Modern concrete repairs documented by Tekin (E23) excluded from 150 CE."
+      "Parapetti (E20): 3 seating wedges, 2 central stairs, inner diazoma, two-order bema ornament. Modern concrete repairs documented by Tekin (E23) excluded from 150 CE.",
+      "Secondary summaries (E31, low confidence): about 12 seat rows (~0.70 m wide x 0.40 m high), capacity ~560-700, bicolour opus sectile orchestra. The model currently builds 10 rows; going to 12 needs the cavea shifted to stay inside the 25.644 m shell, pending Parapetti's plan."
     ],
     "conjecturalNotes": [
       "Upper wall heights, clerestory openings, interior plaster, and entire timber-truss roof are hypothetical (C/D) — toggle 'Strict' or 'Evidence Mode' to inspect the surviving lower shell."
@@ -633,6 +634,7 @@
     "knownFacts": [
       "Positioned on the eastern flank of the rocky central hill facing the eastern harbour (E03 Fig. 1).",
       "No seating capacity is claimed here pending verified tier measurements.",
+      "Discrepancy (E31): Texier estimated a ~100 m theatre diameter, conflicting with the 65.375 x 39.225 m 2010 CAD survey (E22). The survey values are retained.",
       "TH-01..11 (E22 Fig. 8, 2010 CAD): semi-elliptical cavea 65.375 m wide x 39.225 m deep facing NE; 8.154 m orchestra, 5.230 m rear entry, 1.208 m skene doorways spaced 5.436 m."
     ],
     "conjecturalNotes": [
@@ -700,7 +702,8 @@
     ],
     "summary": "Earlier Classical/Hellenistic peninsula defensive perimeter retained in lower segments without medieval battlements or kastron.",
     "knownFacts": [
-      "Distinct from the unfinished mainland fortifications and later medieval castle (E03, E08)."
+      "Distinct from the unfinished mainland fortifications and later medieval castle (E03, E08).",
+      "Secondary summaries (E31, low confidence): the mainland/isthmus gate opening is ~4.6 m wide, flanked by square towers ~8 x 8 m. Not yet modeled; gate position and phase need Cornieti 2018 (BAR S2886)."
     ],
     "conjecturalNotes": [
       "Wall heights and tower spacing are schematic until BAR S2886 (E08) is consulted."
@@ -1492,7 +1495,8 @@
     "summary": "Temple-form Roman funerary mausoleum set within a rectangular porticoed court on the mainland. Historically misnamed 'Balik Pazari' (Fish Market).",
     "knownFacts": [
       "E03 Fig. 1 #3 locates it on the mainland north-northwest of the peninsula isthmus.",
-      "Function is funerary, NOT a commercial fish market (E15)."
+      "Function is funerary, NOT a commercial fish market (E15).",
+      "Secondary summaries (E31, low confidence): precinct ~40 x 48 m, tomb ~10 x 7 m on a stepped podium, tetrastyle prostyle facing EAST, porticoes of arches on pilasters. The model currently faces the tomb front south and uses plain portico walls; to be corrected once Pavan 1964 plans are obtained."
     ],
     "conjecturalNotes": [
       "Restored modern masonry differs from surviving original fabric; exact 150 CE completion unresolved."

@@ -298,5 +298,15 @@
     "pageOrFigure": "Fig. 1 (p. 587, 0-100 m scaled Agora plan) & Fig. 12 (p. 595, 1 m contour general map)",
     "rightsCredit": "KST / Author; factual scaled measurements cited only",
     "accessStatus": "local_spec"
+  },
+  {
+    "id": "E31",
+    "title": "Secondary web-search synthesis on Iasos monuments (Bouleuterion, theatre, walls, mausoleum, houses)",
+    "authorsOrInstitution": "Compiled from EHW, Turkish Archaeo News, Kure Ansiklopedi, Türkiye Turizm Ansiklopedisi, Hoyuk",
+    "year": 2026,
+    "urlOrRef": "https://www.ehw.gr/",
+    "pageOrFigure": "Search summaries only; no page/figure access",
+    "rightsCredit": "Secondary web summaries; facts cited only",
+    "accessStatus": "local_spec"
   }
 ]

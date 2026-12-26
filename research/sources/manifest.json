@@ -549,6 +549,23 @@
       "byteSize": null,
       "sha256": null,
       "notes": "Resolves Agora footprint ambiguity: inner courtyard stylobate ~62 x 82 m inside 87 x 107 m ancient walled area; N/S double-aisled stoas ~13-14 m deep, E/W single-aisled ~7.3-7.6 m; Bouleuterion 25.44 x 21.93 m at SW corner of South Stoa; Tripartite Building ~14 x 23 m immediately east of SE Agora corner."
+    },
+    {
+      "id": "E31",
+      "title": "Secondary web-search synthesis on Iasos monuments (Bouleuterion, theatre, walls, mausoleum, houses)",
+      "authorsOrInstitution": "Compiled from EHW, Turkish Archaeo News, Kure Ansiklopedi, Türkiye Turizm Ansiklopedisi, Hoyuk (summaries of Berti, Parapetti, Masturzo, Cornieti)",
+      "year": 2026,
+      "urlOrRef": "https://www.ehw.gr/",
+      "secondaryUrls": [],
+      "pageOrFigure": "Search summaries only; no page/figure access",
+      "dateAccessed": "2026-12-26",
+      "rightsCredit": "Secondary web summaries; facts cited only",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "LOW-CONFIDENCE secondary synthesis (confidence C at best, never A). Bouleuterion ~25.5 x 21.75 m, 12 seat rows ~0.70 m wide x 0.40 m high, capacity ~560-700, bicolour opus sectile orchestra. Mausoleum precinct ~40 x 48 m, tetrastyle prostyle tomb ~10 x 7 m facing east, arched porticoes on pilasters. Mainland/isthmus gate opening ~4.6 m flanked by square towers ~8 x 8 m. Texier estimated theatre diameter ~100 m, which conflicts with the 65.375 m 2010 CAD survey (E22); E22 is retained. Primary sources (Parapetti 1985, Pagello 1985, Cornieti 2018 BAR S2886, Berti 2010) are still needed to verify."
     }
   ]
 }

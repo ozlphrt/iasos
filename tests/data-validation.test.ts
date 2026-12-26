@@ -131,7 +131,7 @@ describe('Dataset integrity & provenance gates (DATA-01..07, SEC-01)', () => {
   it('G4-COVERAGE: all 21 catalog features have valid phases, E01–E30 registered, and 7 routes exist', () => {
     const bundle = loadBundle();
     expect(bundle.features.length).toBe(21);
-    expect(bundle.manifest.sources.length).toBe(30);
+    expect(bundle.manifest.sources.length).toBe(31);
     for (const id of ['E27', 'E28', 'E29', 'E30']) {
       expect(bundle.manifest.sources.some((s) => s.id === id), `missing ${id}`).toBe(true);
     }
