@@ -122,7 +122,7 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
            vec3 gSand = mix(texture2D(uSandMap, uvA * 0.8).rgb, texture2D(uSandMap, uvB * 0.8).rgb, gBlend);
 
            // Mediterranean summer: grass is sun-dried toward straw, patches of bare earth
-           float grassMask = smoothstep(0.32, 0.68, nMacro * 0.66 + nMid * 0.34) * smoothstep(1.2, 4.5, elev);
+           float grassMask = smoothstep(0.50, 0.80, nMacro * 0.66 + nMid * 0.34) * smoothstep(1.2, 4.5, elev) * 0.65;
            vec3 dryGrass = gGrass * vec3(1.05, 0.98, 0.70);
            vec3 lowland = mix(gSoil, dryGrass, grassMask);
            lowland = mix(gSand, lowland, smoothstep(0.7, 3.0, elev));
@@ -142,7 +142,10 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
              texture2D(uRockMap, wp.xy / 6.0 + warp).rgb * blendW.z;
            rTex *= vec3(1.18, 1.12, 1.0);
 
-           float rockMask = smoothstep(0.14, 0.34, slope);
+           float rockMask = smoothstep(0.08, 0.24, slope);
+           // Rocky karst terrain: exposed limestone outcrops also appear on gentle upland ground
+           float outcrop = smoothstep(0.60, 0.80, tFbmLow(wp.xz * 0.045 + vec2(21.0, 5.0))) * smoothstep(2.5, 9.0, elev);
+           rockMask = max(rockMask, outcrop * 0.85);
            vec3 finalCol = mix(lowland, rTex, rockMask);
 
            // #22 Animated seabed caustics
@@ -165,7 +168,7 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
              if (nFade > 0.01) {
                vec3 wn2 = normalize(vTerrainWorldNormal);
                float nSlope = 1.0 - clamp(wn2.y, 0.0, 1.0);
-               float nRockMask = smoothstep(0.14, 0.34, nSlope);
+               float nRockMask = smoothstep(0.08, 0.24, nSlope);
                vec2 nWarp = vec2(tFbmLow(vTerrainWorldPos.xz * 0.017) - 0.5, tFbmLow(vTerrainWorldPos.xz * 0.017 + vec2(7.1, 3.3)) - 0.5) * 0.35;
                float nBlend = smoothstep(0.28, 0.72, tFbmLow(vTerrainWorldPos.xz * 0.011));
                vec3 gn = mix(

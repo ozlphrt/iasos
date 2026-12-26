@@ -118,13 +118,13 @@ export function SettingsModal() {
           </label>
 
           <label className="setting-row">
-            <span>Lighting Preset (comparisons use Daylight default)</span>
+            <span>Lighting Preset (default: Warm Late Afternoon)</span>
             <select
               value={lightingPreset}
               onChange={(e) => setLightingPreset(e.target.value as LightingPreset)}
             >
-              <option value="daylight">Clear Late-Morning Daylight (Default)</option>
-              <option value="late_afternoon">Warm Late Afternoon</option>
+              <option value="daylight">Clear Late-Morning Daylight</option>
+              <option value="late_afternoon">Warm Late Afternoon (Default)</option>
             </select>
           </label>
 

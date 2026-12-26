@@ -197,6 +197,9 @@ interface ArchitecturalEnhanceOpts {
  * (razor-sharp stone joints, zero 2×2 dFdx pixel blocks!), plus #9 triplanar rock,
  * #12 subsurface scattering, #15 grazing Fresnel rim, and #19 subtle ground-bounce GI.
  */
+/** Shared sun direction for SSS / bounce-light terms; SceneLighting updates it per lighting preset. */
+export const enhSunDir = { value: new THREE.Vector3(-190, 62, 120).normalize() };
+
 function enhanceArchitecturalMaterial(
   mat: THREE.MeshStandardMaterial,
   opts: ArchitecturalEnhanceOpts
@@ -212,6 +215,7 @@ function enhanceArchitecturalMaterial(
   const gi = opts.bakedGI;
 
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uEnhSunDir = enhSunDir;
     if (normalMap) {
       shader.uniforms.uWorldNormalMap = { value: normalMap };
       shader.uniforms.uWorldNormalStrength = { value: normalStrength };
@@ -245,6 +249,7 @@ function enhanceArchitecturalMaterial(
       `#include <common>
        varying vec3 vBoxWPos;
        varying vec3 vBoxWNorm;
+       uniform vec3 uEnhSunDir;
        ${normalMap ? 'uniform sampler2D uWorldNormalMap;\nuniform float uWorldNormalStrength;' : ''}
 
        float wbHash(vec2 p) {
@@ -357,7 +362,7 @@ function enhanceArchitecturalMaterial(
     }
 
     if (sss || rim || gi) {
-      let lightingBlock = `#include <lights_fragment_end>\n{\n  vec3 _enhSunDir = normalize(vec3(140.0, 145.0, -90.0));\n  vec3 _enhViewW = normalize(cameraPosition - vBoxWPos);\n  vec3 _enhNW = normalize(vBoxWNorm);\n`;
+      let lightingBlock = `#include <lights_fragment_end>\n{\n  vec3 _enhSunDir = normalize(uEnhSunDir);\n  vec3 _enhViewW = normalize(cameraPosition - vBoxWPos);\n  vec3 _enhNW = normalize(vBoxWNorm);\n`;
       if (sss) {
         const [sr, sg, sb] = sss.color;
         lightingBlock += `  float _sssBack = pow(clamp(dot(_enhViewW, -_enhSunDir), 0.0, 1.0), 3.0);\n`;
@@ -878,7 +883,7 @@ function createOliveSprigTexture(): THREE.CanvasTexture {
     ctx.translate(lx, ly);
     ctx.rotate(rand() * Math.PI * 2);
     const tone = rand();
-    ctx.fillStyle = tone < 0.35 ? '#52683d' : tone < 0.72 ? '#6a8052' : '#3e5230';
+    ctx.fillStyle = tone < 0.35 ? '#7f8f68' : tone < 0.72 ? '#a3ad8c' : '#5d6e4b'; // silvery olive leaves
     ctx.beginPath();
     ctx.ellipse(0, 0, 15 + rand() * 8, 5.5 + rand() * 3, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -1355,17 +1360,19 @@ export function createMaterialKit(): MaterialKit {
       sss: { color: [0.76, 0.88, 0.42], strength: 0.52 },
     })),
     foliageCypress: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      color: '#2e4528', roughness: 0.94, metalness: 0.0,
+      map: oliveSprite, color: '#4d6b40', alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.94, metalness: 0.0,
     }), {
       key: 'cypress-sss-v4',
       sss: { color: [0.46, 0.65, 0.28], strength: 0.24 },
     })),
-    foliageScrub: trackMat(new THREE.MeshStandardMaterial({ color: '#475933', roughness: 0.95, metalness: 0.0 })),
+    foliageScrub: trackMat(new THREE.MeshStandardMaterial({
+      map: oliveSprite, color: '#9aa27c', alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.95, metalness: 0.0,
+    })),
     foliageTrunk: trackMat(new THREE.MeshStandardMaterial({
       map: timber.map, color: '#7a634d', roughness: 0.95, metalness: 0.0,
     })),
     grassTuft: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: grassTex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.9, metalness: 0.0,
+      map: grassTex, color: '#e4d6a2', alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.9, metalness: 0.0,
     }), {
       key: 'grass-sss-v4',
       sss: { color: [0.85, 0.84, 0.42], strength: 0.45 },

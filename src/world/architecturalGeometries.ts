@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * Reusable sculpted classical architectural geometry builders (cached & disposed by caller).
@@ -77,7 +78,7 @@ export function createClassicalCapitalGeometry(): THREE.LatheGeometry {
  * Corinthian bell-calathus capital with two tiered acanthus flare collars (Source A/C:
  * Roman Agora W/E porticoes use Corinthian order, NOT generic Doric!).
  */
-export function createCorinthianCapitalGeometry(height = 0.44): THREE.LatheGeometry {
+export function createCorinthianCapitalGeometry(height = 0.44): THREE.BufferGeometry {
   const pts = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.285, 0.0),
@@ -91,7 +92,33 @@ export function createCorinthianCapitalGeometry(height = 0.44): THREE.LatheGeome
     new THREE.Vector2(0.455, height),
     new THREE.Vector2(0.0, height),
   ];
-  const geo = new THREE.LatheGeometry(pts, 18);
+  const bell = new THREE.LatheGeometry(pts, 18);
+  bell.computeVertexNormals();
+
+  // Two rings of 8 acanthus leaves (curled ellipsoid blades) + 4 corner volute horns
+  const parts: THREE.BufferGeometry[] = [bell];
+  const addLeaf = (angle: number, radius: number, y: number, w: number, h: number, tilt: number) => {
+    const leaf = new THREE.SphereGeometry(1, 8, 6);
+    leaf.scale(w, h, w * 0.38);
+    leaf.rotateX(tilt);
+    leaf.translate(0, y, radius);
+    leaf.rotateY(angle);
+    parts.push(leaf);
+  };
+  for (let i = 0; i < 8; i++) {
+    addLeaf((i / 8) * Math.PI * 2, 0.34, height * 0.30, height * 0.17, height * 0.27, -0.16);
+    addLeaf(((i + 0.5) / 8) * Math.PI * 2, 0.40, height * 0.56, height * 0.15, height * 0.25, -0.34);
+  }
+  for (let i = 0; i < 4; i++) {
+    const horn = new THREE.SphereGeometry(1, 8, 6);
+    horn.scale(height * 0.15, height * 0.15, height * 0.26);
+    horn.rotateX(-0.5);
+    horn.translate(0, height * 0.9, 0.43);
+    horn.rotateY(Math.PI / 4 + (i * Math.PI) / 2);
+    parts.push(horn);
+  }
+  const geo = mergeGeometries(parts, false)!;
+  parts.forEach((p) => p.dispose());
   geo.computeVertexNormals();
   return geo;
 }
@@ -825,6 +852,133 @@ export function createSculptedRomanHouseKit(): SculptedHouseKit {
   const tiledRoofGeo = toBufferGeometry(roofBuf);
   const recessGeo = toBufferGeometry(recess);
 
+  return {
+    plasterBodyGeo,
+    stoneTrimGeo,
+    timberDetailGeo,
+    tiledRoofGeo,
+    recessGeo,
+    dispose: () => {
+      plasterBodyGeo.dispose();
+      stoneTrimGeo.dispose();
+      timberDetailGeo.dispose();
+      tiledRoofGeo.dispose();
+      recessGeo.dispose();
+    },
+  };
+}
+
+/**
+ * Generic Roman-period Anatolian courtyard house (confidence D, NOT attested for Iasos).
+ * Unit footprint X in [-0.5, 0.5], Z in [-0.5, 0.5], wall height scaled to Y in [0, 1]:
+ *   - Plastered body occupies the rear 65 % (z -0.5..0.15); the front 35 % is a walled courtyard
+ *     with a gate gap, so the house wraps a small open yard.
+ *   - Small door + small windows only: no balcony, no shutters, no chimney.
+ *   - Low-pitched gable terracotta roof over the body only, with plain eave rafter tails.
+ * `storeys` controls where openings sit (fractions of wall height) so openings stay human-sized.
+ */
+export function createGenericRomanHouseKit(storeys: 1 | 2): SculptedHouseKit {
+  const body: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
+  const trim: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
+  const timber: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
+  const recess: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
+
+  const BZ0 = -0.5; // body back
+  const BZ1 = 0.15; // body front (faces courtyard)
+  const bodyD = BZ1 - BZ0;
+  const bodyCz = (BZ0 + BZ1) / 2;
+
+  // Plastered main volume
+  appendBox(body, 0, 0.5, bodyCz, 1.0, 1.0, bodyD);
+
+  // Courtyard enclosure walls (~2.2 m high in either variant)
+  const courtH = storeys === 1 ? 0.68 : 0.37;
+  const gap = 0.08;
+  const cwT = 0.035;
+  appendBox(body, -0.5 + cwT / 2, courtH / 2, (BZ1 + 0.5) / 2, cwT, courtH, 0.5 - BZ1); // west
+  appendBox(body, 0.5 - cwT / 2, courtH / 2, (BZ1 + 0.5) / 2, cwT, courtH, 0.5 - BZ1); // east
+  appendBox(body, -0.5 + (0.5 - gap) / 2, courtH / 2, 0.5 - cwT / 2, 0.5 - gap, courtH, cwT); // front-left
+  appendBox(body, 0.5 - (0.5 - gap) / 2, courtH / 2, 0.5 - cwT / 2, 0.5 - gap, courtH, cwT); // front-right
+  // Coping stones on the courtyard walls
+  appendBox(trim, -0.5 + cwT / 2, courtH + 0.01, (BZ1 + 0.5) / 2, cwT + 0.012, 0.02, 0.5 - BZ1 + 0.01);
+  appendBox(trim, 0.5 - cwT / 2, courtH + 0.01, (BZ1 + 0.5) / 2, cwT + 0.012, 0.02, 0.5 - BZ1 + 0.01);
+  appendBox(trim, -0.5 + (0.5 - gap) / 2, courtH + 0.01, 0.5 - cwT / 2, 0.5 - gap, 0.02, cwT + 0.012);
+  appendBox(trim, 0.5 - (0.5 - gap) / 2, courtH + 0.01, 0.5 - cwT / 2, 0.5 - gap, 0.02, cwT + 0.012);
+  // Stone gate jambs
+  appendBox(trim, -gap, courtH / 2, 0.5 - cwT / 2, 0.025, courtH, cwT + 0.02);
+  appendBox(trim, gap, courtH / 2, 0.5 - cwT / 2, 0.025, courtH, cwT + 0.02);
+
+  // Trim: low stone footing + plain cornice
+  appendBox(trim, 0, 0.025, bodyCz, 1.02, 0.05, bodyD + 0.02);
+  appendBox(trim, 0, 0.99, bodyCz, 1.03, 0.03, bodyD + 0.03);
+  if (storeys === 2) appendBox(trim, 0, 0.5, bodyCz, 1.02, 0.025, bodyD + 0.02); // stringcourse
+
+  // Openings on courtyard face (z = BZ1): one small door + small windows
+  const doorH = storeys === 1 ? 0.62 : 0.33;
+  appendBox(recess, 0, doorH / 2, BZ1 + 0.004, 0.11, doorH, 0.012);
+  appendBox(trim, -0.065, doorH / 2, BZ1 + 0.012, 0.018, doorH, 0.03);
+  appendBox(trim, 0.065, doorH / 2, BZ1 + 0.012, 0.018, doorH, 0.03);
+  appendBox(timber, 0, doorH + 0.012, BZ1 + 0.014, 0.16, 0.022, 0.035); // timber lintel
+
+  const winY = storeys === 1 ? 0.6 : 0.2;
+  const winH = storeys === 1 ? 0.17 : 0.07;
+  const winW = 0.06;
+  for (const wx of [-0.3, 0.3]) {
+    appendBox(recess, wx, winY, BZ1 + 0.004, winW, winH, 0.012);
+    appendBox(trim, wx, winY - winH / 2 - 0.012, BZ1 + 0.012, winW + 0.02, 0.014, 0.03); // sill
+  }
+  if (storeys === 2) {
+    for (const wx of [-0.3, 0, 0.3]) {
+      appendBox(recess, wx, 0.76, BZ1 + 0.004, winW, 0.085, 0.012);
+      appendBox(trim, wx, 0.76 - 0.0425 - 0.012, BZ1 + 0.012, winW + 0.02, 0.014, 0.03);
+    }
+  }
+  // Small high window in the rear wall
+  appendBox(recess, 0.22, storeys === 1 ? 0.7 : 0.78, BZ0 - 0.004, 0.05, storeys === 1 ? 0.12 : 0.06, 0.012);
+
+  // Exposed rafter tails at both long eaves
+  for (let i = -3; i <= 3; i++) {
+    const rx = i * 0.15;
+    appendBox(timber, rx, 1.0, BZ1 + 0.075, 0.03, 0.03, 0.09);
+    appendBox(timber, rx, 1.0, BZ0 - 0.075, 0.03, 0.03, 0.09);
+  }
+
+  // Low-pitched terracotta gable roof over the body only (ridge along X)
+  const halfSpan = bodyD / 2 + 0.08;
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-halfSpan, 0);
+  roofShape.lineTo(halfSpan, 0);
+  roofShape.lineTo(0, 0.95);
+  roofShape.closePath();
+  const gRoof = new THREE.ExtrudeGeometry(roofShape, { depth: 1.14, bevelEnabled: false });
+  gRoof.translate(0, 0, -0.57);
+  gRoof.rotateY(Math.PI / 2); // ridge along X, span along Z
+  gRoof.translate(0, 0, bodyCz);
+  const roofBuf: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
+  {
+    const pos = gRoof.attributes.position as THREE.BufferAttribute;
+    const nrm = gRoof.attributes.normal as THREE.BufferAttribute;
+    const uv = gRoof.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      roofBuf.positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      roofBuf.normals.push(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+      roofBuf.uvs.push(uv.getX(i), uv.getY(i));
+    }
+    const gIdx = gRoof.index;
+    if (gIdx) {
+      for (let i = 0; i < gIdx.count; i++) roofBuf.indices.push(gIdx.getX(i));
+    } else {
+      for (let i = 0; i < pos.count; i++) roofBuf.indices.push(i);
+    }
+  }
+  gRoof.dispose();
+  appendBox(roofBuf, 0, 0.955, bodyCz, 1.16, 0.06, 0.06); // plain ridge tiles
+
+  const plasterBodyGeo = toBufferGeometry(body);
+  const stoneTrimGeo = toBufferGeometry(trim);
+  const timberDetailGeo = toBufferGeometry(timber);
+  const tiledRoofGeo = toBufferGeometry(roofBuf);
+  const recessGeo = toBufferGeometry(recess);
   return {
     plasterBodyGeo,
     stoneTrimGeo,

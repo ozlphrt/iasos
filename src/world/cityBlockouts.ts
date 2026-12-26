@@ -109,6 +109,7 @@ export interface HousePlacement {
   sizeZ: number;
   wallHeight: number;
   roofHeight: number;
+  twoStorey: boolean;
   rotationY: number;
   ridgeTurn: 0 | 1;
   hasAnnex: boolean;
@@ -176,6 +177,9 @@ export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
         const minCornerY = Math.min(y, c1, c2, c3, c4);
         const maxCornerY = Math.max(y, c1, c2, c3, c4);
 
+        // Generic, unattested house form (confidence D): ~5/6 single storey (3.0-3.6 m), ~1/6 two storey
+        const heightRoll = rand();
+        const twoStorey = heightRoll > 5 / 6;
         placements.push({
           id: `house-${zone.id}-${counter++}`,
           zoneId: zone.id,
@@ -186,8 +190,9 @@ export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
           z: pz,
           sizeX,
           sizeZ,
-          wallHeight: 3.4 + rand() * 2.2,
-          roofHeight: 1.25 + rand() * 0.6,
+          wallHeight: twoStorey ? 5.9 + ((heightRoll - 5 / 6) / (1 / 6)) * 0.7 : 3.0 + (heightRoll / (5 / 6)) * 0.6,
+          roofHeight: 0.42 + rand() * 0.2, // low-pitched terracotta roof
+          twoStorey,
           rotationY: (rand() - 0.5) * 0.14,
           ridgeTurn: rand() > 0.5 ? 1 : 0,
           hasAnnex: rand() > 0.42,
@@ -246,7 +251,7 @@ export function getSeededTreePlacements(seed = 2026): TreePlacement[] {
       z,
       scale: 0.85 + rand() * 1.05,
       rotY: rand() * Math.PI * 2,
-      kind: rand() > 0.72 ? 'cypress' : 'olive',
+      kind: rand() > 0.93 ? 'cypress' : 'olive', // olive is the dominant tree of Iasos
     });
     if (trees.length >= 430) break;
   }
@@ -270,7 +275,7 @@ export function getSeededGroundClutter(seed = 3030): ClutterPlacement[] {
   const houses = getSeededHousePlacements(1500);
   const clutter: ClutterPlacement[] = [];
 
-  for (let i = 0; i < 950; i++) {
+  for (let i = 0; i < 2400; i++) {
     const x = -390 + rand() * 880;
     const z = -340 + rand() * 1080;
     const y = sampleTerrainHeight(x, z);
@@ -293,7 +298,7 @@ export function getSeededGroundClutter(seed = 3030): ClutterPlacement[] {
       rotY: rand() * Math.PI * 2,
       kind,
     });
-    if (clutter.length >= 580) break;
+    if (clutter.length >= 1300) break;
   }
 
   return clutter;

@@ -111,6 +111,23 @@ function finalizeBuilder(b: MeshBuilder): THREE.BufferGeometry {
   return geo;
 }
 
+/**
+ * Low, dense Mediterranean maquis bush (lentisk / kermes oak / phrygana) built from
+ * crossed alpha cards so one instanced draw call covers every shrub on the rocky slopes.
+ * Origin at ground level, about 1.3 m tall and 1.8 m wide before instance scaling.
+ */
+export function createMaquisBushGeometry(seed = 303): THREE.BufferGeometry {
+  const rand = createSeededRandom(seed);
+  const b = createBuilder();
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2 + rand() * 0.5;
+    const r = 0.25 + rand() * 0.45;
+    const center = new THREE.Vector3(Math.cos(a) * r, 0.35 + rand() * 0.75, Math.sin(a) * r);
+    appendFoliageCrossCard(b, center, 1.15 + rand() * 0.6, 0.95 + rand() * 0.5, a + rand() * 1.2, (rand() - 0.5) * 0.9);
+  }
+  return finalizeBuilder(b);
+}
+
 export interface FractalTreeGeometries {
   trunkGeo: THREE.BufferGeometry;
   canopyGeo: THREE.BufferGeometry;
@@ -173,8 +190,8 @@ export function createFractalOliveTreeGeometries(seed = 101): FractalTreeGeometr
   // Gnarled double-segment base trunk curving gently skyward
   const base0 = new THREE.Vector3(0, 0, 0);
   const base1 = new THREE.Vector3((rand() - 0.5) * 0.28, 1.05, (rand() - 0.5) * 0.28);
-  appendCylinderBranch(trunk, base0, base1, 0.30, 0.22, 6);
-  growBranch(base1, new THREE.Vector3((rand() - 0.5) * 0.18, 1.0, (rand() - 0.5) * 0.18).normalize(), 1.35, 0.22, 0);
+  appendCylinderBranch(trunk, base0, base1, 0.44, 0.32, 8);
+  growBranch(base1, new THREE.Vector3((rand() - 0.5) * 0.18, 1.0, (rand() - 0.5) * 0.18).normalize(), 1.35, 0.32, 0);
 
   return {
     trunkGeo: finalizeBuilder(trunk),

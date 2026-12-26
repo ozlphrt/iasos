@@ -151,7 +151,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   historicalLayer: 'roman_150ce',
   evidenceOverlay: 'off',
   qualityPreset: 'balanced',
-  lightingPreset: 'daylight',
+  lightingPreset: 'late_afternoon',
   shorelineMode: 'modern_approx',
   showMap: false,
   showSettings: false,

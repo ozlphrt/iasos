@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Environment, Lightformer, SoftShadows } from '@react-three/drei';
 import * as THREE from 'three';
 import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
+import { enhSunDir } from './proceduralMaterials.ts';
 
 interface SceneLightingProps {
   lightingPreset: LightingPreset;
@@ -183,6 +184,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     const m = skyMatRef.current;
     if (!m) return;
     m.uniforms.uTime.value += delta;
+    enhSunDir.value.copy(sunDir);
     m.uniforms.uQuality.value =
       qualityPreset === 'high' ? 2 : 0;
     if (isAfternoon) {
