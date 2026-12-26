@@ -6,6 +6,8 @@ export function Hud() {
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
   const playerPose = useIasosStore((s) => s.playerPose);
+  const shorelineMode = useIasosStore((s) => s.shorelineMode);
+  const benchmark = useIasosStore((s) => s.benchmark);
   const blockedCue = useIasosStore((s) => s.blockedCue);
   const recoveryNotice = useIasosStore((s) => s.recoveryNotice);
   const pointerLocked = useIasosStore((s) => s.pointerLocked);
@@ -16,6 +18,7 @@ export function Hud() {
   const setEvidenceOverlay = useIasosStore((s) => s.setEvidenceOverlay);
   const setShowMap = useIasosStore((s) => s.setShowMap);
   const setShowSettings = useIasosStore((s) => s.setShowSettings);
+  const cancelBenchmark = useIasosStore((s) => s.cancelBenchmark);
   const resetToNearestSafeWaypoint = useIasosStore((s) => s.resetToNearestSafeWaypoint);
   const setRecoveryNotice = useIasosStore((s) => s.setRecoveryNotice);
   const selectFeature = useIasosStore((s) => s.selectFeature);
@@ -123,6 +126,24 @@ export function Hud() {
 
       {/* Bottom status / interpretive notices */}
       <footer className="hud-bottom">
+        {benchmark.running && (
+          <div className="hud-notice amber">
+            <span>PERF-01 Benchmark ({benchmark.targetSec}s): {benchmark.progressPct}%</span>
+            <button className="notice-close" onClick={cancelBenchmark} aria-label="Cancel benchmark">
+              ×
+            </button>
+          </div>
+        )}
+        {historicalLayer === 'evidence_now' && (
+          <div className="hud-notice amber">
+            Evidence Mode — surviving footprints & post-150 CE outlines (not modern photo scans)
+          </div>
+        )}
+        {shorelineMode === 'minus_0_5m' && (
+          <div className="hud-notice amber">
+            Hypothetical -0.5 m shoreline test (not measured paleoshoreline)
+          </div>
+        )}
         {cameraMode === 'harbour' && (
           <div className="hud-notice">Interpretive maritime viewing route (no hydrographic claim)</div>
         )}
@@ -140,8 +161,8 @@ export function Hud() {
           <div className="hud-pill hud-hint">
             {cameraMode === 'walk'
               ? pointerLocked
-                ? 'WASD move · Esc release cursor · E inspect · Click any monument'
-                : 'WASD / Arrows move · Drag or double-click to look · Click any monument'
+                ? 'WASD move · Esc release cursor · T mode · E inspect · M map'
+                : 'WASD / Arrows move · Drag look · T 150 CE/Evidence · E inspect · M map'
               : cameraMode === 'overview'
                 ? 'Drag to orbit · Scroll to zoom · Click monument or Map to teleport'
                 : 'Boat-level harbour view · Switch to Walk anytime'}

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
+import type { BenchmarkResult } from '../navigation/benchmarkStats.ts';
 import { WAYPOINTS, WAYPOINT_BY_ID } from '../data/siteData.ts';
 import { inferDistrictAt, sampleTerrainHeight } from '../world/terrain.ts';
 import { normalizeHeadingDeg } from '../world/coordinates.ts';
@@ -7,6 +8,8 @@ import { normalizeHeadingDeg } from '../world/coordinates.ts';
 export type CameraMode = 'walk' | 'overview' | 'harbour';
 export type EvidenceOverlay = 'off' | 'confidence' | 'strict';
 export type QualityPreset = 'low' | 'balanced' | 'high';
+export type LightingPreset = 'daylight' | 'late_afternoon';
+export type ShorelineMode = 'modern_approx' | 'uncertainty_band' | 'minus_0_5m';
 
 export interface UserSettings {
   sensitivity: number;
@@ -85,6 +88,8 @@ export interface IasosState {
   historicalLayer: HistoricalLayer;
   evidenceOverlay: EvidenceOverlay;
   qualityPreset: QualityPreset;
+  lightingPreset: LightingPreset;
+  shorelineMode: ShorelineMode;
   showMap: boolean;
   showSettings: boolean;
   showDevOverlay: boolean;
@@ -101,6 +106,12 @@ export interface IasosState {
   lookDelta: { dx: number; dy: number };
   settings: UserSettings;
   perfStats: PerfStats;
+  benchmark: {
+    running: boolean;
+    targetSec: number;
+    progressPct: number;
+    lastResult: BenchmarkResult | null;
+  };
 
   startCity: () => void;
   openOverview: () => void;
@@ -108,6 +119,12 @@ export interface IasosState {
   setHistoricalLayer: (layer: HistoricalLayer) => void;
   setEvidenceOverlay: (overlay: EvidenceOverlay) => void;
   setQualityPreset: (preset: QualityPreset) => void;
+  setLightingPreset: (preset: LightingPreset) => void;
+  setShorelineMode: (mode: ShorelineMode) => void;
+  startBenchmark: (targetSec: number) => void;
+  updateBenchmarkProgress: (pct: number) => void;
+  finishBenchmark: (result: BenchmarkResult) => void;
+  cancelBenchmark: () => void;
   setShowMap: (open: boolean) => void;
   setShowSettings: (open: boolean) => void;
   setShowDevOverlay: (open: boolean) => void;
@@ -134,6 +151,8 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   historicalLayer: 'roman_150ce',
   evidenceOverlay: 'off',
   qualityPreset: 'balanced',
+  lightingPreset: 'daylight',
+  shorelineMode: 'modern_approx',
   showMap: false,
   showSettings: false,
   showDevOverlay: false,
@@ -157,6 +176,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   lookDelta: { dx: 0, dy: 0 },
   settings: defaultSettings,
   perfStats: { fps: 60, frameMs: 16.6, drawCalls: 0, triangles: 0 },
+  benchmark: { running: false, targetSec: 60, progressPct: 0, lastResult: null },
 
   startCity: () =>
     set({
@@ -191,6 +211,38 @@ export const useIasosStore = create<IasosState>((set, get) => ({
 
   setEvidenceOverlay: (overlay) => set({ evidenceOverlay: overlay }),
   setQualityPreset: (preset) => set({ qualityPreset: preset }),
+  setLightingPreset: (preset) => set({ lightingPreset: preset }),
+  setShorelineMode: (mode) => set({ shorelineMode: mode }),
+  startBenchmark: (targetSec) =>
+    set({
+      started: true,
+      showSettings: false,
+      showMap: false,
+      pointerLocked: false,
+      benchmark: {
+        running: true,
+        targetSec,
+        progressPct: 0,
+        lastResult: get().benchmark.lastResult,
+      },
+    }),
+  updateBenchmarkProgress: (pct) =>
+    set((s) => ({ benchmark: { ...s.benchmark, progressPct: pct } })),
+  finishBenchmark: (result) =>
+    set({
+      benchmark: {
+        running: false,
+        targetSec: result.durationSec,
+        progressPct: 100,
+        lastResult: result,
+      },
+      showSettings: true,
+      recoveryNotice: `Benchmark complete: median ${result.medianMs} ms, p95 ${result.p95Ms} ms, ${result.avgFps} fps.`,
+    }),
+  cancelBenchmark: () =>
+    set((s) => ({
+      benchmark: { ...s.benchmark, running: false, progressPct: 0 },
+    })),
   setShowMap: (open) => set({ showMap: open, pointerLocked: open ? false : get().pointerLocked }),
   setShowSettings: (open) =>
     set({ showSettings: open, pointerLocked: open ? false : get().pointerLocked }),

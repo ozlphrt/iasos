@@ -115,6 +115,13 @@ export function PlayerController() {
         useIasosStore.getState().setShowMap(!useIasosStore.getState().showMap);
         return;
       }
+      if (code === 'KeyT' && useIasosStore.getState().started) {
+        const cur = useIasosStore.getState().historicalLayer;
+        useIasosStore
+          .getState()
+          .setHistoricalLayer(cur === 'roman_150ce' ? 'evidence_now' : 'roman_150ce');
+        return;
+      }
       if (code === 'KeyR' && useIasosStore.getState().started) {
         useIasosStore.getState().resetToNearestSafeWaypoint();
         return;
@@ -230,7 +237,7 @@ export function PlayerController() {
   const euler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
 
   useFrame((_state, rawDelta) => {
-    if (cameraMode !== 'walk') return;
+    if (cameraMode !== 'walk' || useIasosStore.getState().benchmark.running) return;
 
     const dt = Math.min(rawDelta, PLAYER_PARAMS.maxAccumulator);
     const paused = !started || showMap || showSettings || selectedFeatureId !== null;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { IasosWorld } from './world/IasosWorld.tsx';
 import { PlayerController } from './navigation/PlayerController.tsx';
 import { CameraRig } from './navigation/CameraRig.tsx';
+import { BenchmarkRunner } from './navigation/BenchmarkRunner.tsx';
 import { LandingOverlay } from './ui/LandingOverlay.tsx';
 import { Hud } from './ui/Hud.tsx';
 import { SourceCard } from './ui/SourceCard.tsx';
@@ -48,6 +49,7 @@ export function App() {
           <IasosWorld />
           <PlayerController />
           <CameraRig />
+          <BenchmarkRunner />
         </Canvas>
       </div>
 

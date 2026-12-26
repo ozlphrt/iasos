@@ -43,6 +43,8 @@ export function IasosWorld() {
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
+  const lightingPreset = useIasosStore((s) => s.lightingPreset);
+  const shorelineMode = useIasosStore((s) => s.shorelineMode);
   const showDevOverlay = useIasosStore((s) => s.showDevOverlay);
   const selectFeature = useIasosStore((s) => s.selectFeature);
   const setPerfStats = useIasosStore((s) => s.setPerfStats);
@@ -142,17 +144,20 @@ export function IasosWorld() {
   });
 
   const shadowMapSize = qualityPreset === 'low' ? 1024 : 2048;
+  const isAfternoon = lightingPreset === 'late_afternoon';
 
   return (
     <group name="iasos-world">
-      <color attach="background" args={['#b6d3e8']} />
-      <fog attach="fog" args={['#c8dce9', 360, 2400]} />
+      <color attach="background" args={[isAfternoon ? '#e5c6a8' : '#b6d3e8']} />
+      <fog attach="fog" args={[isAfternoon ? '#e3c7ad' : '#c8dce9', 360, 2400]} />
 
-      <hemisphereLight args={['#dceeff', '#8f7d60', 0.85]} />
+      <hemisphereLight
+        args={[isAfternoon ? '#ffe0c2' : '#dceeff', isAfternoon ? '#7b5f46' : '#8f7d60', isAfternoon ? 0.72 : 0.85]}
+      />
       <directionalLight
-        position={[140, 165, -90]}
-        intensity={2.45}
-        color="#fff3da"
+        position={isAfternoon ? [-180, 58, 120] : [140, 165, -90]}
+        intensity={isAfternoon ? 2.15 : 2.45}
+        color={isAfternoon ? '#ffd29a' : '#fff3da'}
         castShadow
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}
@@ -181,7 +186,11 @@ export function IasosWorld() {
       </mesh>
 
       {/* Animated Aegean Sea shader surface */}
-      <AegeanSea />
+      <AegeanSea
+        qualityPreset={qualityPreset}
+        lightingPreset={lightingPreset}
+        shorelineMode={shorelineMode}
+      />
 
       {/* Connected evidenced & interpretive terrain-hugging city pathways */}
       <CityPathways kit={kit} />

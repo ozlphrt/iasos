@@ -114,5 +114,19 @@
     "author": "Project Spec & Technical Director",
     "sourceIds": ["E03", "E06", "E10", "E11", "E12"],
     "reconsiderIf": "Specialist excavation monographs E07/E08 or survey vectors E09 become available."
+  },
+  {
+    "id": "D09",
+    "date": "2026-12-26",
+    "affectedFeatures": ["harbour-west", "harbour-east", "site"],
+    "competingInterpretations": [
+      "Invent an estimated Roman sea-level offset without paleogeographic evidence",
+      "Retain GLO-30 shoreline as explicit approximation with optional ±0.6 m uncertainty band and -0.5 m test toggle"
+    ],
+    "selectedChoice": "Keep 0.0 m GLO-30 approximation default, add visual uncertainty ribbon & optional -0.5 m scenario, keep Daylight default for comparisons, and ship reproducible PERF-01 benchmark trail",
+    "reason": "Avoids fabricating ancient bathymetry or sea-level numbers while enabling transparent visual comparison and repeatable profiling.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E11", "E16", "E17", "E18"],
+    "reconsiderIf": "Güllük Gulf geoarchaeological sea-level studies are acquired."
   }
 ]
