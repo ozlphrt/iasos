@@ -184,7 +184,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     if (!m) return;
     m.uniforms.uTime.value += delta;
     m.uniforms.uQuality.value =
-      qualityPreset === 'low' ? 0 : qualityPreset === 'balanced' ? 1 : 2;
+      qualityPreset === 'high' ? 2 : 0;
     if (isAfternoon) {
       m.uniforms.uZenithColor.value.set('#263f6a');
       m.uniforms.uMidColor.value.set('#896d6f');
@@ -231,8 +231,9 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
 
       <fog attach="fog" args={[isAfternoon ? '#dbb592' : '#bad2e4', 440, 2650]} />
 
-      {/* Grounded HDR IBL (0.40 intensity prevents washed-out shadows!) */}
-      <Environment resolution={128} frames={1} environmentIntensity={isAfternoon ? 0.36 : 0.40}>
+      {/* IBL: real CC0 Poly Haven sky HDRI by day; hand-tuned light panels for the warm afternoon preset */}
+      {isAfternoon ? (
+      <Environment resolution={128} frames={1} environmentIntensity={0.36}>
         <Lightformer
           form="ring"
           intensity={1.35}
@@ -264,6 +265,12 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
           scale={[40, 40, 1]}
         />
       </Environment>
+      ) : (
+        <Environment
+          files={`${import.meta.env.BASE_URL}textures/sky_kloofendal_1k.hdr`}
+          environmentIntensity={0.55}
+        />
+      )}
 
       {/* High-contrast Aegean daylight: cool deep sky-blue shadows vs blazing warm sunlight */}
       <hemisphereLight

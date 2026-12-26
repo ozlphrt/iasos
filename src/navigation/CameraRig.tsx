@@ -2,16 +2,21 @@ import { useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useIasosStore } from '../state/useIasosStore.ts';
+import { sampleTerrainHeight } from '../world/terrain.ts';
+
+const MIN_CLEARANCE = 2.6; // metres of eye clearance above terrain in non-walk cameras
 
 /**
  * Complementary Overview (orbit) and Harbour View (interpretive boat-level camera).
  * Neither substitutes for Walk mode; returning to Walk restores a validated safe position.
+ * Both keep the camera above the terrain surface (never clips under the ground).
  */
 export function CameraRig() {
   const cameraMode = useIasosStore((s) => s.cameraMode);
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const { camera } = useThree();
   const angleRef = useRef(2.4);
+  const heightRef = useRef(5.5);
 
   useFrame((_state, delta) => {
     if (cameraMode === 'harbour') {
@@ -22,8 +27,15 @@ export function CameraRig() {
       const a = angleRef.current;
       const cx = 40 + Math.cos(a) * 380;
       const cz = 220 + Math.sin(a) * 480;
-      camera.position.set(cx, 5.5, cz);
+      // Rise over headlands/shore instead of passing through them (smoothed)
+      const ground = sampleTerrainHeight(cx, cz);
+      const targetY = Math.max(5.5, ground + MIN_CLEARANCE + 1.2);
+      heightRef.current += (targetY - heightRef.current) * Math.min(1, delta * 3);
+      camera.position.set(cx, Math.max(heightRef.current, targetY), cz);
       camera.lookAt(40, 18, 220);
+    } else if (cameraMode === 'overview') {
+      const minY = sampleTerrainHeight(camera.position.x, camera.position.z) + MIN_CLEARANCE;
+      if (camera.position.y < minY) camera.position.y = minY;
     }
   });
 

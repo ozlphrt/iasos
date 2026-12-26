@@ -117,6 +117,33 @@ function finalizeTexture(
   return tex;
 }
 
+/**
+ * Loads a CC0 ambientCG 1K PBR set (color, OpenGL normal, roughness) from public/textures.
+ * Textures stream in asynchronously; three.js renders them as soon as they arrive.
+ */
+function loadPbr(
+  name: string,
+  repeatX: number,
+  repeatY: number,
+  track: <T extends THREE.Texture>(t: T) => T
+) {
+  const loader = new THREE.TextureLoader();
+  const base = `${import.meta.env.BASE_URL}textures/${name}`;
+  const prep = (tex: THREE.Texture, isColor: boolean) => {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = 8;
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    return track(tex);
+  };
+  return {
+    map: prep(loader.load(`${base}_color.jpg`), true),
+    normalMap: prep(loader.load(`${base}_normal.jpg`), false),
+    roughnessMap: prep(loader.load(`${base}_rough.jpg`), false),
+  };
+}
+
 function heightToNormalCanvas(heightCanvas: HTMLCanvasElement, strength = 2.4): HTMLCanvasElement {
   const w = heightCanvas.width;
   const h = heightCanvas.height;
@@ -284,17 +311,17 @@ function enhanceArchitecturalMaterial(
              vec3 tN = texture2D(uWorldNormalMap, wbNuv).xyz * 2.0 - 1.0;
              tN.xy *= uWorldNormalStrength;
              tN = normalize(tN);
-             // Explicit dominant-axis orthonormal TBN in world space -> transform into view space
+             // Tangent axes follow the box-projected UV directions exactly (u,v = x,z | z,y | x,y)
              vec3 wT;
              vec3 wB;
              if (an.y > 0.65) {
                wT = vec3(1.0, 0.0, 0.0);
-               wB = vec3(0.0, 0.0, wn.y >= 0.0 ? 1.0 : -1.0);
+               wB = vec3(0.0, 0.0, 1.0);
              } else if (an.x > an.z) {
-               wT = vec3(0.0, 0.0, wn.x >= 0.0 ? -1.0 : 1.0);
+               wT = vec3(0.0, 0.0, 1.0);
                wB = vec3(0.0, 1.0, 0.0);
              } else {
-               wT = vec3(wn.z >= 0.0 ? 1.0 : -1.0, 0.0, 0.0);
+               wT = vec3(1.0, 0.0, 0.0);
                wB = vec3(0.0, 1.0, 0.0);
              }
              vec3 wPerturbed = normalize(wT * tN.x + wB * tN.y + wn * tN.z);
@@ -358,7 +385,7 @@ function enhanceArchitecturalMaterial(
 }
 
 /** 1024×1024 sunlit Carian Greek/Roman isodomic ashlar limestone with Sobel-baked normal map & crevice AO. */
-function createAshlarKit(seed: number, baseHex: string, jointHex: string, courses = 6, size = 1024) {
+export function createAshlarKit(seed: number, baseHex: string, jointHex: string, courses = 6, size = 1024) {
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
@@ -459,7 +486,7 @@ function createAshlarKit(seed: number, baseHex: string, jointHex: string, course
 }
 
 /** 1024×1024 sunlit Roman pale-grey & buff-cream limestone flagstone street paving + normal map. */
-function createRomanFlagstoneKit(seed: number, size = 1024) {
+export function createRomanFlagstoneKit(seed: number, size = 1024) {
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
@@ -559,7 +586,7 @@ function createRomanFlagstoneKit(seed: number, size = 1024) {
 }
 
 /** 1024×1024 honed ivory-cream Carian travertine/marble + Sobel normal map. */
-function createHonedTravertineKit(seed: number, size = 1024) {
+export function createHonedTravertineKit(seed: number, size = 1024) {
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
   const [cH, ctxH] = makeCanvas(size);
@@ -611,7 +638,7 @@ function createHonedTravertineKit(seed: number, size = 1024) {
 }
 
 /** 1024×1024 veined marble slab paving with Sobel-baked bevel normal map. */
-function createMarblePavingKit(seed: number, size = 1024) {
+export function createMarblePavingKit(seed: number, size = 1024) {
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
@@ -753,7 +780,7 @@ function createFlutedColumnKit() {
 }
 
 /** 1024×1024 sun-baked Mediterranean imbrex & tegula terracotta roof tiles with deep overlap AO. */
-function createTerracottaKit(seed: number, repeatX = 6, repeatY = 2, size = 1024) {
+export function createTerracottaKit(seed: number, repeatX = 6, repeatY = 2, size = 1024) {
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cHeight, ctxH] = makeCanvas(size);
@@ -1044,7 +1071,7 @@ function createConfidenceTexture(code: 'A' | 'B' | 'C' | 'D' | 'null'): THREE.Ca
   return finalizeTexture(canvas, true, 3, 3);
 }
 
-function createGrayVeinedShaftKit(seed: number) {
+export function createGrayVeinedShaftKit(seed: number) {
   const size = 256;
   const [cAlb, ctxA] = makeCanvas(size);
   const imgA = ctxA.createImageData(size, size);
@@ -1131,17 +1158,17 @@ export function createMaterialKit(): MaterialKit {
   const track = <T extends THREE.Texture>(t: T): T => { textures.push(t); return t; };
   const trackMat = <T extends THREE.Material>(m: T): T => { materials.push(m); return m; };
 
-  // Crisp 1024×1024 core architectural PBR kits with Sobel-baked world normal maps
-  const limestone = createAshlarKit(101, '#dfd5c0', '#8d806a', 6, 1024);
-  const darkStone = createAshlarKit(202, '#b9ae9a', '#736856', 5, 1024);
-  const travertine = createHonedTravertineKit(255, 1024);
-  const flagstone = createRomanFlagstoneKit(288, 1024);
-  const paving = createMarblePavingKit(303, 1024);
-  const roof = createTerracottaKit(404, 6, 2, 1024);
+  // Real scanned CC0 PBR sets (ambientCG) replace the hand-drawn canvas stone textures
+  const limestone = loadPbr('Tiles143', 1, 1, track);
+  const darkStone = loadPbr('PavingStones128', 1, 1, track);
+  const travertine = loadPbr('Travertine009', 1, 1, track);
+  const flagstone = loadPbr('PavingStones138', 1, 1, track);
+  const marbleVein = loadPbr('Marble012', 1, 3, track);
+  const roof = loadPbr('RoofingTiles012A', 1, 1, track);
+  const plaster = loadPbr('Plaster007', 1, 1, track);
 
   const polyMarble = createPolychromeMarbleKit(333);
   const fluted = createFlutedColumnKit();
-  const grayShaft = createGrayVeinedShaftKit(355);
   const opusSectile = createOpusSectileVestibuleKit();
   const domWarm = createDomesticFacadeKit(611, '#e4d8c0');
   const domOchre = createDomesticFacadeKit(622, '#cfa778');
@@ -1151,20 +1178,13 @@ export function createMaterialKit(): MaterialKit {
   const oliveSprite = track(createOliveSprigTexture());
   const grassTex = track(createGrassTuftTexture());
   const bronzeGrilleTex = track(createBronzeGrilleTexture());
-  const roofRoughTex = track(createWearRoughnessTexture(441, 165, 240));
   const timberRoughTex = track(createWearRoughnessTexture(551, 150, 232));
   const aoTex = track(createContactAoTexture());
 
   [
-    limestone.map, limestone.roughnessMap, limestone.normalMap,
-    darkStone.map, darkStone.roughnessMap, darkStone.normalMap,
-    travertine.map, travertine.roughnessMap, travertine.normalMap,
-    flagstone.map, flagstone.roughnessMap, flagstone.normalMap,
-    paving.map, paving.roughnessMap, paving.normalMap,
     polyMarble.map, polyMarble.roughnessMap,
     fluted.map, fluted.normalMap,
-    grayShaft.map, opusSectile.map,
-    roof.map, roof.normalMap,
+    opusSectile.map,
     domWarm.map, domWarm.normalMap,
     domOchre.map, domOchre.normalMap,
     timber.map, timber.normalMap,
@@ -1184,7 +1204,7 @@ export function createMaterialKit(): MaterialKit {
       roughness: 0.9, metalness: 0.0,
     }), {
       key: 'ashlar-wall-v4',
-      worldBox: { tileMeters: 3.4, normalMap: limestone.normalMap, normalStrength: 1.25 },
+      worldBox: { tileMeters: 2.2, normalMap: limestone.normalMap, normalStrength: 1.0, patinaStrength: 0.14 },
       fresnelRim: { color: [0.96, 0.91, 0.80], strength: 0.06, power: 4.2 },
       bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.13 },
     })),
@@ -1193,7 +1213,7 @@ export function createMaterialKit(): MaterialKit {
       roughness: 0.92, metalness: 0.0,
     }), {
       key: 'ashlar-dark-v4',
-      worldBox: { tileMeters: 3.4, normalMap: darkStone.normalMap, normalStrength: 1.35 },
+      worldBox: { tileMeters: 2.4, normalMap: darkStone.normalMap, normalStrength: 1.1, patinaStrength: 0.14 },
       bakedGI: { bounceColor: [0.88, 0.76, 0.54], strength: 0.10 },
     })),
     limestoneTrim: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
@@ -1201,21 +1221,21 @@ export function createMaterialKit(): MaterialKit {
       roughness: 0.68, metalness: 0.01,
     }), {
       key: 'travertine-trim-v4',
-      worldBox: { tileMeters: 2.8, normalMap: travertine.normalMap, normalStrength: 0.95, patinaStrength: 0.14 },
+      worldBox: { tileMeters: 1.8, normalMap: travertine.normalMap, normalStrength: 0.9, patinaStrength: 0.1 },
       sss: { color: [1.0, 0.92, 0.76], strength: 0.22 },
       fresnelRim: { color: [1.0, 0.96, 0.86], strength: 0.11, power: 3.4 },
       bakedGI: { bounceColor: [0.96, 0.84, 0.62], strength: 0.12 },
     })),
     agoraMarblePaving: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: paving.map, roughnessMap: paving.roughnessMap,
+      map: limestone.map, color: '#f1eadb', roughnessMap: limestone.roughnessMap,
       roughness: 0.62, metalness: 0.01, envMapIntensity: 0.72,
     }), {
-      key: 'marble-paving-v4',
-      worldBox: { tileMeters: 4.4, normalMap: paving.normalMap, normalStrength: 0.85, patinaStrength: 0.16 },
+      key: 'marble-paving-v5',
+      worldBox: { tileMeters: 2.8, normalMap: limestone.normalMap, normalStrength: 0.8, patinaStrength: 0.12 },
       fresnelRim: { color: [1.0, 0.96, 0.88], strength: 0.08, power: 4.0 },
     })),
     agoraMarbleColumn: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: fluted.map, normalMap: fluted.normalMap, normalScale: new THREE.Vector2(1.15, 1.15),
+      map: marbleVein.map, roughnessMap: marbleVein.roughnessMap, normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.5, 0.5),
       roughness: 0.52, metalness: 0.02, envMapIntensity: 0.82,
     }), {
       key: 'marble-col-v4',
@@ -1224,7 +1244,8 @@ export function createMaterialKit(): MaterialKit {
       bakedGI: { bounceColor: [0.96, 0.84, 0.62], strength: 0.14 },
     })),
     agoraMarbleShaftGray: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: grayShaft.map, roughness: 0.46, metalness: 0.02, envMapIntensity: 0.82,
+      map: marbleVein.map, color: '#c9cdd2', roughnessMap: marbleVein.roughnessMap, normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.46, metalness: 0.02, envMapIntensity: 0.82,
     }), {
       key: 'marble-gray-v4',
       sss: { color: [0.92, 0.94, 0.96], strength: 0.20 },
@@ -1243,17 +1264,30 @@ export function createMaterialKit(): MaterialKit {
       sss: { color: [1.0, 0.72, 0.62], strength: 0.24 },
       fresnelRim: { color: [1.0, 0.88, 0.80], strength: 0.12, power: 3.2 },
     })),
-    plasterWarm: trackMat(new THREE.MeshStandardMaterial({ color: '#e4d8c0', roughness: 0.92, metalness: 0.0 })),
-    plasterOchre: trackMat(new THREE.MeshStandardMaterial({ color: '#cfa778', roughness: 0.91, metalness: 0.0 })),
+    plasterWarm: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#eadfc8', roughness: 0.95, metalness: 0.0,
+    }), {
+      key: 'plaster-warm-v5',
+      worldBox: { tileMeters: 2.4, normalMap: plaster.normalMap, normalStrength: 0.9, patinaStrength: 0.12 },
+    })),
+    plasterOchre: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#d6ac7c', roughness: 0.95, metalness: 0.0,
+    }), {
+      key: 'plaster-ochre-v5',
+      worldBox: { tileMeters: 2.4, normalMap: plaster.normalMap, normalStrength: 0.9, patinaStrength: 0.12 },
+    })),
     domesticFacadeWarm: trackMat(new THREE.MeshStandardMaterial({
       map: domWarm.map, normalMap: domWarm.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.9,
     })),
     domesticFacadeOchre: trackMat(new THREE.MeshStandardMaterial({
       map: domOchre.map, normalMap: domOchre.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.9,
     })),
-    terracottaRoof: trackMat(new THREE.MeshStandardMaterial({
-      map: roof.map, normalMap: roof.normalMap, roughnessMap: roofRoughTex, normalScale: new THREE.Vector2(1.3, 1.3),
-      roughness: 0.88, metalness: 0.0,
+    terracottaRoof: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: roof.map, roughnessMap: roof.roughnessMap, color: '#f0dccb',
+      roughness: 0.9, metalness: 0.0,
+    }), {
+      key: 'terracotta-roof-v5',
+      worldBox: { tileMeters: 1.5, normalMap: roof.normalMap, normalStrength: 1.2, patinaStrength: 0.1 },
     })),
     timberDark: trackMat(new THREE.MeshStandardMaterial({
       map: timber.map, normalMap: timber.normalMap, roughnessMap: timberRoughTex, normalScale: new THREE.Vector2(0.9, 0.9),
@@ -1285,14 +1319,14 @@ export function createMaterialKit(): MaterialKit {
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }), {
       key: 'roman-flagstone-v4',
-      worldBox: { tileMeters: 3.8, normalMap: flagstone.normalMap, normalStrength: 1.25, patinaStrength: 0.2 },
+      worldBox: { tileMeters: 2.4, normalMap: flagstone.normalMap, normalStrength: 1.1, patinaStrength: 0.16 },
     })),
     interpretivePath: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: flagstone.map, color: '#ddd1b8', roughness: 0.95, metalness: 0.0,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }), {
       key: 'interp-path-v4',
-      worldBox: { tileMeters: 4.8, normalMap: flagstone.normalMap, normalStrength: 0.9, patinaStrength: 0.24 },
+      worldBox: { tileMeters: 3.0, normalMap: flagstone.normalMap, normalStrength: 0.9, patinaStrength: 0.2 },
     })),
     mosaicFloor: trackMat(new THREE.MeshStandardMaterial({
       map: mosaic.map, normalMap: mosaic.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
@@ -1303,7 +1337,7 @@ export function createMaterialKit(): MaterialKit {
       map: travertine.map, color: '#dcd4c4', roughness: 0.78, metalness: 0.0,
     }), {
       key: 'theatre-stone-v4',
-      worldBox: { tileMeters: 3.2, normalMap: travertine.normalMap, normalStrength: 0.9, patinaStrength: 0.2 },
+      worldBox: { tileMeters: 2.2, normalMap: travertine.normalMap, normalStrength: 0.9, patinaStrength: 0.14 },
       bakedGI: { bounceColor: [0.94, 0.84, 0.66], strength: 0.12 },
     })),
     quayStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
@@ -1311,7 +1345,7 @@ export function createMaterialKit(): MaterialKit {
       roughness: 0.84, metalness: 0.0,
     }), {
       key: 'quay-stone-v4',
-      worldBox: { tileMeters: 3.8, normalMap: flagstone.normalMap, normalStrength: 1.35, patinaStrength: 0.24 },
+      worldBox: { tileMeters: 2.4, normalMap: flagstone.normalMap, normalStrength: 1.2, patinaStrength: 0.2 },
     })),
     foliageCanopy: trackMat(new THREE.MeshStandardMaterial({ color: '#536841', roughness: 0.94, metalness: 0.0 })),
     foliageOliveSprite: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({

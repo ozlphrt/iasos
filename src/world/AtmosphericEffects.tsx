@@ -127,7 +127,8 @@ export function AtmosphericEffects({ lightingPreset, qualityPreset }: Atmospheri
     }
   });
 
-  if (qualityPreset === 'low') return null;
+  // Mist layers and light shafts are overdraw-heavy: High preset only
+  if (qualityPreset !== 'high') return null;
 
   const mistLayers: Array<[number, number, number, number, number]> = [
     [-115, 2.2, 220, 210, 160],

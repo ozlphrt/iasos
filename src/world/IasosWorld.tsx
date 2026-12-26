@@ -255,6 +255,14 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   });
 
   const perfAccumRef = useRef({ frames: 0, time: 0 });
+  // Post-processing renders several passes per frame; accumulate render info across them
+  // so the HUD reports real draw calls / triangles instead of just the final composite pass.
+  useEffect(() => {
+    gl.info.autoReset = false;
+    return () => {
+      gl.info.autoReset = true;
+    };
+  }, [gl]);
   useFrame((_state, delta) => {
     if (triplanarMat.userData.uTime) {
       triplanarMat.userData.uTime.value += delta;
@@ -268,9 +276,10 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
       setPerfStats({
         fps,
         frameMs,
-        drawCalls: gl.info.render.calls,
-        triangles: gl.info.render.triangles,
+        drawCalls: Math.round(gl.info.render.calls / acc.frames),
+        triangles: Math.round(gl.info.render.triangles / acc.frames),
       });
+      gl.info.reset();
       acc.frames = 0;
       acc.time = 0;
     }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Bloom, EffectComposer, GodRays, N8AO, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
@@ -22,6 +22,14 @@ export function App() {
   const setContextLost = useIasosStore((s) => s.setContextLost);
   const settings = useIasosStore((s) => s.settings);
   const [sunMesh, setSunMesh] = useState<THREE.Mesh | null>(null);
+
+  // Dev/QA helper: ?shot=A..F jumps straight to a validation camera (used for before/after captures)
+  useEffect(() => {
+    const s = new URLSearchParams(window.location.search).get('shot');
+    if (s && 'ABCDEF'.includes(s) && s.length === 1) {
+      useIasosStore.getState().jumpToValidationShot(s as 'A' | 'B' | 'C' | 'D' | 'E' | 'F');
+    }
+  }, []);
 
   const useComposer = qualityPreset !== 'low';
   const maxDpr: [number, number] =
@@ -71,20 +79,24 @@ export function App() {
                 intensity={qualityPreset === 'high' ? 2.15 : 1.75}
                 halfRes={qualityPreset !== 'high'}
               />
-              {/* #20 Selective Bloom on HDR sun, sky & emissive bronze fire braziers */}
-              <Bloom
-                mipmapBlur
-                luminanceThreshold={1.12}
-                luminanceSmoothing={0.22}
-                intensity={qualityPreset === 'high' ? 0.42 : 0.34}
-                radius={0.55}
-              />
-              {/* #27 Fast Screen-Space God Rays from visible sun emitter */}
-              {sunMesh && (
+              {/* #20 Bloom only on High: it costs ~1 ms for a few braziers and the sun disc */}
+              {qualityPreset === 'high' ? (
+                <Bloom
+                  mipmapBlur
+                  luminanceThreshold={1.12}
+                  luminanceSmoothing={0.22}
+                  intensity={0.42}
+                  radius={0.55}
+                />
+              ) : (
+                <></>
+              )}
+              {/* #27 Screen-space god rays only on High */}
+              {qualityPreset === 'high' && sunMesh ? (
                 <GodRays
                   sun={sunMesh}
-                  samples={qualityPreset === 'high' ? 28 : 14}
-                  resolutionScale={qualityPreset === 'high' ? 0.65 : 0.45}
+                  samples={28}
+                  resolutionScale={0.65}
                   density={0.90}
                   decay={0.93}
                   weight={0.22}
@@ -92,6 +104,8 @@ export function App() {
                   clampMax={0.8}
                   blur
                 />
+              ) : (
+                <></>
               )}
               {/* #21 Single-Pass ACES Filmic Tone Mapping */}
               <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
