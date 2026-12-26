@@ -16,6 +16,7 @@ import {
 } from './architecturalGeometries.ts';
 import { PENINSULA_WALL_SEGMENTS } from './cityBlockouts.ts';
 import { sampleTerrainHeight } from './terrain.ts';
+import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
 
 /**
  * Western Harbour published mole dimensions from Baldıran & Görgülü 2023 (Höyük 12,
@@ -71,6 +72,8 @@ interface Props {
   isRoman: boolean;
   isStrict: boolean;
   evidenceOverlay: 'off' | 'confidence' | 'strict';
+  qualityPreset: QualityPreset;
+  lightingPreset: LightingPreset;
   onSelectFeature: (id: string) => void;
 }
 
@@ -105,6 +108,8 @@ export function FortificationsAndHarbours({
   isRoman,
   isStrict,
   evidenceOverlay,
+  qualityPreset,
+  lightingPreset,
   onSelectFeature,
 }: Props) {
   const mat = (normal: THREE.Material, conf: Confidence) =>
@@ -333,6 +338,9 @@ export function FortificationsAndHarbours({
             <mesh position={[0, 1.32, 0]} material={kit.brazierEmber}>
               <sphereGeometry args={[0.28, 12, 10]} />
             </mesh>
+            {lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && (
+              <pointLight position={[0, 1.6, 0]} color="#ff8e36" intensity={2.8} distance={9} decay={2} />
+            )}
           </group>
         )}
 
@@ -412,6 +420,44 @@ export function FortificationsAndHarbours({
               <cylinderGeometry args={[0.25, 0.3, 0.7, 10]} />
             </mesh>
           ))}
+        {/* Restrained Eastern Harbour quay dressing reusing existing maritime assets + moored merchantman */}
+        {showD && (
+          <group name="east-harbour-dressing">
+            {[
+              [381.4, 1.35, 12],
+              [381.9, 1.35, 12.6],
+              [382.2, 1.35, 38],
+            ].map(([ax, ay, az], ai) => (
+              <mesh key={`eamp-${ai}`} position={[ax, ay, az]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
+            ))}
+            {[
+              [382.0, 1.83, 18],
+              [383.2, 1.83, 19.1],
+            ].map(([cx, cy, cz], ci) => (
+              <mesh key={`ecrate-${ci}`} position={[cx, cy, cz]} rotation={[0, ci * 0.35, 0]} castShadow receiveShadow material={kit.timberDark}>
+                <boxGeometry args={[1.1, 0.96, 1.1]} />
+              </mesh>
+            ))}
+            {[-10, 10].map((dz) => (
+              <mesh key={`erope-${dz}`} position={[390.6, 1.42, 25 + dz]} rotation={[Math.PI / 2, 0, 0]} material={kit.linenCanopy}>
+                <torusGeometry args={[0.42, 0.08, 8, 16]} />
+              </mesh>
+            ))}
+            <group position={[428, 0.08, 48]} rotation={[0, -0.45, 0]}>
+              <mesh geometry={shipHullGeo} castShadow receiveShadow material={kit.timberDark} />
+              <mesh position={[0, 3.8, 0.2]} castShadow material={kit.timberDark}>
+                <cylinderGeometry args={[0.12, 0.17, 6.8, 10]} />
+              </mesh>
+              <mesh position={[0, 6.0, 0.2]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.timberDark}>
+                <cylinderGeometry args={[0.07, 0.08, 6.0, 8]} />
+              </mesh>
+              <mesh position={[0, 4.25, 0.35]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
+              <mesh position={[1.4, 0.6, -5.2]} rotation={[0.45, 0, -0.2]} material={kit.timberDark}>
+                <boxGeometry args={[0.14, 2.6, 0.45]} />
+              </mesh>
+            </group>
+          </group>
+        )}
       </group>
 
       {/* Mainland Roman Mausoleum (OSM way 1165379133: -112, -261) */}

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, SoftShadows } from '@react-three/drei';
 import * as THREE from 'three';
 import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
 import { enhSunDir } from './proceduralMaterials.ts';
+import { computeSunScreenFade } from './godRaysMath.ts';
 
 interface SceneLightingProps {
   lightingPreset: LightingPreset;
@@ -150,6 +151,7 @@ const SKY_FRAG = /* glsl */ `
  *   - #27 Visible sun disc emitter driving screen-space <GodRays>
  */
 export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }: SceneLightingProps) {
+  const { gl } = useThree();
   const isAfternoon = lightingPreset === 'late_afternoon';
   const sunPos: [number, number, number] = isAfternoon ? [-190, 62, 120] : [140, 145, -90];
   const sunDir = useMemo(() => new THREE.Vector3(...sunPos).normalize(), [isAfternoon]);
@@ -158,9 +160,23 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     [sunDir]
   );
 
+  // Dynamic single-pass ACES & calibrated exposure sync (EffectComposer owns ACES on Balanced/High)
+  useEffect(() => {
+    const useComposer = qualityPreset !== 'low';
+    gl.toneMapping = useComposer ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    gl.toneMappingExposure = isAfternoon ? 0.94 : 0.88;
+  }, [gl, qualityPreset, isAfternoon]);
+
   const shadowMapSize = qualityPreset === 'low' ? 1024 : 2048;
   const skyMatRef = useRef<THREE.ShaderMaterial>(null);
   const sunMeshRef = useRef<THREE.Mesh>(null);
+  const sunMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const sunCoreColor = useMemo(
+    () => (isAfternoon ? new THREE.Color(2.4, 2.15, 1.75) : new THREE.Color(2.6, 2.55, 2.4)),
+    [isAfternoon]
+  );
+  const scratchFwd = useMemo(() => new THREE.Vector3(), []);
+  const scratchSunWorld = useMemo(() => new THREE.Vector3(), []);
 
   useEffect(() => {
     onSunMeshReady?.(sunMeshRef.current);
@@ -180,32 +196,51 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     []
   );
 
-  useFrame((_state, delta) => {
+  useFrame(({ camera }, delta) => {
     const m = skyMatRef.current;
-    if (!m) return;
-    m.uniforms.uTime.value += delta;
-    enhSunDir.value.copy(sunDir);
-    m.uniforms.uQuality.value =
-      qualityPreset === 'high' ? 2 : 0;
-    if (isAfternoon) {
-      m.uniforms.uZenithColor.value.set('#263f6a');
-      m.uniforms.uMidColor.value.set('#896d6f');
-      m.uniforms.uHorizonColor.value.set('#e9b27e');
-      m.uniforms.uSunDir.value.set(-190, 62, 120).normalize();
-      m.uniforms.uSunColor.value.set('#ffc984');
-    } else {
-      m.uniforms.uZenithColor.value.set('#1d569b');
-      m.uniforms.uMidColor.value.set('#5394cf');
-      m.uniforms.uHorizonColor.value.set('#c8dfee');
-      m.uniforms.uSunDir.value.set(140, 145, -90).normalize();
-      m.uniforms.uSunColor.value.set('#fff0d2');
+    if (m) {
+      m.uniforms.uTime.value += delta;
+      enhSunDir.value.copy(sunDir);
+      m.uniforms.uQuality.value =
+        qualityPreset === 'high' ? 2 : qualityPreset === 'balanced' ? 1 : 0;
+      if (isAfternoon) {
+        m.uniforms.uZenithColor.value.set('#263f6a');
+        m.uniforms.uMidColor.value.set('#896d6f');
+        m.uniforms.uHorizonColor.value.set('#e9b27e');
+        m.uniforms.uSunDir.value.set(-190, 62, 120).normalize();
+        m.uniforms.uSunColor.value.set('#ffc984');
+      } else {
+        m.uniforms.uZenithColor.value.set('#1d569b');
+        m.uniforms.uMidColor.value.set('#5394cf');
+        m.uniforms.uHorizonColor.value.set('#c8dfee');
+        m.uniforms.uSunDir.value.set(140, 145, -90).normalize();
+        m.uniforms.uSunColor.value.set('#fff0d2');
+      }
+    }
+
+    // Fade the additive HDR sun emitter smoothly as the sun approaches/exits the viewport
+    const sunMat = sunMatRef.current;
+    if (sunMat) {
+      camera.getWorldDirection(scratchFwd);
+      scratchSunWorld.set(sunFarPos[0], sunFarPos[1], sunFarPos[2]);
+      scratchSunWorld.project(camera);
+      const fade = computeSunScreenFade(
+        scratchFwd,
+        sunDir,
+        scratchSunWorld.x,
+        scratchSunWorld.y,
+        scratchSunWorld.z
+      );
+      sunMat.opacity = fade;
+      sunMat.color.copy(sunCoreColor);
     }
   });
 
   return (
     <>
-      {/* #17 PCSS Soft Shadows on High; crisp native PCFSoftShadowMap on Balanced/Low for high FPS */}
-      {qualityPreset === 'high' && <SoftShadows size={18} samples={10} focus={0.45} />}
+      {/* #17 PCSS Soft Shadows on Balanced (8 samples) & High (14 samples); native 1024 PCF fallback on Low */}
+      {qualityPreset === 'high' && <SoftShadows size={12} samples={14} focus={0.18} />}
+      {qualityPreset === 'balanced' && <SoftShadows size={11} samples={8} focus={0.18} />}
 
       <color attach="background" args={[isAfternoon ? '#dbb592' : '#bad2e4']} />
 
@@ -221,11 +256,17 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         />
       </mesh>
 
-      {/* #27 Visible Sun Disc Emitter driving screen-space <GodRays> */}
+      {/* #27 Additive HDR Sun Core Emitter driving screen-space <GodRays> (never darkens sky dome!) */}
       <mesh ref={sunMeshRef} position={sunFarPos} name="godrays-sun-emitter">
-        <sphereGeometry args={[52, 16, 16]} />
+        <sphereGeometry args={[42, 16, 16]} />
         <meshBasicMaterial
-          color={isAfternoon ? '#ffd28e' : '#fff8e1'}
+          ref={sunMatRef}
+          color={sunCoreColor}
+          blending={THREE.AdditiveBlending}
+          transparent
+          opacity={1}
+          depthTest
+          depthWrite={false}
           toneMapped={false}
           fog={false}
         />
@@ -233,44 +274,61 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
 
       <fog attach="fog" args={[isAfternoon ? '#dbb592' : '#bad2e4', 440, 2650]} />
 
-      {/* IBL: real CC0 Poly Haven sky HDRI by day; hand-tuned light panels for the warm afternoon preset */}
+      {/* Scene-matched IBL: Poly Haven sky HDRI aligned to Aegean sun by day; warm sky-dome rig for late afternoon */}
       {isAfternoon ? (
-      <Environment resolution={128} frames={1} environmentIntensity={0.36}>
-        <Lightformer
-          form="ring"
-          intensity={1.35}
-          color={isAfternoon ? '#ffdfb8' : '#76b4ea'}
-          position={[0, 12, 0]}
-          rotation={[Math.PI / 2, 0, 0]}
-          scale={24}
-        />
-        <Lightformer
-          form="circle"
-          intensity={3.6}
-          color={isAfternoon ? '#ffbf7a' : '#fff5e0'}
-          position={sunPos.map((v) => v * 0.1) as [number, number, number]}
-          scale={6}
-        />
-        <Lightformer
-          form="rect"
-          intensity={0.85}
-          color="#2c7796"
-          position={[0, 0.5, -18]}
-          scale={[40, 6, 1]}
-        />
-        <Lightformer
-          form="rect"
-          intensity={0.55}
-          color="#8f7858"
-          position={[0, -6, 0]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          scale={[40, 40, 1]}
-        />
-      </Environment>
+        <Environment resolution={128} frames={1} environmentIntensity={0.58}>
+          <Lightformer
+            form="ring"
+            intensity={1.15}
+            color="#263f6a"
+            position={[0, 18, 0]}
+            rotation={[Math.PI / 2, 0, 0]}
+            scale={28}
+          />
+          <Lightformer
+            form="ring"
+            intensity={1.35}
+            color="#b5856c"
+            position={[0, 8, 0]}
+            rotation={[Math.PI / 2, 0, 0]}
+            scale={36}
+          />
+          <Lightformer
+            form="ring"
+            intensity={1.45}
+            color="#e9b27e"
+            position={[0, 1.5, 0]}
+            rotation={[Math.PI / 2, 0, 0]}
+            scale={46}
+          />
+          <Lightformer
+            form="circle"
+            intensity={4.2}
+            color="#ffcb88"
+            position={sunPos.map((v) => v * 0.1) as [number, number, number]}
+            scale={7}
+          />
+          <Lightformer
+            form="rect"
+            intensity={0.95}
+            color="#1f5870"
+            position={[0, 0.2, -20]}
+            scale={[48, 8, 1]}
+          />
+          <Lightformer
+            form="rect"
+            intensity={0.65}
+            color="#8f7454"
+            position={[0, -6, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            scale={[44, 44, 1]}
+          />
+        </Environment>
       ) : (
         <Environment
           files={`${import.meta.env.BASE_URL}textures/sky_kloofendal_1k.hdr`}
-          environmentIntensity={0.55}
+          environmentRotation={[0, 1.15, 0]}
+          environmentIntensity={0.62}
         />
       )}
 
@@ -291,8 +349,8 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         shadow-camera-bottom={-105}
         shadow-camera-near={35}
         shadow-camera-far={440}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.055}
+        shadow-bias={-0.00035}
+        shadow-normalBias={0.038}
       />
     </>
   );

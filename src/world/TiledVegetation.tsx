@@ -1,0 +1,339 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import type { ClutterPlacement, TreePlacement } from './cityBlockouts.ts';
+import type { FractalTreeGeometries } from './fractalTrees.ts';
+import type { MaterialKit } from './proceduralMaterials.ts';
+import type { QualityPreset } from '../state/useIasosStore.ts';
+import { groupInstancesIntoSpatialTiles, VEG_TILE_SIZE } from './vegetationTiles.ts';
+import { twoScaleNoise2D } from './seededNoise.ts';
+
+export interface GrassTuftPlacement {
+  x: number;
+  y: number;
+  z: number;
+  s: number;
+  rot: number;
+}
+
+interface TiledVegetationProps {
+  olives: TreePlacement[];
+  cypresses: TreePlacement[];
+  scrubs: ClutterPlacement[];
+  grassTufts: GrassTuftPlacement[];
+  fractalOlive: FractalTreeGeometries;
+  fractalCypress: FractalTreeGeometries;
+  maquisGeo: THREE.BufferGeometry;
+  grassTuftGeo: THREE.BufferGeometry;
+  kit: MaterialKit;
+  qualityPreset: QualityPreset;
+  noiseSeed: number;
+}
+
+const GRASS_CULL_DIST_SQ = 190 * 190;
+
+interface SingleTileGroupProps<T extends { x: number; y: number; z: number }> {
+  items: T[];
+  bounds: THREE.Box3;
+  center: THREE.Vector3;
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  customDepthMaterial?: THREE.Material;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+  noiseSeed: number;
+  tintBase: [number, number, number];
+  tintSpread: number;
+  configure: (dummy: THREE.Object3D, item: T, index: number) => void;
+  register: (group: THREE.Group | null) => void;
+}
+
+function TileInstancedLayer<T extends { x: number; y: number; z: number }>({
+  items,
+  geometry,
+  material,
+  customDepthMaterial,
+  castShadow = false,
+  receiveShadow = false,
+  noiseSeed,
+  tintBase,
+  tintSpread,
+  configure,
+  register,
+}: SingleTileGroupProps<T>) {
+  const groupRef = useRef<THREE.Group>(null);
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+
+  useEffect(() => {
+    register(groupRef.current);
+    return () => register(null);
+  }, [register]);
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh || items.length === 0) return;
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      configure(dummy, it, i);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+
+      // Camera-invariant two-scale seeded color variation
+      const n = twoScaleNoise2D(it.x, it.z, noiseSeed, 0.032, 0.21, 0.38);
+      const shift = (n - 0.5) * 2 * tintSpread;
+      color.setRGB(
+        Math.max(0.2, Math.min(1.25, tintBase[0] + shift)),
+        Math.max(0.2, Math.min(1.25, tintBase[1] + shift * 0.92)),
+        Math.max(0.2, Math.min(1.25, tintBase[2] + shift * 0.72))
+      );
+      mesh.setColorAt(i, color);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [items, configure, noiseSeed, tintBase, tintSpread]);
+
+  if (items.length === 0) return null;
+
+  return (
+    <group ref={groupRef}>
+      <instancedMesh
+        ref={meshRef}
+        args={[geometry, undefined, items.length]}
+        material={material}
+        customDepthMaterial={customDepthMaterial}
+        castShadow={castShadow}
+        receiveShadow={receiveShadow}
+        frustumCulled={false}
+      />
+    </group>
+  );
+}
+
+/**
+ * Spatial-tiled instanced vegetation with varied scale/lean/rotation,
+ * world-space two-scale seeded tint breakup, alpha-matched shadow depth materials,
+ * and zero-allocation per-frame frustum culling (plus distance culling for grass).
+ */
+export function TiledVegetation({
+  olives,
+  cypresses,
+  scrubs,
+  grassTufts,
+  fractalOlive,
+  fractalCypress,
+  maquisGeo,
+  grassTuftGeo,
+  kit,
+  qualityPreset,
+  noiseSeed,
+}: TiledVegetationProps) {
+  const castTreeShadows = qualityPreset === 'high';
+
+  const oliveTiles = useMemo(
+    () => groupInstancesIntoSpatialTiles(olives, VEG_TILE_SIZE, 10, 12),
+    [olives]
+  );
+  const cypressTiles = useMemo(
+    () => groupInstancesIntoSpatialTiles(cypresses, VEG_TILE_SIZE, 10, 14),
+    [cypresses]
+  );
+  const scrubTiles = useMemo(
+    () => groupInstancesIntoSpatialTiles(scrubs, VEG_TILE_SIZE, 8, 6),
+    [scrubs]
+  );
+  const grassTiles = useMemo(
+    () => groupInstancesIntoSpatialTiles(grassTufts, VEG_TILE_SIZE, 6, 4),
+    [grassTufts]
+  );
+
+  // Track refs for zero-allocation frustum culling in useFrame
+  const entriesRef = useRef<
+    Map<
+      string,
+      {
+        group: THREE.Group;
+        bounds: THREE.Box3;
+        center: THREE.Vector3;
+        isGrass: boolean;
+      }
+    >
+  >(new Map());
+
+  const makeRegister =
+    (key: string, bounds: THREE.Box3, center: THREE.Vector3, isGrass: boolean) =>
+    (group: THREE.Group | null) => {
+      if (group) {
+        entriesRef.current.set(key, { group, bounds, center, isGrass });
+      } else {
+        entriesRef.current.delete(key);
+      }
+    };
+
+  // Reused scratch math objects (zero per-frame allocations)
+  const frustum = useMemo(() => new THREE.Frustum(), []);
+  const projScreenMatrix = useMemo(() => new THREE.Matrix4(), []);
+
+  useFrame(({ camera }) => {
+    projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(projScreenMatrix);
+    const camPos = camera.position;
+
+    for (const entry of entriesRef.current.values()) {
+      if (entry.isGrass) {
+        const dx = entry.center.x - camPos.x;
+        const dy = entry.center.y - camPos.y;
+        const dz = entry.center.z - camPos.z;
+        if (dx * dx + dy * dy + dz * dz > GRASS_CULL_DIST_SQ) {
+          entry.group.visible = false;
+          continue;
+        }
+      }
+      entry.group.visible = frustum.intersectsBox(entry.bounds);
+    }
+  });
+
+  const configOlive = useMemo(
+    () => (d: THREE.Object3D, t: TreePlacement) => {
+      const lean = (twoScaleNoise2D(t.x + 11, t.z - 7, noiseSeed + 19, 0.08, 0.4, 0.5) - 0.5) * 0.11;
+      const stretch = 0.9 + twoScaleNoise2D(t.x - 5, t.z + 13, noiseSeed + 23, 0.06, 0.3, 0.4) * 0.2;
+      d.position.set(t.x, t.y - 0.1, t.z);
+      d.rotation.set(lean, t.rotY, lean * 0.6);
+      d.scale.set(t.scale * (2 - stretch), t.scale * stretch, t.scale * (2 - stretch));
+    },
+    [noiseSeed]
+  );
+
+  const configCypress = useMemo(
+    () => (d: THREE.Object3D, t: TreePlacement) => {
+      const lean = (twoScaleNoise2D(t.x + 3, t.z + 9, noiseSeed + 31, 0.08, 0.4, 0.5) - 0.5) * 0.07;
+      const tall = 0.92 + twoScaleNoise2D(t.x - 17, t.z + 5, noiseSeed + 37, 0.07, 0.3, 0.4) * 0.22;
+      d.position.set(t.x, t.y - 0.1, t.z);
+      d.rotation.set(lean, t.rotY, lean * -0.5);
+      d.scale.set(t.scale * 0.96, t.scale * tall, t.scale * 0.96);
+    },
+    [noiseSeed]
+  );
+
+  const configScrub = useMemo(
+    () => (d: THREE.Object3D, c: ClutterPlacement) => {
+      const lean = (twoScaleNoise2D(c.x, c.z, noiseSeed + 41, 0.09, 0.35, 0.5) - 0.5) * 0.08;
+      d.position.set(c.x, c.y - 0.05, c.z);
+      d.rotation.set(lean, c.rotY, -lean * 0.6);
+      d.scale.set(c.scaleX * 0.8, c.scaleY * 0.8 + 0.2, c.scaleZ * 0.8);
+    },
+    [noiseSeed]
+  );
+
+  const configGrass = useMemo(
+    () => (d: THREE.Object3D, g: GrassTuftPlacement) => {
+      d.position.set(g.x, g.y - 0.05, g.z);
+      d.rotation.set(0, g.rot, 0);
+      d.scale.set(g.s * 0.96, g.s, g.s * 1.04);
+    },
+    []
+  );
+
+  const baseTint = useMemo<[number, number, number]>(() => [1.0, 1.0, 1.0], []);
+
+  return (
+    <group name="tiled-vegetation">
+      {oliveTiles.map((tile) => (
+        <group key={`olive-tile-${tile.key}`}>
+          <TileInstancedLayer
+            items={tile.items}
+            bounds={tile.bounds}
+            center={tile.center}
+            geometry={fractalOlive.trunkGeo}
+            material={kit.foliageTrunk}
+            noiseSeed={noiseSeed + 5}
+            tintBase={baseTint}
+            tintSpread={0.07}
+            configure={configOlive}
+            register={makeRegister(`ot-${tile.key}`, tile.bounds, tile.center, false)}
+          />
+          <TileInstancedLayer
+            items={tile.items}
+            bounds={tile.bounds}
+            center={tile.center}
+            geometry={fractalOlive.canopyGeo}
+            material={kit.foliageOliveSprite}
+            customDepthMaterial={kit.oliveDepthMat}
+            castShadow={castTreeShadows}
+            noiseSeed={noiseSeed + 11}
+            tintBase={baseTint}
+            tintSpread={0.11}
+            configure={configOlive}
+            register={makeRegister(`oc-${tile.key}`, tile.bounds, tile.center, false)}
+          />
+        </group>
+      ))}
+
+      {cypressTiles.map((tile) => (
+        <group key={`cypress-tile-${tile.key}`}>
+          <TileInstancedLayer
+            items={tile.items}
+            bounds={tile.bounds}
+            center={tile.center}
+            geometry={fractalCypress.trunkGeo}
+            material={kit.foliageTrunk}
+            noiseSeed={noiseSeed + 13}
+            tintBase={baseTint}
+            tintSpread={0.06}
+            configure={configCypress}
+            register={makeRegister(`ct-${tile.key}`, tile.bounds, tile.center, false)}
+          />
+          <TileInstancedLayer
+            items={tile.items}
+            bounds={tile.bounds}
+            center={tile.center}
+            geometry={fractalCypress.canopyGeo}
+            material={kit.foliageCypress}
+            customDepthMaterial={kit.cypressDepthMat}
+            castShadow={castTreeShadows}
+            noiseSeed={noiseSeed + 17}
+            tintBase={baseTint}
+            tintSpread={0.09}
+            configure={configCypress}
+            register={makeRegister(`cc-${tile.key}`, tile.bounds, tile.center, false)}
+          />
+        </group>
+      ))}
+
+      {scrubTiles.map((tile) => (
+        <TileInstancedLayer
+          key={`scrub-tile-${tile.key}`}
+          items={tile.items}
+          bounds={tile.bounds}
+          center={tile.center}
+          geometry={maquisGeo}
+          material={kit.foliageScrub}
+          receiveShadow
+          noiseSeed={noiseSeed + 29}
+          tintBase={baseTint}
+          tintSpread={0.12}
+          configure={configScrub}
+          register={makeRegister(`sc-${tile.key}`, tile.bounds, tile.center, false)}
+        />
+      ))}
+
+      {grassTiles.map((tile) => (
+        <TileInstancedLayer
+          key={`grass-tile-${tile.key}`}
+          items={tile.items}
+          bounds={tile.bounds}
+          center={tile.center}
+          geometry={grassTuftGeo}
+          material={kit.grassTuft}
+          noiseSeed={noiseSeed + 43}
+          tintBase={baseTint}
+          tintSpread={0.13}
+          configure={configGrass}
+          register={makeRegister(`gr-${tile.key}`, tile.bounds, tile.center, true)}
+        />
+      ))}
+    </group>
+  );
+}

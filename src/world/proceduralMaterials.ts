@@ -2,6 +2,49 @@ import * as THREE from 'three';
 import type { Confidence } from '../data/schemas.ts';
 import { getConfidenceMeta } from '../data/schemas.ts';
 import { createSeededRandom } from './coordinates.ts';
+import { GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
+
+export interface ProceduralTextureParams {
+  patternScale: number;
+  variation: number;
+  seed: number;
+}
+
+export const DEFAULT_TEXTURE_PARAMS: ProceduralTextureParams = {
+  patternScale: 1.0,
+  variation: 1.0,
+  seed: 1500,
+};
+
+export function getBakedTextureCacheKey(params: ProceduralTextureParams = DEFAULT_TEXTURE_PARAMS): string {
+  return `${Math.round(params.seed)}|${params.patternScale.toFixed(2)}|${params.variation.toFixed(2)}`;
+}
+
+const staticBakeCache = new Map<string, unknown>();
+let bakedTextureRebuildCount = 0;
+
+/**
+ * Caches baked static procedural outputs keyed by (seed, patternScale, variation)
+ * so unchanged parameters never regenerate results per frame.
+ */
+export function getOrBakeStaticProceduralSet<T>(
+  namespace: string,
+  params: ProceduralTextureParams,
+  factory: (p: ProceduralTextureParams) => T
+): T {
+  const key = `${namespace}:${getBakedTextureCacheKey(params)}`;
+  if (staticBakeCache.has(key)) {
+    return staticBakeCache.get(key) as T;
+  }
+  bakedTextureRebuildCount += 1;
+  const result = factory(params);
+  staticBakeCache.set(key, result);
+  return result;
+}
+
+export function getBakedTextureRebuildCount(): number {
+  return bakedTextureRebuildCount;
+}
 
 /**
  * Architectural PBR Material Library v4:
@@ -48,6 +91,11 @@ export interface MaterialKit {
   romanGlassTransmissive: THREE.MeshPhysicalMaterial;
   bronzeGrille: THREE.MeshStandardMaterial;
   brazierEmber: THREE.MeshStandardMaterial;
+  oliveDepthMat: THREE.MeshDepthMaterial;
+  cypressDepthMat: THREE.MeshDepthMaterial;
+  scrubDepthMat: THREE.MeshDepthMaterial;
+  grassDepthMat: THREE.MeshDepthMaterial;
+  bronzeGrilleDepthMat: THREE.MeshDepthMaterial;
   contactAo: THREE.MeshBasicMaterial;
   evidenceWire: THREE.MeshBasicMaterial;
   confidenceMaterials: Record<'A' | 'B' | 'C' | 'D' | 'null', THREE.MeshStandardMaterial>;
@@ -197,8 +245,11 @@ interface ArchitecturalEnhanceOpts {
  * (razor-sharp stone joints, zero 2×2 dFdx pixel blocks!), plus #9 triplanar rock,
  * #12 subsurface scattering, #15 grazing Fresnel rim, and #19 subtle ground-bounce GI.
  */
-/** Shared sun direction for SSS / bounce-light terms; SceneLighting updates it per lighting preset. */
+/** Shared sun direction and procedural pattern controls updated without rebuilding shaders. */
 export const enhSunDir = { value: new THREE.Vector3(-190, 62, 120).normalize() };
+export const enhPatternScale = { value: DEFAULT_TEXTURE_PARAMS.patternScale };
+export const enhPatternVariation = { value: DEFAULT_TEXTURE_PARAMS.variation };
+export const enhNoiseSeed = { value: DEFAULT_TEXTURE_PARAMS.seed };
 
 function enhanceArchitecturalMaterial(
   mat: THREE.MeshStandardMaterial,
@@ -216,6 +267,9 @@ function enhanceArchitecturalMaterial(
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uEnhSunDir = enhSunDir;
+    shader.uniforms.uPatternScale = enhPatternScale;
+    shader.uniforms.uPatternVariation = enhPatternVariation;
+    shader.uniforms.uNoiseSeed = enhNoiseSeed;
     if (normalMap) {
       shader.uniforms.uWorldNormalMap = { value: normalMap };
       shader.uniforms.uWorldNormalStrength = { value: normalStrength };
@@ -250,7 +304,11 @@ function enhanceArchitecturalMaterial(
        varying vec3 vBoxWPos;
        varying vec3 vBoxWNorm;
        uniform vec3 uEnhSunDir;
+       uniform float uPatternScale;
+       uniform float uPatternVariation;
+       uniform float uNoiseSeed;
        ${normalMap ? 'uniform sampler2D uWorldNormalMap;\nuniform float uWorldNormalStrength;' : ''}
+       ${GLSL_SEEDED_TWO_SCALE_NOISE}
 
        float wbHash(vec2 p) {
          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -278,7 +336,7 @@ function enhanceArchitecturalMaterial(
        vec2 wbCalcUv(vec3 wp, vec3 wn) {
          vec3 an = abs(wn);
          vec2 uv = (an.y > 0.65) ? wp.xz : ((an.x > an.z) ? wp.zy : wp.xy);
-         return uv / ${tileM.toFixed(2)};
+         return (uv / ${tileM.toFixed(2)}) * max(0.35, uPatternScale);
        }`
     );
 
@@ -289,8 +347,10 @@ function enhanceArchitecturalMaterial(
           `#ifdef USE_MAP
              vec2 wbUv = wbCalcUv(vBoxWPos, normalize(vBoxWNorm));
              vec4 sampledDiffuseColor = texture2D(map, wbUv);
-             float wbPatina = wbFbm(vBoxWPos.xz * 0.14 + vec2(vBoxWPos.y * 0.18, -vBoxWPos.y * 0.11));
-             float wbMul = (1.0 - ${(patinaS * 0.55).toFixed(3)}) + wbPatina * ${patinaS.toFixed(3)};
+             vec2 wbNCoord = vBoxWPos.xz + vec2(vBoxWPos.y * 0.45, -vBoxWPos.y * 0.35);
+             float wbPatina = snTwoScale(wbNCoord, uNoiseSeed, 0.055 * uPatternScale, 0.32 * uPatternScale, 0.36);
+             float wbAmp = ${patinaS.toFixed(3)} * uPatternVariation;
+             float wbMul = 1.0 + (wbPatina - 0.5) * wbAmp;
              diffuseColor.rgb *= sampledDiffuseColor.rgb * wbMul;
              diffuseColor.a *= sampledDiffuseColor.a;
            #endif`
@@ -302,7 +362,12 @@ function enhanceArchitecturalMaterial(
              vec2 wbRuv = wbCalcUv(vBoxWPos, normalize(vBoxWNorm));
              vec4 texelRoughness = texture2D(roughnessMap, wbRuv);
              roughnessFactor *= texelRoughness.g;
-           #endif`
+           #endif
+           {
+             vec2 wbRNCoord = vBoxWPos.xz + vec2(vBoxWPos.y * 0.45, -vBoxWPos.y * 0.35);
+             float wbRNoise = snTwoScale(wbRNCoord, uNoiseSeed + 59.0, 0.06 * uPatternScale, 0.36 * uPatternScale, 0.40);
+             roughnessFactor = clamp(roughnessFactor + (wbRNoise - 0.5) * 0.14 * uPatternVariation, 0.05, 1.0);
+           }`
         );
 
       if (normalMap) {
@@ -868,13 +933,14 @@ function createDomesticFacadeKit(seed: number, plasterHex: string) {
   };
 }
 
-function createOliveSprigTexture(): THREE.CanvasTexture {
+function createOliveSprigTexture(params: ProceduralTextureParams = DEFAULT_TEXTURE_PARAMS): THREE.CanvasTexture {
   const size = 256;
-  const rand = createSeededRandom(444);
+  const rand = createSeededRandom(444 + Math.round(params.seed) % 97);
   const [canvas, ctx] = makeCanvas(size);
   ctx.clearRect(0, 0, size, size);
 
-  for (let i = 0; i < 185; i++) {
+  const count = Math.round(185 * (0.9 + 0.15 * params.variation));
+  for (let i = 0; i < count; i++) {
     const angle = rand() * Math.PI * 2;
     const rad = Math.pow(rand(), 0.65) * 108;
     const lx = 128 + Math.cos(angle) * rad;
@@ -892,25 +958,150 @@ function createOliveSprigTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  tex.mipmaps = buildAlphaPreservingMipmaps(canvas, 0.45);
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
 
+/**
+ * Dilates opaque RGB into transparent neighbors (eliminates dark bilinear fringes)
+ * and builds coverage-preserving mip levels so thin alpha-masked foliage & grilles
+ * remain visible at distance instead of eroding away.
+ */
+function buildAlphaPreservingMipmaps(canvas: HTMLCanvasElement, alphaTest: number): ImageData[] {
+  const ctx = canvas.getContext('2d')!;
+  const w0 = canvas.width;
+  const h0 = canvas.height;
+  const lvl0 = ctx.getImageData(0, 0, w0, h0);
+  const d0 = lvl0.data;
+  const thresh = Math.round(alphaTest * 255);
+
+  // One-pass nearest-neighbor RGB bleed from opaque pixels into empty alpha pixels
+  for (let pass = 0; pass < 2; pass++) {
+    const copy = new Uint8ClampedArray(d0);
+    for (let y = 0; y < h0; y++) {
+      for (let x = 0; x < w0; x++) {
+        const idx = (y * w0 + x) * 4;
+        if (copy[idx + 3] > 20) continue;
+        let sr = 0;
+        let sg = 0;
+        let sb = 0;
+        let cnt = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= h0) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= w0) continue;
+            const ni = (ny * w0 + nx) * 4;
+            if (copy[ni + 3] > 20) {
+              sr += copy[ni];
+              sg += copy[ni + 1];
+              sb += copy[ni + 2];
+              cnt++;
+            }
+          }
+        }
+        if (cnt > 0) {
+          d0[idx] = Math.round(sr / cnt);
+          d0[idx + 1] = Math.round(sg / cnt);
+          d0[idx + 2] = Math.round(sb / cnt);
+        }
+      }
+    }
+  }
+  ctx.putImageData(lvl0, 0, 0);
+
+  let targetPass = 0;
+  for (let i = 0; i < w0 * h0; i++) {
+    if (d0[i * 4 + 3] >= thresh) targetPass++;
+  }
+  const targetCoverage = targetPass / (w0 * h0);
+
+  const mipmaps: ImageData[] = [lvl0];
+  let prev = lvl0;
+  while (prev.width > 1 || prev.height > 1) {
+    const nw = Math.max(1, prev.width >> 1);
+    const nh = Math.max(1, prev.height >> 1);
+    const out = new ImageData(nw, nh);
+    const pd = prev.data;
+    const od = out.data;
+
+    for (let y = 0; y < nh; y++) {
+      for (let x = 0; x < nw; x++) {
+        let sr = 0;
+        let sg = 0;
+        let sb = 0;
+        let sa = 0;
+        let wa = 0;
+        for (let dy = 0; dy < 2; dy++) {
+          const sy = Math.min(prev.height - 1, y * 2 + dy);
+          for (let dx = 0; dx < 2; dx++) {
+            const sx = Math.min(prev.width - 1, x * 2 + dx);
+            const si = (sy * prev.width + sx) * 4;
+            const a = pd[si + 3];
+            sr += pd[si] * (a + 1);
+            sg += pd[si + 1] * (a + 1);
+            sb += pd[si + 2] * (a + 1);
+            wa += a + 1;
+            sa += a;
+          }
+        }
+        const oi = (y * nw + x) * 4;
+        od[oi] = Math.round(sr / wa);
+        od[oi + 1] = Math.round(sg / wa);
+        od[oi + 2] = Math.round(sb / wa);
+        od[oi + 3] = Math.round(sa / 4);
+      }
+    }
+
+    // Binary-search alpha scale so fraction passing alphaTest matches level-0 coverage
+    if (nw >= 4 && nh >= 4 && targetCoverage > 0.01 && targetCoverage < 0.99) {
+      let lo = 0.5;
+      let hi = 4.0;
+      const baseAlpha = new Uint8ClampedArray(nw * nh);
+      for (let i = 0; i < nw * nh; i++) baseAlpha[i] = od[i * 4 + 3];
+      for (let it = 0; it < 7; it++) {
+        const mid = (lo + hi) * 0.5;
+        let pass = 0;
+        for (let i = 0; i < nw * nh; i++) {
+          if (Math.min(255, baseAlpha[i] * mid) >= thresh) pass++;
+        }
+        if (pass / (nw * nh) < targetCoverage) lo = mid;
+        else hi = mid;
+      }
+      const scale = (lo + hi) * 0.5;
+      for (let i = 0; i < nw * nh; i++) {
+        od[i * 4 + 3] = Math.min(255, Math.round(baseAlpha[i] * scale));
+      }
+    }
+
+    mipmaps.push(out);
+    prev = out;
+  }
+
+  return mipmaps;
+}
+
 /** Alpha-masked Mediterranean dry grass & phrygana herb tuft texture. */
-function createGrassTuftTexture(): THREE.CanvasTexture {
+function createGrassTuftTexture(params: ProceduralTextureParams = DEFAULT_TEXTURE_PARAMS): THREE.CanvasTexture {
   const size = 256;
-  const rand = createSeededRandom(828);
+  const rand = createSeededRandom(828 + Math.round(params.seed) % 97);
   const [canvas, ctx] = makeCanvas(size);
   ctx.clearRect(0, 0, size, size);
 
-  for (let i = 0; i < 34; i++) {
+  const blades = Math.round(34 * (0.9 + 0.15 * params.variation));
+  for (let i = 0; i < blades; i++) {
     const bx = 56 + rand() * 144;
     const lean = (rand() - 0.5) * 74;
     const h = 110 + rand() * 125;
     const col = rand();
     ctx.strokeStyle =
       col < 0.38 ? '#6d7844' : col < 0.72 ? '#8f8852' : '#4e5d34';
-    ctx.lineWidth = 4 + rand() * 5;
+    ctx.lineWidth = 4.5 + rand() * 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(bx, size - 4);
@@ -920,6 +1111,10 @@ function createGrassTuftTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  tex.mipmaps = buildAlphaPreservingMipmaps(canvas, 0.42);
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -953,8 +1148,64 @@ function createBronzeGrilleTexture(): THREE.CanvasTexture {
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  tex.mipmaps = buildAlphaPreservingMipmaps(canvas, 0.45);
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
+}
+
+/** Baked charred charcoal chunks + molten amber ember-fissure maps so braziers keep legible detail in darkness. */
+function createBrazierCoalsKit(params: ProceduralTextureParams = DEFAULT_TEXTURE_PARAMS) {
+  const size = 256;
+  const seed = Math.round(params.seed) + 911;
+  const freq = Math.max(4, Math.round(8 * params.patternScale));
+  const [cAlb, ctxA] = makeCanvas(size);
+  const [cRough, ctxR] = makeCanvas(size);
+  const [cEmis, ctxE] = makeCanvas(size);
+  const imgA = ctxA.createImageData(size, size);
+  const imgR = ctxR.createImageData(size, size);
+  const imgE = ctxE.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const chunk = fbmTile(u, v, freq, seed, 3);
+      const crack = fbmTile(u, v, freq * 2, seed + 41, 3);
+      const fissure = Math.max(0, 1 - Math.abs(chunk - 0.5) * 7.2) * (0.6 + crack * 0.4);
+      const heat = Math.min(1, fissure * (0.75 + params.variation * 0.55));
+      const idx = (y * size + x) * 4;
+
+      // Dark charcoal chunks with grey-ash highlights (readable even if emissive is dim)
+      const ash = 0.72 + chunk * 0.65;
+      imgA.data[idx] = Math.min(255, Math.round(44 * ash + heat * 90));
+      imgA.data[idx + 1] = Math.min(255, Math.round(33 * ash + heat * 36));
+      imgA.data[idx + 2] = Math.min(255, Math.round(28 * ash));
+      imgA.data[idx + 3] = 255;
+
+      // Matte charcoal (~0.92) vs slightly smoother molten fissures (~0.45)
+      const rv = Math.round(234 - heat * 118);
+      imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = rv;
+      imgR.data[idx + 3] = 255;
+
+      // Hot glowing orange-amber cracks fading cleanly to black on solid coal tops
+      const glow = Math.pow(heat, 1.35);
+      imgE.data[idx] = Math.min(255, Math.round(glow * 255));
+      imgE.data[idx + 1] = Math.min(255, Math.round(Math.pow(glow, 1.55) * 205));
+      imgE.data[idx + 2] = Math.min(255, Math.round(Math.pow(glow, 2.8) * 95));
+      imgE.data[idx + 3] = 255;
+    }
+  }
+  ctxA.putImageData(imgA, 0, 0);
+  ctxR.putImageData(imgR, 0, 0);
+  ctxE.putImageData(imgE, 0, 0);
+  return {
+    map: finalizeTexture(cAlb, true, 1, 1),
+    roughnessMap: finalizeTexture(cRough, false, 1, 1),
+    emissiveMap: finalizeTexture(cEmis, true, 1, 1),
+  };
 }
 
 function createWearRoughnessTexture(seed: number, minV = 155, maxV = 242): THREE.CanvasTexture {
@@ -1157,33 +1408,38 @@ function createOpusSectileVestibuleKit() {
   return { map: finalizeTexture(cAlb, true, 1, 1) };
 }
 
-export function createMaterialKit(): MaterialKit {
+export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXTURE_PARAMS): MaterialKit {
   const textures: THREE.Texture[] = [];
   const materials: THREE.Material[] = [];
   const track = <T extends THREE.Texture>(t: T): T => { textures.push(t); return t; };
   const trackMat = <T extends THREE.Material>(m: T): T => { materials.push(m); return m; };
+  const seedOff = Math.round(params.seed) % 997;
+  const pScale = Math.max(0.5, Math.min(2.0, params.patternScale));
+  const pVar = Math.max(0, Math.min(1.5, params.variation));
 
   // Real scanned CC0 PBR sets (ambientCG) replace the hand-drawn canvas stone textures
   const limestone = loadPbr('Tiles143', 1, 1, track);
   const darkStone = loadPbr('PavingStones128', 1, 1, track);
   const travertine = loadPbr('Travertine009', 1, 1, track);
   const flagstone = loadPbr('PavingStones138', 1, 1, track);
-  const marbleVein = loadPbr('Marble012', 1, 3, track);
+  const marbleVein = loadPbr('Marble012', pScale, 3 * pScale, track);
   const roof = loadPbr('RoofingTiles012A', 1, 1, track);
   const plaster = loadPbr('Plaster007', 1, 1, track);
 
-  const polyMarble = createPolychromeMarbleKit(333);
+  const polyMarble = createPolychromeMarbleKit(333 + seedOff);
   const fluted = createFlutedColumnKit();
   const opusSectile = createOpusSectileVestibuleKit();
-  const domWarm = createDomesticFacadeKit(611, '#e4d8c0');
-  const domOchre = createDomesticFacadeKit(622, '#cfa778');
-  const timber = createTimberKit(505, 92, 64, 42, 2, 1);
-  const ceiling = createTimberKit(515, 125, 90, 60, 4, 2);
+  const domWarm = createDomesticFacadeKit(611 + seedOff, '#e4d8c0');
+  const domOchre = createDomesticFacadeKit(622 + seedOff, '#cfa778');
+  const timber = createTimberKit(505 + seedOff, 92, 64, 42, 2 * pScale, pScale);
+  const ceiling = createTimberKit(515 + seedOff, 125, 90, 60, 4 * pScale, 2 * pScale);
   const mosaic = createMosaicFloorKit();
-  const oliveSprite = track(createOliveSprigTexture());
-  const grassTex = track(createGrassTuftTexture());
+  const oliveSprite = track(createOliveSprigTexture(params));
+  const grassTex = track(createGrassTuftTexture(params));
   const bronzeGrilleTex = track(createBronzeGrilleTexture());
-  const timberRoughTex = track(createWearRoughnessTexture(551, 150, 232));
+  const brazierCoals = createBrazierCoalsKit(params);
+  const timberRoughTex = track(createWearRoughnessTexture(551 + seedOff, Math.round(165 - pVar * 15), Math.round(225 + pVar * 18)));
+  const bronzeWearRoughTex = track(createWearRoughnessTexture(733 + seedOff, 62, Math.min(185, Math.round(135 + pVar * 32))));
   const aoTex = track(createContactAoTexture());
 
   [
@@ -1195,6 +1451,7 @@ export function createMaterialKit(): MaterialKit {
     timber.map, timber.normalMap,
     ceiling.map, ceiling.normalMap,
     mosaic.map, mosaic.normalMap,
+    brazierCoals.map, brazierCoals.roughnessMap, brazierCoals.emissiveMap,
   ].forEach(track);
 
   const confTexA = track(createConfidenceTexture('A'));
@@ -1206,26 +1463,26 @@ export function createMaterialKit(): MaterialKit {
   return {
     limestoneWall: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: limestone.map, roughnessMap: limestone.roughnessMap,
-      roughness: 0.9, metalness: 0.0,
+      roughness: 0.88, metalness: 0.0, envMapIntensity: 0.52,
     }), {
-      key: 'ashlar-wall-v4',
+      key: 'ashlar-wall-v5',
       worldBox: { tileMeters: 2.2, normalMap: limestone.normalMap, normalStrength: 1.0, patinaStrength: 0.14 },
       fresnelRim: { color: [0.96, 0.91, 0.80], strength: 0.06, power: 4.2 },
       bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.13 },
     })),
     limestoneDark: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: darkStone.map, roughnessMap: darkStone.roughnessMap,
-      roughness: 0.92, metalness: 0.0,
+      roughness: 0.92, metalness: 0.0, envMapIntensity: 0.48,
     }), {
-      key: 'ashlar-dark-v4',
+      key: 'ashlar-dark-v5',
       worldBox: { tileMeters: 2.4, normalMap: darkStone.normalMap, normalStrength: 1.1, patinaStrength: 0.14 },
       bakedGI: { bounceColor: [0.88, 0.76, 0.54], strength: 0.10 },
     })),
     limestoneTrim: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: travertine.map, roughnessMap: travertine.roughnessMap,
-      roughness: 0.68, metalness: 0.01,
+      roughness: 0.64, metalness: 0.0, envMapIntensity: 0.72,
     }), {
-      key: 'travertine-trim-v4',
+      key: 'travertine-trim-v5',
       worldBox: { tileMeters: 1.8, normalMap: travertine.normalMap, normalStrength: 0.9, patinaStrength: 0.1 },
       sss: { color: [1.0, 0.92, 0.76], strength: 0.22 },
       fresnelRim: { color: [1.0, 0.96, 0.86], strength: 0.11, power: 3.4 },
@@ -1233,7 +1490,7 @@ export function createMaterialKit(): MaterialKit {
     })),
     agoraMarblePaving: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: limestone.map, color: '#f1eadb', roughnessMap: limestone.roughnessMap,
-      roughness: 0.62, metalness: 0.01, envMapIntensity: 0.72,
+      roughness: 0.58, metalness: 0.0, envMapIntensity: 0.74,
     }), {
       key: 'marble-paving-v5',
       worldBox: { tileMeters: 2.8, normalMap: limestone.normalMap, normalStrength: 0.8, patinaStrength: 0.12 },
@@ -1241,146 +1498,146 @@ export function createMaterialKit(): MaterialKit {
     })),
     agoraMarbleColumn: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: marbleVein.map, roughnessMap: marbleVein.roughnessMap, normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.5, 0.5),
-      roughness: 0.52, metalness: 0.02, envMapIntensity: 0.82,
+      roughness: 0.44, metalness: 0.0, envMapIntensity: 0.88,
     }), {
-      key: 'marble-col-v4',
+      key: 'marble-col-v5',
       sss: { color: [1.0, 0.91, 0.74], strength: 0.30 },
       fresnelRim: { color: [1.0, 0.96, 0.88], strength: 0.16, power: 3.1 },
       bakedGI: { bounceColor: [0.96, 0.84, 0.62], strength: 0.14 },
     })),
     agoraMarbleShaftGray: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: marbleVein.map, color: '#c9cdd2', roughnessMap: marbleVein.roughnessMap, normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.45, 0.45),
-      roughness: 0.46, metalness: 0.02, envMapIntensity: 0.82,
+      roughness: 0.38, metalness: 0.0, envMapIntensity: 0.90,
     }), {
-      key: 'marble-gray-v4',
+      key: 'marble-gray-v5',
       sss: { color: [0.92, 0.94, 0.96], strength: 0.20 },
       fresnelRim: { color: [0.95, 0.97, 1.0], strength: 0.18, power: 3.0 },
       bakedGI: { bounceColor: [0.94, 0.84, 0.64], strength: 0.12 },
     })),
     opusSectileVestibule: trackMat(new THREE.MeshStandardMaterial({
-      map: opusSectile.map, roughness: 0.56, metalness: 0.01, envMapIntensity: 0.68,
+      map: opusSectile.map, roughness: 0.46, metalness: 0.0, envMapIntensity: 0.82,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     })),
     polychromeAccentMarble: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: polyMarble.map, roughnessMap: polyMarble.roughnessMap,
-      roughness: 0.56, metalness: 0.02, envMapIntensity: 0.72,
+      roughness: 0.48, metalness: 0.0, envMapIntensity: 0.84,
     }), {
-      key: 'poly-marble-v4',
+      key: 'poly-marble-v5',
       sss: { color: [1.0, 0.72, 0.62], strength: 0.24 },
       fresnelRim: { color: [1.0, 0.88, 0.80], strength: 0.12, power: 3.2 },
     })),
     plasterWarm: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#eadfc8', roughness: 0.95, metalness: 0.0,
+      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#eadfc8', roughness: 0.94, metalness: 0.0, envMapIntensity: 0.46,
     }), {
       key: 'plaster-warm-v5',
       worldBox: { tileMeters: 2.4, normalMap: plaster.normalMap, normalStrength: 0.9, patinaStrength: 0.12 },
     })),
     plasterOchre: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#d6ac7c', roughness: 0.95, metalness: 0.0,
+      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#d6ac7c', roughness: 0.94, metalness: 0.0, envMapIntensity: 0.46,
     }), {
       key: 'plaster-ochre-v5',
       worldBox: { tileMeters: 2.4, normalMap: plaster.normalMap, normalStrength: 0.9, patinaStrength: 0.12 },
     })),
     domesticFacadeWarm: trackMat(new THREE.MeshStandardMaterial({
-      map: domWarm.map, normalMap: domWarm.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.9,
+      map: domWarm.map, normalMap: domWarm.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.92, metalness: 0.0, envMapIntensity: 0.46,
     })),
     domesticFacadeOchre: trackMat(new THREE.MeshStandardMaterial({
-      map: domOchre.map, normalMap: domOchre.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.9,
+      map: domOchre.map, normalMap: domOchre.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.92, metalness: 0.0, envMapIntensity: 0.46,
     })),
     terracottaRoof: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: roof.map, roughnessMap: roof.roughnessMap, color: '#f0dccb',
-      roughness: 0.9, metalness: 0.0,
+      roughness: 0.90, metalness: 0.0, envMapIntensity: 0.48,
     }), {
       key: 'terracotta-roof-v5',
       worldBox: { tileMeters: 1.5, normalMap: roof.normalMap, normalStrength: 1.2, patinaStrength: 0.1 },
     })),
     timberDark: trackMat(new THREE.MeshStandardMaterial({
       map: timber.map, normalMap: timber.normalMap, roughnessMap: timberRoughTex, normalScale: new THREE.Vector2(0.9, 0.9),
-      roughness: 0.86, metalness: 0.0,
+      roughness: 0.84, metalness: 0.0, envMapIntensity: 0.52,
     })),
     timberCeiling: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: ceiling.map, normalMap: ceiling.normalMap, roughnessMap: timberRoughTex, normalScale: new THREE.Vector2(0.65, 0.65),
-      roughness: 0.88, metalness: 0.0,
+      roughness: 0.86, metalness: 0.0, envMapIntensity: 0.50,
     }), {
-      key: 'timber-ceil-v4',
+      key: 'timber-ceil-v5',
       bakedGI: { bounceColor: [0.98, 0.82, 0.54], strength: 0.28 },
     })),
-    darkRecess: trackMat(new THREE.MeshStandardMaterial({ color: '#1b1612', roughness: 0.98, metalness: 0.0 })),
+    darkRecess: trackMat(new THREE.MeshStandardMaterial({ color: '#1b1612', roughness: 0.98, metalness: 0.0, envMapIntensity: 0.2 })),
     bronzeHardware: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      color: '#8a6b36', roughness: 0.28, metalness: 0.90,
+      color: '#8a6b36', roughnessMap: bronzeWearRoughTex, roughness: 0.30, metalness: 0.90, envMapIntensity: 1.35,
     }), {
-      key: 'bronze-hw-v4',
+      key: 'bronze-hw-v5',
       fresnelRim: { color: [1.0, 0.84, 0.52], strength: 0.24, power: 2.8 },
     })),
     linenCanopy: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      color: '#e6dcc6', roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide,
+      color: '#e6dcc6', roughness: 0.94, metalness: 0.0, envMapIntensity: 0.45, side: THREE.DoubleSide,
     }), {
-      key: 'linen-sss-v4',
+      key: 'linen-sss-v5',
       sss: { color: [1.0, 0.92, 0.72], strength: 0.56 },
     })),
     stoneRoad: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: flagstone.map, roughnessMap: flagstone.roughnessMap,
-      roughness: 0.88, metalness: 0.0,
+      roughness: 0.86, metalness: 0.0, envMapIntensity: 0.54,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }), {
-      key: 'roman-flagstone-v4',
+      key: 'roman-flagstone-v5',
       worldBox: { tileMeters: 2.4, normalMap: flagstone.normalMap, normalStrength: 1.1, patinaStrength: 0.16 },
     })),
     interpretivePath: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: flagstone.map, color: '#ddd1b8', roughness: 0.95, metalness: 0.0,
+      map: flagstone.map, color: '#ddd1b8', roughness: 0.92, metalness: 0.0, envMapIntensity: 0.48,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }), {
-      key: 'interp-path-v4',
+      key: 'interp-path-v5',
       worldBox: { tileMeters: 3.0, normalMap: flagstone.normalMap, normalStrength: 0.9, patinaStrength: 0.2 },
     })),
     mosaicFloor: trackMat(new THREE.MeshStandardMaterial({
       map: mosaic.map, normalMap: mosaic.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.58, metalness: 0.01, envMapIntensity: 0.7,
+      roughness: 0.52, metalness: 0.0, envMapIntensity: 0.76,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     })),
     theatreStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, color: '#dcd4c4', roughness: 0.78, metalness: 0.0,
+      map: travertine.map, color: '#dcd4c4', roughness: 0.78, metalness: 0.0, envMapIntensity: 0.58,
     }), {
-      key: 'theatre-stone-v4',
+      key: 'theatre-stone-v5',
       worldBox: { tileMeters: 2.2, normalMap: travertine.normalMap, normalStrength: 0.9, patinaStrength: 0.14 },
       bakedGI: { bounceColor: [0.94, 0.84, 0.66], strength: 0.12 },
     })),
     quayStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: flagstone.map, color: '#c8bfb0', roughnessMap: flagstone.roughnessMap,
-      roughness: 0.84, metalness: 0.0,
+      roughness: 0.82, metalness: 0.0, envMapIntensity: 0.58,
     }), {
-      key: 'quay-stone-v4',
+      key: 'quay-stone-v5',
       worldBox: { tileMeters: 2.4, normalMap: flagstone.normalMap, normalStrength: 1.2, patinaStrength: 0.2 },
     })),
-    foliageCanopy: trackMat(new THREE.MeshStandardMaterial({ color: '#536841', roughness: 0.94, metalness: 0.0 })),
+    foliageCanopy: trackMat(new THREE.MeshStandardMaterial({ color: '#536841', roughness: 0.9, metalness: 0.0, envMapIntensity: 0.45 })),
     foliageOliveSprite: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: oliveSprite, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.86, metalness: 0.0,
+      map: oliveSprite, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.82, metalness: 0.0, envMapIntensity: 0.48,
     }), {
-      key: 'olive-sss-v4',
+      key: 'olive-sss-v5',
       sss: { color: [0.76, 0.88, 0.42], strength: 0.52 },
     })),
     foliageCypress: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: oliveSprite, color: '#4d6b40', alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.94, metalness: 0.0,
+      map: oliveSprite, color: '#4d6b40', alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.44,
     }), {
-      key: 'cypress-sss-v4',
+      key: 'cypress-sss-v5',
       sss: { color: [0.46, 0.65, 0.28], strength: 0.24 },
     })),
     foliageScrub: trackMat(new THREE.MeshStandardMaterial({
-      map: oliveSprite, color: '#9aa27c', alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.95, metalness: 0.0,
+      map: oliveSprite, color: '#9aa27c', alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.42,
     })),
     foliageTrunk: trackMat(new THREE.MeshStandardMaterial({
-      map: timber.map, color: '#7a634d', roughness: 0.95, metalness: 0.0,
+      map: timber.map, color: '#7a634d', roughness: 0.95, metalness: 0.0, envMapIntensity: 0.42,
     })),
     grassTuft: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: grassTex, color: '#e4d6a2', alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.9, metalness: 0.0,
+      map: grassTex, color: '#e4d6a2', alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.44,
     }), {
-      key: 'grass-sss-v4',
+      key: 'grass-sss-v5',
       sss: { color: [0.85, 0.84, 0.42], strength: 0.45 },
     })),
     boulderRock: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      color: '#ffffff', roughness: 0.92, metalness: 0.0,
+      color: '#ffffff', roughness: 0.90, metalness: 0.0, envMapIntensity: 0.46,
     }), {
-      key: 'boulder-triplanar-v4',
+      key: 'boulder-triplanar-v5',
       triplanarRock: true,
     })),
     // Fast Fresnel clearcoat glass (ZERO extra full-scene render pass on Low/Balanced!)
@@ -1390,10 +1647,10 @@ export function createMaterialKit(): MaterialKit {
       opacity: 0.42,
       clearcoat: 1.0,
       clearcoatRoughness: 0.05,
-      ior: 1.5,
-      roughness: 0.06,
-      metalness: 0.08,
-      envMapIntensity: 2.0,
+      ior: 1.52,
+      roughness: 0.07,
+      metalness: 0.0,
+      envMapIntensity: 1.45,
       side: THREE.DoubleSide,
       depthWrite: false,
     })),
@@ -1403,29 +1660,64 @@ export function createMaterialKit(): MaterialKit {
       transmission: 0.88,
       opacity: 1.0,
       transparent: true,
-      ior: 1.5,
+      ior: 1.52,
       thickness: 0.35,
       roughness: 0.07,
       metalness: 0.0,
-      envMapIntensity: 1.25,
+      envMapIntensity: 1.35,
       attenuationColor: new THREE.Color('#8ec8bc'),
       attenuationDistance: 1.5,
       side: THREE.DoubleSide,
     })),
     bronzeGrille: trackMat(new THREE.MeshStandardMaterial({
       map: bronzeGrilleTex,
+      roughnessMap: bronzeWearRoughTex,
       alphaTest: 0.45,
       side: THREE.DoubleSide,
-      metalness: 0.82,
-      roughness: 0.34,
+      metalness: 0.85,
+      roughness: 0.36,
+      envMapIntensity: 1.25,
     })),
     brazierEmber: trackMat(new THREE.MeshStandardMaterial({
-      color: '#ff962e',
-      emissive: new THREE.Color('#ff5e12'),
-      emissiveIntensity: 3.4,
-      roughness: 0.38,
+      map: brazierCoals.map,
+      roughnessMap: brazierCoals.roughnessMap,
+      emissiveMap: brazierCoals.emissiveMap,
+      color: '#ffffff',
+      emissive: new THREE.Color('#ff8a2b'),
+      emissiveIntensity: 2.6,
+      roughness: 0.86,
       metalness: 0.0,
       toneMapped: false,
+    })),
+    oliveDepthMat: trackMat(new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: oliveSprite,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+    })),
+    cypressDepthMat: trackMat(new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: oliveSprite,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+    })),
+    scrubDepthMat: trackMat(new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: oliveSprite,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+    })),
+    grassDepthMat: trackMat(new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: grassTex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+    })),
+    bronzeGrilleDepthMat: trackMat(new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: bronzeGrilleTex,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
     })),
     contactAo: trackMat(new THREE.MeshBasicMaterial({
       map: aoTex, transparent: true, depthWrite: false,
@@ -1433,11 +1725,11 @@ export function createMaterialKit(): MaterialKit {
     })),
     evidenceWire: trackMat(new THREE.MeshBasicMaterial({ color: '#f59e0b', wireframe: true, transparent: true, opacity: 0.78 })),
     confidenceMaterials: {
-      A: trackMat(new THREE.MeshStandardMaterial({ map: confTexA, roughness: 0.7 })),
-      B: trackMat(new THREE.MeshStandardMaterial({ map: confTexB, roughness: 0.7 })),
-      C: trackMat(new THREE.MeshStandardMaterial({ map: confTexC, roughness: 0.7 })),
-      D: trackMat(new THREE.MeshStandardMaterial({ map: confTexD, roughness: 0.7 })),
-      null: trackMat(new THREE.MeshStandardMaterial({ map: confTexN, roughness: 0.7 })),
+      A: trackMat(new THREE.MeshStandardMaterial({ map: confTexA, roughness: 0.72, metalness: 0.0 })),
+      B: trackMat(new THREE.MeshStandardMaterial({ map: confTexB, roughness: 0.72, metalness: 0.0 })),
+      C: trackMat(new THREE.MeshStandardMaterial({ map: confTexC, roughness: 0.72, metalness: 0.0 })),
+      D: trackMat(new THREE.MeshStandardMaterial({ map: confTexD, roughness: 0.72, metalness: 0.0 })),
+      null: trackMat(new THREE.MeshStandardMaterial({ map: confTexN, roughness: 0.72, metalness: 0.0 })),
     },
     dispose: () => {
       textures.forEach((t) => t.dispose());

@@ -4,6 +4,8 @@ import type { BenchmarkResult } from '../navigation/benchmarkStats.ts';
 import { WAYPOINTS, WAYPOINT_BY_ID } from '../data/siteData.ts';
 import { inferDistrictAt, sampleTerrainHeight } from '../world/terrain.ts';
 import { normalizeHeadingDeg } from '../world/coordinates.ts';
+import { DEFAULT_PROCEDURAL_RULES, normalizeProceduralRules, type ProceduralRules } from '../world/cityBlockouts.ts';
+import { DEFAULT_TEXTURE_PARAMS, type ProceduralTextureParams } from '../world/proceduralMaterials.ts';
 
 export type CameraMode = 'walk' | 'overview' | 'harbour';
 export type EvidenceOverlay = 'off' | 'confidence' | 'strict';
@@ -105,6 +107,8 @@ export interface IasosState {
   virtualMove: VirtualMove;
   lookDelta: { dx: number; dy: number };
   settings: UserSettings;
+  proceduralRules: ProceduralRules;
+  textureParams: ProceduralTextureParams;
   perfStats: PerfStats;
   benchmark: {
     running: boolean;
@@ -142,6 +146,10 @@ export interface IasosState {
   addLookDelta: (dx: number, dy: number) => void;
   consumeLookDelta: () => { dx: number; dy: number };
   updateSettings: (patch: Partial<UserSettings>) => void;
+  updateProceduralRules: (patch: Partial<ProceduralRules>) => void;
+  resetProceduralRules: () => void;
+  updateTextureParams: (patch: Partial<ProceduralTextureParams>) => void;
+  resetTextureParams: () => void;
   setPerfStats: (stats: PerfStats) => void;
 }
 
@@ -175,6 +183,8 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   virtualMove: { forward: 0, right: 0 },
   lookDelta: { dx: 0, dy: 0 },
   settings: defaultSettings,
+  proceduralRules: DEFAULT_PROCEDURAL_RULES,
+  textureParams: DEFAULT_TEXTURE_PARAMS,
   perfStats: { fps: 60, frameMs: 16.6, drawCalls: 0, triangles: 0 },
   benchmark: { running: false, targetSec: 60, progressPct: 0, lastResult: null },
 
@@ -355,6 +365,24 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       saveSettings(next);
       return { settings: next };
     }),
+
+  updateProceduralRules: (patch) =>
+    set((s) => ({
+      proceduralRules: normalizeProceduralRules({ ...s.proceduralRules, ...patch }),
+    })),
+
+  resetProceduralRules: () => set({ proceduralRules: DEFAULT_PROCEDURAL_RULES }),
+
+  updateTextureParams: (patch) =>
+    set((s) => ({
+      textureParams: {
+        patternScale: Math.max(0.5, Math.min(2.0, patch.patternScale ?? s.textureParams.patternScale)),
+        variation: Math.max(0, Math.min(1.5, patch.variation ?? s.textureParams.variation)),
+        seed: Number.isFinite(patch.seed) ? Math.round(patch.seed!) : s.textureParams.seed,
+      },
+    })),
+
+  resetTextureParams: () => set({ textureParams: DEFAULT_TEXTURE_PARAMS }),
 
   setPerfStats: (stats) => set({ perfStats: stats }),
 }));

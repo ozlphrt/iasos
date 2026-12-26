@@ -5,9 +5,9 @@ import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
-import { createBronzeBrazierGeometry, createShedRoofGeometry } from './architecturalGeometries.ts';
+import { createAmphoraGeometry, createBronzeBrazierGeometry, createShedRoofGeometry } from './architecturalGeometries.ts';
 import { MOSAICS_BASE_Y } from './terrain.ts';
-import type { QualityPreset } from '../state/useIasosStore.ts';
+import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
 
 /**
  * Villa I / House of the Mosaics scaled to Baldıran 2026 (Höyük 18, E27, Fig. 4, pp. 132–135):
@@ -134,6 +134,7 @@ interface MosaicsHouseProps {
   isStrict: boolean;
   evidenceOverlay: 'off' | 'confidence' | 'strict';
   qualityPreset: QualityPreset;
+  lightingPreset: LightingPreset;
   onSelect: () => void;
 }
 
@@ -143,6 +144,7 @@ export function MosaicsHouseComplex({
   isStrict,
   evidenceOverlay,
   qualityPreset,
+  lightingPreset,
   onSelect,
 }: MosaicsHouseProps) {
   const mat = (normal: THREE.Material, conf: Confidence) =>
@@ -166,6 +168,7 @@ export function MosaicsHouseComplex({
   const southRoofGeo = useMemo(() => createShedRoofGeometry(totalW + 0.8, 3.8, 1.35, 0.12), [totalW]);
   const sideRoofGeo = useMemo(() => createShedRoofGeometry(12.2, 3.2, 1.35, 0.12), []);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
+  const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
 
   useEffect(() => {
     return () => {
@@ -173,8 +176,9 @@ export function MosaicsHouseComplex({
       southRoofGeo.dispose();
       sideRoofGeo.dispose();
       brazierGeo.dispose();
+      amphoraGeo.dispose();
     };
-  }, [northRoofGeo, southRoofGeo, sideRoofGeo, brazierGeo]);
+  }, [northRoofGeo, southRoofGeo, sideRoofGeo, brazierGeo, amphoraGeo]);
 
   // 3-sided peristyle columns (W, S, E) + south colonnade of the open Room 1 pastas (N)
   const periCols = useMemo(() => {
@@ -258,9 +262,21 @@ export function MosaicsHouseComplex({
             <mesh position={[0, 1.04, 0]} material={kit.brazierEmber}>
               <sphereGeometry args={[0.20, 12, 10]} />
             </mesh>
+            {lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && (
+              <pointLight position={[0, 1.38, 0]} color="#ff8e36" intensity={2.4} distance={8} decay={2} />
+            )}
           </group>
           <mesh position={[0, 3.3, 3.04]} material={qualityPreset === 'high' ? kit.romanGlassTransmissive : kit.romanGlass}>
             <planeGeometry args={[4.4, 0.68]} />
+          </mesh>
+        </group>
+      )}
+      {showD && (
+        <group name="villa-i-dressing">
+          <mesh position={[-4.4, 0.18, 2.2]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
+          <mesh position={[-4.9, 0.18, 2.6]} geometry={amphoraGeo} scale={[0.92, 0.92, 0.92]} castShadow material={kit.terracottaRoof} />
+          <mesh position={[4.3, 0.44, m.peristyleCenterZLocal]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+            <boxGeometry args={[0.62, 0.48, 2.1]} />
           </mesh>
         </group>
       )}

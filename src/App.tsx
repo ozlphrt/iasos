@@ -72,14 +72,17 @@ export function App() {
               multisampling={qualityPreset === 'high' ? 4 : 0}
               resolutionScale={qualityPreset === 'high' ? 1 : 0.85}
             >
-              {/* #16 Ground-Truth Ambient Occlusion */}
+              {/* #16 Ground-Truth Ambient Occlusion tuned to architectural scale (no dark edge halos) */}
               <N8AO
-                aoRadius={qualityPreset === 'high' ? 1.85 : 1.35}
-                distanceFalloff={0.85}
-                intensity={qualityPreset === 'high' ? 2.15 : 1.75}
+                aoRadius={qualityPreset === 'high' ? 0.95 : 0.78}
+                distanceFalloff={qualityPreset === 'high' ? 0.55 : 0.48}
+                intensity={qualityPreset === 'high' ? 1.45 : 1.25}
+                aoSamples={qualityPreset === 'high' ? 16 : 8}
+                denoiseSamples={qualityPreset === 'high' ? 6 : 4}
+                denoiseRadius={qualityPreset === 'high' ? 8 : 6}
                 halfRes={qualityPreset !== 'high'}
               />
-              {/* #20 Bloom only on High: it costs ~1 ms for a few braziers and the sun disc */}
+              {/* #20 Bloom only on High: narrow halo around bright braziers and sun disc */}
               {qualityPreset === 'high' ? (
                 <Bloom
                   mipmapBlur
@@ -91,23 +94,23 @@ export function App() {
               ) : (
                 <></>
               )}
-              {/* #27 Screen-space god rays only on High */}
-              {qualityPreset === 'high' && sunMesh ? (
+              {/* #27 Screen-space god rays on Balanced & High, occluded & faded cleanly off-frame */}
+              {sunMesh ? (
                 <GodRays
                   sun={sunMesh}
-                  samples={28}
-                  resolutionScale={0.65}
-                  density={0.90}
+                  samples={qualityPreset === 'high' ? 28 : 18}
+                  resolutionScale={qualityPreset === 'high' ? 0.65 : 0.5}
+                  density={0.88}
                   decay={0.93}
-                  weight={0.22}
-                  exposure={0.28}
-                  clampMax={0.8}
+                  weight={0.20}
+                  exposure={0.26}
+                  clampMax={0.78}
                   blur
                 />
               ) : (
                 <></>
               )}
-              {/* #21 Single-Pass ACES Filmic Tone Mapping */}
+              {/* #21 Single-Pass ACES Filmic Tone Mapping (UI DOM stays outside Canvas!) */}
               <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
             </EffectComposer>
           )}

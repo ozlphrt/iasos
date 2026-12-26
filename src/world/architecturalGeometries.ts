@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { twoScaleNoise2D } from './seededNoise.ts';
 
 /**
  * Reusable sculpted classical architectural geometry builders (cached & disposed by caller).
@@ -606,15 +607,13 @@ export function createDisplacedBoulderGeometry(seed = 77): THREE.BufferGeometry 
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const v = new THREE.Vector3();
 
-  const s1 = seed * 0.13;
-  const s2 = seed * 0.37;
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
-    const n1 = Math.sin(v.x * 2.7 + s1) * Math.cos(v.y * 3.1 - s2) * Math.sin(v.z * 2.4 + s1);
-    const n2 = Math.cos(v.x * 5.9 - v.z * 5.3 + s2) * Math.sin(v.y * 6.4 + s1);
-    // Horizontal limestone bedding planes
-    const strata = Math.sin(v.y * 7.8 + n1 * 1.4) * 0.08;
-    const disp = 1.0 + n1 * 0.22 + n2 * 0.085 + strata;
+    // Seeded two-scale value noise blended across orthogonal projections (zero sin*cos periodicity!)
+    const nXZ = twoScaleNoise2D(v.x * 2.2, v.z * 2.2, seed, 0.72, 2.6, 0.34);
+    const nYX = twoScaleNoise2D(v.y * 2.2 + 4.3, v.x * 2.2 - 1.9, seed + 53, 0.72, 2.6, 0.34);
+    const n = nXZ * 0.56 + nYX * 0.44;
+    const disp = 1.0 + (n - 0.5) * 0.46;
     // Slight natural flattening on bottom so boulders rest firmly on slopes
     const bottomFlatten = v.y < -0.55 ? 0.82 : 1.0;
     pos.setXYZ(i, v.x * disp, v.y * disp * bottomFlatten, v.z * disp);

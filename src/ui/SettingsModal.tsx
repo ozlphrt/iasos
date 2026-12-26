@@ -14,9 +14,15 @@ export function SettingsModal() {
   const showDevOverlay = useIasosStore((s) => s.showDevOverlay);
   const benchmark = useIasosStore((s) => s.benchmark);
   const perfStats = useIasosStore((s) => s.perfStats);
+  const proceduralRules = useIasosStore((s) => s.proceduralRules);
+  const textureParams = useIasosStore((s) => s.textureParams);
   const setShowSettings = useIasosStore((s) => s.setShowSettings);
   const setShowDevOverlay = useIasosStore((s) => s.setShowDevOverlay);
   const updateSettings = useIasosStore((s) => s.updateSettings);
+  const updateProceduralRules = useIasosStore((s) => s.updateProceduralRules);
+  const resetProceduralRules = useIasosStore((s) => s.resetProceduralRules);
+  const updateTextureParams = useIasosStore((s) => s.updateTextureParams);
+  const resetTextureParams = useIasosStore((s) => s.resetTextureParams);
   const setQualityPreset = useIasosStore((s) => s.setQualityPreset);
   const setLightingPreset = useIasosStore((s) => s.setLightingPreset);
   const setShorelineMode = useIasosStore((s) => s.setShorelineMode);
@@ -52,9 +58,9 @@ export function SettingsModal() {
               value={qualityPreset}
               onChange={(e) => setQualityPreset(e.target.value as QualityPreset)}
             >
-              <option value="low">Mobile / Low (1024 shadow, reduced foliage)</option>
-              <option value="balanced">Balanced (2048 shadow, DPR ≤ 1.5)</option>
-              <option value="high">Desktop High (2048 shadow, full DPR ≤ 2)</option>
+              <option value="low">Mobile / Low (1024 PCF fallback, reduced foliage)</option>
+              <option value="balanced">Balanced (2048 PCSS 8-sample, GTAO, mist, god rays)</option>
+              <option value="high">Desktop High (2048 PCSS 14-sample, full GTAO, bloom, volumetric clouds)</option>
             </select>
           </label>
 
@@ -185,17 +191,115 @@ export function SettingsModal() {
 
           <details className="profile-box" style={{ fontSize: 11, lineHeight: 1.45 }}>
             <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#f3c677' }}>
+              Procedural Rules &amp; Texture Controls
+            </summary>
+            <div style={{ marginTop: 8, display: 'grid', gap: 8 }}>
+              <label className="setting-row">
+                <span>Fixed Seed</span>
+                <input
+                  type="number"
+                  step={1}
+                  value={proceduralRules.seed}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (Number.isFinite(n)) {
+                      updateProceduralRules({ seed: n });
+                      updateTextureParams({ seed: n });
+                    }
+                  }}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Terrace Spacing ({proceduralRules.houseSpacingM.toFixed(1)} m)</span>
+                <input
+                  type="range"
+                  min={11.5}
+                  max={18.0}
+                  step={0.5}
+                  value={proceduralRules.houseSpacingM}
+                  onChange={(e) => updateProceduralRules({ houseSpacingM: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>House Scale ({proceduralRules.houseScale.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0.85}
+                  max={1.18}
+                  step={0.01}
+                  value={proceduralRules.houseScale}
+                  onChange={(e) => updateProceduralRules({ houseScale: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Layout Variation ({Math.round(proceduralRules.variation * 100)}%)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  value={proceduralRules.variation}
+                  onChange={(e) => updateProceduralRules({ variation: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Vegetation Density ({Math.round(proceduralRules.vegetationDensity * 100)}%)</span>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={1.5}
+                  step={0.05}
+                  value={proceduralRules.vegetationDensity}
+                  onChange={(e) => updateProceduralRules({ vegetationDensity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Texture Pattern Scale ({textureParams.patternScale.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0.6}
+                  max={1.6}
+                  step={0.05}
+                  value={textureParams.patternScale}
+                  onChange={(e) => updateTextureParams({ patternScale: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Texture Variation ({Math.round(textureParams.variation * 100)}%)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  value={textureParams.variation}
+                  onChange={(e) => updateTextureParams({ variation: Number(e.target.value) })}
+                />
+              </label>
+              <button
+                className="shot-btn"
+                onClick={() => {
+                  resetProceduralRules();
+                  resetTextureParams();
+                }}
+              >
+                Reset Procedural Defaults
+              </button>
+            </div>
+          </details>
+
+          <details className="profile-box" style={{ fontSize: 11, lineHeight: 1.45 }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#f3c677' }}>
               Visual Techniques Matrix (31 / 31 Implemented)
             </summary>
             <div style={{ marginTop: 6, color: '#cbd5e1' }}>
-              <strong>Geometry:</strong> Beveling · Subdivision · Procedural Modeling · Cliff &amp; Boulder Displacement<br />
-              <strong>Textures &amp; Surfaces:</strong> Multi-scale Noise · Procedural Marble/Ashlar/Roof/Mosaic · Normal Maps · Roughness Maps · Triplanar Rock &amp; Terrain<br />
-              <strong>Materials:</strong> PBR · Glass Transmission (vessels &amp; windows) · SSS (marble, linen, leaves) · Alpha Masking (bronze grilles, olive fronds) · Emissive Braziers<br />
-              <strong>Lighting:</strong> Fresnel Rim · GTAO (N8AO) · PCSS Soft Shadows · Planar Reflections (fountain &amp; impluvium) · Baked Ground-Bounce GI<br />
-              <strong>Post &amp; Water:</strong> Selective Bloom · Single-Pass ACES · Seabed Water Caustics · Coastal Flow Maps · Particles (dust, embers, spray)<br />
-              <strong>Atmosphere &amp; World:</strong> Layered Mist · Volumetric Light Shafts · God Rays · Volumetric 3D Clouds · Instanced Foliage · World Dressing · Fractal Trees<br />
+              <strong>Geometry:</strong> Beveling · Subdivision · Procedural Modeling (seeded rules) · Cliff &amp; Boulder Displacement<br />
+              <strong>Textures &amp; Surfaces:</strong> Two-Scale Seeded Noise · Baked Procedural Textures · Normal Maps · Roughness Maps · Triplanar Rock &amp; Terrain<br />
+              <strong>Materials:</strong> Calibrated PBR · Glass Transmission · SSS · Alpha Masking (coverage-preserving mipmaps &amp; shadows) · Emissive Coals<br />
+              <strong>Lighting:</strong> Fresnel Rim · Tuned GTAO (N8AO) · PCSS Soft Shadows · Planar Reflections · Baked Ground-Bounce GI<br />
+              <strong>Post &amp; Water:</strong> Selective Bloom · Single-Pass ACES · Seabed Water Caustics · Coastal Flow Maps · Event-Driven Pooled Particles<br />
+              <strong>Atmosphere &amp; World:</strong> Localized Coastal Mist · Volumetric Light Shafts · Screen-Space God Rays · Volumetric 3D Clouds · Frustum-Culled Tiled Foliage · World Dressing · Fractal Trees<br />
               <span style={{ opacity: 0.78 }}>
-                Scaling: <strong>Low</strong> uses 2D cirrus sky, PCF shadows &amp; distance fog; <strong>Balanced/High</strong> enable PCSS, N8AO, Bloom, God Rays, volumetric clouds, shafts &amp; planar reflections.
+                Scaling: <strong>Low</strong> uses 1024 PCF fallback, 2D cirrus &amp; distance fog; <strong>Balanced</strong> adds 2048 8-sample PCSS, half-res GTAO, coastal mist &amp; god rays; <strong>High</strong> adds 14-sample PCSS, full-res GTAO, bloom, volumetric clouds/shafts &amp; glass transmission.
               </span>
             </div>
           </details>

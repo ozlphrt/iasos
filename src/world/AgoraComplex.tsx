@@ -337,8 +337,14 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                   <mesh material={kit.darkRecess}>
                     <boxGeometry args={[0.08, 2.7, 1.8]} />
                   </mesh>
-                  {/* #13 Alpha-masked Roman bronze transom lattice grille */}
-                  <mesh position={[wi === 0 ? 0.08 : -0.08, 1.02, 0]} rotation={[0, Math.PI / 2, 0]} material={kit.bronzeGrille}>
+                  {/* #13 Alpha-masked Roman bronze transom lattice grille with matched cutout shadow */}
+                  <mesh
+                    position={[wi === 0 ? 0.08 : -0.08, 1.02, 0]}
+                    rotation={[0, Math.PI / 2, 0]}
+                    castShadow
+                    material={kit.bronzeGrille}
+                    customDepthMaterial={kit.bronzeGrilleDepthMat}
+                  >
                     <planeGeometry args={[1.76, 0.62]} />
                   </mesh>
                   <mesh position={[0, 1.46, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
@@ -512,8 +518,8 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                   <mesh position={[0, 1.04, 0]} material={kit.brazierEmber}>
                     <sphereGeometry args={[0.22, 12, 10]} />
                   </mesh>
-                  {lightingPreset === 'late_afternoon' && bi < 4 && (
-                    <pointLight position={[0, 1.35, 0]} color="#ff8e36" intensity={3.2} distance={8} decay={2} />
+                  {lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && bi < 4 && (
+                    <pointLight position={[0, 1.35, 0]} color="#ff8e36" intensity={2.8} distance={8} decay={2} />
                   )}
                 </group>
               ))}
@@ -556,6 +562,23 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                   </mesh>
                   {/* Sculpted Roman draped toga honorific marble statue */}
                   <mesh position={[0, 1.57, 0]} geometry={statueGeo} castShadow receiveShadow material={kit.agoraMarbleColumn} />
+                </group>
+              ))}
+              {/* Restrained stoa-margin world dressing: amphorae beside tabernae jambs & East Stoa display tables */}
+              {[
+                [m.outerMinX + 1.55, baseY + 0.30, -54.2],
+                [m.outerMinX + 1.55, baseY + 0.30, -40.2],
+                [m.outerMaxX - 1.55, baseY + 0.30, -11.8],
+                [m.outerMaxX - 1.55, baseY + 0.30, 5.8],
+              ].map(([ax, ay, az], ai) => (
+                <mesh key={`stoa-amp-${ai}`} position={[ax, ay, az]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
+              ))}
+              {[-36, -16].map((tz, ti) => (
+                <group key={`e-table-${ti}`} position={[m.outerMaxX - 2.35, baseY + 0.30, tz]}>
+                  <mesh position={[0, 0.42, 0]} castShadow receiveShadow material={mat(kit.timberDark, 'D')}>
+                    <boxGeometry args={[0.92, 0.84, 2.2]} />
+                  </mesh>
+                  <mesh position={[0.1, 0.84, -0.55]} geometry={amphoraGeo} scale={[0.78, 0.78, 0.78]} castShadow material={kit.terracottaRoof} />
                 </group>
               ))}
             </group>

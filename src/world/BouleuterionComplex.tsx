@@ -16,7 +16,7 @@ import {
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import type { Confidence } from '../data/schemas.ts';
-import type { QualityPreset } from '../state/useIasosStore.ts';
+import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
 
 interface BouleuterionProps {
   kit: MaterialKit;
@@ -24,6 +24,7 @@ interface BouleuterionProps {
   isStrict: boolean;
   evidenceOverlay: 'off' | 'confidence' | 'strict';
   qualityPreset: QualityPreset;
+  lightingPreset: LightingPreset;
   showDevOverlay: boolean;
   onSelect: () => void;
 }
@@ -51,6 +52,7 @@ export function BouleuterionComplex({
   isStrict,
   evidenceOverlay,
   qualityPreset,
+  lightingPreset,
   showDevOverlay,
   onSelect,
 }: BouleuterionProps) {
@@ -176,6 +178,19 @@ export function BouleuterionComplex({
             </mesh>
           </group>
         ))}
+      {isRoman && lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && (
+        <pointLight position={[0, m.baseY + 1.55, 33.4]} color="#ff8f3a" intensity={2.6} distance={9} decay={2} />
+      )}
+      {showD && (
+        <group name="bouleuterion-decree-stele" position={[-4.6, m.baseY + 0.18, 33.0]}>
+          <mesh position={[0, 0.14, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')}>
+            <boxGeometry args={[0.88, 0.28, 0.56]} />
+          </mesh>
+          <mesh position={[0, 0.88, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+            <boxGeometry args={[0.62, 1.24, 0.22]} />
+          </mesh>
+        </group>
+      )}
       <mesh position={[0, m.baseY + 0.82, m.orchestraZ - 2.3]} castShadow receiveShadow material={mat(kit.polychromeAccentMarble, 'B')}>
         <boxGeometry args={[7.7, 0.12, 1.32]} />
       </mesh>
@@ -308,13 +323,13 @@ export function BouleuterionComplex({
               <mesh position={[-m.facadeWidthK / 2 - 0.02, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={glassMat}>
                 <planeGeometry args={[1.55, 1.35]} />
               </mesh>
-              <mesh position={[-m.facadeWidthK / 2 - 0.07, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={kit.bronzeGrille}>
+              <mesh position={[-m.facadeWidthK / 2 - 0.07, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} castShadow material={kit.bronzeGrille} customDepthMaterial={kit.bronzeGrilleDepthMat}>
                 <planeGeometry args={[1.55, 1.35]} />
               </mesh>
               <mesh position={[m.facadeWidthK / 2 + 0.02, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={glassMat}>
                 <planeGeometry args={[1.55, 1.35]} />
               </mesh>
-              <mesh position={[m.facadeWidthK / 2 + 0.07, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={kit.bronzeGrille}>
+              <mesh position={[m.facadeWidthK / 2 + 0.07, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} castShadow material={kit.bronzeGrille} customDepthMaterial={kit.bronzeGrilleDepthMat}>
                 <planeGeometry args={[1.55, 1.35]} />
               </mesh>
             </group>

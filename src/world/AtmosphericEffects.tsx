@@ -41,10 +41,16 @@ const MIST_FRAG = /* glsl */ `
   }
   void main() {
     vec2 c = vUv - 0.5;
-    float radial = 1.0 - smoothstep(0.18, 0.50, length(c));
-    float wisp = mNoise(vUv * 4.5 + vec2(uTime * 0.03, -uTime * 0.02)) * 0.65 + mNoise(vUv * 9.0 - uTime * 0.02) * 0.35;
-    float distFade = smoothstep(14.0, 48.0, length(cameraPosition - vWPos));
-    float alpha = radial * smoothstep(0.32, 0.85, wisp) * uOpacity * distFade;
+    // Soft squared radial edge falloff avoids any visible plane border
+    float radial = 1.0 - smoothstep(0.14, 0.49, length(c));
+    radial *= radial;
+    float wisp = mNoise(vUv * 4.2 + vec2(uTime * 0.025, -uTime * 0.018)) * 0.65 + mNoise(vUv * 8.4 - uTime * 0.018) * 0.35;
+    float camDist = length(cameraPosition - vWPos);
+    float distFade = smoothstep(22.0, 75.0, camDist) * (1.0 - smoothstep(420.0, 1100.0, camDist));
+    // Fade smoothly when viewed edge-on so horizontal mist planes never show as sharp lines
+    vec3 V = normalize(cameraPosition - vWPos);
+    float grazeFade = smoothstep(0.03, 0.22, abs(V.y));
+    float alpha = radial * smoothstep(0.30, 0.84, wisp) * uOpacity * distFade * grazeFade;
     gl_FragColor = vec4(uColor, alpha);
   }
 `;
@@ -127,18 +133,15 @@ export function AtmosphericEffects({ lightingPreset, qualityPreset }: Atmospheri
     }
   });
 
-  // Mist layers and light shafts are overdraw-heavy: High preset only
-  if (qualityPreset !== 'high') return null;
+  // Low falls back cleanly to simple atmospheric distance fog; Balanced & High show 5 non-overlapping coastal mist layers
+  if (qualityPreset === 'low') return null;
 
   const mistLayers: Array<[number, number, number, number, number]> = [
-    [-115, 2.2, 220, 210, 160],
-    [-145, 3.8, 410, 240, 190],
-    [435, 2.8, 85, 220, 170],
-    [410, 4.2, 290, 190, 160],
-    [-38, 3.0, -145, 190, 130],
-    [95, 7.5, -165, 220, 140],
-    [220, 12.0, 620, 260, 190],
-    [-210, 6.5, 580, 250, 200],
+    [-118, 2.0, 215, 165, 130], // Western Harbour inner bay
+    [-135, 2.6, 445, 180, 145], // Western Harbour outer mouth
+    [440, 2.4, 75, 175, 140],   // Eastern Harbour bay
+    [-52, 2.6, -155, 155, 115], // Northern coastal cove
+    [225, 4.5, 640, 185, 140],  // Southern headland cove
   ];
 
   // Orient sunlight beams precisely along the directional light vector
@@ -163,12 +166,12 @@ export function AtmosphericEffects({ lightingPreset, qualityPreset }: Atmospheri
 
   return (
     <group name="atmospheric-effects">
-      {/* #25 Localized soft layered mist */}
+      {/* #25 Localized soft coastal mist (limited non-overlapping layers keeping monuments clear) */}
       {mistLayers.map(([x, y, z, w, d], i) => (
         <mesh
           key={`mist-${i}`}
           position={[x, y, z]}
-          rotation={[-Math.PI / 2, 0, i * 0.6]}
+          rotation={[-Math.PI / 2, 0, i * 0.45]}
         >
           <planeGeometry args={[w, d]} />
           <shaderMaterial
@@ -182,26 +185,27 @@ export function AtmosphericEffects({ lightingPreset, qualityPreset }: Atmospheri
         </mesh>
       ))}
 
-      {/* #26 Volumetric sunlight shafts streaming through portals & colonnades */}
-      {shafts.map(([x, y, z], i) => (
-        <mesh
-          key={`shaft-${i}`}
-          position={[x, y, z]}
-          quaternion={sunQuat}
-          geometry={shaftGeo}
-        >
-          <shaderMaterial
-            ref={i === 0 ? shaftMatRef : undefined}
-            vertexShader={SHAFT_VERT}
-            fragmentShader={SHAFT_FRAG}
-            uniforms={shaftUniforms}
-            transparent
-            depthWrite={false}
-            blending={THREE.AdditiveBlending}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      ))}
+      {/* #26 Volumetric sunlight shafts streaming through portals & colonnades (High preset only) */}
+      {qualityPreset === 'high' &&
+        shafts.map(([x, y, z], i) => (
+          <mesh
+            key={`shaft-${i}`}
+            position={[x, y, z]}
+            quaternion={sunQuat}
+            geometry={shaftGeo}
+          >
+            <shaderMaterial
+              ref={i === 0 ? shaftMatRef : undefined}
+              vertexShader={SHAFT_VERT}
+              fragmentShader={SHAFT_FRAG}
+              uniforms={shaftUniforms}
+              transparent
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        ))}
     </group>
   );
 }

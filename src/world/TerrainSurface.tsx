@@ -1,5 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
+import { enhNoiseSeed, enhPatternScale, enhPatternVariation } from './proceduralMaterials.ts';
 
 /**
  * Terrain material v5: real scanned CC0 PBR ground sets (ambientCG: Ground037 grass/dirt,
@@ -44,6 +46,9 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
 
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uCausticTime = uTime;
+      shader.uniforms.uPatternScale = enhPatternScale;
+      shader.uniforms.uPatternVariation = enhPatternVariation;
+      shader.uniforms.uNoiseSeed = enhNoiseSeed;
       shader.uniforms.uGrassMap = { value: grass.map };
       shader.uniforms.uGrassNormal = { value: grass.normalMap };
       shader.uniforms.uSoilMap = { value: soil.map };
@@ -71,6 +76,9 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
           '#include <common>',
           `#include <common>
            uniform float uCausticTime;
+           uniform float uPatternScale;
+           uniform float uPatternVariation;
+           uniform float uNoiseSeed;
            uniform sampler2D uGrassMap;
            uniform sampler2D uGrassNormal;
            uniform sampler2D uSoilMap;
@@ -79,6 +87,7 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
            uniform sampler2D uRockNormal;
            varying vec3 vTerrainWorldPos;
            varying vec3 vTerrainWorldNormal;
+           ${GLSL_SEEDED_TWO_SCALE_NOISE}
 
            float tHash(vec2 p) {
              return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -108,15 +117,17 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
            float elev = wp.y;
            float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
 
-           // Low-frequency macro variation only (never aliases)
-           float nMacro = tFbmLow(wp.xz * 0.011);
-           float nMid = tFbmLow(wp.xz * 0.028 + vec2(11.3, 4.7));
+           // Seeded two-scale world-space noise breaks up repetition stably as camera moves
+           float tScale = max(0.35, uPatternScale);
+           float nTwo = snTwoScale(wp.xz, uNoiseSeed, 0.011 * tScale, 0.048 * tScale, 0.36);
+           float nMacro = mix(0.5, nTwo, clamp(uPatternVariation, 0.0, 1.5));
+           float nMid = tFbmLow(wp.xz * 0.028 * tScale + vec2(11.3, 4.7));
 
            // Dual-scale rotated, domain-warped mipmapped sampling hides tiling
-           vec2 warp = vec2(tFbmLow(wp.xz * 0.017) - 0.5, tFbmLow(wp.xz * 0.017 + vec2(7.1, 3.3)) - 0.5) * 0.35;
+           vec2 warp = vec2(tFbmLow(wp.xz * 0.017) - 0.5, tFbmLow(wp.xz * 0.017 + vec2(7.1, 3.3)) - 0.5) * 0.35 * clamp(uPatternVariation, 0.0, 1.5);
            float gBlend = smoothstep(0.28, 0.72, nMacro);
-           vec2 uvA = wp.xz / 4.5 + warp;
-           vec2 uvB = rot2(wp.xz) / 11.0 - warp;
+           vec2 uvA = (wp.xz / 4.5) * tScale + warp;
+           vec2 uvB = (rot2(wp.xz) / 11.0) * tScale - warp;
            vec3 gGrass = mix(texture2D(uGrassMap, uvA).rgb, texture2D(uGrassMap, uvB).rgb, gBlend);
            vec3 gSoil = mix(texture2D(uSoilMap, uvA).rgb, texture2D(uSoilMap, uvB).rgb, gBlend);
            vec3 gSand = mix(texture2D(uSandMap, uvA * 0.8).rgb, texture2D(uSandMap, uvB * 0.8).rgb, gBlend);
@@ -196,7 +207,7 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
         );
     };
 
-    mat.customProgramCacheKey = () => 'iasos-terrain-v5-scans';
+    mat.customProgramCacheKey = () => 'iasos-terrain-v6-scans';
     const all: THREE.Texture[] = [
       grass.map,
       grass.normalMap!,

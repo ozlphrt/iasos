@@ -127,22 +127,78 @@ export function overlapsRect(
   return axMin < r.maxX && axMax > r.minX && azMin < r.maxZ && azMax > r.minZ;
 }
 
-export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
-  const rand = createSeededRandom(seed);
+export interface ProceduralRules {
+  seed: number;
+  houseSpacingM: number;
+  houseScale: number;
+  variation: number;
+  vegetationDensity: number;
+}
+
+export const DEFAULT_PROCEDURAL_RULES: ProceduralRules = {
+  seed: 1500,
+  houseSpacingM: 14.0,
+  houseScale: 1.0,
+  variation: 1.0,
+  vegetationDensity: 1.0,
+};
+
+export function normalizeProceduralRules(
+  input?: number | Partial<ProceduralRules>,
+  defaultSeed = DEFAULT_PROCEDURAL_RULES.seed
+): ProceduralRules {
+  if (typeof input === 'number') {
+    return { ...DEFAULT_PROCEDURAL_RULES, seed: Math.round(input) };
+  }
+  const r = input ?? {};
+  return {
+    seed: Number.isFinite(r.seed) ? Math.round(r.seed!) : defaultSeed,
+    houseSpacingM: Math.max(10.5, Math.min(22.0, r.houseSpacingM ?? DEFAULT_PROCEDURAL_RULES.houseSpacingM)),
+    houseScale: Math.max(0.8, Math.min(1.25, r.houseScale ?? DEFAULT_PROCEDURAL_RULES.houseScale)),
+    variation: Math.max(0, Math.min(1.5, r.variation ?? DEFAULT_PROCEDURAL_RULES.variation)),
+    vegetationDensity: Math.max(0.35, Math.min(1.6, r.vegetationDensity ?? DEFAULT_PROCEDURAL_RULES.vegetationDensity)),
+  };
+}
+
+function rulesCacheKey(r: ProceduralRules): string {
+  return `${r.seed}|${r.houseSpacingM.toFixed(2)}|${r.houseScale.toFixed(2)}|${r.variation.toFixed(2)}|${r.vegetationDensity.toFixed(2)}`;
+}
+
+const houseCache = new Map<string, HousePlacement[]>();
+const treeCache = new Map<string, TreePlacement[]>();
+const clutterCache = new Map<string, ClutterPlacement[]>();
+const cacheStats = { houseRebuilds: 0, treeRebuilds: 0, clutterRebuilds: 0 };
+
+export function getProceduralCacheStats() {
+  return { ...cacheStats };
+}
+
+export function getSeededHousePlacements(
+  input: number | Partial<ProceduralRules> = DEFAULT_PROCEDURAL_RULES.seed
+): HousePlacement[] {
+  const rules = normalizeProceduralRules(input, 1500);
+  const key = `h:${rulesCacheKey(rules)}`;
+  const hit = houseCache.get(key);
+  if (hit) return hit;
+
+  cacheStats.houseRebuilds += 1;
+  const rand = createSeededRandom(rules.seed);
   const placements: HousePlacement[] = [];
   let counter = 0;
+  const v = rules.variation;
+  const sc = rules.houseScale;
 
   for (const zone of BUILDABLE_ZONES) {
-    const stepX = 14.0;
-    const stepZ = 14.0;
+    const stepX = rules.houseSpacingM;
+    const stepZ = rules.houseSpacingM;
     for (let x = zone.minX + 5; x <= zone.maxX - 5; x += stepX) {
       for (let z = zone.minZ + 5; z <= zone.maxZ - 5; z += stepZ) {
         if (rand() < 0.22) continue;
 
-        const sizeX = 6.2 + rand() * 2.8;
-        const sizeZ = 5.8 + rand() * 2.8;
-        const px = x + (rand() - 0.5) * 1.6;
-        const pz = z + (rand() - 0.5) * 1.6;
+        const sizeX = (7.1 + (rand() - 0.5) * 2.8 * v) * sc;
+        const sizeZ = (6.7 + (rand() - 0.5) * 2.8 * v) * sc;
+        const px = x + (rand() - 0.5) * 1.6 * v;
+        const pz = z + (rand() - 0.5) * 1.6 * v;
 
         const halfX = sizeX / 2;
         const halfZ = sizeZ / 2;
@@ -180,6 +236,11 @@ export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
         // Generic, unattested house form (confidence D): ~5/6 single storey (3.0-3.6 m), ~1/6 two storey
         const heightRoll = rand();
         const twoStorey = heightRoll > 5 / 6;
+        const rawOneH = 3.0 + (heightRoll / (5 / 6)) * 0.6;
+        const rawTwoH = 5.9 + ((heightRoll - 5 / 6) / (1 / 6)) * 0.7;
+        const baseH = twoStorey ? 6.25 : 3.3;
+        const rawH = twoStorey ? rawTwoH : rawOneH;
+        const wallHeight = baseH + (rawH - baseH) * Math.min(1, v);
         placements.push({
           id: `house-${zone.id}-${counter++}`,
           zoneId: zone.id,
@@ -190,10 +251,10 @@ export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
           z: pz,
           sizeX,
           sizeZ,
-          wallHeight: twoStorey ? 5.9 + ((heightRoll - 5 / 6) / (1 / 6)) * 0.7 : 3.0 + (heightRoll / (5 / 6)) * 0.6,
-          roofHeight: 0.42 + rand() * 0.2, // low-pitched terracotta roof
+          wallHeight,
+          roofHeight: 0.42 + rand() * 0.2 * Math.min(1.2, Math.max(0.25, v)), // low-pitched terracotta roof
           twoStorey,
-          rotationY: (rand() - 0.5) * 0.14,
+          rotationY: (rand() - 0.5) * 0.14 * v,
           ridgeTurn: rand() > 0.5 ? 1 : 0,
           hasAnnex: rand() > 0.42,
           annexOffsetSign: rand() > 0.5 ? 1 : -1,
@@ -203,6 +264,7 @@ export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
     }
   }
 
+  houseCache.set(key, placements);
   return placements;
 }
 
@@ -227,12 +289,26 @@ export interface TreePlacement {
   kind: 'olive' | 'cypress';
 }
 
-export function getSeededTreePlacements(seed = 2026): TreePlacement[] {
-  const rand = createSeededRandom(seed);
-  const houses = getSeededHousePlacements(1500);
+export function getSeededTreePlacements(
+  input: number | Partial<ProceduralRules> = 2026
+): TreePlacement[] {
+  const isNum = typeof input === 'number';
+  const rules = normalizeProceduralRules(input, 2026);
+  const treeSeed = isNum ? rules.seed : rules.seed + 526;
+  const houseRules = isNum ? 1500 : rules;
+  const key = `t:${treeSeed}|h:${rulesCacheKey(normalizeProceduralRules(houseRules, 1500))}|d:${rules.vegetationDensity.toFixed(2)}|v:${rules.variation.toFixed(2)}`;
+  const hit = treeCache.get(key);
+  if (hit) return hit;
+
+  cacheStats.treeRebuilds += 1;
+  const rand = createSeededRandom(treeSeed);
+  const houses = getSeededHousePlacements(houseRules);
+  const maxTrees = Math.max(120, Math.round(430 * rules.vegetationDensity));
+  const maxAttempts = Math.round(720 * Math.max(1, rules.vegetationDensity));
+  const v = rules.variation;
   const trees: TreePlacement[] = [];
 
-  for (let i = 0; i < 720; i++) {
+  for (let i = 0; i < maxAttempts; i++) {
     const x = -390 + rand() * 880;
     const z = -340 + rand() * 1080;
     const y = sampleTerrainHeight(x, z);
@@ -249,13 +325,14 @@ export function getSeededTreePlacements(seed = 2026): TreePlacement[] {
       x,
       y,
       z,
-      scale: 0.85 + rand() * 1.05,
+      scale: 1.375 + (rand() - 0.5) * 1.05 * Math.min(1.25, v),
       rotY: rand() * Math.PI * 2,
       kind: rand() > 0.93 ? 'cypress' : 'olive', // olive is the dominant tree of Iasos
     });
-    if (trees.length >= 430) break;
+    if (trees.length >= maxTrees) break;
   }
 
+  treeCache.set(key, trees);
   return trees;
 }
 
@@ -270,12 +347,26 @@ export interface ClutterPlacement {
   kind: 'boulder' | 'scrub';
 }
 
-export function getSeededGroundClutter(seed = 3030): ClutterPlacement[] {
-  const rand = createSeededRandom(seed);
-  const houses = getSeededHousePlacements(1500);
+export function getSeededGroundClutter(
+  input: number | Partial<ProceduralRules> = 3030
+): ClutterPlacement[] {
+  const isNum = typeof input === 'number';
+  const rules = normalizeProceduralRules(input, 3030);
+  const clutterSeed = isNum ? rules.seed : rules.seed + 1530;
+  const houseRules = isNum ? 1500 : rules;
+  const key = `c:${clutterSeed}|h:${rulesCacheKey(normalizeProceduralRules(houseRules, 1500))}|d:${rules.vegetationDensity.toFixed(2)}|v:${rules.variation.toFixed(2)}`;
+  const hit = clutterCache.get(key);
+  if (hit) return hit;
+
+  cacheStats.clutterRebuilds += 1;
+  const rand = createSeededRandom(clutterSeed);
+  const houses = getSeededHousePlacements(houseRules);
+  const maxClutter = Math.max(300, Math.round(1300 * rules.vegetationDensity));
+  const maxAttempts = Math.round(2400 * Math.max(1, rules.vegetationDensity));
+  const v = Math.max(0.2, Math.min(1.3, rules.variation));
   const clutter: ClutterPlacement[] = [];
 
-  for (let i = 0; i < 2400; i++) {
+  for (let i = 0; i < maxAttempts; i++) {
     const x = -390 + rand() * 880;
     const z = -340 + rand() * 1080;
     const y = sampleTerrainHeight(x, z);
@@ -287,19 +378,23 @@ export function getSeededGroundClutter(seed = 3030): ClutterPlacement[] {
     if (overlapsAnyHouse(x, z, 1.8, houses)) continue;
 
     const kind: 'boulder' | 'scrub' = rand() > 0.54 ? 'scrub' : 'boulder';
-    const base = kind === 'boulder' ? 0.55 + rand() * 1.25 : 0.85 + rand() * 1.4;
+    const base =
+      kind === 'boulder'
+        ? 1.175 + (rand() - 0.5) * 1.25 * Math.min(1.25, v)
+        : 1.55 + (rand() - 0.5) * 1.4 * Math.min(1.25, v);
     clutter.push({
       x,
       y,
       z,
-      scaleX: base * (0.9 + rand() * 0.45),
-      scaleY: kind === 'boulder' ? base * (0.45 + rand() * 0.35) : base * (0.5 + rand() * 0.3),
-      scaleZ: base * (0.85 + rand() * 0.45),
+      scaleX: base * (0.9 + rand() * 0.45 * v),
+      scaleY: kind === 'boulder' ? base * (0.45 + rand() * 0.35 * v) : base * (0.5 + rand() * 0.3 * v),
+      scaleZ: base * (0.85 + rand() * 0.45 * v),
       rotY: rand() * Math.PI * 2,
       kind,
     });
-    if (clutter.length >= 1300) break;
+    if (clutter.length >= maxClutter) break;
   }
 
+  clutterCache.set(key, clutter);
   return clutter;
 }

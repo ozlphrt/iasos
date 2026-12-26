@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { createSeededRandom } from '../src/world/coordinates.ts';
+import {
+  emitBrazierFlare,
+  emitFootstepDust,
+  emitLandingSettle,
+  emitWaveSprayBurst,
+  emitWindGust,
+  TransientParticlePool,
+} from '../src/world/particlePool.ts';
+import {
+  filterVisibleTiles,
+  groupInstancesIntoSpatialTiles,
+} from '../src/world/vegetationTiles.ts';
+import { twoScaleNoise2D } from '../src/world/seededNoise.ts';
+import {
+  getBakedTextureCacheKey,
+  getBakedTextureRebuildCount,
+  getOrBakeStaticProceduralSet,
+} from '../src/world/proceduralMaterials.ts';
+import { computeSunScreenFade } from '../src/world/godRaysMath.ts';
+import {
+  DEFAULT_PROCEDURAL_RULES,
+  getProceduralCacheStats,
+  getSeededGroundClutter,
+  getSeededHousePlacements,
+  getSeededTreePlacements,
+} from '../src/world/cityBlockouts.ts';
+
+describe('Visual engineering systems (particles, tiles, rules, noise, textures, god rays)', () => {
+  it('TransientParticlePool strictly caps active count, reuses slots, and expires cleanly to 0', () => {
+    const cap = 16;
+    const pool = new TransientParticlePool(cap);
+    const rand = createSeededRandom(42);
+
+    // Emit well beyond capacity using all event emitters
+    for (let i = 0; i < 12; i++) {
+      emitFootstepDust(pool, i, 4.5, 0, 1, 0, i % 2 === 0, rand);
+      expect(pool.activeCount).toBeLessThanOrEqual(cap);
+      emitWaveSprayBurst(pool, -78, 0, 110, 1, 0, rand);
+      expect(pool.activeCount).toBeLessThanOrEqual(cap);
+    }
+    expect(pool.totalReused).toBeGreaterThan(0);
+    expect(pool.everAllocatedSlots).toBeLessThanOrEqual(cap);
+
+    // Advance past longest possible lifetime; pool compacts cleanly to 0 active particles
+    for (let step = 0; step < 30; step++) pool.step(0.15);
+    expect(pool.activeCount).toBe(0);
+
+    // Emit fresh cycle: slots are reused without growing capacity
+    const beforeReused = pool.totalReused;
+    const emberPool = new TransientParticlePool(8);
+    emitBrazierFlare(emberPool, pool, 10, 5, -20, rand);
+    emitWindGust(pool, 0, 4.5, 0, true, rand);
+    emitLandingSettle(pool, 0, 4.5, 0, rand);
+    expect(pool.totalReused).toBeGreaterThan(beforeReused);
+    expect(pool.activeCount).toBeLessThanOrEqual(cap);
+    expect(emberPool.activeCount).toBeLessThanOrEqual(8);
+
+    for (let step = 0; step < 40; step++) {
+      pool.step(0.15);
+      emberPool.step(0.15);
+    }
+    expect(pool.activeCount).toBe(0);
+    expect(emberPool.activeCount).toBe(0);
+  });
+
+  it('groups vegetation into spatial tiles and culls tiles outside camera frustum', () => {
+    const items = [
+      { x: 10, y: 5, z: 10 },
+      { x: 25, y: 5, z: 15 },
+      { x: -320, y: 8, z: -280 },
+      { x: 420, y: 12, z: 520 },
+    ];
+    const tiles = groupInstancesIntoSpatialTiles(items, 140, 8, 10);
+    expect(tiles.length).toBe(3);
+
+    const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 200);
+    cam.position.set(15, 10, 60);
+    cam.lookAt(15, 5, 10);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+
+    const mat = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(mat);
+    const visible = filterVisibleTiles(tiles, frustum);
+    expect(visible.length).toBe(1);
+    expect(visible[0].items.length).toBe(2);
+  });
+
+  it('caches procedural rules deterministically and rebuilds only when parameters change', () => {
+    const rulesA = { ...DEFAULT_PROCEDURAL_RULES, seed: 1777, houseSpacingM: 14.0 };
+    const before = getProceduralCacheStats();
+    const h1 = getSeededHousePlacements(rulesA);
+    const t1 = getSeededTreePlacements(rulesA);
+    const c1 = getSeededGroundClutter(rulesA);
+    const afterFirst = getProceduralCacheStats();
+    expect(afterFirst.houseRebuilds).toBe(before.houseRebuilds + 1);
+    expect(afterFirst.treeRebuilds).toBe(before.treeRebuilds + 1);
+    expect(afterFirst.clutterRebuilds).toBe(before.clutterRebuilds + 1);
+
+    // Repeating with identical rules must hit cache with zero rebuilds
+    expect(getSeededHousePlacements(rulesA)).toBe(h1);
+    expect(getSeededTreePlacements(rulesA)).toBe(t1);
+    expect(getSeededGroundClutter(rulesA)).toBe(c1);
+    expect(getProceduralCacheStats()).toEqual(afterFirst);
+
+    // Changing spacing / density triggers deterministic rebuild
+    const rulesB = { ...rulesA, houseSpacingM: 16.5, vegetationDensity: 0.7 };
+    const h2 = getSeededHousePlacements(rulesB);
+    const t2 = getSeededTreePlacements(rulesB);
+    const afterSecond = getProceduralCacheStats();
+    expect(afterSecond.houseRebuilds).toBe(afterFirst.houseRebuilds + 1);
+    expect(afterSecond.treeRebuilds).toBe(afterFirst.treeRebuilds + 1);
+    expect(h2.length).not.toBe(h1.length);
+    expect(t2.length).toBeLessThan(t1.length);
+  });
+
+  it('twoScaleNoise2D is deterministic, bounded [0,1], and varies by seed', () => {
+    const a1 = twoScaleNoise2D(42.5, -18.2, 1500);
+    const a2 = twoScaleNoise2D(42.5, -18.2, 1500);
+    const b = twoScaleNoise2D(42.5, -18.2, 2026);
+    expect(a1).toBe(a2);
+    expect(a1).toBeGreaterThanOrEqual(0);
+    expect(a1).toBeLessThanOrEqual(1);
+    expect(b).toBeGreaterThanOrEqual(0);
+    expect(b).toBeLessThanOrEqual(1);
+    expect(a1).not.toBe(b);
+  });
+
+  it('bakes static procedural texture data once per cache key without regenerating', () => {
+    const p1 = { patternScale: 1.0, variation: 1.0, seed: 1500 };
+    const p2 = { patternScale: 1.25, variation: 0.8, seed: 1500 };
+    expect(getBakedTextureCacheKey(p1)).not.toBe(getBakedTextureCacheKey(p2));
+
+    const startCount = getBakedTextureRebuildCount();
+    const v1 = getOrBakeStaticProceduralSet('unit-test-ns', p1, (p) => ({ k: `${p.seed}:${p.patternScale}` }));
+    const v2 = getOrBakeStaticProceduralSet('unit-test-ns', p1, (p) => ({ k: `${p.seed}:${p.patternScale}` }));
+    expect(v1).toBe(v2);
+    expect(getBakedTextureRebuildCount()).toBe(startCount + 1);
+
+    getOrBakeStaticProceduralSet('unit-test-ns', p2, (p) => ({ k: `${p.seed}:${p.patternScale}` }));
+    expect(getBakedTextureRebuildCount()).toBe(startCount + 2);
+  });
+
+  it('computeSunScreenFade returns 1 centered, partial near edge, and 0 behind/off-frame', () => {
+    const sunDir = { x: 0, y: 0, z: -1 };
+    expect(computeSunScreenFade({ x: 0, y: 0, z: -1 }, sunDir, 0, 0, 0.5)).toBeCloseTo(1, 5);
+    const edge = computeSunScreenFade({ x: 0, y: 0, z: -1 }, sunDir, 0.95, 0.1, 0.5);
+    expect(edge).toBeGreaterThan(0);
+    expect(edge).toBeLessThan(1);
+    expect(computeSunScreenFade({ x: 0, y: 0, z: -1 }, sunDir, 1.3, 0, 0.5)).toBe(0);
+    expect(computeSunScreenFade({ x: 0, y: 0, z: 1 }, sunDir, 0, 0, 0.5)).toBe(0);
+    expect(computeSunScreenFade({ x: 0, y: 0, z: -1 }, sunDir, 0, 0, 1.2)).toBe(0);
+  });
+});
