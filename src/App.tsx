@@ -1,4 +1,6 @@
 import { Canvas } from '@react-three/fiber';
+import { EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing';
+import { ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 import { IasosWorld } from './world/IasosWorld.tsx';
 import { PlayerController } from './navigation/PlayerController.tsx';
@@ -19,6 +21,7 @@ export function App() {
   const setContextLost = useIasosStore((s) => s.setContextLost);
   const settings = useIasosStore((s) => s.settings);
 
+  const useComposer = qualityPreset !== 'low';
   const maxDpr: [number, number] =
     qualityPreset === 'low' ? [1, 1.15] : qualityPreset === 'balanced' ? [1, 1.5] : [1, 2];
 
@@ -30,8 +33,9 @@ export function App() {
           dpr={maxDpr}
           camera={{ fov: settings.fov, near: 0.15, far: 4500, position: [0, 6.15, -34] }}
           gl={{
-            antialias: qualityPreset !== 'low',
-            toneMapping: THREE.ACESFilmicToneMapping,
+            antialias: qualityPreset === 'low',
+            // Single-pass ACES rule: EffectComposer applies ACES when active; renderer applies it on Low fallback.
+            toneMapping: useComposer ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping,
             toneMappingExposure: 1.0,
             powerPreference: 'high-performance',
           }}
@@ -50,6 +54,18 @@ export function App() {
           <PlayerController />
           <CameraRig />
           <BenchmarkRunner />
+
+          {useComposer && (
+            <EffectComposer multisampling={qualityPreset === 'high' ? 4 : 0}>
+              <N8AO
+                aoRadius={qualityPreset === 'high' ? 1.9 : 1.4}
+                distanceFalloff={0.85}
+                intensity={qualityPreset === 'high' ? 2.1 : 1.65}
+                halfRes={qualityPreset !== 'high'}
+              />
+              <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+            </EffectComposer>
+          )}
         </Canvas>
       </div>
 

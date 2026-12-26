@@ -8,6 +8,9 @@ import {
   sampleTerrainHeight,
 } from './terrain.ts';
 import { createMaterialKit, pickConfidenceMaterial } from './proceduralMaterials.ts';
+import { createPitchedGableRoofGeometry } from './architecturalGeometries.ts';
+import { useTriplanarTerrainMaterial } from './TerrainSurface.tsx';
+import { SceneLighting } from './SceneLighting.tsx';
 import { AgoraComplex } from './AgoraComplex.tsx';
 import { BouleuterionComplex } from './BouleuterionComplex.tsx';
 import { SouthAgoraComplex } from './SouthAgoraComplex.tsx';
@@ -53,6 +56,10 @@ export function IasosWorld() {
   const kit = useMemo(() => createMaterialKit(), []);
   useEffect(() => () => kit.dispose(), [kit]);
 
+  const triplanarMat = useTriplanarTerrainMaterial();
+  const houseRoofGeo = useMemo(() => createPitchedGableRoofGeometry(1, 1, 0.95, 0.08), []);
+  useEffect(() => () => houseRoofGeo.dispose(), [houseRoofGeo]);
+
   const nearTerrainGeo = useMemo(() => buildPeninsulaTerrainGeometry(140, 170), []);
   const distantTerrainGeo = useMemo(() => buildDistantTerrainGeometry(), []);
   useEffect(() => {
@@ -74,7 +81,7 @@ export function IasosWorld() {
     selectFeature(id);
   };
 
-  // Two-tone deterministic domestic terrace houses (never overlapping monuments/routes/water)
+  // Two-tone domestic houses with shuttered window facades & true pitched terracotta gables
   const houses = useMemo(() => getSeededHousePlacements(1500), []);
   const warmHouses = useMemo(() => houses.filter((h) => h.paletteIndex === 0), [houses]);
   const ochreHouses = useMemo(() => houses.filter((h) => h.paletteIndex === 1), [houses]);
@@ -93,12 +100,12 @@ export function IasosWorld() {
   });
   const houseRoofsRef = useInstancedLayout(houses.length, (d, i) => {
     const h = houses[i];
-    d.position.set(h.x, h.y + h.wallHeight + h.roofHeight / 2 - 0.02, h.z);
-    d.rotation.set(0, h.rotationY + Math.PI / 4, 0);
-    d.scale.set(h.sizeX * 0.8, h.roofHeight, h.sizeZ * 0.8);
+    d.position.set(h.x, h.y + h.wallHeight - 0.04, h.z);
+    d.rotation.set(0, h.rotationY, 0);
+    d.scale.set(h.sizeX, h.roofHeight, h.sizeZ);
   });
 
-  // Instanced Mediterranean olive & cypress foliage
+  // Alpha-masked multi-card Mediterranean olive trees & layered cypress spires
   const allTrees = useMemo(() => getSeededTreePlacements(2026), []);
   const olives = useMemo(() => allTrees.filter((t) => t.kind === 'olive'), [allTrees]);
   const cypresses = useMemo(() => allTrees.filter((t) => t.kind === 'cypress'), [allTrees]);
@@ -107,21 +114,31 @@ export function IasosWorld() {
 
   const oliveTrunkRef = useInstancedLayout(oliveCount, (d, i) => {
     const t = olives[i];
-    d.position.set(t.x, t.y + 1.1 * t.scale, t.z);
+    d.position.set(t.x, t.y + 1.05 * t.scale, t.z);
     d.rotation.set(0, t.rotY, 0);
     d.scale.set(t.scale, t.scale, t.scale);
   });
-  const oliveCanopyRef = useInstancedLayout(oliveCount, (d, i) => {
-    const t = olives[i];
-    d.position.set(t.x, t.y + 2.9 * t.scale, t.z);
-    d.rotation.set(0, t.rotY, 0);
-    d.scale.set(t.scale * 1.15, t.scale * 0.78, t.scale * 1.15);
+  // 3 crossed alpha-masked sprig cards per olive canopy -> natural airy Mediterranean crown!
+  const oliveCardRef = useInstancedLayout(oliveCount * 3, (d, idx) => {
+    const ti = Math.floor(idx / 3);
+    const ci = idx % 3;
+    const t = olives[ti];
+    d.position.set(t.x, t.y + (2.75 + ci * 0.22) * t.scale, t.z);
+    d.rotation.set(ci === 2 ? -0.35 : 0.15, t.rotY + (ci * Math.PI) / 3, ci === 1 ? 0.22 : -0.1);
+    d.scale.set(3.8 * t.scale, 3.2 * t.scale, 1);
   });
-  const cypressRef = useInstancedLayout(cypressCount, (d, i) => {
+  // Layered cypress spire (lower + upper tapered cones)
+  const cypressLowRef = useInstancedLayout(cypressCount, (d, i) => {
     const t = cypresses[i];
-    d.position.set(t.x, t.y + 3.4 * t.scale, t.z);
+    d.position.set(t.x, t.y + 2.6 * t.scale, t.z);
     d.rotation.set(0, t.rotY, 0);
-    d.scale.set(t.scale * 0.75, t.scale * 1.2, t.scale * 0.75);
+    d.scale.set(t.scale * 0.9, t.scale * 1.1, t.scale * 0.9);
+  });
+  const cypressHighRef = useInstancedLayout(cypressCount, (d, i) => {
+    const t = cypresses[i];
+    d.position.set(t.x, t.y + 4.8 * t.scale, t.z);
+    d.rotation.set(0, t.rotY + 0.5, 0);
+    d.scale.set(t.scale * 0.62, t.scale * 0.95, t.scale * 0.62);
   });
 
   const perfAccumRef = useRef({ frames: 0, time: 0 });
@@ -143,49 +160,23 @@ export function IasosWorld() {
     }
   });
 
-  const shadowMapSize = qualityPreset === 'low' ? 1024 : 2048;
-  const isAfternoon = lightingPreset === 'late_afternoon';
-
   return (
     <group name="iasos-world">
-      <color attach="background" args={[isAfternoon ? '#e5c6a8' : '#b6d3e8']} />
-      <fog attach="fog" args={[isAfternoon ? '#e3c7ad' : '#c8dce9', 360, 2400]} />
+      <SceneLighting lightingPreset={lightingPreset} qualityPreset={qualityPreset} />
 
-      <hemisphereLight
-        args={[isAfternoon ? '#ffe0c2' : '#dceeff', isAfternoon ? '#7b5f46' : '#8f7d60', isAfternoon ? 0.72 : 0.85]}
-      />
-      <directionalLight
-        position={isAfternoon ? [-180, 58, 120] : [140, 165, -90]}
-        intensity={isAfternoon ? 2.15 : 2.45}
-        color={isAfternoon ? '#ffd29a' : '#fff3da'}
-        castShadow
-        shadow-mapSize-width={shadowMapSize}
-        shadow-mapSize-height={shadowMapSize}
-        shadow-camera-left={-120}
-        shadow-camera-right={120}
-        shadow-camera-top={120}
-        shadow-camera-bottom={-120}
-        shadow-camera-near={20}
-        shadow-camera-far={440}
-        shadow-bias={-0.0005}
-      />
-      <directionalLight position={[-110, 75, 130]} intensity={0.44} color="#b7d3ef" />
-
-      {/* Real Copernicus GLO-30 Near Peninsula Terrain (E16, 30 m DSM fallback) */}
+      {/* Real Copernicus GLO-30 Near Peninsula Terrain with Triplanar Limestone & Biomes */}
       <mesh
         geometry={nearTerrainGeo}
         receiveShadow
-        material={kit.terrainDetail}
+        material={triplanarMat}
         onClick={clickFeature('acropolis-ridge')}
         name="terrain-peninsula-glo30"
       />
 
-      {/* Surrounding Güllük Gulf & Grion / Paşalı Dağı Horizon Ring (E16) */}
-      <mesh geometry={distantTerrainGeo} name="terrain-distant-glo30">
-        <meshStandardMaterial vertexColors roughness={0.96} metalness={0.0} />
-      </mesh>
+      {/* Surrounding Güllük Gulf & Grion / Paşalı Dağı Horizon Ring (same triplanar shader!) */}
+      <mesh geometry={distantTerrainGeo} material={triplanarMat} name="terrain-distant-glo30" />
 
-      {/* Animated Aegean Sea shader surface */}
+      {/* Depth-aware Aegean Sea shader sampling real GLO-30 heights */}
       <AegeanSea
         qualityPreset={qualityPreset}
         lightingPreset={lightingPreset}
@@ -195,12 +186,11 @@ export function IasosWorld() {
       {/* Connected evidenced & interpretive terrain-hugging city pathways */}
       <CityPathways kit={kit} />
 
-      {/* Developer 10 m metric ground inspection grid */}
       {showDevOverlay && (
         <gridHelper args={[160, 16, '#38bdf8', '#94a3b8']} position={[0, 4.54, 15]} />
       )}
 
-      {/* P1 HERO: Roman Agora */}
+      {/* P1 HERO: Sculpted Roman Agora */}
       <AgoraComplex
         kit={kit}
         isRoman={isRoman}
@@ -209,7 +199,7 @@ export function IasosWorld() {
         onSelect={() => selectFeature('agora')}
       />
 
-      {/* P1 HERO: Bouleuterion (exact E02 Table 1 anchor) */}
+      {/* P1 HERO: Sculpted Bouleuterion (exact E02 Table 1 anchor) */}
       <BouleuterionComplex
         kit={kit}
         isRoman={isRoman}
@@ -219,7 +209,6 @@ export function IasosWorld() {
         onSelect={() => selectFeature('bouleuterion')}
       />
 
-      {/* P2 M4: South Agora Complex (debated ID, Commodus exedrae excluded) */}
       <SouthAgoraComplex
         kit={kit}
         isRoman={isRoman}
@@ -227,8 +216,6 @@ export function IasosWorld() {
         evidenceOverlay={evidenceOverlay}
         onSelect={() => selectFeature('south-agora')}
       />
-
-      {/* P2 M4: Slope-integrated Theatre */}
       <TheatreComplex
         kit={kit}
         isRoman={isRoman}
@@ -236,8 +223,6 @@ export function IasosWorld() {
         evidenceOverlay={evidenceOverlay}
         onSelect={() => selectFeature('theatre')}
       />
-
-      {/* P2 M4: Conditional 2nd c. CE House of the Mosaics (walkable 13 × 12 m peristyle) */}
       <MosaicsHouseComplex
         kit={kit}
         isRoman={isRoman}
@@ -245,8 +230,6 @@ export function IasosWorld() {
         evidenceOverlay={evidenceOverlay}
         onSelect={() => selectFeature('mosaics-house')}
       />
-
-      {/* P2 M4: Walls, East Gate, Harbours, Mausoleum & Aqueduct */}
       <FortificationsAndHarbours
         kit={kit}
         isRoman={isRoman}
@@ -255,84 +238,51 @@ export function IasosWorld() {
         onSelectFeature={selectFeature}
       />
 
-      {/* Seeded Two-Tone Domestic Terrace Houses (D - hidden in Strict & Evidence modes) */}
+      {/* Two-tone domestic houses with shuttered window facades & true pitched terracotta gables */}
       {showD && (
         <group name="feature-housing-terraces" onClick={clickFeature('housing-se')}>
-          <instancedMesh
-            ref={warmWallRef}
-            args={[undefined, undefined, warmHouses.length]}
-            castShadow
-            receiveShadow
-            material={mat(kit.plasterWarm, 'D')}
-          >
+          <instancedMesh ref={warmWallRef} args={[undefined, undefined, warmHouses.length]} castShadow receiveShadow material={mat(kit.domesticFacadeWarm, 'D')}>
             <boxGeometry args={[1, 1, 1]} />
           </instancedMesh>
-          <instancedMesh
-            ref={ochreWallRef}
-            args={[undefined, undefined, ochreHouses.length]}
-            castShadow
-            receiveShadow
-            material={mat(kit.plasterOchre, 'D')}
-          >
+          <instancedMesh ref={ochreWallRef} args={[undefined, undefined, ochreHouses.length]} castShadow receiveShadow material={mat(kit.domesticFacadeOchre, 'D')}>
             <boxGeometry args={[1, 1, 1]} />
           </instancedMesh>
-          <instancedMesh
-            ref={houseRoofsRef}
-            args={[undefined, undefined, houses.length]}
-            castShadow
-            receiveShadow
-            material={mat(kit.terracottaRoof, 'D')}
-          >
-            <coneGeometry args={[1, 1, 4]} />
-          </instancedMesh>
+          <instancedMesh ref={houseRoofsRef} args={[houseRoofGeo, undefined, houses.length]} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
         </group>
       )}
 
-      {/* Zeus Megistos & Demeter/Kore schematic precinct outlines */}
       {showD && (
         <>
-          <mesh
-            position={[92, sampleTerrainHeight(92, 34) + 0.9, 34]}
-            onClick={clickFeature('zeus-precinct')}
-            material={mat(kit.limestoneWall, 'D')}
-          >
+          <mesh position={[92, sampleTerrainHeight(92, 34) + 0.9, 34]} onClick={clickFeature('zeus-precinct')} material={mat(kit.limestoneWall, 'D')}>
             <boxGeometry args={[16, 2.0, 12]} />
           </mesh>
-          <mesh
-            position={[62, sampleTerrainHeight(62, 540) + 0.8, 540]}
-            onClick={clickFeature('demeter-kore')}
-            material={mat(kit.limestoneWall, 'D')}
-          >
+          <mesh position={[62, sampleTerrainHeight(62, 540) + 0.8, 540]} onClick={clickFeature('demeter-kore')} material={mat(kit.limestoneWall, 'D')}>
             <boxGeometry args={[16, 1.8, 14]} />
           </mesh>
         </>
       )}
 
-      {/* Evidence-only post-150 CE wireframe outlines */}
       {!isRoman && (
         <group name="feature-phase-late" onClick={clickFeature('phase-late')}>
-          <mesh position={[-76, 7.0, 560]} material={kit.evidenceWire}>
-            <boxGeometry args={[10, 14, 10]} />
-          </mesh>
-          <mesh position={[48, 57, 342]} material={kit.evidenceWire}>
-            <boxGeometry args={[42, 9, 52]} />
-          </mesh>
-          <mesh position={[-22, 6.2, -180]} material={kit.evidenceWire}>
-            <boxGeometry args={[28, 7, 15]} />
-          </mesh>
+          <mesh position={[-76, 7.0, 560]} material={kit.evidenceWire}><boxGeometry args={[10, 14, 10]} /></mesh>
+          <mesh position={[48, 57, 342]} material={kit.evidenceWire}><boxGeometry args={[42, 9, 52]} /></mesh>
+          <mesh position={[-22, 6.2, -180]} material={kit.evidenceWire}><boxGeometry args={[28, 7, 15]} /></mesh>
         </group>
       )}
 
-      {/* Instanced Olive & Mediterranean Cypress trees */}
+      {/* Alpha-masked Olive sprig canopies & layered Mediterranean Cypress spires */}
       <group name="foliage-instanced">
         <instancedMesh ref={oliveTrunkRef} args={[undefined, undefined, oliveCount]} material={kit.foliageTrunk}>
-          <cylinderGeometry args={[0.16, 0.28, 2.2, 6]} />
+          <cylinderGeometry args={[0.14, 0.28, 2.1, 6]} />
         </instancedMesh>
-        <instancedMesh ref={oliveCanopyRef} args={[undefined, undefined, oliveCount]} castShadow={qualityPreset !== 'low'} material={kit.foliageCanopy}>
-          <dodecahedronGeometry args={[1.6, 0]} />
+        <instancedMesh ref={oliveCardRef} args={[undefined, undefined, oliveCount * 3]} castShadow={qualityPreset !== 'low'} material={kit.foliageOliveSprite}>
+          <planeGeometry args={[1, 1]} />
         </instancedMesh>
-        <instancedMesh ref={cypressRef} args={[undefined, undefined, cypressCount]} castShadow={qualityPreset !== 'low'} material={kit.foliageCypress}>
-          <coneGeometry args={[1.05, 6.8, 7]} />
+        <instancedMesh ref={cypressLowRef} args={[undefined, undefined, cypressCount]} castShadow={qualityPreset !== 'low'} material={kit.foliageCypress}>
+          <coneGeometry args={[1.05, 4.6, 8]} />
+        </instancedMesh>
+        <instancedMesh ref={cypressHighRef} args={[undefined, undefined, cypressCount]} castShadow={qualityPreset !== 'low'} material={kit.foliageCypress}>
+          <coneGeometry args={[0.85, 4.2, 8]} />
         </instancedMesh>
       </group>
     </group>
