@@ -25,7 +25,7 @@ export function App() {
 
   const useComposer = qualityPreset !== 'low';
   const maxDpr: [number, number] =
-    qualityPreset === 'low' ? [1, 1.15] : qualityPreset === 'balanced' ? [1, 1.5] : [1, 2];
+    qualityPreset === 'low' ? [1, 1.15] : qualityPreset === 'balanced' ? [1, 1.35] : [1, 1.75];
 
   return (
     <div className="app-shell">
@@ -42,6 +42,8 @@ export function App() {
             powerPreference: 'high-performance',
           }}
           onCreated={({ gl }) => {
+            // Half-resolution transmission buffer keeps High preset glass refraction silky fast!
+            (gl as THREE.WebGLRenderer & { transmissionResolutionScale?: number }).transmissionResolutionScale = 0.5;
             const canvas = gl.domElement;
             canvas.addEventListener('webglcontextlost', (e) => {
               e.preventDefault();
@@ -58,32 +60,36 @@ export function App() {
           <BenchmarkRunner />
 
           {useComposer && (
-            <EffectComposer multisampling={qualityPreset === 'high' ? 4 : 0}>
+            <EffectComposer
+              multisampling={qualityPreset === 'high' ? 4 : 0}
+              resolutionScale={qualityPreset === 'high' ? 1 : 0.85}
+            >
               {/* #16 Ground-Truth Ambient Occlusion */}
               <N8AO
-                aoRadius={qualityPreset === 'high' ? 1.9 : 1.4}
+                aoRadius={qualityPreset === 'high' ? 1.85 : 1.35}
                 distanceFalloff={0.85}
-                intensity={qualityPreset === 'high' ? 2.1 : 1.65}
+                intensity={qualityPreset === 'high' ? 2.15 : 1.75}
                 halfRes={qualityPreset !== 'high'}
               />
               {/* #20 Selective Bloom on HDR sun, sky & emissive bronze fire braziers */}
               <Bloom
                 mipmapBlur
-                luminanceThreshold={1.08}
+                luminanceThreshold={1.12}
                 luminanceSmoothing={0.22}
-                intensity={qualityPreset === 'high' ? 0.44 : 0.34}
-                radius={0.62}
+                intensity={qualityPreset === 'high' ? 0.42 : 0.34}
+                radius={0.55}
               />
-              {/* #27 Screen-Space God Rays from visible sun emitter */}
+              {/* #27 Fast Screen-Space God Rays from visible sun emitter */}
               {sunMesh && (
                 <GodRays
                   sun={sunMesh}
-                  samples={qualityPreset === 'high' ? 42 : 26}
-                  density={0.92}
+                  samples={qualityPreset === 'high' ? 28 : 14}
+                  resolutionScale={qualityPreset === 'high' ? 0.65 : 0.45}
+                  density={0.90}
                   decay={0.93}
-                  weight={0.24}
-                  exposure={0.30}
-                  clampMax={0.85}
+                  weight={0.22}
+                  exposure={0.28}
+                  clampMax={0.8}
                   blur
                 />
               )}

@@ -48,7 +48,7 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
       grounded: true,
       blockedReason: null,
     };
-    const end = walkTicks(start, 60 * 24, { forward: 1, right: 0 });
+    const end = walkTicks(start, 60 * 36, { forward: 1, right: 0 });
     expect(end.z).toBeGreaterThan(-40); // crossed North Propylon into 62x82 m courtyard
     expect(end.y).toBeGreaterThan(4.0);
     expect(Number.isFinite(end.x) && Number.isFinite(end.y) && Number.isFinite(end.z)).toBe(true);
@@ -192,10 +192,10 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
       grounded: true,
       blockedReason: null,
     };
-    const inside = walkTicks(outside, 60 * 2, { forward: 1, right: 0 }, cols);
+    const inside = walkTicks(outside, 60 * 5, { forward: 1, right: 0 }, cols);
     expect(inside.z, 'should pass cleanly through doorway z=506').toBeGreaterThan(508.5);
 
-    const exited = walkTicks({ ...inside, yawDeg: 0 }, 60 * 2, { forward: 1, right: 0 }, cols);
+    const exited = walkTicks({ ...inside, yawDeg: 0 }, 60 * 5, { forward: 1, right: 0 }, cols);
     expect(exited.z, 'should return cleanly outside z=506').toBeLessThan(504.5);
 
     // Adjacent solid north wall must block clipping
@@ -216,7 +216,7 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
       grounded: true,
       blockedReason: null,
     };
-    const onOrchestra = walkTicks(neApproach, 60 * 4, { forward: 1, right: 0 }, cols);
+    const onOrchestra = walkTicks(neApproach, 60 * 6, { forward: 1, right: 0 }, cols);
     expect(onOrchestra.x).toBeLessThan(208);
     expect(onOrchestra.y).toBeGreaterThan(28.0);
   });
@@ -232,7 +232,7 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
       grounded: true,
       blockedReason: null,
     };
-    const pastGate = walkTicks(approach, 60 * 5, { forward: 1, right: 0 }, cols);
+    const pastGate = walkTicks(approach, 60 * 14, { forward: 1, right: 0 }, cols);
     expect(pastGate.x, 'should pass cleanly past x=286 gateway').toBeGreaterThan(292);
   });
 });

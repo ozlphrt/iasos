@@ -222,6 +222,18 @@ export function FortificationsAndHarbours({
                 >
                   <boxGeometry args={[5.4, towerH, 5.4]} />
                 </mesh>
+                {/* Mid-tower stone stringcourse & recessed arrow-slit embrasures on all 4 faces */}
+                <mesh
+                  position={[0, ty + 3.4, 0]}
+                  castShadow
+                  material={mat(kit.limestoneTrim, 'C')}
+                >
+                  <boxGeometry args={[5.68, 0.24, 5.68]} />
+                </mesh>
+                <mesh position={[0, ty + 4.8, 2.71]} material={kit.darkRecess}><boxGeometry args={[0.32, 1.15, 0.08]} /></mesh>
+                <mesh position={[0, ty + 4.8, -2.71]} material={kit.darkRecess}><boxGeometry args={[0.32, 1.15, 0.08]} /></mesh>
+                <mesh position={[2.71, ty + 4.8, 0]} material={kit.darkRecess}><boxGeometry args={[0.08, 1.15, 0.32]} /></mesh>
+                <mesh position={[-2.71, ty + 4.8, 0]} material={kit.darkRecess}><boxGeometry args={[0.08, 1.15, 0.32]} /></mesh>
                 <mesh
                   position={[0, towerTop + 0.14, 0]}
                   castShadow

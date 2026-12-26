@@ -192,6 +192,13 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
     expect(THEATRE_SURVEY_METRICS.orchestraDiameter).toBeCloseTo(8.154, 3); // TH-04
     expect(THEATRE_SURVEY_METRICS.skeneDoorwayWidth).toBeCloseTo(1.208, 3); // TH-10
 
+    // Theatre bowl excavation clearance: local (0, 18) -> world (188.27, 162.73) & (0, 26) -> (182.62, 168.38)
+    // must remain strictly below the cavea seating tiers (never poke through!)
+    const hMid = sampleTerrainHeight(201 - 18 * Math.SQRT1_2, 150 + 18 * Math.SQRT1_2);
+    const hUpper = sampleTerrainHeight(201 - 26 * Math.SQRT1_2, 150 + 26 * Math.SQRT1_2);
+    expect(hMid).toBeLessThan(30.0 + (18 / 1.2 - 9.2) * 0.42 + 0.1);
+    expect(hUpper).toBeLessThan(30.0 + (26 / 1.2 - 9.2) * 0.42 + 0.1);
+
     // Western Harbour dual moles (Baldıran & Görgülü 2023, E11)
     expect(HARBOUR_MOLE_METRICS.eastMoleStartX - HARBOUR_MOLE_METRICS.eastMoleTipX).toBe(55); // HB-05
     expect(HARBOUR_MOLE_METRICS.westMoleTipX - HARBOUR_MOLE_METRICS.westMoleStartX).toBe(115); // HB-09

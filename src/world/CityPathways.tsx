@@ -9,11 +9,11 @@ interface CityPathwaysProps {
 }
 
 function insidePavedPlaza(x: number, z: number): boolean {
-  // Exclude Agora, North causeway, Bouleuterion & South Agora paved interiors
-  if (Math.abs(x) < 24.5 && Math.abs(z) < 24.5) return true;
-  if (Math.abs(x) < 5.0 && z <= -24 && z >= -54) return true;
-  if (Math.abs(x) < 13.5 && z > 24 && z < 47) return true;
-  if (x > -21.5 && x < 9.5 && z > 52.5 && z < 79.5) return true;
+  // Exclude expanded 62×82 m Agora + North Propylon causeway, Tripartite Building, Bouleuterion & South Agora
+  if (x > -22 && x < 58 && z > -112 && z < 28) return true;
+  if (x > 61 && x < 77 && z > 2 && z < 28) return true;
+  if (x > -14 && x < 14 && z >= 27 && z < 48) return true;
+  if (x > -1 && x < 31 && z > 66 && z < 94) return true;
   return false;
 }
 

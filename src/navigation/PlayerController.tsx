@@ -278,23 +278,13 @@ export function PlayerController() {
       let right = vMove.right;
       if (k.has('KeyW') || k.has('ArrowUp')) fwd += 1;
       if (k.has('KeyS') || k.has('ArrowDown')) fwd -= 1;
-
-      const turnInput =
-        (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) -
-        (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-      if (turnInput !== 0) {
-        // Gentle lateral step paired with smooth heading turn (one-handed WASD steering!)
-        right += turnInput * 0.35;
-      }
+      if (k.has('KeyD') || k.has('ArrowRight')) right += 1;
+      if (k.has('KeyA') || k.has('ArrowLeft')) right -= 1;
 
       const sprint = k.has('ShiftLeft') || k.has('ShiftRight');
 
       accRef.current = Math.min(accRef.current + dt, PLAYER_PARAMS.maxAccumulator);
       while (accRef.current >= PLAYER_PARAMS.fixedDt) {
-        if (turnInput !== 0) {
-          playerRef.current.yawDeg =
-            (playerRef.current.yawDeg + turnInput * 85 * PLAYER_PARAMS.fixedDt + 360) % 360;
-        }
         playerRef.current = stepKinematicCapsule(
           playerRef.current,
           { forward: fwd, right, sprint, sprintEnabled: settings.sprintEnabled },

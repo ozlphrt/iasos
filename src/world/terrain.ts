@@ -38,6 +38,35 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** Deterministic non-periodic 2D hash value noise for organic karst relief (ZERO sin*cos waffle grids!). */
+function hashTerrain(ix: number, iz: number): number {
+  let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263);
+  n = (n ^ (n >>> 13)) | 0;
+  n = Math.imul(n, 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296 - 0.5;
+}
+
+function noise2Terrain(x: number, z: number): number {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fz * fz * (3 - 2 * fz);
+  const a = hashTerrain(ix, iz);
+  const b = hashTerrain(ix + 1, iz);
+  const c = hashTerrain(ix, iz + 1);
+  const d = hashTerrain(ix + 1, iz + 1);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
+function terrainFbm(x: number, z: number): number {
+  return (
+    noise2Terrain(x * 0.045, z * 0.045) * 0.62 +
+    noise2Terrain(x * 0.11 + 17.3, z * 0.11 - 9.1) * 0.38
+  );
+}
+
 function bilinearSample(grid: DemGrid, x: number, z: number): number {
   const fx = (x - grid.minX) / grid.gridSpacingMeters;
   const fz = (z - grid.minZ) / grid.gridSpacingMeters;
@@ -77,26 +106,21 @@ export function sampleRawDemHeight(x: number, z: number): number {
 export function sampleTerrainHeight(x: number, z: number): number {
   let h = sampleRawDemHeight(x, z);
 
-  // Subtle rock micro-detail & #4 stratified cliff displacement ONLY outside architectural pads
+  // Non-periodic hash fBM cliff displacement ONLY outside architectural pads (zero waffle patterns!)
   const outsidePads =
     smoothstep(56, 74, Math.hypot(x - 18, z + 18)) *
     smoothstep(24, 38, Math.hypot(x - 15, z - 80)) *
     smoothstep(18, 28, Math.hypot(x - 207, z - 520)) *
     smoothstep(32, 46, Math.hypot(x - 201, z - 150)) *
     smoothstep(14, 24, Math.hypot(x - 148, z - 284));
-  if (h > 0.6) {
-    h += Math.sin(x * 0.08) * Math.cos(z * 0.09) * 0.2 * outsidePads;
-  }
   if (h > 1.2 && outsidePads > 0.01) {
     const rawSlope = Math.hypot(
       sampleRawDemHeight(x + 2, z) - sampleRawDemHeight(x - 2, z),
       sampleRawDemHeight(x, z + 2) - sampleRawDemHeight(x, z - 2)
     ) / 4.0;
-    const cliffMask = smoothstep(0.16, 0.42, rawSlope);
+    const cliffMask = smoothstep(0.18, 0.44, rawSlope);
     if (cliffMask > 0.01) {
-      const strata = Math.sin(h * 1.35 + Math.sin(x * 0.07 + z * 0.05) * 1.4);
-      const ridge = Math.sin(x * 0.19 - z * 0.15) * Math.cos(x * 0.11 + z * 0.21);
-      h += (strata * 0.26 + ridge * 0.19) * cliffMask * outsidePads;
+      h += terrainFbm(x, z) * 0.7 * cliffMask * outsidePads;
     }
   }
 
@@ -151,26 +175,29 @@ export function sampleTerrainHeight(x: number, z: number): number {
   h = h * (1 - mosaicsFlat) + MOSAICS_BASE_Y * mosaicsFlat;
 
   // 9. Oriented semi-elliptical Theatre orchestra & conical cavea bowl excavation (TH-01/02: 65.375 x 39.225 m)
+  // Exact inverse of TheatreComplex rotation={[0, -Math.PI * 0.25, 0]}:
+  //   forward: dx = (lx - lz)/√2, dz = (lx + lz)/√2
+  //   inverse: lx = (dx + dz)/√2, lz = (-dx + dz)/√2
   {
     const dx = x - 201;
     const dz = z - 150;
-    const lx = dx * Math.SQRT1_2 - dz * Math.SQRT1_2;
-    const lz = dx * Math.SQRT1_2 + dz * Math.SQRT1_2;
+    const lx = (dx + dz) * Math.SQRT1_2;
+    const lz = (-dx + dz) * Math.SQRT1_2;
     const r = Math.hypot(lx, lz / 1.20);
     // Flat orchestra floor pad
-    const orchFlat = 1 - smoothstep(12, 17, r);
+    const orchFlat = 1 - smoothstep(11, 16, r);
     h = h * (1 - orchFlat) + THEATRE_ORCHESTRA_Y * orchFlat;
-    // Excavate hillside cleanly underneath all 14 semi-elliptical marble tiers (lz > -3)
-    if (lz > -3 && r < 40) {
-      const bowlMask = (1 - smoothstep(33.5, 40, r)) * smoothstep(-3, 2, lz);
-      const bowlMaxY = THEATRE_ORCHESTRA_Y - 0.6 + Math.max(0, r - 9.0) * 0.42;
+    // Excavate hillside cleanly underneath ALL 14 semi-elliptical marble tiers (lz > -3, r <= 33.5 full mask)
+    if (lz > -3 && r < 42) {
+      const bowlMask = (1 - smoothstep(33.5, 42.0, r)) * smoothstep(-3.0, 0.5, lz);
+      const bowlMaxY = THEATRE_ORCHESTRA_Y - 1.4 + Math.max(0, r - 9.2) * 0.42;
       if (h > bowlMaxY) {
         h = h * (1 - bowlMask) + bowlMaxY * bowlMask;
       }
     }
     // Keep stage / scaenae frons platform pad clear below orchestra level
     const stageMask =
-      (1 - smoothstep(11, 15, Math.abs(lx))) *
+      (1 - smoothstep(12, 16, Math.abs(lx))) *
       smoothstep(-18, -15, lz) *
       (1 - smoothstep(-9, -6, lz));
     if (stageMask > 0 && h > THEATRE_ORCHESTRA_Y - 0.1) {

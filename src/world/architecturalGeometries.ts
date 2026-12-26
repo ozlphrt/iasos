@@ -316,8 +316,31 @@ export function createTerrainConformingWallGeometry(
     const bPT: [number, number, number] = [bx + nx * pOff, bPar, bz + nz * pOff];
     pushQuad(bPI, aPI, aPT, bPT, u1, u0, 0, 0.25);
 
-    // Parapet top cap
+    // Parapet top cap + notched crenellated merlon teeth along the fortification wall!
     pushQuad(aPT, aOH, bOH, bPT, u0, u1, 0, 0.2);
+
+    if (i % 2 === 0) {
+      const mH = 0.72;
+      const tA = t0 + (t1 - t0) * 0.14;
+      const tB = t0 + (t1 - t0) * 0.78;
+      const mx1 = x1 + dx * tA, mz1 = z1 + dz * tA;
+      const mx2 = x1 + dx * tB, mz2 = z1 + dz * tB;
+      const ym1 = sampleHeight(mx1, mz1) + wallHeight + parapetH;
+      const ym2 = sampleHeight(mx2, mz2) + wallHeight + parapetH;
+      const m1OB: [number, number, number] = [mx1 + nx * ht, ym1, mz1 + nz * ht];
+      const m2OB: [number, number, number] = [mx2 + nx * ht, ym2, mz2 + nz * ht];
+      const m2OT: [number, number, number] = [mx2 + nx * ht, ym2 + mH, mz2 + nz * ht];
+      const m1OT: [number, number, number] = [mx1 + nx * ht, ym1 + mH, mz1 + nz * ht];
+      const m1IB: [number, number, number] = [mx1 + nx * pOff, ym1, mz1 + nz * pOff];
+      const m2IB: [number, number, number] = [mx2 + nx * pOff, ym2, mz2 + nz * pOff];
+      const m2IT: [number, number, number] = [mx2 + nx * pOff, ym2 + mH, mz2 + nz * pOff];
+      const m1IT: [number, number, number] = [mx1 + nx * pOff, ym1 + mH, mz1 + nz * pOff];
+      pushQuad(m1OB, m2OB, m2OT, m1OT, u0, u1, 0, 0.35);
+      pushQuad(m2IB, m1IB, m1IT, m2IT, u1, u0, 0, 0.35);
+      pushQuad(m1IT, m1OT, m2OT, m2IT, u0, u1, 0, 0.25);
+      pushQuad(m1IB, m1OB, m1OT, m1IT, 0, 0.25, 0, 0.35);
+      pushQuad(m2OB, m2IB, m2IT, m2OT, 0, 0.25, 0, 0.35);
+    }
 
     // End caps on first & last segments
     if (i === 0) {
@@ -598,4 +621,222 @@ export function createBronzeBrazierGeometry(): THREE.LatheGeometry {
   const geo = new THREE.LatheGeometry(pts, 24);
   geo.computeVertexNormals();
   return geo;
+}
+
+/** Graceful sculpted Roman draped toga honorific statue + circular plinth (~1.85 m tall). */
+export function createClassicalStatueGeometry(): THREE.LatheGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.32, 0.0),
+    new THREE.Vector2(0.32, 0.14), // plinth
+    new THREE.Vector2(0.24, 0.18),
+    new THREE.Vector2(0.26, 0.45), // lower toga hem
+    new THREE.Vector2(0.22, 0.72), // draped knees
+    new THREE.Vector2(0.25, 1.02), // hip toga fold
+    new THREE.Vector2(0.28, 1.24), // chest / sinus drape
+    new THREE.Vector2(0.26, 1.38), // shoulders
+    new THREE.Vector2(0.11, 1.45), // neck
+    new THREE.Vector2(0.10, 1.50),
+    new THREE.Vector2(0.125, 1.62), // head
+    new THREE.Vector2(0.11, 1.72),
+    new THREE.Vector2(0.06, 1.78),
+    new THREE.Vector2(0.0, 1.80),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 18);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** 3 intersecting angled grass cards for dense single-draw-call instanced meadow tufts. */
+export function createCrossGrassTuftGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i < 3; i++) {
+    const a = (i * Math.PI) / 3;
+    const ca = Math.cos(a) * 0.5;
+    const sa = Math.sin(a) * 0.5;
+    const b = i * 4;
+    positions.push(
+      -ca, 0, -sa,
+      ca, 0, sa,
+      ca, 0.9, sa,
+      -ca, 0.9, -sa
+    );
+    const nx = -Math.sin(a);
+    const nz = Math.cos(a);
+    normals.push(nx, 0.35, nz, nx, 0.35, nz, nx, 0.35, nz, nx, 0.35, nz);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    indices.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+interface RawMeshBuf {
+  positions: number[];
+  normals: number[];
+  uvs: number[];
+  indices: number[];
+}
+
+function appendBox(buf: RawMeshBuf, cx: number, cy: number, cz: number, sx: number, sy: number, sz: number) {
+  const tmp = new THREE.BoxGeometry(sx, sy, sz);
+  tmp.translate(cx, cy, cz);
+  const pos = tmp.attributes.position as THREE.BufferAttribute;
+  const nrm = tmp.attributes.normal as THREE.BufferAttribute;
+  const uv = tmp.attributes.uv as THREE.BufferAttribute;
+  const idx = tmp.index!;
+  const offset = buf.positions.length / 3;
+  for (let i = 0; i < pos.count; i++) {
+    buf.positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+    buf.normals.push(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+    buf.uvs.push(uv.getX(i), uv.getY(i));
+  }
+  for (let i = 0; i < idx.count; i++) {
+    buf.indices.push(offset + idx.getX(i));
+  }
+  tmp.dispose();
+}
+
+function toBufferGeometry(buf: RawMeshBuf): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(buf.positions, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(buf.normals, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uvs, 2));
+  g.setIndex(buf.indices);
+  g.computeBoundingSphere();
+  return g;
+}
+
+export interface SculptedHouseKit {
+  plasterBodyGeo: THREE.BufferGeometry;
+  stoneTrimGeo: THREE.BufferGeometry;
+  timberDetailGeo: THREE.BufferGeometry;
+  tiledRoofGeo: THREE.BufferGeometry;
+  recessGeo: THREE.BufferGeometry;
+  dispose: () => void;
+}
+
+/**
+ * Multi-part sculpted Roman Mediterranean hillside dwelling kit (unit-scaled X ∈ [-0.5, 0.5],
+ * Z ∈ [-0.5, 0.5], Y ∈ [0, 1] walls so exact GEO-05 terrace bounds stay preserved!):
+ *   - Corner pilasters, stringcourse ledge, 3D window sills/lintels, doorway surround
+ *   - Recessed dark window alcoves + 3D louvered cedar shutters
+ *   - Overhanging 2nd-floor Mediterranean timber balcony with corbel brackets
+ *   - Exposed roof eave rafter tails, chimney pot & pitched terracotta roof with ridge cap!
+ */
+export function createSculptedRomanHouseKit(): SculptedHouseKit {
+  const body: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
+  const trim: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
+  const timber: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
+  const recess: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
+
+  // Main lime-plaster dwelling volume + rooftop chimney pot
+  appendBox(body, 0, 0.5, 0, 1.0, 1.0, 1.0);
+  appendBox(body, 0.28, 1.18, -0.18, 0.14, 0.36, 0.14);
+
+  // Stone trim: base plinth, mid-storey stringcourse, top cornice, 4 corner pilasters, chimney cap
+  appendBox(trim, 0, 0.06, 0, 1.03, 0.12, 1.03);
+  appendBox(trim, 0, 0.50, 0, 1.05, 0.045, 1.05);
+  appendBox(trim, 0, 0.985, 0, 1.06, 0.05, 1.06);
+  appendBox(trim, 0.28, 1.37, -0.18, 0.18, 0.04, 0.18);
+  for (const sx of [-0.48, 0.48]) {
+    for (const sz of [-0.48, 0.48]) {
+      appendBox(trim, sx, 0.5, sz, 0.08, 1.0, 0.08);
+    }
+  }
+
+  // Front (+Z) & back (-Z) sculpted windows with recessed glass pane, sill, lintel & open cedar shutters
+  for (const side of [1, -1]) {
+    const faceZ = side * 0.5;
+    for (const wx of [-0.26, 0.26]) {
+      appendBox(recess, wx, 0.72, faceZ + side * 0.008, 0.13, 0.20, 0.02);
+      appendBox(trim, wx, 0.60, faceZ + side * 0.025, 0.16, 0.03, 0.06);
+      appendBox(trim, wx, 0.835, faceZ + side * 0.028, 0.17, 0.035, 0.065);
+      // Open louvered shutters flanking window
+      appendBox(timber, wx - 0.095, 0.72, faceZ + side * 0.02, 0.045, 0.20, 0.025);
+      appendBox(timber, wx + 0.095, 0.72, faceZ + side * 0.02, 0.045, 0.20, 0.025);
+    }
+  }
+
+  // Front ground doorway with recessed jambs & heavy timber lintel
+  appendBox(recess, 0, 0.21, 0.508, 0.16, 0.34, 0.02);
+  appendBox(trim, -0.10, 0.21, 0.525, 0.04, 0.36, 0.055);
+  appendBox(trim, 0.10, 0.21, 0.525, 0.04, 0.36, 0.055);
+  appendBox(timber, 0, 0.40, 0.53, 0.25, 0.045, 0.065);
+
+  // Overhanging 2nd-floor timber Mediterranean balcony with support corbel brackets (+Z face)
+  appendBox(timber, 0, 0.535, 0.58, 0.48, 0.04, 0.16);
+  appendBox(timber, 0, 0.665, 0.65, 0.48, 0.03, 0.03); // top rail
+  for (const bx of [-0.21, -0.07, 0.07, 0.21]) {
+    appendBox(timber, bx, 0.60, 0.65, 0.025, 0.13, 0.025); // balusters
+  }
+  for (const cx of [-0.18, 0.18]) {
+    appendBox(timber, cx, 0.48, 0.56, 0.04, 0.09, 0.13); // corbels
+  }
+
+  // Exposed roof eave rafter tails along both long eaves
+  for (let i = -3; i <= 3; i++) {
+    const rx = i * 0.15;
+    appendBox(timber, rx, 0.99, 0.54, 0.032, 0.038, 0.10);
+    appendBox(timber, rx, 0.99, -0.54, 0.032, 0.038, 0.10);
+  }
+
+  // Pitched terracotta gable roof + raised central ridge beam cap (base y = 0, peak ~0.95)
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-0.58, 0);
+  roofShape.lineTo(0.58, 0);
+  roofShape.lineTo(0, 0.95);
+  roofShape.closePath();
+  const gRoof = new THREE.ExtrudeGeometry(roofShape, { depth: 1.16, bevelEnabled: false });
+  gRoof.translate(0, 0, -0.58);
+  gRoof.rotateY(Math.PI / 2);
+  const roofBuf: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
+  {
+    const pos = gRoof.attributes.position as THREE.BufferAttribute;
+    const nrm = gRoof.attributes.normal as THREE.BufferAttribute;
+    const uv = gRoof.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      roofBuf.positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      roofBuf.normals.push(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+      roofBuf.uvs.push(uv.getX(i), uv.getY(i));
+    }
+    const gIdx = gRoof.index;
+    if (gIdx) {
+      for (let i = 0; i < gIdx.count; i++) roofBuf.indices.push(gIdx.getX(i));
+    } else {
+      for (let i = 0; i < pos.count; i++) roofBuf.indices.push(i);
+    }
+  }
+  gRoof.dispose();
+  // Central ridge beam cap
+  appendBox(roofBuf, 0, 0.96, 0, 1.18, 0.09, 0.10);
+
+  const plasterBodyGeo = toBufferGeometry(body);
+  const stoneTrimGeo = toBufferGeometry(trim);
+  const timberDetailGeo = toBufferGeometry(timber);
+  const tiledRoofGeo = toBufferGeometry(roofBuf);
+  const recessGeo = toBufferGeometry(recess);
+
+  return {
+    plasterBodyGeo,
+    stoneTrimGeo,
+    timberDetailGeo,
+    tiledRoofGeo,
+    recessGeo,
+    dispose: () => {
+      plasterBodyGeo.dispose();
+      stoneTrimGeo.dispose();
+      timberDetailGeo.dispose();
+      tiledRoofGeo.dispose();
+      recessGeo.dispose();
+    },
+  };
 }

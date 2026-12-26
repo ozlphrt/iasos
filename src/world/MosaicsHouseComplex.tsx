@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
-import { MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
+import { ProximityReflectorWater } from './ProximityReflectorWater.tsx';
 import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
@@ -236,28 +236,21 @@ export function MosaicsHouseComplex({
         </mesh>
       )}
 
-      {/* #18 Planar Reflective central stone impluvium basin */}
+      {/* #18 Proximity-culled planar reflective central stone impluvium basin (0 cost away from Villa I!) */}
       <mesh position={[0, 0.26, m.peristyleCenterZLocal]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
         <boxGeometry args={[3.4, 0.16, 2.8]} />
       </mesh>
-      <mesh position={[0, 0.355, m.peristyleCenterZLocal]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[2.8, 2.2]} />
-        {qualityPreset !== 'low' ? (
-          <MeshReflectorMaterial
-            resolution={qualityPreset === 'high' ? 512 : 256}
-            blur={[140, 40]}
-            mixBlur={0.22}
-            mixStrength={1.7}
-            mirror={0.82}
-            roughness={0.07}
-            color="#2a6e7c"
-          />
-        ) : (
-          <meshStandardMaterial color="#2a6e7c" roughness={0.18} metalness={0.08} />
-        )}
-      </mesh>
+      <ProximityReflectorWater
+        width={2.8}
+        depth={2.2}
+        position={[0, 0.355, m.peristyleCenterZLocal]}
+        worldCenter={[m.cx, m.baseY + 0.355, m.cz + m.peristyleCenterZLocal]}
+        qualityPreset={qualityPreset}
+        color="#2a6e7c"
+        threshold={40}
+      />
 
-      {/* #14 Courtyard bronze fire brazier & #11 pastas specularia glass clerestory pane */}
+      {/* #14 Courtyard bronze fire brazier & #11 smart specularia glass clerestory pane */}
       {isRoman && (
         <group>
           <group position={[0, 0.18, 3.0]}>
@@ -266,7 +259,7 @@ export function MosaicsHouseComplex({
               <sphereGeometry args={[0.20, 12, 10]} />
             </mesh>
           </group>
-          <mesh position={[0, 3.3, 3.04]} material={kit.romanGlass}>
+          <mesh position={[0, 3.3, 3.04]} material={qualityPreset === 'high' ? kit.romanGlassTransmissive : kit.romanGlass}>
             <planeGeometry args={[4.4, 0.68]} />
           </mesh>
         </group>

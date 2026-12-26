@@ -16,12 +16,14 @@ import {
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import type { Confidence } from '../data/schemas.ts';
+import type { QualityPreset } from '../state/useIasosStore.ts';
 
 interface BouleuterionProps {
   kit: MaterialKit;
   isRoman: boolean;
   isStrict: boolean;
   evidenceOverlay: 'off' | 'confidence' | 'strict';
+  qualityPreset: QualityPreset;
   showDevOverlay: boolean;
   onSelect: () => void;
 }
@@ -48,9 +50,11 @@ export function BouleuterionComplex({
   isRoman,
   isStrict,
   evidenceOverlay,
+  qualityPreset,
   showDevOverlay,
   onSelect,
 }: BouleuterionProps) {
+  const glassMat = qualityPreset === 'high' ? kit.romanGlassTransmissive : kit.romanGlass;
   const mat = (normal: THREE.Material, conf: Confidence) =>
     evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
 
@@ -280,23 +284,34 @@ export function BouleuterionComplex({
             <boxGeometry args={[m.doorWidthA, 2.44, 0.76]} />
           </mesh>
 
-          {/* Facade corner & bay pilasters proud of front wall face */}
+          {/* Sculpted horizontal marble stringcourse moulding & fluted facade pilasters with bases/capitals */}
+          <mesh position={[0, m.baseY + 2.85, m.facadeZ - 0.44]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[m.facadeWidthK + 0.35, 0.22, 0.28]} />
+          </mesh>
           {[-12.5, -3.5, 3.5, 12.5].map((px) => (
-            <mesh key={`pil-${px}`} position={[px, m.baseY + 2.57, m.facadeZ - 0.50]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-              <boxGeometry args={[0.62, 5.15, 0.22]} />
-            </mesh>
+            <group key={`pil-${px}`} position={[px, m.baseY, m.facadeZ - 0.50]}>
+              <mesh position={[0, 0.20, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+                <boxGeometry args={[0.84, 0.40, 0.36]} />
+              </mesh>
+              <mesh position={[0, 2.57, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                <boxGeometry args={[0.62, 4.35, 0.22]} />
+              </mesh>
+              <mesh position={[0, 4.95, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+                <boxGeometry args={[0.86, 0.32, 0.38]} />
+              </mesh>
+            </group>
           ))}
 
-          {/* #11 Refractive Roman blown-glass gallery windows + #13 alpha-masked bronze grilles */}
+          {/* #11 Smart Roman blown-glass gallery windows + #13 alpha-masked bronze grilles */}
           {[32.0, 36.5, 41.0].map((wz) => (
             <group key={`win-${wz}`}>
-              <mesh position={[-m.facadeWidthK / 2 - 0.02, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={kit.romanGlass}>
+              <mesh position={[-m.facadeWidthK / 2 - 0.02, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={glassMat}>
                 <planeGeometry args={[1.55, 1.35]} />
               </mesh>
               <mesh position={[-m.facadeWidthK / 2 - 0.07, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={kit.bronzeGrille}>
                 <planeGeometry args={[1.55, 1.35]} />
               </mesh>
-              <mesh position={[m.facadeWidthK / 2 + 0.02, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={kit.romanGlass}>
+              <mesh position={[m.facadeWidthK / 2 + 0.02, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={glassMat}>
                 <planeGeometry args={[1.55, 1.35]} />
               </mesh>
               <mesh position={[m.facadeWidthK / 2 + 0.07, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={kit.bronzeGrille}>

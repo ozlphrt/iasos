@@ -127,7 +127,8 @@ export function TheatreComplex({
         r,
         y: 0.35 + i * 0.80,
         conf: i < 7 ? 'B' : 'C',
-        riser: createCaveaTierArcGeometry(r + 0.10, r + 1.45, 0.56, TH_START, TH_LEN, 38, ERZ),
+        // Deep riser anchors 1.4 m into excavated hillside bowl so zero wing gaps appear!
+        riser: createCaveaTierArcGeometry(r + 0.10, r + 1.45, 1.96, TH_START, TH_LEN, 38, ERZ),
         tread: createCaveaTierArcGeometry(r, r + 1.48, 0.24, TH_START, TH_LEN, 38, ERZ),
       });
     }
@@ -182,12 +183,15 @@ export function TheatreComplex({
         onSelect();
       }}
     >
-      {/* Inner 8.154 m orchestra marble ring marker (TH-04) inside paved arena */}
+      {/* Inner 8.154 m orchestra honed travertine disc (TH-04) with subtle dark stone ring */}
       <mesh position={[0, 0.06, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'B')}>
         <cylinderGeometry args={[m.orchestraRadius, m.orchestraRadius, 0.22, 36]} />
       </mesh>
-      <mesh position={[0, 0.19, 0]} receiveShadow material={mat(kit.polychromeAccentMarble, 'B')}>
-        <cylinderGeometry args={[sm.orchestraDiameter * 0.5, sm.orchestraDiameter * 0.5, 0.04, 32]} />
+      <mesh position={[0, 0.185, 0]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <cylinderGeometry args={[sm.orchestraDiameter * 0.5 + 0.22, sm.orchestraDiameter * 0.5 + 0.22, 0.03, 32]} />
+      </mesh>
+      <mesh position={[0, 0.20, 0]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+        <cylinderGeometry args={[sm.orchestraDiameter * 0.5, sm.orchestraDiameter * 0.5, 0.03, 32]} />
       </mesh>
       <mesh position={[0, 0.22, 0]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
         <cylinderGeometry args={[m.orchestraRadius + 0.34, m.orchestraRadius + 0.34, 0.16, 36, 1, true]} />
@@ -196,10 +200,10 @@ export function TheatreComplex({
       {/* Deep semicircular hollow stone base apron anchoring semi-elliptical cavea into slope */}
       <mesh position={[0, -7.2, 0]} geometry={baseApronGeo} receiveShadow material={mat(kit.limestoneDark, 'B')} />
 
-      {/* 14 true hollow-ring semi-elliptical cavea seating tiers */}
+      {/* 14 true hollow-ring semi-elliptical cavea seating tiers anchored deeply into bowl */}
       {tierGeos.map((t, i) => (
         <group key={`th-tier-${i}`}>
-          <mesh position={[0, t.y, 0]} geometry={t.riser} castShadow receiveShadow material={mat(kit.limestoneDark, t.conf)} />
+          <mesh position={[0, t.y - 1.40, 0]} geometry={t.riser} castShadow receiveShadow material={mat(kit.limestoneDark, t.conf)} />
           <mesh position={[0, t.y + 0.56, 0]} geometry={t.tread} castShadow receiveShadow material={mat(kit.limestoneTrim, t.conf)} />
         </group>
       ))}
