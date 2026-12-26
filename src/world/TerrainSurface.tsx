@@ -2,9 +2,9 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 
 /**
- * World-space triplanar & slope-blended PBR terrain material (Triplanar mapping + Procedural noise).
- * Uses MeshStandardMaterial.onBeforeCompile so it preserves full Three.js shadows,
- * IBL environment lighting, ACES tone mapping, and horizon fog!
+ * World-space triplanar & slope-blended PBR terrain material with 4-scale crisp procedural
+ * soil/rock grain AND analytical screen-space micro-bump normal perturbation.
+ * Preserves full Three.js shadows, IBL environment lighting, ACES tone mapping, and fog.
  */
 export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
   const material = useMemo(() => {
@@ -69,51 +69,82 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
            float elev = wp.y;
            float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
 
-           // Two-scale world-space procedural noise
-           float nBroad = tFbm(wp.xz * 0.018);
-           float nMid = tFbm(wp.xz * 0.085);
-           float nFine = tNoise(wp.xz * 0.42);
+           // 4-scale world-space procedural albedo detail (eliminates blurry upsampled DEM spots!)
+           float nMacro = tFbm(wp.xz * 0.016);
+           float nMid = tFbm(wp.xz * 0.095);
+           float nDetail = tFbm(wp.xz * 0.48);
+           float nMicro = tNoise(wp.xz * 2.1);
 
-           // Triplanar stratified Carian limestone rock on steep slopes
-           float rockX = tFbm(vec2(wp.z * 0.06, wp.y * 0.14));
-           float rockZ = tFbm(vec2(wp.x * 0.06, wp.y * 0.14));
+           // Triplanar stratified Carian limestone rock on steep slopes & rocky outcrops
+           float rockX = tFbm(vec2(wp.z * 0.08, wp.y * 0.22));
+           float rockZ = tFbm(vec2(wp.x * 0.08, wp.y * 0.22));
            vec3 blendW = abs(wn);
            blendW /= max(blendW.x + blendW.y + blendW.z, 0.001);
-           float rockStrata = rockX * blendW.x + nMid * blendW.y + rockZ * blendW.z;
-           vec3 rockCol = mix(vec3(0.36, 0.33, 0.28), vec3(0.64, 0.59, 0.50), rockStrata);
+           float rockStrata = rockX * blendW.x + nDetail * blendW.y + rockZ * blendW.z;
+           vec3 rockCol = mix(vec3(0.42, 0.39, 0.34), vec3(0.68, 0.64, 0.56), rockStrata);
+           rockCol *= (0.86 + 0.26 * nMicro);
 
-           // Mediterranean biome elevation zones
-           vec3 deepBed = vec3(0.08, 0.20, 0.22);
-           vec3 sandWet = vec3(0.42, 0.36, 0.26);
-           vec3 sandDry = vec3(0.62, 0.55, 0.40);
-           vec3 terra = vec3(0.50, 0.41, 0.27);
-           vec3 dryGrass = vec3(0.54, 0.49, 0.31);
-           vec3 maquis = vec3(0.24, 0.31, 0.17);
-           vec3 karst = vec3(0.56, 0.53, 0.46);
+           // Authentic lush Carian Aegean Mediterranean biome palette
+           vec3 deepBed = vec3(0.06, 0.19, 0.23);
+           vec3 sandWet = vec3(0.32, 0.28, 0.22);
+           vec3 sandDry = vec3(0.56, 0.49, 0.36);
+           vec3 terra = vec3(0.49, 0.41, 0.28);
+           vec3 sageMaquis = vec3(0.32, 0.39, 0.21);
+           vec3 darkMaquis = vec3(0.22, 0.30, 0.15);
+           vec3 karst = vec3(0.57, 0.54, 0.47);
 
-           vec3 flatCol = mix(terra, dryGrass, smoothstep(0.35, 0.68, nBroad));
-           flatCol = mix(flatCol, maquis, smoothstep(0.48, 0.78, nMid) * smoothstep(2.8, 12.0, elev));
-           flatCol = mix(flatCol, karst, smoothstep(32.0, 68.0, elev) * (0.45 + 0.55 * nBroad));
+           // Broad olive-sage Mediterranean scrub coverage across slopes & uplands
+           vec3 flatCol = mix(terra, sageMaquis, smoothstep(0.30, 0.62, nMacro * 0.72 + nMid * 0.28));
+           flatCol = mix(flatCol, darkMaquis, smoothstep(0.42, 0.72, nMid) * smoothstep(1.8, 7.5, elev));
+           flatCol = mix(flatCol, karst, smoothstep(26.0, 58.0, elev) * smoothstep(0.46, 0.74, nDetail));
 
-           vec3 bioCol = mix(deepBed, sandWet, smoothstep(-2.4, 0.1, elev));
-           bioCol = mix(bioCol, sandDry, smoothstep(0.15, 1.35, elev));
-           bioCol = mix(bioCol, flatCol, smoothstep(1.3, 4.2, elev));
+           vec3 bioCol = mix(deepBed, sandWet, smoothstep(-2.4, 0.05, elev));
+           bioCol = mix(bioCol, sandDry, smoothstep(0.18, 1.35, elev));
+           bioCol = mix(bioCol, flatCol, smoothstep(1.1, 3.6, elev));
 
-           // Blend triplanar cliff rock cleanly by slope angle
-           float rockMask = smoothstep(0.14, 0.34, slope);
+           float rockMask = smoothstep(0.11, 0.29, slope);
            vec3 finalCol = mix(bioCol, rockCol, rockMask);
-           finalCol *= (0.86 + 0.24 * nFine);
+           // Crisp pebble / earth / dry-grass micro texture contrast
+           finalCol *= (0.78 + 0.26 * nDetail + 0.18 * nMicro);
            diffuseColor.rgb = finalCol;`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+           {
+             vec3 bWp = vTerrainWorldPos;
+             vec3 bWn = normalize(vTerrainWorldNormal);
+             float bSlope = 1.0 - clamp(bWn.y, 0.0, 1.0);
+             float bRockMask = smoothstep(0.11, 0.29, bSlope);
+             float camDist = length(cameraPosition - bWp);
+             float bFade = 1.0 - smoothstep(60.0, 320.0, camDist);
+             if (bFade > 0.01) {
+               float bStrata = sin(bWp.y * 2.2 + tFbm(bWp.xz * 0.22) * 3.0) * 0.5 + 0.5;
+               float hRelief = tFbm(bWp.xz * 0.62) * 0.6 + tNoise(bWp.xz * 2.4) * 0.4 + bStrata * bRockMask * 0.8;
+               vec3 dPdx = dFdx(bWp);
+               vec3 dPdy = dFdy(bWp);
+               float dHdx = dFdx(hRelief);
+               float dHdy = dFdy(hRelief);
+               vec3 r1 = cross(dPdy, normal);
+               vec3 r2 = cross(normal, dPdx);
+               float det = dot(dPdx, r1);
+               if (abs(det) > 1e-6) {
+                 vec3 surfGrad = sign(det) * (dHdx * r1 + dHdy * r2);
+                 float bStrength = mix(0.28, 0.65, bRockMask) * bFade;
+                 normal = normalize(abs(det) * normal - bStrength * surfGrad);
+               }
+             }
+           }`
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
            float wetShore = 1.0 - smoothstep(0.0, 0.85, vTerrainWorldPos.y);
-           roughnessFactor = mix(0.92, 0.38, wetShore);`
+           roughnessFactor = mix(0.93, 0.42, wetShore);`
         );
     };
 
-    mat.customProgramCacheKey = () => 'iasos-triplanar-terrain-v1';
+    mat.customProgramCacheKey = () => 'iasos-triplanar-terrain-v2';
     return mat;
   }, []);
 

@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW_TIF = ROOT / "research" / "sources" / "raw" / "E16_Copernicus_GLO30_N37_E027.tif"
+OSM_COAST_JSON = ROOT / "data" / "site" / "osm-coastline-iasos.json"
 VERIFY_PNG = ROOT / "research" / "paradata" / "copdem_iasos_verify.png"
 NEAR_OUT = ROOT / "data" / "site" / "terrain-near.json"
 DISTANT_OUT = ROOT / "data" / "site" / "terrain-distant.json"
@@ -309,9 +310,33 @@ def render_verify_png(arr: np.ndarray, lon0: float, lat0: float, dx: float, dy: 
     print(f"Saved diagnostic hillshade: {out_path} ({cols}x{rows} px -> {cols*scale}x{rows*scale})")
 
 
+def gaussian_smooth(arr: np.ndarray, sigma: float) -> np.ndarray:
+    """Pure-NumPy separable 2D Gaussian filter using edge padding."""
+    if sigma <= 0.0:
+        return arr.copy()
+    radius = max(1, int(math.ceil(3.0 * sigma)))
+    xs = np.arange(-radius, radius + 1, dtype=np.float32)
+    kernel = np.exp(-0.5 * (xs / sigma) ** 2)
+    kernel /= kernel.sum()
+
+    # Convolve along columns (axis=1)
+    padded = np.pad(arr.astype(np.float32), ((0, 0), (radius, radius)), mode="edge")
+    temp = np.zeros_like(arr, dtype=np.float32)
+    for i, w in enumerate(kernel):
+        temp += w * padded[:, i : i + arr.shape[1]]
+
+    # Convolve along rows (axis=0)
+    padded_r = np.pad(temp, ((radius, radius), (0, 0)), mode="edge")
+    out = np.zeros_like(arr, dtype=np.float32)
+    for i, w in enumerate(kernel):
+        out += w * padded_r[i : i + arr.shape[0], :]
+    return out
+
+
 def apply_seabed_falloff(grid: np.ndarray, step_m: float, max_depth: float = 6.5) -> np.ndarray:
     """
     Visual-only seabed depth approximation where GLO-30 reports 0.0 (open sea).
+    Applies shoreline-band Gaussian smoothing to remove 30 m square pixel staircases.
     NOT hydrographic bathymetry — used only so shallow coastal tinting reads naturally.
     """
     rows, cols = grid.shape
@@ -355,7 +380,88 @@ def apply_seabed_falloff(grid: np.ndarray, step_m: float, max_depth: float = 6.5
 
     sea_depth = -np.minimum(max_depth, 0.35 + (dist * step_m) * 0.14)
     out[is_sea] = sea_depth[is_sea]
+
+    # Smooth the shoreline band organically so the 0.0 m contour has zero 30 m zigzags
+    # while keeping high-elevation peaks (Acropolis ~53.9 m) crisp.
+    smoothed = gaussian_smooth(out, sigma=2.2)
+    mask = np.clip((12.0 - out) / 12.0, 0.0, 1.0)
+    out = out * (1.0 - mask) + smoothed * mask
     return out
+
+
+def apply_osm_coastline(
+    grid: np.ndarray,
+    xs: np.ndarray,
+    zs: np.ndarray,
+    oe: float,
+    on: float,
+    max_depth: float = 7.5,
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Rasterizes the exact OpenStreetMap Bing-satellite coastline (data/site/osm-coastline-iasos.json,
+    ODbL) over Copernicus GLO-30 elevations so the 0.0 m bay contour matches satellite maps closely
+    (zero 30 m pixel staircases!). Visual seabed falloff is NOT hydrographic bathymetry.
+    """
+    coast_data = json.loads(OSM_COAST_JSON.read_text(encoding="utf-8"))
+    raw_coords = coast_data["coordinates"]  # (lon, lat)
+    poly_pts = []
+    for lon, lat in raw_coords:
+        e, n = wgs84_to_utm35n(float(lon), float(lat))
+        poly_pts.append((e - oe, on - n))
+
+    # Build closed land polygon by wrapping northwest mainland corner outside the grid
+    # (OSM coastline convention: land is on the LEFT side of the way direction)
+    coast_segs = np.array(
+        [[poly_pts[i][0], poly_pts[i][1], poly_pts[i + 1][0], poly_pts[i + 1][1]] for i in range(len(poly_pts) - 1)],
+        dtype=np.float32,
+    )
+    land_poly = poly_pts + [
+        (float(xs[-1]) + 800.0, float(zs[0]) - 800.0),
+        (float(xs[0]) - 800.0, float(zs[0]) - 800.0),
+        (float(xs[0]) - 800.0, float(zs[-1]) + 800.0),
+    ]
+    px_arr = np.array([p[0] for p in land_poly], dtype=np.float32)
+    pz_arr = np.array([p[1] for p in land_poly], dtype=np.float32)
+
+    X, Z = np.meshgrid(xs.astype(np.float32), zs.astype(np.float32))
+    rows, cols = X.shape
+
+    # Vectorized ray-casting point-in-polygon
+    is_land = np.zeros((rows, cols), dtype=bool)
+    n_verts = len(land_poly)
+    for i in range(n_verts):
+        j = (i - 1) % n_verts
+        xi, zi = px_arr[i], pz_arr[i]
+        xj, zj = px_arr[j], pz_arr[j]
+        cond = ((zi > Z) != (zj > Z)) & (X < (xj - xi) * (Z - zi) / ((zj - zi) + 1e-12) + xi)
+        is_land ^= cond
+
+    # Exact Euclidean distance from every grid node to nearest OSM coastline segment
+    min_dist_sq = np.full((rows, cols), 1e12, dtype=np.float32)
+    ax, az, bx, bz = coast_segs[:, 0], coast_segs[:, 1], coast_segs[:, 2], coast_segs[:, 3]
+    abx = bx - ax
+    abz = bz - az
+    ab_len_sq = np.maximum(abx * abx + abz * abz, 1e-6)
+    for k in range(len(coast_segs)):
+        t = np.clip(((X - ax[k]) * abx[k] + (Z - az[k]) * abz[k]) / ab_len_sq[k], 0.0, 1.0)
+        dx = X - (ax[k] + t * abx[k])
+        dz = Z - (az[k] + t * abz[k])
+        d2 = dx * dx + dz * dz
+        np.minimum(min_dist_sq, d2, out=min_dist_sq)
+    dist_m = np.sqrt(min_dist_sq)
+
+    out = grid.copy().astype(np.float32)
+    # Sea points: smooth visual depth strictly < 0
+    sea_depth = -np.minimum(max_depth, 0.15 + dist_m * 0.12)
+    # Land points: smoothly rise from +0.06 m at waterline up to full GLO-30 DEM within 18 m inland
+    # (cap shore_ramp so flat inland plains keep their true GLO-30 elevation!)
+    w_inland = np.clip(dist_m / 18.0, 0.0, 1.0)
+    shore_ramp = 0.06 + np.minimum(dist_m, 18.0) * 0.06
+    land_h = out * w_inland + np.minimum(out, shore_ramp) * (1.0 - w_inland)
+    land_h = np.maximum(land_h, 0.04)
+
+    out = np.where(is_land, land_h, sea_depth)
+    return out, is_land
 
 
 def export_grids(reader: GeoTiffReader, origin_lon: float, origin_lat: float):
@@ -364,8 +470,8 @@ def export_grids(reader: GeoTiffReader, origin_lon: float, origin_lat: float):
     print(f"Origin WGS84: lat={origin_lat:.6f}, lon={origin_lon:.6f}")
     print(f"Origin EPSG:32635 (UTM 35N): E={oe:.2f}, N={on:.2f}, DEM_elev={oh:.2f} m")
 
-    # Near peninsula grid: X in [-420, 420], Z in [-360, 660], step 6 m (141 x 171)
-    min_x, max_x, min_z, max_z, step = -420.0, 420.0, -360.0, 660.0, 6.0
+    # Expanded near peninsula grid covering Mausoleum (-112,-261), both harbours & SW breakwater (+54,+615)
+    min_x, max_x, min_z, max_z, step = -420.0, 540.0, -360.0, 780.0, 6.0
     xs = np.arange(min_x, max_x + 0.01, step)
     zs = np.arange(min_z, max_z + 0.01, step)
     near = np.zeros((len(zs), len(xs)), dtype=np.float32)
@@ -375,12 +481,19 @@ def export_grids(reader: GeoTiffReader, origin_lon: float, origin_lat: float):
             near[rz, cx] = reader.sample_bilinear(lon, lat)
 
     raw_min, raw_max = float(near.min()), float(near.max())
-    near_with_seabed = apply_seabed_falloff(near, step, max_depth=6.5)
+    if OSM_COAST_JSON.exists():
+        near_with_seabed, is_land = apply_osm_coastline(near, xs, zs, oe, on, max_depth=7.5)
+        land_pct = 100.0 * float(is_land.sum()) / float(is_land.size)
+        print(f"Applied OSM Bing-satellite coastline mask: {land_pct:.1f}% land")
+        coast_note = "Rasterized against OpenStreetMap Bing-satellite coastline (ODbL, data/site/osm-coastline-iasos.json) with Copernicus GLO-30 interior elevations. Ocean depths are visual-only shoreline falloff, NOT bathymetry."
+    else:
+        near_with_seabed = apply_seabed_falloff(near, step, max_depth=6.5)
+        coast_note = "Bilinearly resampled from 30 m GLO-30 DSM. Ocean depths are visual-only shoreline falloff, NOT bathymetry."
 
     NEAR_OUT.parent.mkdir(parents=True, exist_ok=True)
     near_payload = {
         "sourceId": "E16",
-        "attribution": "Copernicus DEM GLO-30 (© DLR e.V. 2010–2014 & © Airbus Defence and Space GmbH 2014–2018)",
+        "attribution": "Copernicus DEM GLO-30 (© DLR e.V. 2010–2014 & © Airbus Defence and Space GmbH 2014–2018); Coastline © OpenStreetMap contributors (ODbL)",
         "nativeResolutionMeters": 30,
         "gridSpacingMeters": step,
         "datum": "WGS84 / EGM2008",
@@ -394,11 +507,11 @@ def export_grids(reader: GeoTiffReader, origin_lon: float, origin_lat: float):
         "maxZ": max_z,
         "cols": len(xs),
         "rows": len(zs),
-        "note": "Bilinearly resampled from 30 m GLO-30 DSM. Ocean depths are visual-only shoreline falloff, NOT bathymetry.",
+        "note": coast_note,
         "heights": [round(float(v), 2) for v in near_with_seabed.ravel()],
     }
     NEAR_OUT.write_text(json.dumps(near_payload, separators=(",", ":")), encoding="utf-8")
-    print(f"Exported near grid: {NEAR_OUT} ({NEAR_OUT.stat().st_size} bytes, raw min={raw_min:.2f}, max={raw_max:.2f})")
+    print(f"Exported near grid: {NEAR_OUT} ({NEAR_OUT.stat().st_size} bytes, raw min={raw_min:.2f}, max={raw_max:.2f}, cols={len(xs)}, rows={len(zs)})")
 
     # Distant Güllük Gulf & Grion mountains ring: X/Z in [-3600, 3600], step 120 m (61 x 61)
     d_min, d_max, d_step = -3600.0, 3600.0, 120.0

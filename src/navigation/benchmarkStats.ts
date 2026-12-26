@@ -23,9 +23,9 @@ export const BENCHMARK_KEYFRAMES: BenchmarkKeyframe[] = [
   { label: 'Agora North Entry', pos: [0, 6.2, -30], lookAt: [0, 6.0, 20] },
   { label: 'Shaded Colonnade', pos: [-20.2, 6.2, 4], lookAt: [8, 6.4, 8] },
   { label: 'Bouleuterion Interior', pos: [-1.5, 6.3, 33.8], lookAt: [0, 6.8, 42] },
-  { label: 'South Agora Complex', pos: [-6, 6.6, 52], lookAt: [-6, 7.0, 68] },
-  { label: 'Theatre Overlook', pos: [225, 24.5, 280], lookAt: [188, 25.0, 280] },
-  { label: 'Western Harbour Quay', pos: [-122, 6.2, 140], lookAt: [-168, 2.0, 220] },
+  { label: 'South Agora Complex', pos: [15, 6.6, 65], lookAt: [15, 7.0, 82] },
+  { label: 'Theatre Overlook', pos: [222, 34.0, 135], lookAt: [195, 32.0, 155] },
+  { label: 'Western Harbour Quay', pos: [-52, 5.2, 110], lookAt: [-110, 2.0, 210] },
 ];
 
 export function computeFrameStats(samplesMs: number[]): {

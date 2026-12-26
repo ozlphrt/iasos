@@ -208,7 +208,7 @@ export function OrthoMapModal() {
   );
 
   // N→S elevation cross-section through the Agora & Acropolis peak
-  const profileNS = sampleElevationProfile(40, -240, 48, 560, 72);
+  const profileNS = sampleElevationProfile(40, -280, 148, 640, 72);
   const maxY = 60;
   const minY = -8;
   const svgPts = profileNS
@@ -225,7 +225,7 @@ export function OrthoMapModal() {
       <div className="map-modal">
         <div className="modal-header">
           <div>
-            <h2 id="map-title">Iasos — North-Up Orthographic Map (Copernicus GLO-30)</h2>
+            <h2 id="map-title">Iasos — North-Up Orthographic Map (OSM Coastline + GLO-30)</h2>
             <div className="modal-sub">
               Local: X {playerPose.x.toFixed(1)} · Z {playerPose.z.toFixed(1)} · Y {playerPose.y.toFixed(1)} m
               {utm && (
@@ -253,7 +253,7 @@ export function OrthoMapModal() {
               </svg>
             </div>
             <div className="dem-credit">
-              DEM: Copernicus GLO-30 (30 m native, fallback only) · © DLR / Airbus
+              DEM: Copernicus GLO-30 (© DLR / Airbus) · Coastline: © OpenStreetMap contributors (ODbL, Bing trace)
             </div>
           </div>
 

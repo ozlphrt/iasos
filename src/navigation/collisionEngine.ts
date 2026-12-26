@@ -22,8 +22,8 @@ export const PLAYER_PARAMS = {
   eyeHeight: 1.65,
   capsuleHeight: 1.78,
   capsuleRadius: 0.28,
-  walkSpeed: 1.55,
-  sprintSpeed: 2.55,
+  walkSpeed: 4.2,
+  sprintSpeed: 8.5,
   maxStepHeight: 0.24,
   maxSlopeDeg: 40,
   minWalkY: SEA_LEVEL_Y + 0.35,
@@ -222,11 +222,11 @@ export function stepKinematicCapsule(
   let nextX = state.x + (fwd.x * moveF + rgt.x * moveR) * speed * dt;
   let nextZ = state.z + (fwd.z * moveF + rgt.z * moveR) * speed * dt;
 
-  // World safe perimeter clamp (Copernicus GLO-30 near bounds)
+  // World safe perimeter clamp (OSM + Copernicus GLO-30 near bounds)
   const boundMinX = -380;
-  const boundMaxX = 380;
+  const boundMaxX = 500;
   const boundMinZ = -320;
-  const boundMaxZ = 620;
+  const boundMaxZ = 740;
   if (nextX < boundMinX || nextX > boundMaxX || nextZ < boundMinZ || nextZ > boundMaxZ) {
     nextX = Math.max(boundMinX, Math.min(boundMaxX, nextX));
     nextZ = Math.max(boundMinZ, Math.min(boundMaxZ, nextZ));

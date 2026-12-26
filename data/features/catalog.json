@@ -16,12 +16,27 @@
       "includes150CE": true,
       "datingNote": "East stoa dedications securely dated to 136/7 CE (Hadrian) and 138/9 CE (Antoninus Pius) per E03 p. 370."
     },
-    "center": { "x": 0, "z": 0 },
+    "center": {
+      "x": 0,
+      "z": 0
+    },
     "footprintPolygon": [
-      { "x": -24, "z": -24 },
-      { "x": 24, "z": -24 },
-      { "x": 24, "z": 24 },
-      { "x": -24, "z": 24 }
+      {
+        "x": -24,
+        "z": -24
+      },
+      {
+        "x": 24,
+        "z": -24
+      },
+      {
+        "x": 24,
+        "z": 24
+      },
+      {
+        "x": -24,
+        "z": 24
+      }
     ],
     "baseElevationMeters": 4.5,
     "orientationDeg": 0,
@@ -44,7 +59,11 @@
         "geometryConfidence": "B",
         "appearanceConfidence": "C",
         "layerVisibility": "both",
-        "sourceIds": ["E01", "E03", "E04"],
+        "sourceIds": [
+          "E01",
+          "E03",
+          "E04"
+        ],
         "rationale": "Central civic square documented in E03 Fig. 1; provisional 48 x 48 m working footprint pending E09 survey vector."
       },
       {
@@ -54,7 +73,11 @@
         "geometryConfidence": "B",
         "appearanceConfidence": "C",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E03", "E04", "E05"],
+        "sourceIds": [
+          "E03",
+          "E04",
+          "E05"
+        ],
         "rationale": "Porticoed Agora documented post-135–139 CE; exact column order and quarry polychromy await full E04 text."
       },
       {
@@ -64,11 +87,19 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "C",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E04", "E05"],
+        "sourceIds": [
+          "E04",
+          "E05"
+        ],
         "rationale": "Plausible Roman Imperial timber truss and terracotta roof covering over documented portico bays."
       }
     ],
-    "sourceIds": ["E01", "E03", "E04", "E05"],
+    "sourceIds": [
+      "E01",
+      "E03",
+      "E04",
+      "E05"
+    ],
     "summary": "Monumental civic plaza of Roman Iasos, anchored by the 136/7 CE and 138/9 CE imperial redevelopment of the eastern stoa.",
     "knownFacts": [
       "E03 p. 370 confirms the eastern stoa was divided into dedications to Artemis Astias & Hadrian (136/7 CE) and Artemis Astias & Antoninus Pius (138/9 CE).",
@@ -100,12 +131,27 @@
       "includes150CE": true,
       "datingNote": "1st c. CE remodeling documented as surviving civic hall configuration (E02, E10)."
     },
-    "center": { "x": 0, "z": 36.2 },
+    "center": {
+      "x": 0,
+      "z": 36.2
+    },
     "footprintPolygon": [
-      { "x": -12.822, "z": 28.0 },
-      { "x": 12.822, "z": 28.0 },
-      { "x": 12.822, "z": 46.5 },
-      { "x": -12.822, "z": 46.5 }
+      {
+        "x": -12.822,
+        "z": 28.0
+      },
+      {
+        "x": 12.822,
+        "z": 28.0
+      },
+      {
+        "x": 12.822,
+        "z": 46.5
+      },
+      {
+        "x": -12.822,
+        "z": 46.5
+      }
     ],
     "baseElevationMeters": 4.65,
     "orientationDeg": 0,
@@ -249,7 +295,9 @@
         "geometryConfidence": "A",
         "appearanceConfidence": "B",
         "layerVisibility": "both",
-        "sourceIds": ["E02"],
+        "sourceIds": [
+          "E02"
+        ],
         "rationale": "Facade k (25.644 m), doorway a (1.614 m), and side jamb j (11.051 m) anchored directly to E02 Table 1."
       },
       {
@@ -259,7 +307,10 @@
         "geometryConfidence": "B",
         "appearanceConfidence": "C",
         "layerVisibility": "both",
-        "sourceIds": ["E02", "E10"],
+        "sourceIds": [
+          "E02",
+          "E10"
+        ],
         "rationale": "Curved ~3/4 seating arc and straight orchestra edge e=2.798 m traced from E02 Fig. 4; tier heights modeled conservatively."
       },
       {
@@ -269,7 +320,9 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "C",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E02"],
+        "sourceIds": [
+          "E02"
+        ],
         "rationale": "Upper elevation above surviving courses is not preserved; plausibly restored for inhabited Roman view."
       },
       {
@@ -279,11 +332,17 @@
         "geometryConfidence": "D",
         "appearanceConfidence": "D",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E02"],
+        "sourceIds": [
+          "E02"
+        ],
         "rationale": "Roof structure is completely lost; shown as a clearly tagged hypothetical layer and hidden in Strict Evidence & Evidence Now modes."
       }
     ],
-    "sourceIds": ["E01", "E02", "E10"],
+    "sourceIds": [
+      "E01",
+      "E02",
+      "E10"
+    ],
     "summary": "Primary dimensional anchor for the project: surviving +0.65 m plan documented by traditional survey, UAV photogrammetry, and Leica P20 laser scanning (E02).",
     "knownFacts": [
       "Photogrammetry vs. laser scan agreement on facade k: 25.644 m vs. 25.662 m (Δ = 0.018 m).",
@@ -315,12 +374,27 @@
       "includes150CE": true,
       "datingNote": "Per E03 p. 370, the three southern exedrae dedicated to Artemis Astias & Commodus (I.Iasos 251, 177–192 CE) post-date 150 CE and are omitted."
     },
-    "center": { "x": -6, "z": 66 },
+    "center": {
+      "x": 15,
+      "z": 80
+    },
     "footprintPolygon": [
-      { "x": -22, "z": 52 },
-      { "x": 10, "z": 52 },
-      { "x": 10, "z": 80 },
-      { "x": -22, "z": 80 }
+      {
+        "x": -1,
+        "z": 66
+      },
+      {
+        "x": 31,
+        "z": 66
+      },
+      {
+        "x": 31,
+        "z": 94
+      },
+      {
+        "x": -1,
+        "z": 94
+      }
     ],
     "baseElevationMeters": 4.9,
     "orientationDeg": 0,
@@ -343,11 +417,18 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "D",
         "layerVisibility": "both",
-        "sourceIds": ["E03", "E07"],
+        "sourceIds": [
+          "E03",
+          "E07"
+        ],
         "rationale": "Schematic layout following E03 Fig. 1 (#2); Commodus-era southern exedrae explicitly excluded from 150 CE."
       }
     ],
-    "sourceIds": ["E03", "E05", "E07"],
+    "sourceIds": [
+      "E03",
+      "E05",
+      "E07"
+    ],
     "summary": "Peribolos courtyard south of the Agora traditionally labeled 'Artemis Astias', whose cult identity is actively debated in recent scholarship (E03).",
     "knownFacts": [
       "E03 p. 370 documents a small Hecatomnid distyle-in-antis temple inside an imperial porticoed courtyard.",
@@ -379,9 +460,12 @@
       "includes150CE": true,
       "datingNote": "Substantial seating survived into the Roman period; exact stage wall elevation at 150 CE unresolved."
     },
-    "center": { "x": 192, "z": 280 },
+    "center": {
+      "x": 201,
+      "z": 150
+    },
     "footprintPolygon": null,
-    "baseElevationMeters": 23.0,
+    "baseElevationMeters": 30.0,
     "orientationDeg": 90,
     "attributeConfidence": {
       "position": "B",
@@ -402,7 +486,11 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "C",
         "layerVisibility": "both",
-        "sourceIds": ["E01", "E03", "E06"],
+        "sourceIds": [
+          "E01",
+          "E03",
+          "E06"
+        ],
         "rationale": "Nested into the eastern slope of the central acropolis hill per E03 Fig. 1; provisional blockout pending measured theatre sections."
       },
       {
@@ -412,11 +500,19 @@
         "geometryConfidence": "D",
         "appearanceConfidence": "D",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E01", "E06"],
+        "sourceIds": [
+          "E01",
+          "E06"
+        ],
         "rationale": "Stage wall height not yet measured from primary drawings; marked hypothetical."
       }
     ],
-    "sourceIds": ["E01", "E03", "E06", "E10"],
+    "sourceIds": [
+      "E01",
+      "E03",
+      "E06",
+      "E10"
+    ],
     "summary": "Public hillside theatre overlooking the eastern harbour, connected to the Agora by an interpretive terrace ascent route.",
     "knownFacts": [
       "Positioned on the eastern flank of the rocky central hill facing the eastern harbour (E03 Fig. 1).",
@@ -425,7 +521,9 @@
     "conjecturalNotes": [
       "The ascending walkway from the Agora to the theatre overlook is labeled as an interpretive visitor connector."
     ],
-    "alternatives": ["Upper cavea reconstruction awaits historical drawings and survey sections."]
+    "alternatives": [
+      "Upper cavea reconstruction awaits historical drawings and survey sections."
+    ]
   },
   {
     "id": "walls-peninsula",
@@ -444,7 +542,10 @@
       "includes150CE": true,
       "datingNote": "Medieval/Byzantine superstructures excluded pending Cornieti 2018 (E08)."
     },
-    "center": { "x": 68, "z": 18 },
+    "center": {
+      "x": 68,
+      "z": 18
+    },
     "footprintPolygon": null,
     "baseElevationMeters": null,
     "orientationDeg": null,
@@ -467,14 +568,26 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "C",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E01", "E03", "E08"],
+        "sourceIds": [
+          "E01",
+          "E03",
+          "E08"
+        ],
         "rationale": "Schematic perimeter segments following E03 Fig. 1; detailed phase-by-phase survey awaits E08 acquisition."
       }
     ],
-    "sourceIds": ["E01", "E03", "E08"],
+    "sourceIds": [
+      "E01",
+      "E03",
+      "E08"
+    ],
     "summary": "Earlier Classical/Hellenistic peninsula defensive perimeter retained in lower segments without medieval battlements or kastron.",
-    "knownFacts": ["Distinct from the unfinished mainland fortifications and later medieval castle (E03, E08)."],
-    "conjecturalNotes": ["Wall heights and tower spacing are schematic until BAR S2886 (E08) is consulted."],
+    "knownFacts": [
+      "Distinct from the unfinished mainland fortifications and later medieval castle (E03, E08)."
+    ],
+    "conjecturalNotes": [
+      "Wall heights and tower spacing are schematic until BAR S2886 (E08) is consulted."
+    ],
     "alternatives": []
   },
   {
@@ -494,9 +607,12 @@
       "includes150CE": true,
       "datingNote": "Later rebuild arches excluded from 150 CE."
     },
-    "center": { "x": 205, "z": 34 },
+    "center": {
+      "x": 286,
+      "z": 20
+    },
     "footprintPolygon": null,
-    "baseElevationMeters": 4.2,
+    "baseElevationMeters": 4.0,
     "orientationDeg": 90,
     "attributeConfidence": {
       "position": "C",
@@ -517,14 +633,27 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "D",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E01", "E05", "E08"],
+        "sourceIds": [
+          "E01",
+          "E05",
+          "E08"
+        ],
         "rationale": "Schematic threshold marking the eastern city entrance."
       }
     ],
-    "sourceIds": ["E01", "E05", "E08", "E10"],
+    "sourceIds": [
+      "E01",
+      "E05",
+      "E08",
+      "E10"
+    ],
     "summary": "Eastern entry portal connecting the Agora civic zone toward the eastern harbour coastal approach.",
-    "knownFacts": ["Adjacent to the Zeus Megistos sanctuary area per E10 visitor map (#10–11)."],
-    "conjecturalNotes": ["Doorway height and masonry courses require E05/E08 drawings."],
+    "knownFacts": [
+      "Adjacent to the Zeus Megistos sanctuary area per E10 visitor map (#10–11)."
+    ],
+    "conjecturalNotes": [
+      "Doorway height and masonry courses require E05/E08 drawings."
+    ],
     "alternatives": []
   },
   {
@@ -544,9 +673,12 @@
       "includes150CE": true,
       "datingNote": "Domestic terraces occupied across Roman period; individual house phases vary."
     },
-    "center": { "x": 156, "z": 186 },
+    "center": {
+      "x": 280,
+      "z": 280
+    },
     "footprintPolygon": null,
-    "baseElevationMeters": 18.0,
+    "baseElevationMeters": 26.0,
     "orientationDeg": 15,
     "attributeConfidence": {
       "position": "C",
@@ -567,14 +699,25 @@
         "geometryConfidence": "D",
         "appearanceConfidence": "C",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E07", "E12"],
+        "sourceIds": [
+          "E07",
+          "E12"
+        ],
         "rationale": "Low-detail procedural houses strictly constrained to SE terrace buildable zone polygons; hidden in Strict Evidence mode."
       }
     ],
-    "sourceIds": ["E07", "E10", "E12"],
+    "sourceIds": [
+      "E07",
+      "E10",
+      "E12"
+    ],
     "summary": "Slope-adapted residential quarters southeast of the theatre; represented as seeded, constrained massing rather than fabricated exact street plans.",
-    "knownFacts": ["Iasos domestic quarters adapted to terraced hillsides rather than a uniform Hippodamian grid (E06, E10)."],
-    "conjecturalNotes": ["Individual walls, upper stories, and roofs are hypothetical (D) and excluded from Strict Evidence mode."],
+    "knownFacts": [
+      "Iasos domestic quarters adapted to terraced hillsides rather than a uniform Hippodamian grid (E06, E10)."
+    ],
+    "conjecturalNotes": [
+      "Individual walls, upper stories, and roofs are hypothetical (D) and excluded from Strict Evidence mode."
+    ],
     "alternatives": []
   },
   {
@@ -594,14 +737,29 @@
       "includes150CE": true,
       "datingNote": "Conditionally included per D06 because E12's broad 2nd c. CE date does not verify exact state at 150 CE."
     },
-    "center": { "x": 34, "z": 160 },
+    "center": {
+      "x": 207,
+      "z": 517
+    },
     "footprintPolygon": [
-      { "x": 24, "z": 150 },
-      { "x": 44, "z": 150 },
-      { "x": 44, "z": 170 },
-      { "x": 24, "z": 170 }
+      {
+        "x": 197,
+        "z": 507
+      },
+      {
+        "x": 217,
+        "z": 507
+      },
+      {
+        "x": 217,
+        "z": 527
+      },
+      {
+        "x": 197,
+        "z": 527
+      }
     ],
-    "baseElevationMeters": 14.0,
+    "baseElevationMeters": 23.5,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "C",
@@ -622,15 +780,26 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "C",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E12"],
+        "sourceIds": [
+          "E12"
+        ],
         "rationale": "Representative peristyle courtyard scaled to reported 13 x 12 m footprint; mosaic photos not redistributed."
       }
     ],
-    "sourceIds": ["E10", "E12"],
+    "sourceIds": [
+      "E10",
+      "E12"
+    ],
     "summary": "Notable Roman peristyle residence conditionally included in ~150 CE view pending exact chronological refinement.",
-    "knownFacts": ["Excavation reports cite a 13 × 12 m peristyle court (E12, pending live DNS revalidation)."],
-    "conjecturalNotes": ["Roof, upper floor, room functions, and exact position on the slope are schematic placeholders."],
-    "alternatives": ["May be omitted in stricter chronological snapshots if dated post-150 CE."]
+    "knownFacts": [
+      "Excavation reports cite a 13 × 12 m peristyle court (E12, pending live DNS revalidation)."
+    ],
+    "conjecturalNotes": [
+      "Roof, upper floor, room functions, and exact position on the slope are schematic placeholders."
+    ],
+    "alternatives": [
+      "May be omitted in stricter chronological snapshots if dated post-150 CE."
+    ]
   },
   {
     "id": "housing-south",
@@ -649,9 +818,12 @@
       "includes150CE": true,
       "datingNote": "Individual room phases not yet extracted from E12/E07."
     },
-    "center": { "x": 18, "z": 152 },
+    "center": {
+      "x": 164,
+      "z": 444
+    },
     "footprintPolygon": null,
-    "baseElevationMeters": 16.0,
+    "baseElevationMeters": 24.0,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "C",
@@ -672,14 +844,24 @@
         "geometryConfidence": "D",
         "appearanceConfidence": "C",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E10", "E12"],
+        "sourceIds": [
+          "E10",
+          "E12"
+        ],
         "rationale": "Schematic constrained massing; hidden in Strict Evidence mode."
       }
     ],
-    "sourceIds": ["E10", "E12"],
+    "sourceIds": [
+      "E10",
+      "E12"
+    ],
     "summary": "Southern slope domestic terraces represented schematically to convey urban fabric without inventing surveyed walls.",
-    "knownFacts": ["Identified as settlement area on the southern peninsula slope (E10 #18)."],
-    "conjecturalNotes": ["All room divisions and roof elevations are hypothetical (D)."],
+    "knownFacts": [
+      "Identified as settlement area on the southern peninsula slope (E10 #18)."
+    ],
+    "conjecturalNotes": [
+      "All room divisions and roof elevations are hypothetical (D)."
+    ],
     "alternatives": []
   },
   {
@@ -699,9 +881,12 @@
       "includes150CE": true,
       "datingNote": "Sanctuary attested in inscriptions (E03 p. 370); architectural elevation uncertain."
     },
-    "center": { "x": 54, "z": 36 },
+    "center": {
+      "x": 252,
+      "z": 26
+    },
     "footprintPolygon": null,
-    "baseElevationMeters": 6.5,
+    "baseElevationMeters": 4.5,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "C",
@@ -722,14 +907,27 @@
         "geometryConfidence": "D",
         "appearanceConfidence": "D",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E01", "E03", "E10"],
+        "sourceIds": [
+          "E01",
+          "E03",
+          "E10"
+        ],
         "rationale": "Low wall outline only; no invented temple order per catalog rules."
       }
     ],
-    "sourceIds": ["E01", "E03", "E05", "E10"],
+    "sourceIds": [
+      "E01",
+      "E03",
+      "E05",
+      "E10"
+    ],
     "summary": "Sacred enclosure near the East Gate; modeled conservatively without inventing an unverified temple order.",
-    "knownFacts": ["Epigraphically attested in I.Iasos 219 and I.Iasos 82 (E03 p. 370)."],
-    "conjecturalNotes": ["Precise footprint and superstructure remain unresolved."],
+    "knownFacts": [
+      "Epigraphically attested in I.Iasos 219 and I.Iasos 82 (E03 p. 370)."
+    ],
+    "conjecturalNotes": [
+      "Precise footprint and superstructure remain unresolved."
+    ],
     "alternatives": []
   },
   {
@@ -749,9 +947,12 @@
       "includes150CE": true,
       "datingNote": "Long-lived sanctuary at southern end of peninsula (E10 p. 2)."
     },
-    "center": { "x": 62, "z": 540 },
+    "center": {
+      "x": 165,
+      "z": 576
+    },
     "footprintPolygon": null,
-    "baseElevationMeters": 25.1,
+    "baseElevationMeters": 11.6,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "C",
@@ -772,14 +973,24 @@
         "geometryConfidence": "D",
         "appearanceConfidence": "D",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E01", "E10"],
+        "sourceIds": [
+          "E01",
+          "E10"
+        ],
         "rationale": "Schematic marker for documented southern sanctuary; no invented temple facade."
       }
     ],
-    "sourceIds": ["E01", "E10"],
+    "sourceIds": [
+      "E01",
+      "E10"
+    ],
     "summary": "Sanctuary near the southern tip of the peninsula, indicated conservatively as an enclosure footprint.",
-    "knownFacts": ["Documented at the southern end of the peninsula (E10 #19, p. 2)."],
-    "conjecturalNotes": ["150 CE superstructure unresolved."],
+    "knownFacts": [
+      "Documented at the southern end of the peninsula (E10 #19, p. 2)."
+    ],
+    "conjecturalNotes": [
+      "150 CE superstructure unresolved."
+    ],
     "alternatives": []
   },
   {
@@ -799,9 +1010,12 @@
       "includes150CE": true,
       "datingNote": "Present-day hilltop castle/kastron is post-Roman and shown only in Evidence mode."
     },
-    "center": { "x": 48, "z": 342 },
+    "center": {
+      "x": 148,
+      "z": 284
+    },
     "footprintPolygon": null,
-    "baseElevationMeters": 53.94,
+    "baseElevationMeters": 53.86,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "B",
@@ -822,15 +1036,28 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "C",
         "layerVisibility": "both",
-        "sourceIds": ["E03", "E06"],
+        "sourceIds": [
+          "E03",
+          "E06"
+        ],
         "rationale": "Qualitative summit silhouette following E03 Fig. 1 contours; vertical height provisional pending GLO-30/DTM."
       }
     ],
-    "sourceIds": ["E03", "E06", "E10"],
+    "sourceIds": [
+      "E03",
+      "E06",
+      "E10"
+    ],
     "summary": "Steep central rocky hill defining Iasos' skyline. Deliberately free of the later medieval kastron in 150 CE mode.",
-    "knownFacts": ["Medieval castle ruins atop the summit post-date the Roman target phase (E10 #16)."],
-    "conjecturalNotes": ["Peak elevation (~48 m provisional) must be replaced when DEM/DTM data are acquired."],
-    "alternatives": ["Switch to Evidence Mode to inspect the later medieval kastron outline."]
+    "knownFacts": [
+      "Medieval castle ruins atop the summit post-date the Roman target phase (E10 #16)."
+    ],
+    "conjecturalNotes": [
+      "Peak elevation (~48 m provisional) must be replaced when DEM/DTM data are acquired."
+    ],
+    "alternatives": [
+      "Switch to Evidence Mode to inspect the later medieval kastron outline."
+    ]
   },
   {
     "id": "harbour-west",
@@ -849,9 +1076,12 @@
       "includes150CE": true,
       "datingNote": "E11 dates western harbour traces to Early Imperial/Agora level and the standing tower to 12th–13th c. CE."
     },
-    "center": { "x": -160, "z": 260 },
+    "center": {
+      "x": -52,
+      "z": 110
+    },
     "footprintPolygon": null,
-    "baseElevationMeters": 0.0,
+    "baseElevationMeters": 1.18,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "B",
@@ -903,7 +1133,9 @@
         "geometryConfidence": "B",
         "appearanceConfidence": "C",
         "layerVisibility": "both",
-        "sourceIds": ["E11"],
+        "sourceIds": [
+          "E11"
+        ],
         "rationale": "Submerged/low ashlar breakwater documented in E11 p. 161; Byzantine 12th-13th c. tower omitted from 150 CE."
       },
       {
@@ -913,11 +1145,17 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "C",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E11"],
+        "sourceIds": [
+          "E11"
+        ],
         "rationale": "Indicative quay apron along Agora-facing shoreline; exact Roman shoreline height unresolved."
       }
     ],
-    "sourceIds": ["E01", "E03", "E11"],
+    "sourceIds": [
+      "E01",
+      "E03",
+      "E11"
+    ],
     "summary": "Sheltered artificial western bay (~575 m long, ~54 m breakwater-narrowed entrance) serving trade and defense. Byzantine tower excluded.",
     "knownFacts": [
       "E11 p. 161 reports a ~100,000 m² basin narrowed from ~240 m to ~54 m by two opposing breakwaters.",
@@ -926,7 +1164,9 @@
     "conjecturalNotes": [
       "Ancient sea level and seabed bathymetry are NOT established; current water plane (y=0) is a provisional approximation."
     ],
-    "alternatives": ["Byzantine tower outline is viewable in Evidence Mode."]
+    "alternatives": [
+      "Byzantine tower outline is viewable in Evidence Mode."
+    ]
   },
   {
     "id": "harbour-east",
@@ -945,9 +1185,12 @@
       "includes150CE": true,
       "datingNote": "Broad natural anchorage with few surviving quay remains (E11 p. 159)."
     },
-    "center": { "x": 340, "z": 120 },
+    "center": {
+      "x": 350,
+      "z": 25
+    },
     "footprintPolygon": null,
-    "baseElevationMeters": 0.0,
+    "baseElevationMeters": 2.2,
     "orientationDeg": 90,
     "attributeConfidence": {
       "position": "B",
@@ -968,14 +1211,25 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "C",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E05", "E11"],
+        "sourceIds": [
+          "E05",
+          "E11"
+        ],
         "rationale": "Natural bay with no confirmed breakwaters (E11 p. 159); quay edge is a low-confidence interpretive zone."
       }
     ],
-    "sourceIds": ["E03", "E05", "E11"],
+    "sourceIds": [
+      "E03",
+      "E05",
+      "E11"
+    ],
     "summary": "Larger natural open bay east of the peninsula, used as an anchorage without surviving monumental breakwaters.",
-    "knownFacts": ["E11 p. 159 reports no breakwater traces in the eastern harbour."],
-    "conjecturalNotes": ["Shoreline and bathymetry are provisional approximations."],
+    "knownFacts": [
+      "E11 p. 159 reports no breakwater traces in the eastern harbour."
+    ],
+    "conjecturalNotes": [
+      "Shoreline and bathymetry are provisional approximations."
+    ],
     "alternatives": []
   },
   {
@@ -995,14 +1249,29 @@
       "includes150CE": true,
       "datingNote": "Conditionally included per D06 pending exact chronological evidence."
     },
-    "center": { "x": -60, "z": -180 },
+    "center": {
+      "x": -112,
+      "z": -261
+    },
     "footprintPolygon": [
-      { "x": -80, "z": -204 },
-      { "x": -40, "z": -204 },
-      { "x": -40, "z": -156 },
-      { "x": -80, "z": -156 }
+      {
+        "x": -80,
+        "z": -204
+      },
+      {
+        "x": -40,
+        "z": -204
+      },
+      {
+        "x": -40,
+        "z": -156
+      },
+      {
+        "x": -80,
+        "z": -156
+      }
     ],
-    "baseElevationMeters": 2.4,
+    "baseElevationMeters": 2.8,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "B",
@@ -1023,18 +1292,30 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "C",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E03", "E10", "E15"],
+        "sourceIds": [
+          "E03",
+          "E10",
+          "E15"
+        ],
         "rationale": "Funerary temple-form tomb on mainland NNW of isthmus (E03 Fig. 1 #3). 'Fish market' is a historical misnomer."
       }
     ],
-    "sourceIds": ["E03", "E10", "E15"],
+    "sourceIds": [
+      "E03",
+      "E10",
+      "E15"
+    ],
     "summary": "Temple-form Roman funerary mausoleum set within a rectangular porticoed court on the mainland. Historically misnamed 'Balik Pazari' (Fish Market).",
     "knownFacts": [
       "E03 Fig. 1 #3 locates it on the mainland north-northwest of the peninsula isthmus.",
       "Function is funerary, NOT a commercial fish market (E15)."
     ],
-    "conjecturalNotes": ["Restored modern masonry differs from surviving original fabric; exact 150 CE completion unresolved."],
-    "alternatives": ["Some scholars place an alternative Artemis Astias sanctuary near the adjacent Christian basilica (E03 p. 370)."]
+    "conjecturalNotes": [
+      "Restored modern masonry differs from surviving original fabric; exact 150 CE completion unresolved."
+    ],
+    "alternatives": [
+      "Some scholars place an alternative Artemis Astias sanctuary near the adjacent Christian basilica (E03 p. 370)."
+    ]
   },
   {
     "id": "aqueduct-north",
@@ -1053,9 +1334,12 @@
       "includes150CE": true,
       "datingNote": "Documented fragment north of Iasos (E15); exact route toward isthmus uncertain."
     },
-    "center": { "x": -40, "z": -240 },
+    "center": {
+      "x": -78,
+      "z": -295
+    },
     "footprintPolygon": null,
-    "baseElevationMeters": 5.0,
+    "baseElevationMeters": 2.64,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "C",
@@ -1076,14 +1360,26 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "C",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E01", "E10", "E15"],
+        "sourceIds": [
+          "E01",
+          "E10",
+          "E15"
+        ],
         "rationale": "Only a short observed fragment is modeled; course across isthmus is not extruded without evidence."
       }
     ],
-    "sourceIds": ["E01", "E10", "E15"],
+    "sourceIds": [
+      "E01",
+      "E10",
+      "E15"
+    ],
     "summary": "Short representative arcade representing Iasos' Roman water supply without fabricating the full unverified alignment toward the city.",
-    "knownFacts": ["Listed north of the city on E10 visitor map (#1)."],
-    "conjecturalNotes": ["Arcade span height and alignment require specialist survey data."],
+    "knownFacts": [
+      "Listed north of the city on E10 visitor map (#1)."
+    ],
+    "conjecturalNotes": [
+      "Arcade span height and alignment require specialist survey data."
+    ],
     "alternatives": []
   },
   {
@@ -1103,7 +1399,10 @@
       "includes150CE": true,
       "datingNote": "Exterior schematic only; underground interiors out of scope."
     },
-    "center": { "x": -118, "z": -60 },
+    "center": {
+      "x": -118,
+      "z": -60
+    },
     "footprintPolygon": null,
     "baseElevationMeters": 10.0,
     "orientationDeg": 0,
@@ -1126,14 +1425,25 @@
         "geometryConfidence": "D",
         "appearanceConfidence": "D",
         "layerVisibility": "roman_150ce",
-        "sourceIds": ["E01", "E11"],
+        "sourceIds": [
+          "E01",
+          "E11"
+        ],
         "rationale": "Low-detail exterior context on western mainland promontory (E11 note 13)."
       }
     ],
-    "sourceIds": ["E01", "E10", "E11"],
+    "sourceIds": [
+      "E01",
+      "E10",
+      "E11"
+    ],
     "summary": "Hellenistic and Roman tomb zone along the western mainland slope opposite the peninsula.",
-    "knownFacts": ["E11 footnote 13 confirms Hellenistic and Roman tombs along the western headland."],
-    "conjecturalNotes": ["Individual tomb counts and forms are schematic."],
+    "knownFacts": [
+      "E11 footnote 13 confirms Hellenistic and Roman tombs along the western headland."
+    ],
+    "conjecturalNotes": [
+      "Individual tomb counts and forms are schematic."
+    ],
     "alternatives": []
   },
   {
@@ -1153,7 +1463,10 @@
       "includes150CE": false,
       "datingNote": "Not established for circa 150 CE; excluded from Roman mode."
     },
-    "center": { "x": -80, "z": -190 },
+    "center": {
+      "x": -80,
+      "z": -190
+    },
     "footprintPolygon": null,
     "baseElevationMeters": null,
     "orientationDeg": null,
@@ -1176,13 +1489,21 @@
         "geometryConfidence": "D",
         "appearanceConfidence": "D",
         "layerVisibility": "evidence_now",
-        "sourceIds": ["E01", "E10"],
+        "sourceIds": [
+          "E01",
+          "E10"
+        ],
         "rationale": "Excluded from 150 CE view until dated earlier."
       }
     ],
-    "sourceIds": ["E01", "E10"],
+    "sourceIds": [
+      "E01",
+      "E10"
+    ],
     "summary": "Later Roman funerary monument retained in the archive record only and omitted from the 150 CE snapshot.",
-    "knownFacts": ["Attributed to later Roman period; not established by 150 CE."],
+    "knownFacts": [
+      "Attributed to later Roman period; not established by 150 CE."
+    ],
     "conjecturalNotes": [],
     "alternatives": []
   },
@@ -1203,9 +1524,12 @@
       "includes150CE": false,
       "datingNote": "Christian basilicas (5th–6th c.), Byzantine western harbour tower (12th–13th c., E11), and medieval kastron."
     },
-    "center": { "x": 16, "z": 110 },
+    "center": {
+      "x": 27,
+      "z": 614
+    },
     "footprintPolygon": null,
-    "baseElevationMeters": null,
+    "baseElevationMeters": 0.0,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "B",
@@ -1226,18 +1550,28 @@
         "geometryConfidence": "C",
         "appearanceConfidence": "D",
         "layerVisibility": "evidence_now",
-        "sourceIds": ["E03", "E10", "E11"],
+        "sourceIds": [
+          "E03",
+          "E10",
+          "E11"
+        ],
         "rationale": "Shows where later basilica, 12th–13th c. harbour tower, and acropolis kastron stand today without polluting the Roman scene."
       }
     ],
-    "sourceIds": ["E03", "E10", "E11"],
+    "sourceIds": [
+      "E03",
+      "E10",
+      "E11"
+    ],
     "summary": "Post-150 CE standing monuments intentionally hidden in Roman view and displayed as wireframe outlines in Present Evidence mode.",
     "knownFacts": [
       "Western harbour tower dates to 12th–13th c. CE (E11 pp. 157–158).",
       "Large Christian basilica fronts the Roman mausoleum (#4 in E03 Fig. 1).",
       "Medieval kastron crowns the acropolis summit (E10 #16)."
     ],
-    "conjecturalNotes": ["Outlines are schematic spatial indicators, not modern laser scans."],
+    "conjecturalNotes": [
+      "Outlines are schematic spatial indicators, not modern laser scans."
+    ],
     "alternatives": []
   }
 ]

@@ -19,7 +19,11 @@ import { MosaicsHouseComplex } from './MosaicsHouseComplex.tsx';
 import { FortificationsAndHarbours } from './FortificationsAndHarbours.tsx';
 import { CityPathways } from './CityPathways.tsx';
 import { AegeanSea } from './AegeanSea.tsx';
-import { getSeededHousePlacements, getSeededTreePlacements } from './cityBlockouts.ts';
+import {
+  getSeededGroundClutter,
+  getSeededHousePlacements,
+  getSeededTreePlacements,
+} from './cityBlockouts.ts';
 import type { Confidence } from '../data/schemas.ts';
 
 function useInstancedLayout(
@@ -60,7 +64,8 @@ export function IasosWorld() {
   const houseRoofGeo = useMemo(() => createPitchedGableRoofGeometry(1, 1, 0.95, 0.08), []);
   useEffect(() => () => houseRoofGeo.dispose(), [houseRoofGeo]);
 
-  const nearTerrainGeo = useMemo(() => buildPeninsulaTerrainGeometry(140, 170), []);
+  // High-resolution near peninsula mesh (210 × 255) for silky-smooth coastal curves
+  const nearTerrainGeo = useMemo(() => buildPeninsulaTerrainGeometry(210, 255), []);
   const distantTerrainGeo = useMemo(() => buildDistantTerrainGeometry(), []);
   useEffect(() => {
     return () => {
@@ -79,7 +84,6 @@ export function IasosWorld() {
   const clickFeature = (id: string) => (e: { stopPropagation: () => void; delta?: number }) => {
     e.stopPropagation();
     const st = useIasosStore.getState();
-    // Never hijack clicks/drags while looking around in Walk mode!
     if (st.cameraMode === 'walk') return;
     if (typeof e.delta === 'number' && e.delta > 4) return;
     selectFeature(id);
@@ -87,37 +91,83 @@ export function IasosWorld() {
 
   const selectFromChild = (id: string) => {
     const st = useIasosStore.getState();
-    // Child monument components only open the Field Guide outside Walk mode
-    // (Walk mode uses explicit 'E' hotkey or the 'Field Guide' HUD button).
     if (st.cameraMode === 'walk') return;
     selectFeature(id);
   };
 
-  // Two-tone domestic houses with shuttered window facades & true pitched terracotta gables
+  // Terraced Mediterranean hillside dwellings: stone retaining plinth + plaster house + cornice + pitched roof + annex
   const houses = useMemo(() => getSeededHousePlacements(1500), []);
   const warmHouses = useMemo(() => houses.filter((h) => h.paletteIndex === 0), [houses]);
   const ochreHouses = useMemo(() => houses.filter((h) => h.paletteIndex === 1), [houses]);
+  const annexHouses = useMemo(() => houses.filter((h) => h.hasAnnex), [houses]);
 
+  const terraceBaseRef = useInstancedLayout(houses.length, (d, i) => {
+    const h = houses[i];
+    const bottom = h.minCornerY - 2.2;
+    const top = h.maxCornerY + 0.35;
+    const height = Math.max(1.2, top - bottom);
+    d.position.set(h.x, (bottom + top) * 0.5, h.z);
+    d.rotation.set(0, h.rotationY, 0);
+    d.scale.set(h.sizeX + 0.85, height, h.sizeZ + 0.85);
+  });
   const warmWallRef = useInstancedLayout(warmHouses.length, (d, i) => {
     const h = warmHouses[i];
-    d.position.set(h.x, h.y + h.wallHeight / 2 - 1.2, h.z);
+    const terraceTop = h.maxCornerY + 0.35;
+    d.position.set(h.x, terraceTop + h.wallHeight * 0.5, h.z);
     d.rotation.set(0, h.rotationY, 0);
-    d.scale.set(h.sizeX, h.wallHeight + 2.4, h.sizeZ);
+    d.scale.set(h.sizeX, h.wallHeight, h.sizeZ);
   });
   const ochreWallRef = useInstancedLayout(ochreHouses.length, (d, i) => {
     const h = ochreHouses[i];
-    d.position.set(h.x, h.y + h.wallHeight / 2 - 1.2, h.z);
+    const terraceTop = h.maxCornerY + 0.35;
+    d.position.set(h.x, terraceTop + h.wallHeight * 0.5, h.z);
     d.rotation.set(0, h.rotationY, 0);
-    d.scale.set(h.sizeX, h.wallHeight + 2.4, h.sizeZ);
+    d.scale.set(h.sizeX, h.wallHeight, h.sizeZ);
+  });
+  const houseCorniceRef = useInstancedLayout(houses.length, (d, i) => {
+    const h = houses[i];
+    const terraceTop = h.maxCornerY + 0.35;
+    d.position.set(h.x, terraceTop + h.wallHeight + 0.08, h.z);
+    d.rotation.set(0, h.rotationY, 0);
+    d.scale.set(h.sizeX + 0.24, 0.16, h.sizeZ + 0.24);
   });
   const houseRoofsRef = useInstancedLayout(houses.length, (d, i) => {
     const h = houses[i];
-    d.position.set(h.x, h.y + h.wallHeight - 0.04, h.z);
+    const terraceTop = h.maxCornerY + 0.35;
+    d.position.set(h.x, terraceTop + h.wallHeight + 0.16, h.z);
+    d.rotation.set(0, h.rotationY + (h.ridgeTurn ? Math.PI * 0.5 : 0), 0);
+    if (h.ridgeTurn) {
+      d.scale.set(h.sizeZ + 0.2, h.roofHeight, h.sizeX + 0.2);
+    } else {
+      d.scale.set(h.sizeX + 0.2, h.roofHeight, h.sizeZ + 0.2);
+    }
+  });
+  const annexWallRef = useInstancedLayout(annexHouses.length, (d, i) => {
+    const h = annexHouses[i];
+    const terraceTop = h.maxCornerY + 0.35;
+    const aw = h.sizeX * 0.48;
+    const ad = h.sizeZ * 0.42;
+    const ah = h.wallHeight * 0.58;
+    const offX = h.annexOffsetSign * (h.sizeX * 0.24);
+    const offZ = h.sizeZ * 0.28;
+    d.position.set(h.x + offX, terraceTop + ah * 0.5, h.z + offZ);
     d.rotation.set(0, h.rotationY, 0);
-    d.scale.set(h.sizeX, h.roofHeight, h.sizeZ);
+    d.scale.set(aw, ah, ad);
+  });
+  const annexRoofRef = useInstancedLayout(annexHouses.length, (d, i) => {
+    const h = annexHouses[i];
+    const terraceTop = h.maxCornerY + 0.35;
+    const aw = h.sizeX * 0.52;
+    const ad = h.sizeZ * 0.46;
+    const ah = h.wallHeight * 0.58;
+    const offX = h.annexOffsetSign * (h.sizeX * 0.24);
+    const offZ = h.sizeZ * 0.28;
+    d.position.set(h.x + offX, terraceTop + ah + 0.04, h.z + offZ);
+    d.rotation.set(0, h.rotationY, 0);
+    d.scale.set(aw, h.roofHeight * 0.55, ad);
   });
 
-  // Alpha-masked multi-card Mediterranean olive trees & layered cypress spires
+  // Lush alpha-masked olive groves & layered cypress spires (strictly clear of walls & houses!)
   const allTrees = useMemo(() => getSeededTreePlacements(2026), []);
   const olives = useMemo(() => allTrees.filter((t) => t.kind === 'olive'), [allTrees]);
   const cypresses = useMemo(() => allTrees.filter((t) => t.kind === 'cypress'), [allTrees]);
@@ -126,31 +176,49 @@ export function IasosWorld() {
 
   const oliveTrunkRef = useInstancedLayout(oliveCount, (d, i) => {
     const t = olives[i];
-    d.position.set(t.x, t.y + 1.05 * t.scale, t.z);
+    d.position.set(t.x, t.y + 1.15 * t.scale, t.z);
     d.rotation.set(0, t.rotY, 0);
     d.scale.set(t.scale, t.scale, t.scale);
   });
-  // 3 crossed alpha-masked sprig cards per olive canopy -> natural airy Mediterranean crown!
   const oliveCardRef = useInstancedLayout(oliveCount * 3, (d, idx) => {
     const ti = Math.floor(idx / 3);
     const ci = idx % 3;
     const t = olives[ti];
-    d.position.set(t.x, t.y + (2.75 + ci * 0.22) * t.scale, t.z);
-    d.rotation.set(ci === 2 ? -0.35 : 0.15, t.rotY + (ci * Math.PI) / 3, ci === 1 ? 0.22 : -0.1);
-    d.scale.set(3.8 * t.scale, 3.2 * t.scale, 1);
+    d.position.set(t.x, t.y + (3.2 + ci * 0.28) * t.scale, t.z);
+    d.rotation.set(ci === 2 ? -0.35 : 0.14, t.rotY + (ci * Math.PI) / 3, ci === 1 ? 0.22 : -0.1);
+    d.scale.set(5.4 * t.scale, 4.4 * t.scale, 1);
   });
-  // Layered cypress spire (lower + upper tapered cones)
   const cypressLowRef = useInstancedLayout(cypressCount, (d, i) => {
     const t = cypresses[i];
-    d.position.set(t.x, t.y + 2.6 * t.scale, t.z);
+    d.position.set(t.x, t.y + 2.8 * t.scale, t.z);
     d.rotation.set(0, t.rotY, 0);
-    d.scale.set(t.scale * 0.9, t.scale * 1.1, t.scale * 0.9);
+    d.scale.set(t.scale * 0.95, t.scale * 1.15, t.scale * 0.95);
   });
   const cypressHighRef = useInstancedLayout(cypressCount, (d, i) => {
     const t = cypresses[i];
-    d.position.set(t.x, t.y + 4.8 * t.scale, t.z);
+    d.position.set(t.x, t.y + 5.1 * t.scale, t.z);
     d.rotation.set(0, t.rotY + 0.5, 0);
-    d.scale.set(t.scale * 0.62, t.scale * 0.95, t.scale * 0.62);
+    d.scale.set(t.scale * 0.65, t.scale * 1.0, t.scale * 0.65);
+  });
+
+  // Ground clutter: weathered limestone boulders & low Mediterranean maquis scrub bushes
+  const allClutter = useMemo(() => getSeededGroundClutter(3030), []);
+  const boulders = useMemo(() => allClutter.filter((c) => c.kind === 'boulder'), [allClutter]);
+  const scrubs = useMemo(() => allClutter.filter((c) => c.kind === 'scrub'), [allClutter]);
+  const boulderCount = qualityPreset === 'low' ? Math.floor(boulders.length * 0.4) : boulders.length;
+  const scrubCount = qualityPreset === 'low' ? Math.floor(scrubs.length * 0.4) : scrubs.length;
+
+  const boulderRef = useInstancedLayout(boulderCount, (d, i) => {
+    const c = boulders[i];
+    d.position.set(c.x, c.y + c.scaleY * 0.25, c.z);
+    d.rotation.set(c.rotY * 0.2, c.rotY, 0);
+    d.scale.set(c.scaleX, c.scaleY, c.scaleZ);
+  });
+  const scrubRef = useInstancedLayout(scrubCount, (d, i) => {
+    const c = scrubs[i];
+    d.position.set(c.x, c.y + c.scaleY * 0.35, c.z);
+    d.rotation.set(0, c.rotY, 0);
+    d.scale.set(c.scaleX, c.scaleY, c.scaleZ);
   });
 
   const perfAccumRef = useRef({ frames: 0, time: 0 });
@@ -176,7 +244,6 @@ export function IasosWorld() {
     <group name="iasos-world">
       <SceneLighting lightingPreset={lightingPreset} qualityPreset={qualityPreset} />
 
-      {/* Real Copernicus GLO-30 Near Peninsula Terrain with Triplanar Limestone & Biomes */}
       <mesh
         geometry={nearTerrainGeo}
         receiveShadow
@@ -184,25 +251,20 @@ export function IasosWorld() {
         onClick={clickFeature('acropolis-ridge')}
         name="terrain-peninsula-glo30"
       />
-
-      {/* Surrounding Güllük Gulf & Grion / Paşalı Dağı Horizon Ring (same triplanar shader!) */}
       <mesh geometry={distantTerrainGeo} material={triplanarMat} name="terrain-distant-glo30" />
 
-      {/* Depth-aware Aegean Sea shader sampling real GLO-30 heights */}
       <AegeanSea
         qualityPreset={qualityPreset}
         lightingPreset={lightingPreset}
         shorelineMode={shorelineMode}
       />
 
-      {/* Connected evidenced & interpretive terrain-hugging city pathways */}
       <CityPathways kit={kit} />
 
       {showDevOverlay && (
         <gridHelper args={[160, 16, '#38bdf8', '#94a3b8']} position={[0, 4.54, 15]} />
       )}
 
-      {/* P1 HERO: Sculpted Roman Agora */}
       <AgoraComplex
         kit={kit}
         isRoman={isRoman}
@@ -210,8 +272,6 @@ export function IasosWorld() {
         evidenceOverlay={evidenceOverlay}
         onSelect={() => selectFromChild('agora')}
       />
-
-      {/* P1 HERO: Sculpted Bouleuterion (exact E02 Table 1 anchor) */}
       <BouleuterionComplex
         kit={kit}
         isRoman={isRoman}
@@ -220,7 +280,6 @@ export function IasosWorld() {
         showDevOverlay={showDevOverlay}
         onSelect={() => selectFromChild('bouleuterion')}
       />
-
       <SouthAgoraComplex
         kit={kit}
         isRoman={isRoman}
@@ -250,25 +309,35 @@ export function IasosWorld() {
         onSelectFeature={selectFromChild}
       />
 
-      {/* Two-tone domestic houses with shuttered window facades & true pitched terracotta gables */}
+      {/* Terraced hillside Mediterranean domestic dwellings (zero terrain clipping!) */}
       {showD && (
         <group name="feature-housing-terraces" onClick={clickFeature('housing-se')}>
+          <instancedMesh ref={terraceBaseRef} args={[undefined, undefined, houses.length]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')}>
+            <boxGeometry args={[1, 1, 1]} />
+          </instancedMesh>
           <instancedMesh ref={warmWallRef} args={[undefined, undefined, warmHouses.length]} castShadow receiveShadow material={mat(kit.domesticFacadeWarm, 'D')}>
             <boxGeometry args={[1, 1, 1]} />
           </instancedMesh>
           <instancedMesh ref={ochreWallRef} args={[undefined, undefined, ochreHouses.length]} castShadow receiveShadow material={mat(kit.domesticFacadeOchre, 'D')}>
             <boxGeometry args={[1, 1, 1]} />
           </instancedMesh>
+          <instancedMesh ref={houseCorniceRef} args={[undefined, undefined, houses.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+            <boxGeometry args={[1, 1, 1]} />
+          </instancedMesh>
           <instancedMesh ref={houseRoofsRef} args={[houseRoofGeo, undefined, houses.length]} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <instancedMesh ref={annexWallRef} args={[undefined, undefined, annexHouses.length]} castShadow receiveShadow material={mat(kit.plasterWarm, 'D')}>
+            <boxGeometry args={[1, 1, 1]} />
+          </instancedMesh>
+          <instancedMesh ref={annexRoofRef} args={[houseRoofGeo, undefined, annexHouses.length]} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
         </group>
       )}
 
       {showD && (
         <>
-          <mesh position={[92, sampleTerrainHeight(92, 34) + 0.9, 34]} onClick={clickFeature('zeus-precinct')} material={mat(kit.limestoneWall, 'D')}>
+          <mesh position={[252, sampleTerrainHeight(252, 26) + 0.9, 26]} onClick={clickFeature('zeus-precinct')} material={mat(kit.limestoneWall, 'D')}>
             <boxGeometry args={[16, 2.0, 12]} />
           </mesh>
-          <mesh position={[62, sampleTerrainHeight(62, 540) + 0.8, 540]} onClick={clickFeature('demeter-kore')} material={mat(kit.limestoneWall, 'D')}>
+          <mesh position={[165, sampleTerrainHeight(165, 576) + 0.8, 576]} onClick={clickFeature('demeter-kore')} material={mat(kit.limestoneWall, 'D')}>
             <boxGeometry args={[16, 1.8, 14]} />
           </mesh>
         </>
@@ -276,25 +345,31 @@ export function IasosWorld() {
 
       {!isRoman && (
         <group name="feature-phase-late" onClick={clickFeature('phase-late')}>
-          <mesh position={[-76, 7.0, 560]} material={kit.evidenceWire}><boxGeometry args={[10, 14, 10]} /></mesh>
-          <mesh position={[48, 57, 342]} material={kit.evidenceWire}><boxGeometry args={[42, 9, 52]} /></mesh>
-          <mesh position={[-22, 6.2, -180]} material={kit.evidenceWire}><boxGeometry args={[28, 7, 15]} /></mesh>
+          <mesh position={[27, 7.0, 614]} material={kit.evidenceWire}><boxGeometry args={[10, 14, 10]} /></mesh>
+          <mesh position={[113, 55, 291]} material={kit.evidenceWire}><boxGeometry args={[42, 9, 52]} /></mesh>
+          <mesh position={[-72, 6.2, -261]} material={kit.evidenceWire}><boxGeometry args={[28, 7, 15]} /></mesh>
         </group>
       )}
 
-      {/* Alpha-masked Olive sprig canopies & layered Mediterranean Cypress spires */}
+      {/* Lush Mediterranean olive groves, cypress spires, limestone boulders & maquis scrub */}
       <group name="foliage-instanced">
         <instancedMesh ref={oliveTrunkRef} args={[undefined, undefined, oliveCount]} material={kit.foliageTrunk}>
-          <cylinderGeometry args={[0.14, 0.28, 2.1, 6]} />
+          <cylinderGeometry args={[0.16, 0.30, 2.3, 6]} />
         </instancedMesh>
         <instancedMesh ref={oliveCardRef} args={[undefined, undefined, oliveCount * 3]} castShadow={qualityPreset !== 'low'} material={kit.foliageOliveSprite}>
           <planeGeometry args={[1, 1]} />
         </instancedMesh>
         <instancedMesh ref={cypressLowRef} args={[undefined, undefined, cypressCount]} castShadow={qualityPreset !== 'low'} material={kit.foliageCypress}>
-          <coneGeometry args={[1.05, 4.6, 8]} />
+          <coneGeometry args={[1.1, 4.9, 8]} />
         </instancedMesh>
         <instancedMesh ref={cypressHighRef} args={[undefined, undefined, cypressCount]} castShadow={qualityPreset !== 'low'} material={kit.foliageCypress}>
-          <coneGeometry args={[0.85, 4.2, 8]} />
+          <coneGeometry args={[0.88, 4.4, 8]} />
+        </instancedMesh>
+        <instancedMesh ref={boulderRef} args={[undefined, undefined, boulderCount]} castShadow={qualityPreset === 'high'} receiveShadow material={kit.boulderRock}>
+          <dodecahedronGeometry args={[1, 0]} />
+        </instancedMesh>
+        <instancedMesh ref={scrubRef} args={[undefined, undefined, scrubCount]} receiveShadow material={kit.foliageScrub}>
+          <icosahedronGeometry args={[1, 0]} />
         </instancedMesh>
       </group>
     </group>

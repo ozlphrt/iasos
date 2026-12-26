@@ -3,14 +3,10 @@ import nearDemJson from '../../data/site/terrain-near.json';
 import distantDemJson from '../../data/site/terrain-distant.json';
 
 /**
- * Fallback 30 m DEM terrain pipeline for Iasos (~150 CE), powered by official
- * Copernicus DEM GLO-30 (tile N37_00_E027_00, E16) projected to EPSG:32635 (UTM 35N).
- *
- * Per docs/IASOS_TERRAIN_GIS.md §5:
- *   - Raw 30 m DSM captures broad peninsula silhouette, Acropolis ridge, and Güllük Gulf horizon.
- *   - Archaeological civic platforms (Agora, Bouleuterion, South Agora, Mausoleum) are flattened
- *     analytically over noisy DSM pixels until the 2021 photogrammetric survey (E09) is obtained.
- *   - Ocean seabed depths are visual-only shoreline falloff, NOT hydrographic bathymetry.
+ * Hybrid satellite coastline + 30 m DEM terrain pipeline for Iasos (~150 CE):
+ *   - Coastline mask from OpenStreetMap Bing-satellite trace (ODbL, way 4519499 + way 183317012)
+ *   - Interior elevations from Copernicus DEM GLO-30 (E16) projected to EPSG:32635 (UTM 35N)
+ *   - Origin centered at true Agora civic plaza (37.279420°N, 27.584050°E)
  */
 
 interface DemGrid {
@@ -30,8 +26,8 @@ const DISTANT_GRID = distantDemJson as DemGrid;
 export const SEA_LEVEL_Y = 0.0;
 export const AGORA_BASE_Y = 4.5;
 export const BOULEUTERION_BASE_Y = 4.65;
-export const MOSAICS_BASE_Y = 21.2;
-export const THEATRE_ORCHESTRA_Y = 23.0;
+export const MOSAICS_BASE_Y = 23.5;
+export const THEATRE_ORCHESTRA_Y = 30.0;
 export const TERRAIN_MIN_X = NEAR_GRID.minX;
 export const TERRAIN_MAX_X = NEAR_GRID.maxX;
 export const TERRAIN_MIN_Z = NEAR_GRID.minZ;
@@ -61,7 +57,7 @@ function bilinearSample(grid: DemGrid, x: number, z: number): number {
   return h0 * (1 - tz) + h1 * tz;
 }
 
-/** Raw unflattened Copernicus GLO-30 height (EGM2008 metres; visual seabed < 0). */
+/** Raw unflattened height (OSM coastline + GLO-30 EGM2008 metres; visual seabed < 0). */
 export function sampleRawDemHeight(x: number, z: number): number {
   if (
     x >= NEAR_GRID.minX &&
@@ -81,15 +77,15 @@ export function sampleRawDemHeight(x: number, z: number): number {
 export function sampleTerrainHeight(x: number, z: number): number {
   let h = sampleRawDemHeight(x, z);
 
-  // Subtle rock micro-detail ONLY outside architectural pads so 30 m upsampling looks natural
+  // Subtle rock micro-detail ONLY outside architectural pads
   const flatGuard =
     (1 - smoothstep(26, 44, Math.hypot(x, z - 12))) *
-    (1 - smoothstep(24, 38, Math.hypot(x + 6, z - 66)));
+    (1 - smoothstep(24, 38, Math.hypot(x - 15, z - 80)));
   if (h > 0.6) {
-    h += Math.sin(x * 0.08) * Math.cos(z * 0.09) * 0.25 * flatGuard;
+    h += Math.sin(x * 0.08) * Math.cos(z * 0.09) * 0.2 * flatGuard;
   }
 
-  // 1. Agora civic plaza pad (y = 4.5 m)
+  // 1. Agora civic plaza pad (0, 0, y = 4.5 m)
   const agoraFlat =
     (1 - smoothstep(25, 39, Math.abs(x))) *
     (1 - smoothstep(25, 39, Math.abs(z)));
@@ -108,38 +104,39 @@ export function sampleTerrainHeight(x: number, z: number): number {
     (1 - smoothstep(12, 22, Math.abs(z - 37.5)));
   h = h * (1 - boulFlat) + BOULEUTERION_BASE_Y * boulFlat;
 
-  // 4. South Agora precinct pad (y = 4.9 m)
+  // 4. South Agora precinct pad (OSM way 1121374988: 15, 80, y = 4.9 m)
   const southAgoraFlat =
-    (1 - smoothstep(16, 26, Math.abs(x + 6))) *
-    (1 - smoothstep(14, 24, Math.abs(z - 66)));
+    (1 - smoothstep(16, 26, Math.abs(x - 15))) *
+    (1 - smoothstep(14, 24, Math.abs(z - 80)));
   h = h * (1 - southAgoraFlat) + 4.9 * southAgoraFlat;
 
-  // 5. Mainland Mausoleum pad (-60, -180, y = 2.4 m)
+  // 5. Mainland Mausoleum pad (OSM way 1165379133: -112, -261, y = 2.8 m)
   const mausFlat =
-    (1 - smoothstep(22, 34, Math.abs(x + 60))) *
-    (1 - smoothstep(26, 38, Math.abs(z + 180)));
-  h = h * (1 - mausFlat) + 2.4 * mausFlat;
+    (1 - smoothstep(22, 34, Math.abs(x + 112))) *
+    (1 - smoothstep(26, 38, Math.abs(z + 261)));
+  h = h * (1 - mausFlat) + 2.8 * mausFlat;
 
-  // 6. Western Harbour quay apron level (-122, 140)
+  // 6. Western Harbour landward approach apron (behind waterline quay at x=-71, z=110)
   const wQuayFlat =
-    (1 - smoothstep(8, 18, Math.abs(x + 122))) *
-    (1 - smoothstep(26, 38, Math.abs(z - 140)));
-  h = h * (1 - wQuayFlat) + 2.6 * wQuayFlat;
+    (1 - smoothstep(10, 20, Math.abs(x + 50))) *
+    (1 - smoothstep(26, 38, Math.abs(z - 110)));
+  h = h * (1 - wQuayFlat) + 1.18 * wQuayFlat;
 
-  // 7. Eastern Harbour shore apron level (245, 60)
+  // 7. Eastern Harbour landward dry apron (slopes cleanly beneath quay deck at x=+385, z=25)
   const eQuayFlat =
-    (1 - smoothstep(8, 18, Math.abs(x - 245))) *
-    (1 - smoothstep(20, 32, Math.abs(z - 60)));
-  h = h * (1 - eQuayFlat) + 2.4 * eQuayFlat;
+    (1 - smoothstep(14, 28, Math.abs(x - 350))) *
+    (1 - smoothstep(22, 34, Math.abs(z - 25)));
+  const eTarget = x < 368 ? 2.2 : 1.05;
+  h = h * (1 - eQuayFlat) + eTarget * eQuayFlat;
 
-  // 8. House of the Mosaics level terrace pad (34, 160, y = 21.2 m)
+  // 8. House of the Mosaics terrace pad (OSM node 12402043501: 207, 517, y = 23.5 m)
   const mosaicsFlat =
-    (1 - smoothstep(13, 22, Math.abs(x - 34))) *
-    (1 - smoothstep(13, 22, Math.abs(z - 160)));
+    (1 - smoothstep(13, 22, Math.abs(x - 207))) *
+    (1 - smoothstep(13, 22, Math.abs(z - 517)));
   h = h * (1 - mosaicsFlat) + MOSAICS_BASE_Y * mosaicsFlat;
 
-  // 9. Theatre orchestra level terrace pad (192, 280, y = 23.0 m) while cavea rises westward
-  const theatreDist = Math.hypot(x - 192, z - 280);
+  // 9. Theatre orchestra terrace pad (OSM way 361123361: 201, 150, y = 30.0 m)
+  const theatreDist = Math.hypot(x - 201, z - 150);
   const theatreFlat = 1 - smoothstep(10, 18, theatreDist);
   h = h * (1 - theatreFlat) + THEATRE_ORCHESTRA_Y * theatreFlat;
 
@@ -160,35 +157,35 @@ export function isAboveSeaLevel(x: number, z: number, margin = 0.35): boolean {
 }
 
 export function inferDistrictAt(x: number, z: number): string {
-  if (z < -105) return 'Mainland Approach';
+  if (z < -120) return 'Mainland Approach';
   if (Math.abs(x) <= 34 && z >= -42 && z <= 49) return 'Civic Centre';
-  if (Math.abs(x + 6) <= 24 && z > 49 && z <= 84) return 'Civic Centre';
-  if (x > 95 && z >= 200 && z <= 350) return 'Theatre Slope';
-  if (x < -80 && z >= 40 && z <= 420) return 'Western Harbour';
-  if (x > 165 && z >= -20 && z <= 220) return 'Eastern Harbour';
-  if (z >= 250 && Math.hypot(x - 48, z - 342) < 90) return 'Acropolis';
-  if (z > 390) return 'Southern Quarter';
-  if (x > 90 && z > 300) return 'Eastern Terraces';
+  if (Math.abs(x - 15) <= 26 && z > 49 && z <= 102) return 'Civic Centre';
+  if (Math.hypot(x - 201, z - 150) < 52) return 'Theatre Slope';
+  if (Math.hypot(x - 148, z - 284) < 85) return 'Acropolis';
+  if (x < -10 && z >= 40 && z <= 610) return 'Western Harbour';
+  if (x > 265 && z >= -40 && z <= 220) return 'Eastern Harbour';
+  if (z > 470) return 'Southern Quarter';
+  if (x > 220 && z > 190) return 'Eastern Terraces';
   return 'Iasos Peninsula';
 }
 
 function colorForElevation(y: number, x: number, z: number, target: THREE.Color) {
   if (y < -1.5) {
-    target.setRGB(0.11, 0.25, 0.29); // deep Aegean seabed tint
+    target.setRGB(0.11, 0.25, 0.29);
   } else if (y < 0.25) {
-    target.setRGB(0.56, 0.52, 0.41); // submerged coastal sand
+    target.setRGB(0.56, 0.52, 0.41);
   } else if (y < 2.6) {
-    target.setRGB(0.68, 0.61, 0.47); // pale warm shingle / shore
+    target.setRGB(0.68, 0.61, 0.47);
   } else if (y < 16) {
     const t = (y - 2.6) / 13.4;
-    target.setRGB(0.58 - t * 0.05, 0.55 - t * 0.05, 0.39 - t * 0.02); // Mediterranean earth & scrub
+    target.setRGB(0.58 - t * 0.05, 0.55 - t * 0.05, 0.39 - t * 0.02);
   } else if (y < 36) {
     const t = (y - 16) / 20;
-    target.setRGB(0.52 + t * 0.06, 0.49 + t * 0.05, 0.37 + t * 0.06); // olive-grey hillside
+    target.setRGB(0.52 + t * 0.06, 0.49 + t * 0.05, 0.37 + t * 0.06);
   } else if (y < 85) {
-    target.setRGB(0.62, 0.58, 0.51); // sun-bleached limestone acropolis ridge
+    target.setRGB(0.62, 0.58, 0.51);
   } else {
-    target.setRGB(0.54, 0.53, 0.46); // distant Grion / Paşalı Dağı hills
+    target.setRGB(0.54, 0.53, 0.46);
   }
 
   const n = Math.sin(x * 0.09) * Math.cos(z * 0.11) * 0.022;
@@ -197,23 +194,23 @@ function colorForElevation(y: number, x: number, z: number, target: THREE.Color)
   target.b = Math.max(0, Math.min(1, target.b + n));
 }
 
-/** High-detail near peninsula mesh from GLO-30 + analytic civic pads. */
 export function buildPeninsulaTerrainGeometry(
-  segX = 140,
-  segZ = 170
+  segX = 210,
+  segZ = 255
 ): THREE.BufferGeometry {
   const width = TERRAIN_MAX_X - TERRAIN_MIN_X;
   const depth = TERRAIN_MAX_Z - TERRAIN_MIN_Z;
   const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
   geo.rotateX(-Math.PI / 2);
 
+  const centerX = (TERRAIN_MIN_X + TERRAIN_MAX_X) / 2;
   const centerZ = (TERRAIN_MIN_Z + TERRAIN_MAX_Z) / 2;
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
   const c = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
+    const x = pos.getX(i) + centerX;
     const z = pos.getZ(i) + centerZ;
     const y = sampleTerrainHeight(x, z);
     pos.setXYZ(i, x, y, z);
@@ -228,7 +225,6 @@ export function buildPeninsulaTerrainGeometry(
   return geo;
 }
 
-/** Distant Güllük Gulf & Grion / Paşalı Dağı horizon ring (depressed inside near box to prevent z-fighting). */
 export function buildDistantTerrainGeometry(): THREE.BufferGeometry {
   const width = DISTANT_GRID.maxX - DISTANT_GRID.minX;
   const depth = DISTANT_GRID.maxZ - DISTANT_GRID.minZ;
@@ -279,7 +275,6 @@ export interface ElevationSample {
   y: number;
 }
 
-/** Samples a terrain elevation cross-section between two local metric points. */
 export function sampleElevationProfile(
   x1: number,
   z1: number,

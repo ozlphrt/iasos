@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
+import { createShedRoofGeometry } from './architecturalGeometries.ts';
 import { MOSAICS_BASE_Y } from './terrain.ts';
 
 /**
@@ -11,13 +12,15 @@ import { MOSAICS_BASE_Y } from './terrain.ts';
  *   - 13 × 12 m peristyle courtyard centered at (34, 21.2, 160)
  *   - 2.0 m wide north entry doorway at (34, 149) for clean first-person walkthrough
  *   - Original procedurally synthesized geometric tesserae mosaic floor (NO copied photos)
+ *   - Visual Overhaul Pass 2: 4 true inward-sloping terracotta shed roofs draining into impluvium,
+ *     column bases/capitals, strictly vertically stacked domestic facades (zero z-fighting).
  */
 export const MOSAICS_HOUSE_METRICS = {
-  cx: 34,
-  cz: 160,
-  baseY: MOSAICS_BASE_Y, // 21.2 m
+  cx: 207,
+  cz: 517,
+  baseY: MOSAICS_BASE_Y, // 23.5 m
   outerHalfX: 10.5, // 21 m wide
-  outerHalfZ: 11.0, // 22 m deep (north wall at z = 149, south wall at z = 171)
+  outerHalfZ: 11.0, // 22 m deep
   peristyleW: 13.0,
   peristyleD: 12.0,
   doorWidth: 2.0,
@@ -26,14 +29,13 @@ export const MOSAICS_HOUSE_METRICS = {
 export function getMosaicsHouseColliders(layer: HistoricalLayer): BoxCollider[] {
   const m = MOSAICS_HOUSE_METRICS;
   const maxH = layer === 'evidence_now' ? 1.4 : 4.2;
-  const northZ = m.cz - m.outerHalfZ; // 149
-  const southZ = m.cz + m.outerHalfZ; // 171
-  const westX = m.cx - m.outerHalfX; // 23.5
-  const eastX = m.cx + m.outerHalfX; // 44.5
-  const halfDoor = m.doorWidth / 2; // 1.0
+  const northZ = m.cz - m.outerHalfZ;
+  const southZ = m.cz + m.outerHalfZ;
+  const westX = m.cx - m.outerHalfX;
+  const eastX = m.cx + m.outerHalfX;
+  const halfDoor = m.doorWidth / 2;
 
   return [
-    // North outer wall split cleanly around the 2.0 m entry doorway at x = 34
     {
       id: 'mosaics-wall-nw',
       kind: 'box',
@@ -58,7 +60,6 @@ export function getMosaicsHouseColliders(layer: HistoricalLayer): BoxCollider[] 
       blocksMovement: true,
       featureId: 'mosaics-house',
     },
-    // West, East, South outer walls
     {
       id: 'mosaics-wall-w',
       kind: 'box',
@@ -119,6 +120,15 @@ export function MosaicsHouseComplex({
   const m = MOSAICS_HOUSE_METRICS;
   const showD = !isStrict && isRoman;
 
+  const roofNSGeo = useMemo(() => createShedRoofGeometry(22.2, 6.2, 1.35, 0.12), []);
+  const roofEWGeo = useMemo(() => createShedRoofGeometry(10.8, 5.8, 1.35, 0.12), []);
+  useEffect(() => {
+    return () => {
+      roofNSGeo.dispose();
+      roofEWGeo.dispose();
+    };
+  }, [roofNSGeo, roofEWGeo]);
+
   const periCols = useMemo(() => {
     const out: Array<[number, number]> = [];
     const hx = m.peristyleW / 2 - 1.2;
@@ -153,7 +163,7 @@ export function MosaicsHouseComplex({
         <boxGeometry args={[21.0, 0.24, 22.0]} />
       </mesh>
 
-      {/* 13 × 12 m peristyle original procedural geometric mosaic floor (4 cm clear above floor) */}
+      {/* 13 × 12 m peristyle original procedural geometric mosaic floor (+0.20) */}
       <mesh
         position={[0, 0.2, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -172,7 +182,7 @@ export function MosaicsHouseComplex({
         <meshStandardMaterial color="#2a6e7c" roughness={0.18} metalness={0.08} />
       </mesh>
 
-      {/* Surviving lower wall plinths (W/E trimmed cleanly between N/S inner faces) */}
+      {/* Surviving lower wall plinths (y = +0.16 .. +1.56, W/E trimmed cleanly between N/S inner faces) */}
       <mesh position={[-5.75, 0.86, -m.outerHalfZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
         <boxGeometry args={[9.5, 1.4, 0.65]} />
       </mesh>
@@ -180,65 +190,59 @@ export function MosaicsHouseComplex({
         <boxGeometry args={[9.5, 1.4, 0.65]} />
       </mesh>
       <mesh position={[-m.outerHalfX, 0.86, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[0.65, 1.4, 20.7]} />
+        <boxGeometry args={[0.65, 1.4, 21.35]} />
       </mesh>
       <mesh position={[m.outerHalfX, 0.86, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[0.65, 1.4, 20.7]} />
+        <boxGeometry args={[0.65, 1.4, 21.35]} />
       </mesh>
       <mesh position={[0, 0.86, m.outerHalfZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[21, 1.4, 0.65]} />
+        <boxGeometry args={[21.65, 1.4, 0.65]} />
       </mesh>
 
-      {/* Peristyle domestic columns */}
+      {/* Peristyle domestic columns with bases & capitals */}
       {isRoman &&
         periCols.map(([px, pz], idx) => (
-          <mesh
-            key={`mp-col-${idx}`}
-            position={[px, 1.85, pz]}
-            castShadow
-            receiveShadow
-            material={mat(kit.limestoneTrim, 'C')}
-          >
-            <cylinderGeometry args={[0.19, 0.22, 3.4, 12]} />
-          </mesh>
+          <group key={`mp-col-${idx}`} position={[px, 0.2, pz]}>
+            <mesh position={[0, 0.09, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+              <boxGeometry args={[0.58, 0.18, 0.58]} />
+            </mesh>
+            <mesh position={[0, 1.84, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+              <cylinderGeometry args={[0.18, 0.21, 3.3, 12]} />
+            </mesh>
+            <mesh position={[0, 3.57, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+              <boxGeometry args={[0.56, 0.16, 0.56]} />
+            </mesh>
+          </group>
         ))}
 
-      {/* Upper plastered walls & inward-sloping terracotta roofs (D - hidden in Strict & Evidence modes) */}
+      {/* Upper domestic facade walls (y = +1.56 .. +3.96) & 4 sloped shed terracotta roofs */}
       {showD && (
         <group>
-          <mesh position={[-5.75, 2.6, -m.outerHalfZ]} castShadow material={mat(kit.plasterWarm, 'D')}>
+          <mesh position={[-5.75, 2.76, -m.outerHalfZ]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
             <boxGeometry args={[9.5, 2.4, 0.58]} />
           </mesh>
-          <mesh position={[5.75, 2.6, -m.outerHalfZ]} castShadow material={mat(kit.plasterWarm, 'D')}>
+          <mesh position={[5.75, 2.76, -m.outerHalfZ]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
             <boxGeometry args={[9.5, 2.4, 0.58]} />
           </mesh>
           {/* Molded entry lintel above 2.0 m north doorway */}
-          <mesh position={[0, 2.95, -m.outerHalfZ]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-            <boxGeometry args={[2.5, 1.7, 0.68]} />
+          <mesh position={[0, 3.22, -m.outerHalfZ]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+            <boxGeometry args={[2.5, 1.48, 0.68]} />
           </mesh>
-          <mesh position={[-m.outerHalfX, 2.76, 0]} castShadow material={mat(kit.plasterOchre, 'D')}>
-            <boxGeometry args={[0.58, 2.4, 20.7]} />
+          <mesh position={[-m.outerHalfX, 2.76, 0]} castShadow material={mat(kit.domesticFacadeOchre, 'D')}>
+            <boxGeometry args={[0.58, 2.4, 21.35]} />
           </mesh>
-          <mesh position={[m.outerHalfX, 2.76, 0]} castShadow material={mat(kit.plasterOchre, 'D')}>
-            <boxGeometry args={[0.58, 2.4, 20.7]} />
+          <mesh position={[m.outerHalfX, 2.76, 0]} castShadow material={mat(kit.domesticFacadeOchre, 'D')}>
+            <boxGeometry args={[0.58, 2.4, 21.35]} />
           </mesh>
-          <mesh position={[0, 2.76, m.outerHalfZ]} castShadow material={mat(kit.plasterWarm, 'D')}>
-            <boxGeometry args={[21, 2.4, 0.58]} />
+          <mesh position={[0, 2.76, m.outerHalfZ]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
+            <boxGeometry args={[21.65, 2.4, 0.58]} />
           </mesh>
 
-          {/* Inward-sloping courtyard portico eaves (W/E trimmed between N/S) */}
-          <mesh position={[0, 4.0, -8.5]} castShadow material={mat(kit.terracottaRoof, 'D')}>
-            <boxGeometry args={[21.8, 0.35, 5.8]} />
-          </mesh>
-          <mesh position={[0, 4.0, 8.5]} castShadow material={mat(kit.terracottaRoof, 'D')}>
-            <boxGeometry args={[21.8, 0.35, 5.8]} />
-          </mesh>
-          <mesh position={[-8.2, 4.0, 0]} castShadow material={mat(kit.terracottaRoof, 'D')}>
-            <boxGeometry args={[5.4, 0.35, 11.2]} />
-          </mesh>
-          <mesh position={[8.2, 4.0, 0]} castShadow material={mat(kit.terracottaRoof, 'D')}>
-            <boxGeometry args={[5.4, 0.35, 11.2]} />
-          </mesh>
+          {/* 4 true inward-sloping terracotta shed roofs draining toward the impluvium */}
+          <mesh position={[0, 3.98, -8.5]} geometry={roofNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[0, 3.98, 8.5]} rotation={[0, Math.PI, 0]} geometry={roofNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[-8.2, 3.98, 0]} rotation={[0, Math.PI / 2, 0]} geometry={roofEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[8.2, 3.98, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={roofEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
         </group>
       )}
     </group>

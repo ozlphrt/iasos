@@ -49,9 +49,9 @@ describe('Dataset integrity & provenance gates (DATA-01..07, SEC-01)', () => {
     const bundle = loadBundle();
     expect(bundle.spatialRef.status).toBe('calibrated_fallback');
     expect(bundle.spatialRef.projectedCrs).toContain('EPSG:32635');
-    expect(bundle.spatialRef.originEasting).toBeCloseTo(551877.56, 2);
-    expect(bundle.spatialRef.originNorthing).toBeCloseTo(4126083.8, 2);
-    expect(bundle.spatialRef.originElevation).toBeCloseTo(5.44, 2);
+    expect(bundle.spatialRef.originEasting).toBeCloseTo(551775.94, 2);
+    expect(bundle.spatialRef.originNorthing).toBeCloseTo(4126029.91, 2);
+    expect(bundle.spatialRef.originElevation).toBeCloseTo(3.47, 2);
     expect(bundle.spatialRef.sourceResolutionMeters).toBe(30);
     // Horizontal RMSE remains explicit null until independent survey checkpoints exist
     expect(bundle.spatialRef.horizontalRmseMeters).toBeNull();

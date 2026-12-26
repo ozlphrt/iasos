@@ -1,37 +1,45 @@
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
+import {
+  createAmphoraGeometry,
+  createBillowingSailGeometry,
+  createPedimentTriangleGeometry,
+  createPitchedGableRoofGeometry,
+  createRomanShipHullGeometry,
+  createTerrainConformingWallGeometry,
+} from './architecturalGeometries.ts';
 import { PENINSULA_WALL_SEGMENTS } from './cityBlockouts.ts';
 import { sampleTerrainHeight } from './terrain.ts';
 
 export function getEastGateColliders(layer: HistoricalLayer): BoxCollider[] {
-  const baseY = sampleTerrainHeight(205, 34);
+  const baseY = sampleTerrainHeight(286, 20);
   const maxH = layer === 'evidence_now' ? 1.8 : 7.5;
   return [
-    // Flanking East Gate towers leaving clear 12 m wide roadway through z = 34
     {
       id: 'east-gate-tower-n',
       kind: 'box',
-      minX: 202.2,
-      maxX: 207.8,
+      minX: 283.2,
+      maxX: 288.8,
       minY: baseY - 2,
       maxY: baseY + maxH,
-      minZ: 21.8,
-      maxZ: 27.6,
+      minZ: 7.8,
+      maxZ: 13.6,
       blocksMovement: true,
       featureId: 'east-gate',
     },
     {
       id: 'east-gate-tower-s',
       kind: 'box',
-      minX: 202.2,
-      maxX: 207.8,
+      minX: 283.2,
+      maxX: 288.8,
       minY: baseY - 2,
       maxY: baseY + maxH,
-      minZ: 40.4,
-      maxZ: 46.2,
+      minZ: 26.4,
+      maxZ: 32.2,
       blocksMovement: true,
       featureId: 'east-gate',
     },
@@ -46,10 +54,31 @@ interface Props {
   onSelectFeature: (id: string) => void;
 }
 
+const BASTION_VERTICES: Array<[number, number]> = [
+  [80, -100],
+  [230, -90],
+  [328, -55],
+  [356, 80],
+  [384, 180],
+  [376, 300],
+  [336, 410],
+  [280, 520],
+  [242, 625],
+  [175, 650],
+  [118, 605],
+  [98, 520],
+  [56, 440],
+  [22, 360],
+  [-12, 270],
+  [-36, 180],
+  [-42, 90],
+  [-48, -50],
+];
+
 /**
- * Peninsula city walls (no medieval kastron), East Gate flanking towers,
- * Western/Eastern harbours (NO 12th–13th c. Byzantine tower in 150 CE),
- * Mainland Roman Mausoleum (funerary, conditional 2nd c. CE), and northern aqueduct fragment.
+ * Terrain-conforming pale Carian limestone city walls with parapet & 8 pitched-roof bastion towers,
+ * East Gate flanking towers, waterfront harbour quays seated directly on the smoothed 0.0 m waterline,
+ * sculpted Roman oneraria merchant ships, pitched-roof Mainland Mausoleum, and northern aqueduct fragment.
  */
 export function FortificationsAndHarbours({
   kit,
@@ -66,144 +95,258 @@ export function FortificationsAndHarbours({
     onSelectFeature(id);
   };
 
+  // Terrain-conforming ashlar fortification wall ribbons (never sink below terrain, never float!)
+  const wallGeos = useMemo(
+    () =>
+      PENINSULA_WALL_SEGMENTS.map((seg) => ({
+        id: seg.id,
+        geo: createTerrainConformingWallGeometry(
+          seg.x1,
+          seg.z1,
+          seg.x2,
+          seg.z2,
+          seg.height,
+          2.5,
+          sampleTerrainHeight,
+          6
+        ),
+      })),
+    []
+  );
+
+  const bastionRoofGeo = useMemo(() => createPitchedGableRoofGeometry(5.6, 5.6, 1.5, 0.35), []);
+  const warehouseRoofGeo = useMemo(() => createPitchedGableRoofGeometry(9.2, 22.0, 2.1, 0.45), []);
+  const shipHullGeo = useMemo(() => createRomanShipHullGeometry(), []);
+  const sailGeo = useMemo(() => createBillowingSailGeometry(5.4, 3.5), []);
+  const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
+  const mausRoofGeo = useMemo(() => createPitchedGableRoofGeometry(10.6, 7.6, 2.2, 0.4), []);
+  const mausPedGeo = useMemo(() => createPedimentTriangleGeometry(10.2, 2.1, 0.5), []);
+
+  useEffect(() => {
+    return () => {
+      wallGeos.forEach((w) => w.geo.dispose());
+      bastionRoofGeo.dispose();
+      warehouseRoofGeo.dispose();
+      shipHullGeo.dispose();
+      sailGeo.dispose();
+      amphoraGeo.dispose();
+      mausRoofGeo.dispose();
+      mausPedGeo.dispose();
+    };
+  }, [
+    wallGeos,
+    bastionRoofGeo,
+    warehouseRoofGeo,
+    shipHullGeo,
+    sailGeo,
+    amphoraGeo,
+    mausRoofGeo,
+    mausPedGeo,
+  ]);
+
   return (
     <group name="fortifications-and-harbours">
-      {/* Peninsula City Walls & Bastion Towers (Roman/Hellenistic phase, no medieval castle) */}
+      {/* Peninsula City Walls & 8 Pitched-Roof Bastion Towers (Roman/Hellenistic phase, no medieval kastron) */}
       {isRoman && (
         <group name="feature-walls" onClick={select('walls-peninsula')}>
-          {PENINSULA_WALL_SEGMENTS.map((seg) => {
-            const dx = seg.x2 - seg.x1;
-            const dz = seg.z2 - seg.z1;
-            const len = Math.hypot(dx, dz);
-            const mx = (seg.x1 + seg.x2) / 2;
-            const mz = (seg.z1 + seg.z2) / 2;
-            const my = sampleTerrainHeight(mx, mz);
-            const angle = Math.atan2(dx, dz);
+          {wallGeos.map((w) => (
+            <mesh
+              key={w.id}
+              geometry={w.geo}
+              castShadow
+              receiveShadow
+              material={mat(kit.limestoneWall, 'C')}
+            />
+          ))}
+
+          {/* Bastion towers at all 8 major wall vertices, anchored deeply into slope */}
+          {BASTION_VERTICES.map(([tx, tz], idx) => {
+            const ty = sampleTerrainHeight(tx, tz);
+            const towerTop = ty + 6.4;
+            const towerBot = ty - 4.5;
+            const towerH = towerTop - towerBot;
             return (
-              <mesh
-                key={seg.id}
-                position={[mx, my + seg.height / 2 - 1.6, mz]}
-                rotation={[0, angle, 0]}
-                castShadow
-                receiveShadow
-                material={mat(kit.limestoneDark, 'C')}
-              >
-                <boxGeometry args={[1.9, seg.height + 3.2, len]} />
-              </mesh>
+              <group key={`bastion-${idx}`} position={[tx, 0, tz]}>
+                <mesh
+                  position={[0, (towerTop + towerBot) * 0.5, 0]}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneWall, 'C')}
+                >
+                  <boxGeometry args={[5.4, towerH, 5.4]} />
+                </mesh>
+                <mesh
+                  position={[0, towerTop + 0.14, 0]}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneTrim, 'C')}
+                >
+                  <boxGeometry args={[5.9, 0.28, 5.9]} />
+                </mesh>
+                <mesh
+                  position={[0, towerTop + 0.28, 0]}
+                  geometry={bastionRoofGeo}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.terracottaRoof, 'D')}
+                />
+              </group>
             );
           })}
 
-          {/* Representative corner bastion towers */}
-          {[
-            [148, -8],
-            [235, 165],
-            [220, 330],
-            [-102, 170],
-            [-76, 22],
-          ].map(([tx, tz], idx) => (
-            <mesh
-              key={`bastion-${idx}`}
-              position={[tx, sampleTerrainHeight(tx, tz) + 2.2, tz]}
-              castShadow
-              receiveShadow
-              material={mat(kit.limestoneDark, 'C')}
-            >
-              <boxGeometry args={[5.2, 6.2, 5.2]} />
-            </mesh>
-          ))}
-
-          {/* East Gate flanking towers (clear 12 m wide Roman roadway between them) */}
+          {/* East Gate flanking towers (clear 12 m wide Roman roadway at z=20) */}
           <group onClick={select('east-gate')}>
-            <mesh
-              position={[205, sampleTerrainHeight(205, 24.7) + 2.8, 24.7]}
-              castShadow
-              receiveShadow
-              material={mat(kit.limestoneWall, 'C')}
-            >
-              <boxGeometry args={[5.4, 7.2, 5.4]} />
-            </mesh>
-            <mesh
-              position={[205, sampleTerrainHeight(205, 43.3) + 2.8, 43.3]}
-              castShadow
-              receiveShadow
-              material={mat(kit.limestoneWall, 'C')}
-            >
-              <boxGeometry args={[5.4, 7.2, 5.4]} />
-            </mesh>
+            {[10.7, 29.3].map((gz, gi) => {
+              const ty = sampleTerrainHeight(286, gz);
+              const top = ty + 7.0;
+              const bot = ty - 4.5;
+              return (
+                <group key={`eg-${gi}`} position={[286, 0, gz]}>
+                  <mesh
+                    position={[0, (top + bot) * 0.5, 0]}
+                    castShadow
+                    receiveShadow
+                    material={mat(kit.limestoneWall, 'C')}
+                  >
+                    <boxGeometry args={[5.6, top - bot, 5.6]} />
+                  </mesh>
+                  <mesh
+                    position={[0, top + 0.16, 0]}
+                    castShadow
+                    material={mat(kit.limestoneTrim, 'C')}
+                  >
+                    <boxGeometry args={[6.1, 0.32, 6.1]} />
+                  </mesh>
+                  <mesh
+                    position={[0, top + 0.32, 0]}
+                    geometry={bastionRoofGeo}
+                    castShadow
+                    material={mat(kit.terracottaRoof, 'D')}
+                  />
+                </group>
+              );
+            })}
           </group>
         </group>
       )}
 
-      {/* Western Harbour: 55 m early-phase breakwater (E11), quay, bollards & analogical boats (NO Byzantine tower!) */}
+      {/* Western Harbour: OSM-verified breakwater (54, 615), waterline quay at x=-71, warehouse & ships */}
       <group name="feature-harbour-west" onClick={select('harbour-west')}>
-        <mesh position={[-52, 0.5, 560]} rotation={[0, -0.1, 0]} castShadow receiveShadow material={mat(kit.quayStone, 'B')}>
-          <boxGeometry args={[55, 2.4, 6.4]} />
+        <mesh position={[54, 0.35, 615]} rotation={[0, -0.1, 0]} castShadow receiveShadow material={mat(kit.quayStone, 'B')}>
+          <boxGeometry args={[43, 4.2, 6.2]} />
         </mesh>
-        <mesh position={[-126, 1.35, 140]} receiveShadow material={mat(kit.quayStone, 'C')}>
-          <boxGeometry args={[12, 2.8, 66]} />
+
+        {/* Waterfront quay seated on exact OSM 0.0 m shoreline (x=-67 -> quay spans [-78, -64], top +1.35 m) */}
+        <mesh position={[-71, -0.925, 110]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
+          <boxGeometry args={[14, 4.55, 68]} />
         </mesh>
-        {/* Stone mooring bollards along quay */}
+        <mesh position={[-77.8, 1.46, 110]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+          <boxGeometry args={[0.7, 0.22, 68.2]} />
+        </mesh>
+        {[0, 1, 2].map((s) => (
+          <mesh key={`wstep-${s}`} position={[-78.5 - s * 0.65, 0.85 - s * 0.42, 98]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[0.75, 0.36, 5.2]} />
+          </mesh>
+        ))}
+
         {isRoman &&
-          [-24, -12, 0, 12, 24].map((dz) => (
-            <mesh key={`bol-${dz}`} position={[-131, 2.95, 140 + dz]} material={kit.limestoneDark}>
-              <cylinderGeometry args={[0.25, 0.3, 0.7, 8]} />
+          [-26, -13, 0, 13, 26].map((dz) => (
+            <mesh key={`bol-${dz}`} position={[-76.8, 1.72, 110 + dz]} castShadow material={kit.limestoneDark}>
+              <cylinderGeometry args={[0.26, 0.32, 0.72, 10]} />
             </mesh>
           ))}
-        {/* Modest Roman coastal merchant vessels (D - analogical, hidden in Strict & Evidence modes) */}
+        {showD && (
+          <group name="west-harbour-dressing">
+            {[
+              [-67.5, 1.35, 91],
+              [-67.2, 1.35, 91.6],
+              [-68.0, 1.35, 91.5],
+              [-67.8, 1.35, 126],
+              [-67.2, 1.35, 126.7],
+            ].map(([ax, ay, az], i) => (
+              <mesh key={`wamp-${i}`} position={[ax, ay, az]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
+            ))}
+            <group position={[-52, 1.18, 110]}>
+              <mesh position={[0, 1.6, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                <boxGeometry args={[8.8, 4.4, 21.4]} />
+              </mesh>
+              <mesh position={[0, 3.82, 0]} geometry={warehouseRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+              {[-6, 0, 6].map((dz) => (
+                <mesh key={`whd-${dz}`} position={[-4.42, 1.15, dz]} material={kit.darkRecess}>
+                  <boxGeometry args={[0.08, 2.3, 2.4]} />
+                </mesh>
+              ))}
+            </group>
+          </group>
+        )}
+
+        {/* Sculpted Roman oneraria merchant vessels floating cleanly in deep Western Harbour bay water */}
         {showD &&
           [
-            { x: -158, z: 195, rot: 0.35 },
-            { x: -172, z: 265, rot: -0.2 },
+            { x: -118, z: 220, rot: 0.32 },
+            { x: -110, z: 320, rot: -0.24 },
           ].map((b, i) => (
-            <group key={`boat-${i}`} position={[b.x, 0.35, b.z]} rotation={[0, b.rot, 0]}>
-              <mesh castShadow material={kit.timberDark}>
-                <boxGeometry args={[4.2, 1.1, 11.5]} />
+            <group key={`ship-${i}`} position={[b.x, 0.08, b.z]} rotation={[0, b.rot, 0]}>
+              <mesh geometry={shipHullGeo} castShadow receiveShadow material={kit.timberDark} />
+              <mesh position={[0, 3.8, 0.2]} castShadow material={kit.timberDark}>
+                <cylinderGeometry args={[0.12, 0.17, 6.8, 10]} />
               </mesh>
-              <mesh position={[0, 3.2, 0]} material={kit.timberDark}>
-                <cylinderGeometry args={[0.12, 0.16, 6.2, 8]} />
+              <mesh position={[0, 6.0, 0.2]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.timberDark}>
+                <cylinderGeometry args={[0.07, 0.08, 6.0, 8]} />
               </mesh>
-              <mesh position={[0, 3.8, 0.4]} rotation={[0, Math.PI / 2, 0]} material={kit.linenCanopy}>
-                <boxGeometry args={[0.1, 2.8, 4.4]} />
+              <mesh position={[0, 4.25, 0.35]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
+              <mesh position={[1.4, 0.6, -5.2]} rotation={[0.45, 0, -0.2]} material={kit.timberDark}>
+                <boxGeometry args={[0.14, 2.6, 0.45]} />
               </mesh>
             </group>
           ))}
       </group>
 
-      {/* Eastern Harbour: natural anchorage landing apron (no fabricated breakwaters per E11) */}
+      {/* Eastern Harbour: waterline quay seated at x=+385, z=25 (zero z-fighting; no breakwaters per E11) */}
       <group name="feature-harbour-east" onClick={select('harbour-east')}>
-        <mesh position={[252, 1.2, 60]} receiveShadow material={mat(kit.quayStone, 'C')}>
-          <boxGeometry args={[11, 2.4, 52]} />
+        <mesh position={[385, -0.925, 25]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
+          <boxGeometry args={[14, 4.55, 56]} />
         </mesh>
-      </group>
-
-      {/* Mainland Roman Mausoleum (~40 × 48 m court + ~10 × 7 m funerary temple podium, conditional 2nd c. CE) */}
-      {isRoman && (
-        <group name="feature-mausoleum" position={[-60, 2.4, -180]} onClick={select('mausoleum-fish-market')}>
-          <mesh position={[0, 0.05, 0]} receiveShadow material={mat(kit.stoneRoad, 'C')}>
-            <boxGeometry args={[40, 0.8, 48]} />
-          </mesh>
-          {/* Low court enclosure wall */}
-          <mesh position={[0, 1.1, -23.6]} material={mat(kit.limestoneDark, 'C')}>
-            <boxGeometry args={[40, 1.8, 0.8]} />
-          </mesh>
-          <mesh position={[-19.6, 1.1, 0.4]} material={mat(kit.limestoneDark, 'C')}>
-            <boxGeometry args={[0.8, 1.8, 46.4]} />
-          </mesh>
-          <mesh position={[19.6, 1.1, 0.4]} material={mat(kit.limestoneDark, 'C')}>
-            <boxGeometry args={[0.8, 1.8, 46.4]} />
-          </mesh>
-          {/* Funerary temple-form tomb podium (NOT a fish market!) */}
-          <mesh position={[0, 2.2, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <boxGeometry args={[10, 4.4, 7]} />
-          </mesh>
-          {[-3.2, -1.1, 1.1, 3.2].map((cx, i) => (
-            <mesh key={`mt-${i}`} position={[cx, 5.4, 2.6]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-              <cylinderGeometry args={[0.24, 0.28, 2.4, 12]} />
+        <mesh position={[391.8, 1.46, 25]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+          <boxGeometry args={[0.7, 0.22, 56.2]} />
+        </mesh>
+        {isRoman &&
+          [-20, -10, 0, 10, 20].map((dz) => (
+            <mesh key={`ebol-${dz}`} position={[390.6, 1.72, 25 + dz]} castShadow material={kit.limestoneDark}>
+              <cylinderGeometry args={[0.25, 0.3, 0.7, 10]} />
             </mesh>
           ))}
-          <mesh position={[0, 7.2, 0]} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')}>
-            <coneGeometry args={[7.4, 2.2, 4]} />
+      </group>
+
+      {/* Mainland Roman Mausoleum (OSM way 1165379133: -112, -261) */}
+      {isRoman && (
+        <group name="feature-mausoleum" position={[-112, 2.8, -261]} onClick={select('mausoleum-fish-market')}>
+          <mesh position={[0, -0.04, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
+            <boxGeometry args={[40, 0.4, 48]} />
           </mesh>
+          <mesh position={[0, 1.06, -23.6]} castShadow material={mat(kit.limestoneWall, 'C')}>
+            <boxGeometry args={[40, 1.8, 0.8]} />
+          </mesh>
+          <mesh position={[-19.6, 1.06, 0.4]} castShadow material={mat(kit.limestoneWall, 'C')}>
+            <boxGeometry args={[0.8, 1.8, 46.4]} />
+          </mesh>
+          <mesh position={[19.6, 1.06, 0.4]} castShadow material={mat(kit.limestoneWall, 'C')}>
+            <boxGeometry args={[0.8, 1.8, 46.4]} />
+          </mesh>
+          <mesh position={[0, 2.36, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <boxGeometry args={[10, 4.4, 7]} />
+          </mesh>
+          <mesh position={[0, 4.66, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[10.5, 0.24, 7.5]} />
+          </mesh>
+          {[-3.2, -1.1, 1.1, 3.2].map((cx, i) => (
+            <mesh key={`mt-${i}`} position={[cx, 3.3, 3.7]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+              <cylinderGeometry args={[0.24, 0.28, 2.6, 12]} />
+            </mesh>
+          ))}
+          <mesh position={[0, 4.78, 3.5]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          <mesh position={[0, 4.78, -3.5]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          <mesh position={[0, 4.78, 0]} geometry={mausRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
         </group>
       )}
 
@@ -211,11 +354,11 @@ export function FortificationsAndHarbours({
       {isRoman && (
         <group name="feature-aqueduct" onClick={select('aqueduct-north')}>
           {[0, 1, 2, 3, 4].map((i) => {
-            const az = -230 - i * 9;
+            const az = -280 - i * 9;
             return (
               <mesh
                 key={`aq-${i}`}
-                position={[-40, sampleTerrainHeight(-40, az) + 4.1, az]}
+                position={[-78, sampleTerrainHeight(-78, az) + 4.1, az]}
                 castShadow
                 receiveShadow
                 material={mat(kit.limestoneWall, 'C')}
@@ -225,7 +368,7 @@ export function FortificationsAndHarbours({
             );
           })}
           <mesh
-            position={[-40, sampleTerrainHeight(-40, -248) + 8.5, -248]}
+            position={[-78, sampleTerrainHeight(-78, -298) + 8.5, -298]}
             castShadow
             material={mat(kit.limestoneWall, 'C')}
           >

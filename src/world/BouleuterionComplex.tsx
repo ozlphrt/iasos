@@ -86,9 +86,9 @@ export function BouleuterionComplex({
 
   return (
     <group name="feature-bouleuterion" onClick={(e) => { e.stopPropagation(); onSelect(); }}>
-      {/* Interior veined marble floor slab — top at m.baseY + 0.16 (16 cm cleanly above terrain!) */}
+      {/* Interior veined marble floor slab inset cleanly INSIDE perimeter walls */}
       <mesh position={[0, m.baseY - 0.04, midZ]} receiveShadow material={mat(kit.agoraMarblePaving, 'A')}>
-        <boxGeometry args={[m.facadeWidthK, 0.4, m.backZ - m.facadeZ]} />
+        <boxGeometry args={[m.facadeWidthK - 1.4, 0.4, m.backZ - m.facadeZ - 1.4]} />
       </mesh>
 
       {/* Straight horseshoe orchestra curb marker e = 2.798 m (A) */}
@@ -215,11 +215,11 @@ export function BouleuterionComplex({
             </group>
           ))}
 
-          {/* Wrapping stone entablature cornice band */}
-          <mesh position={[0, roofBaseY - 0.14, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+          {/* Wrapping stone entablature cornice band seated cleanly ON TOP of walls (zero z-fighting) */}
+          <mesh position={[0, roofBaseY + 0.04, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'C')}>
             <boxGeometry args={[m.facadeWidthK + 0.9, 0.36, 1.25]} />
           </mesh>
-          <mesh position={[0, roofBaseY - 0.14, m.backZ - 0.4]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+          <mesh position={[0, roofBaseY + 0.04, m.backZ - 0.4]} castShadow material={mat(kit.limestoneTrim, 'C')}>
             <boxGeometry args={[m.facadeWidthK + 0.9, 0.36, 1.25]} />
           </mesh>
 
@@ -265,13 +265,13 @@ export function BouleuterionComplex({
       {/* True classical triangular pediments & pitched gable terracotta roof (D - hidden in Strict/Evidence) */}
       {showD && (
         <group name="bouleuterion-roof-d">
-          <mesh position={[0, roofBaseY, m.facadeZ + 0.04]} geometry={pedimentGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
-          <mesh position={[0, roofBaseY, m.backZ - 0.42]} geometry={pedimentGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
-          <mesh position={[0, roofBaseY, midZ]} geometry={roofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[0, roofBaseY + 0.22, m.facadeZ + 0.04]} geometry={pedimentGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
+          <mesh position={[0, roofBaseY + 0.22, m.backZ - 0.42]} geometry={pedimentGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
+          <mesh position={[0, roofBaseY + 0.22, midZ]} geometry={roofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
 
           {/* Corner acroteria finial plinths */}
           {[-m.facadeWidthK / 2 - 0.1, m.facadeWidthK / 2 + 0.1].map((ax, i) => (
-            <mesh key={`acr-${i}`} position={[ax, roofBaseY + 0.36, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+            <mesh key={`acr-${i}`} position={[ax, roofBaseY + 0.58, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'D')}>
               <boxGeometry args={[0.52, 0.65, 0.52]} />
             </mesh>
           ))}

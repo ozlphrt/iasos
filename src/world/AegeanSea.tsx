@@ -54,16 +54,63 @@ const FRAG = /* glsl */ `
   uniform vec3 uFogColor;
   varying vec3 vWorldPos;
 
-  vec3 waveNormal(vec2 p, float t) {
-    float dx = cos(p.x * 0.16 + t * 0.85) * 0.16 * cos(p.y * 0.13 - t * 0.65)
-             + cos(p.x * 0.39 - p.y * 0.27 + t * 1.25) * 0.39 * 0.48
-             - sin(p.x * 0.09 + p.y * 0.34 - t * 0.55) * 0.09 * 0.62
-             + cos(p.x * 0.92 + p.y * 0.61 + t * 1.9) * 0.14;
-    float dz = -sin(p.x * 0.16 + t * 0.85) * sin(p.y * 0.13 - t * 0.65) * 0.13
-             - cos(p.x * 0.39 - p.y * 0.27 + t * 1.25) * 0.27 * 0.48
-             - sin(p.x * 0.09 + p.y * 0.34 - t * 0.55) * 0.34 * 0.62
-             + cos(p.x * 0.68 - p.y * 0.87 - t * 1.7) * 0.14;
-    return normalize(vec3(-dx * 0.55, 1.0, -dz * 0.55));
+  float wHash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  }
+
+  float wNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(wHash(i + vec2(0.0, 0.0)), wHash(i + vec2(1.0, 0.0)), u.x),
+      mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), u.x),
+      u.y
+    );
+  }
+
+  float wFbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 3; i++) {
+      v += a * wNoise(p);
+      p = p * 2.07 + vec2(13.1, 7.7);
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  // 6 irrational-angle directional wave octaves with gentle domain warp (zero zebra stripes!)
+  vec3 waveNormal(vec2 p, float t, float distFade) {
+    vec2 pw = p + vec2(sin(p.y * 0.045), cos(p.x * 0.045)) * 1.4;
+    vec2 grad = vec2(0.0);
+
+    vec2 d0 = vec2(0.94, 0.34);
+    float ph0 = dot(pw, d0) * 0.11 + t * 0.72;
+    grad += d0 * cos(ph0) * 0.068;
+
+    vec2 d1 = vec2(-0.42, 0.91);
+    float ph1 = dot(pw, d1) * 0.19 - t * 0.94;
+    grad += d1 * cos(ph1) * 0.056;
+
+    vec2 d2 = vec2(0.28, -0.96);
+    float ph2 = dot(pw, d2) * 0.31 + t * 1.18;
+    grad += d2 * cos(ph2) * 0.046;
+
+    vec2 d3 = vec2(-0.87, -0.49);
+    float ph3 = dot(pw, d3) * 0.53 - t * 1.42;
+    grad += d3 * cos(ph3) * 0.036;
+
+    vec2 d4 = vec2(0.71, -0.70);
+    float ph4 = dot(pw, d4) * 0.89 + t * 1.78;
+    grad += d4 * cos(ph4) * 0.025;
+
+    vec2 d5 = vec2(-0.63, 0.78);
+    float ph5 = dot(pw, d5) * 1.47 - t * 2.15;
+    grad += d5 * cos(ph5) * 0.017;
+
+    grad *= distFade;
+    return normalize(vec3(-grad.x, 1.0, -grad.y));
   }
 
   float sampleDepth(vec2 xz) {
@@ -78,47 +125,53 @@ const FRAG = /* glsl */ `
 
   void main() {
     float depth = sampleDepth(vWorldPos.xz);
-    vec3 N = waveNormal(vWorldPos.xz, uTime);
+    float dist = length(cameraPosition - vWorldPos);
+    float distFade = 1.0 - smoothstep(280.0, 1600.0, dist) * 0.65;
+
+    vec3 N = waveNormal(vWorldPos.xz, uTime, distFade);
     vec3 V = normalize(cameraPosition - vWorldPos);
     vec3 L = normalize(uSunDir);
 
     // Rich depth-aware Aegean color ramp
-    float tMid = smoothstep(0.0, 3.2, depth);
-    float tDeep = smoothstep(2.4, 8.0, depth);
+    float tMid = smoothstep(0.0, 2.8, depth);
+    float tDeep = smoothstep(2.0, 7.2, depth);
     vec3 waterBase = mix(uShallowColor, uMidColor, tMid);
     waterBase = mix(waterBase, uDeepColor, tDeep);
 
     // Animated shallow-seabed caustics fading smoothly with depth (Balanced/High)
-    if (uQuality >= 0.5 && depth > 0.0 && depth < 3.6) {
-      float c1 = sin(vWorldPos.x * 0.72 + uTime * 1.05) * sin(vWorldPos.z * 0.64 - uTime * 0.82);
-      float c2 = cos((vWorldPos.x + vWorldPos.z) * 0.58 - uTime * 0.9);
-      float caust = pow(max(c1 * 0.6 + c2 * 0.4, 0.0), 2.0);
-      float fade = (1.0 - smoothstep(0.5, 3.5, depth)) * smoothstep(0.0, 0.25, depth);
-      waterBase += vec3(0.20, 0.34, 0.30) * caust * fade;
+    if (uQuality >= 0.5 && depth > 0.05 && depth < 3.4) {
+      float c1 = wFbm(vWorldPos.xz * 0.36 + vec2(uTime * 0.18, -uTime * 0.14));
+      float c2 = wFbm(vWorldPos.xz * 0.48 - vec2(uTime * 0.12, uTime * 0.16));
+      float caust = pow(clamp(1.0 - abs(c1 - c2) * 3.8, 0.0, 1.0), 3.0);
+      float fade = (1.0 - smoothstep(0.6, 3.3, depth)) * smoothstep(0.05, 0.35, depth);
+      waterBase += vec3(0.16, 0.30, 0.28) * caust * fade * distFade;
     }
 
     // Grazing Schlick Fresnel reflection of sky
-    float fresnel = 0.04 + 0.92 * pow(1.0 - max(dot(N, V), 0.0), 4.2);
-    vec3 col = mix(waterBase, uSkyColor, clamp(fresnel * 0.78, 0.0, 0.84));
+    float fresnel = 0.03 + 0.88 * pow(1.0 - max(dot(N, V), 0.0), 4.5);
+    vec3 col = mix(waterBase, uSkyColor, clamp(fresnel * 0.72, 0.0, 0.78));
 
     // Crisp sunlight specular glint
     vec3 H = normalize(L + V);
-    float spec = pow(max(dot(N, H), 0.0), 180.0) * 1.35;
+    float spec = pow(max(dot(N, H), 0.0), 220.0) * 1.25 * distFade;
     col += uSunColor * spec;
 
-    // Animated organic shoreline foam hugging real GLO-30 coastline!
-    float wavePulse = sin(vWorldPos.x * 0.25 + vWorldPos.z * 0.21 + uTime * 2.1) * 0.14;
-    float foam = (1.0 - smoothstep(0.02, 0.58, depth + wavePulse)) * smoothstep(-0.45, 0.08, depth);
-    col = mix(col, vec3(0.93, 0.96, 0.97), foam * 0.68);
+    // Subtle organic fBM-broken coastal sea-lap (NO thick cartoon white outline!)
+    float waveLap = sin(vWorldPos.x * 0.19 - vWorldPos.z * 0.17 + uTime * 1.8) * 0.07;
+    float surfNoise = wFbm(vWorldPos.xz * 0.32 + vec2(uTime * 0.15, -uTime * 0.12));
+    float surfBreak = smoothstep(0.42, 0.78, surfNoise);
+    float foamBand = (1.0 - smoothstep(0.02, 0.34, depth + waveLap)) * smoothstep(-0.02, 0.08, depth);
+    float foam = foamBand * surfBreak;
+    col = mix(col, vec3(0.90, 0.94, 0.96), foam * 0.42);
 
     // Distance atmospheric horizon blend
-    float dist = length(cameraPosition - vWorldPos);
-    float fogFactor = smoothstep(320.0, 2200.0, dist);
+    float fogFactor = smoothstep(420.0, 2600.0, dist);
     col = mix(col, uFogColor, fogFactor);
 
-    // Crystal transparency near shore grading to opaque deep sea
-    float alpha = mix(0.68, 0.96, smoothstep(0.0, 4.0, depth));
-    alpha = max(alpha, foam * 0.9);
+    // Soft feathered shoreline transparency onto wet coastal rock
+    float shoreFade = smoothstep(-0.04, 0.45, depth);
+    float alpha = shoreFade * mix(0.58, 0.96, smoothstep(0.0, 4.5, depth));
+    alpha = max(alpha, foam * 0.65 * shoreFade);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -160,11 +213,11 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
       uDemBounds: { value: new THREE.Vector4(DEM.minX, DEM.maxX, DEM.minZ, DEM.maxZ) },
       uSunDir: { value: new THREE.Vector3(140, 145, -90).normalize() },
       uSunColor: { value: new THREE.Color('#fff5dc') },
-      uDeepColor: { value: new THREE.Color('#0c3b52') },
-      uMidColor: { value: new THREE.Color('#146a7d') },
-      uShallowColor: { value: new THREE.Color('#34a39d') },
-      uSkyColor: { value: new THREE.Color('#a8cdec') },
-      uFogColor: { value: new THREE.Color('#c8dce9') },
+      uDeepColor: { value: new THREE.Color('#09344e') },
+      uMidColor: { value: new THREE.Color('#115d79') },
+      uShallowColor: { value: new THREE.Color('#288d8f') },
+      uSkyColor: { value: new THREE.Color('#6fa9db') },
+      uFogColor: { value: new THREE.Color('#bdd4e5') },
     }),
     [demTexture]
   );
@@ -207,13 +260,13 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
     if (lightingPreset === 'late_afternoon') {
       m.uniforms.uSunDir.value.set(-190, 62, 120).normalize();
       m.uniforms.uSunColor.value.set('#ffd093');
-      m.uniforms.uSkyColor.value.set('#dfb793');
-      m.uniforms.uFogColor.value.set('#e2c3a4');
+      m.uniforms.uSkyColor.value.set('#d9aa84');
+      m.uniforms.uFogColor.value.set('#dfbe9e');
     } else {
       m.uniforms.uSunDir.value.set(140, 145, -90).normalize();
       m.uniforms.uSunColor.value.set('#fff5dc');
-      m.uniforms.uSkyColor.value.set('#a8cdec');
-      m.uniforms.uFogColor.value.set('#c8dce9');
+      m.uniforms.uSkyColor.value.set('#6fa9db');
+      m.uniforms.uFogColor.value.set('#bdd4e5');
     }
   });
 

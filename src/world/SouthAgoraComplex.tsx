@@ -1,13 +1,18 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
+import {
+  createPedimentTriangleGeometry,
+  createPitchedGableRoofGeometry,
+  createShedRoofGeometry,
+} from './architecturalGeometries.ts';
 
 export const SOUTH_AGORA_METRICS = {
-  cx: -6,
-  cz: 66,
+  cx: 15,
+  cz: 80,
   baseY: 4.9,
   width: 30,
   depth: 26,
@@ -17,7 +22,6 @@ export function getSouthAgoraColliders(layer: HistoricalLayer): BoxCollider[] {
   const m = SOUTH_AGORA_METRICS;
   const maxH = layer === 'evidence_now' ? 1.5 : 5.0;
   return [
-    // Central Hecatomnid temple podium (walkable all around the courtyard)
     {
       id: 'south-agora-temple-podium',
       kind: 'box',
@@ -45,6 +49,8 @@ interface SouthAgoraProps {
  * South Agora sacred/civic complex (identification debated per E03 p. 370).
  * NOTE: The three southern exedrae dedicated to Artemis Astias & Commodus
  * (I.Iasos 251, 177–192 CE) are deliberately EXCLUDED from the 150 CE reconstruction.
+ * Visual Overhaul Pass 2: veined marble paving, sloped shed portico roofs, classical entablatures,
+ * and pitched gable roof + triangular pediment on the Hecatomnid distyle-in-antis temple.
  */
 export function SouthAgoraComplex({
   kit,
@@ -59,16 +65,30 @@ export function SouthAgoraComplex({
   const m = SOUTH_AGORA_METRICS;
   const showD = !isStrict && isRoman;
 
+  const portNSGeo = useMemo(() => createShedRoofGeometry(30.0, 3.8, 0.85, 0.10), []);
+  const portEWGeo = useMemo(() => createShedRoofGeometry(18.6, 3.8, 0.85, 0.10), []);
+  const templeRoofGeo = useMemo(() => createPitchedGableRoofGeometry(10.6, 8.2, 2.0, 0.4), []);
+  const templePedGeo = useMemo(() => createPedimentTriangleGeometry(7.8, 1.85, 0.5), []);
+
+  useEffect(() => {
+    return () => {
+      portNSGeo.dispose();
+      portEWGeo.dispose();
+      templeRoofGeo.dispose();
+      templePedGeo.dispose();
+    };
+  }, [portNSGeo, portEWGeo, templeRoofGeo, templePedGeo]);
+
   const colPositions = useMemo(() => {
     const out: Array<[number, number]> = [];
     for (let x = -11; x <= 11; x += 3.6) {
-      if (Math.abs(x) < 2.2) continue; // open north/south approach
-      out.push([x, -10]);
-      out.push([x, 10]);
+      if (Math.abs(x) < 2.2) continue;
+      out.push([x, -10.2]);
+      out.push([x, 10.2]);
     }
     for (let z = -6.4; z <= 6.4; z += 3.6) {
-      out.push([-12, z]);
-      out.push([12, z]);
+      out.push([-12.2, z]);
+      out.push([12.2, z]);
     }
     return out;
   }, []);
@@ -82,79 +102,102 @@ export function SouthAgoraComplex({
         onSelect();
       }}
     >
-      {/* Paved peribolos court floor (C) */}
-      <mesh position={[0, -0.1, 0]} receiveShadow material={mat(kit.stoneRoad, 'C')}>
-        <boxGeometry args={[m.width, 0.35, m.depth]} />
+      {/* Bright warm veined marble peribolos court floor — top at +0.18 */}
+      <mesh position={[0, -0.02, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
+        <boxGeometry args={[m.width, 0.4, m.depth]} />
       </mesh>
 
-      {/* Low perimeter stylobate curb */}
-      <mesh position={[0, 0.12, -11.5]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <boxGeometry args={[m.width, 0.18, 2.2]} />
+      {/* Stepped perimeter travertine stylobate curbs (top +0.30, proud of floor) */}
+      <mesh position={[0, 0.24, -11.3]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+        <boxGeometry args={[30.2, 0.12, 3.6]} />
       </mesh>
-      <mesh position={[0, 0.12, 11.5]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <boxGeometry args={[m.width, 0.18, 2.2]} />
+      <mesh position={[0, 0.24, 11.3]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+        <boxGeometry args={[30.2, 0.12, 3.6]} />
+      </mesh>
+      <mesh position={[-13.3, 0.24, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+        <boxGeometry args={[3.6, 0.12, 18.9]} />
+      </mesh>
+      <mesh position={[13.3, 0.24, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+        <boxGeometry args={[3.6, 0.12, 18.9]} />
       </mesh>
 
-      {/* Colonnaded imperial peribolos porticoes (no Commodus exedrae!) */}
+      {/* Colonnaded imperial peribolos porticoes (NO post-150 CE Commodus exedrae!) */}
       {isRoman && (
         <>
           {colPositions.map(([px, pz], idx) => (
-            <mesh
-              key={`sa-col-${idx}`}
-              position={[px, 2.0, pz]}
-              castShadow
-              receiveShadow
-              material={mat(kit.agoraMarbleColumn, 'C')}
-            >
-              <cylinderGeometry args={[0.22, 0.26, 3.8, 12]} />
-            </mesh>
+            <group key={`sa-col-${idx}`} position={[px, 0.30, pz]}>
+              <mesh position={[0, 0.1, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+                <boxGeometry args={[0.68, 0.2, 0.68]} />
+              </mesh>
+              <mesh position={[0, 1.9, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+                <cylinderGeometry args={[0.21, 0.25, 3.4, 14]} />
+              </mesh>
+              <mesh position={[0, 3.68, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+                <boxGeometry args={[0.64, 0.16, 0.64]} />
+              </mesh>
+            </group>
           ))}
-          {/* Subtle colonnade eaves */}
-          <mesh position={[0, 4.05, -10.8]} castShadow material={mat(kit.terracottaRoof, 'C')}>
-            <boxGeometry args={[28, 0.35, 3.4]} />
+
+          {/* Travertine architraves */}
+          <mesh position={[0, 4.24, -11.3]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[30.2, 0.36, 3.6]} />
           </mesh>
-          <mesh position={[0, 4.05, 10.8]} castShadow material={mat(kit.terracottaRoof, 'C')}>
-            <boxGeometry args={[28, 0.35, 3.4]} />
+          <mesh position={[0, 4.24, 11.3]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[30.2, 0.36, 3.6]} />
           </mesh>
+          <mesh position={[-13.3, 4.24, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[3.6, 0.36, 18.9]} />
+          </mesh>
+          <mesh position={[13.3, 4.24, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[3.6, 0.36, 18.9]} />
+          </mesh>
+
+          {/* True inward-sloping terracotta shed portico roofs */}
+          <mesh position={[0, 4.42, -11.3]} geometry={portNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[0, 4.42, 11.3]} rotation={[0, Math.PI, 0]} geometry={portNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[-13.3, 4.42, 0]} rotation={[0, Math.PI / 2, 0]} geometry={portEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[13.3, 4.42, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={portEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
         </>
       )}
 
-      {/* Small Hecatomnid distyle-in-antis temple */}
+      {/* Hecatomnid distyle-in-antis temple */}
       <group>
-        {/* Stepped stone podium (B) */}
-        <mesh position={[0, 0.55, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-          <boxGeometry args={[8.4, 1.1, 11.2]} />
+        {/* Stepped stone podium sitting cleanly above floor (+0.18) */}
+        <mesh position={[0, 0.72, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+          <boxGeometry args={[8.4, 1.08, 11.2]} />
         </mesh>
-        <mesh position={[0, 0.25, -6.1]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-          <boxGeometry args={[4.4, 0.5, 1.2]} />
+        <mesh position={[0, 0.42, -6.1]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+          <boxGeometry args={[4.4, 0.48, 1.2]} />
         </mesh>
 
         {/* Distyle-in-antis cella walls & two front columns (C) */}
-        <mesh position={[0, 2.55, 1.4]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-          <boxGeometry args={[7.2, 2.9, 6.8]} />
+        <mesh position={[0, 2.72, 1.4]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+          <boxGeometry args={[7.2, 2.92, 6.8]} />
         </mesh>
-        <mesh position={[-3.2, 2.55, -3.5]} castShadow material={mat(kit.limestoneWall, 'C')}>
-          <boxGeometry args={[0.8, 2.9, 3.0]} />
+        <mesh position={[-3.2, 2.72, -3.5]} castShadow material={mat(kit.limestoneWall, 'C')}>
+          <boxGeometry args={[0.8, 2.92, 3.0]} />
         </mesh>
-        <mesh position={[3.2, 2.55, -3.5]} castShadow material={mat(kit.limestoneWall, 'C')}>
-          <boxGeometry args={[0.8, 2.9, 3.0]} />
+        <mesh position={[3.2, 2.72, -3.5]} castShadow material={mat(kit.limestoneWall, 'C')}>
+          <boxGeometry args={[0.8, 2.92, 3.0]} />
         </mesh>
-        <mesh position={[-1.25, 2.55, -4.4]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-          <cylinderGeometry args={[0.28, 0.32, 2.9, 14]} />
+        <mesh position={[-1.25, 2.72, -4.4]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+          <cylinderGeometry args={[0.26, 0.30, 2.92, 14]} />
         </mesh>
-        <mesh position={[1.25, 2.55, -4.4]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-          <cylinderGeometry args={[0.28, 0.32, 2.9, 14]} />
+        <mesh position={[1.25, 2.72, -4.4]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+          <cylinderGeometry args={[0.26, 0.30, 2.92, 14]} />
         </mesh>
 
-        {/* Conjectural pitched terracotta temple roof (D - hidden in Strict & Evidence modes) */}
+        {/* Temple entablature cornice */}
+        <mesh position={[0, 4.34, -0.1]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+          <boxGeometry args={[8.1, 0.32, 10.6]} />
+        </mesh>
+
+        {/* Classical triangular pediments & pitched terracotta gable roof (D - hidden in Strict & Evidence modes) */}
         {showD && (
           <group>
-            <mesh position={[-1.95, 4.45, -0.1]} rotation={[0, 0, 0.3]} castShadow material={mat(kit.terracottaRoof, 'D')}>
-              <boxGeometry args={[4.6, 0.28, 10.6]} />
-            </mesh>
-            <mesh position={[1.95, 4.45, -0.1]} rotation={[0, 0, -0.3]} castShadow material={mat(kit.terracottaRoof, 'D')}>
-              <boxGeometry args={[4.6, 0.28, 10.6]} />
-            </mesh>
+            <mesh position={[0, 4.5, -5.2]} geometry={templePedGeo} castShadow material={mat(kit.limestoneTrim, 'D')} />
+            <mesh position={[0, 4.5, 5.0]} geometry={templePedGeo} castShadow material={mat(kit.limestoneTrim, 'D')} />
+            <mesh position={[0, 4.5, -0.1]} rotation={[0, Math.PI / 2, 0]} geometry={templeRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
           </group>
         )}
       </group>

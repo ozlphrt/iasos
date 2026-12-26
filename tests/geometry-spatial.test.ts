@@ -15,6 +15,8 @@ import {
   BUILDABLE_ZONES,
   EXCLUSION_ZONES,
   getSeededHousePlacements,
+  getSeededTreePlacements,
+  minDistanceToCityWalls,
   overlapsRect,
 } from '../src/world/cityBlockouts.ts';
 import waypointsJson from '../data/site/waypoints.json';
@@ -37,9 +39,9 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
     expect(headingDegFromVector(0, -1)).toBeCloseTo(0, 5);
     expect(headingDegFromVector(0, 1)).toBeCloseTo(180, 5);
 
-    // Real EPSG:32635 calibrated_fallback ref round-trips cleanly within 1e-5 m
+    // Real EPSG:32635 calibrated_fallback ref (OSM Agora origin 37.279420N, 27.584050E) round-trips within 1e-5 m
     const ref = spatialRefJson as SpatialReference;
-    const orig = { easting: 551890.38, northing: 4126055.8, elevation: 8.59 };
+    const orig = { easting: 551788.76, northing: 4126001.91, elevation: 6.62 };
     const local = projectedToLocal(orig, ref)!;
     expect(local.x).toBeCloseTo(12.82, 2);
     expect(local.z).toBeCloseTo(28.0, 2);
@@ -66,11 +68,11 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
       const y = sampleTerrainHeight(wp.position.x, wp.position.z);
       expect(y, `${wp.id} must be dry above sea`).toBeGreaterThan(SEA_LEVEL_Y + 0.5);
     }
-    // Real GLO-30 Western & Eastern Harbour basins are submerged
-    expect(sampleTerrainHeight(-160, 260)).toBeLessThan(SEA_LEVEL_Y);
-    expect(sampleTerrainHeight(340, 120)).toBeLessThan(SEA_LEVEL_Y);
-    // Real GLO-30 Acropolis summit (53.94 m) rises sharply above Agora civic saddle (4.5 m)
-    expect(sampleTerrainHeight(48, 342)).toBeGreaterThan(sampleTerrainHeight(0, 0) + 45);
+    // Real OSM-masked Western & Eastern Harbour basins are submerged
+    expect(sampleTerrainHeight(-120, 260)).toBeLessThan(SEA_LEVEL_Y);
+    expect(sampleTerrainHeight(460, 120)).toBeLessThan(SEA_LEVEL_Y);
+    // Real GLO-30 Acropolis summit (53.86 m) rises sharply above Agora civic saddle (4.5 m)
+    expect(sampleTerrainHeight(148, 284)).toBeGreaterThan(sampleTerrainHeight(0, 0) + 45);
   });
 
   it('GEO-04: matches E02 Bouleuterion measured endpoints k, a, c, e, j within 0.001 m', () => {
@@ -128,6 +130,25 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
 
       // Strictly dry ground above sea
       expect(sampleTerrainHeight(h.x, h.z)).toBeGreaterThan(SEA_LEVEL_Y + 2.0);
+
+      // Strict city-wall clearance (no house ever cuts fortifications)
+      expect(
+        minDistanceToCityWalls(h.x, h.z),
+        `house ${h.id} too close to city wall`
+      ).toBeGreaterThanOrEqual(Math.hypot(h.sizeX / 2, h.sizeZ / 2) + 4.0);
+    }
+
+    // Verify seeded trees keep clearance from city walls and all placed houses
+    const trees = getSeededTreePlacements(2026);
+    expect(trees.length).toBeGreaterThan(100);
+    for (const t of trees) {
+      expect(minDistanceToCityWalls(t.x, t.z)).toBeGreaterThanOrEqual(4.5);
+      for (const h of runA) {
+        const inside =
+          Math.abs(t.x - h.x) < h.sizeX / 2 + 1.8 &&
+          Math.abs(t.z - h.z) < h.sizeZ / 2 + 1.8;
+        expect(inside, `tree overlaps house ${h.id}`).toBe(false);
+      }
     }
   });
 });

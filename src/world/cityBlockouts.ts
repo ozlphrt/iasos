@@ -2,9 +2,9 @@ import { createSeededRandom } from './coordinates.ts';
 import { sampleTerrainHeight, SEA_LEVEL_Y } from './terrain.ts';
 
 /**
- * Deterministic, zone-constrained domestic infill & secondary city geometry,
- * registered onto the Copernicus GLO-30 (E16) peninsula footprint.
- * Enforces GEO-05: procedural houses never overlap monuments, reserved paths, or water.
+ * Deterministic, zone-constrained domestic infill & coastal fortification circuit
+ * aligned to the OpenStreetMap Bing-satellite peninsula shoreline (ODbL),
+ * Copernicus GLO-30 topography (E16), and official archaeological maps (E03 Fig. 1, E10).
  */
 
 export interface RectZone {
@@ -16,36 +16,102 @@ export interface RectZone {
 }
 
 export const BUILDABLE_ZONES: RectZone[] = [
-  { id: 'zone-se-terraces', minX: 118, maxX: 196, minZ: 148, maxZ: 224 },
-  { id: 'zone-south-quarter', minX: 24, maxX: 120, minZ: 430, maxZ: 500 },
-  { id: 'zone-west-slope', minX: -95, maxX: -46, minZ: 68, maxZ: 148 },
+  // E10 #14–15: SE settlement terraces east of Acropolis & south of Theatre
+  { id: 'zone-se-terraces', minX: 235, maxX: 325, minZ: 215, maxZ: 345 },
+  // E10 #18: South hillside settlement quarter above House of the Mosaics
+  { id: 'zone-south-quarter', minX: 112, maxX: 215, minZ: 405, maxZ: 482 },
+  // Gentle eastern civic terrace between Agora & Theatre / East Gate
+  { id: 'zone-east-terrace', minX: 80, maxX: 162, minZ: 48, maxZ: 120 },
 ];
 
 export const EXCLUSION_ZONES: RectZone[] = [
   { id: 'excl-agora', minX: -32, maxX: 32, minZ: -44, maxZ: 52 },
-  { id: 'excl-south-agora', minX: -28, maxX: 14, minZ: 50, maxZ: 84 },
-  { id: 'excl-theatre', minX: 148, maxX: 242, minZ: 246, maxZ: 318 },
-  { id: 'excl-mosaics-house', minX: 18, maxX: 50, minZ: 142, maxZ: 178 },
-  { id: 'excl-demeter', minX: 40, maxX: 82, minZ: 520, maxZ: 562 },
-  { id: 'excl-acropolis', minX: -12, maxX: 112, minZ: 295, maxZ: 398 },
-  { id: 'excl-east-approach', minX: 42, maxX: 215, minZ: 12, maxZ: 58 },
-  // Interpretive street corridor protecting route-mosaics-terraces across SE terraces
-  { id: 'excl-se-terrace-street', minX: 70, maxX: 165, minZ: 160, maxZ: 192 },
-  // Interpretive ascent corridor protecting route-theatre-ascent
-  { id: 'excl-theatre-ascent', minX: 190, maxX: 222, minZ: 42, maxZ: 248 },
+  { id: 'excl-south-agora', minX: -8, maxX: 38, minZ: 60, maxZ: 102 },
+  { id: 'excl-theatre', minX: 164, maxX: 240, minZ: 114, maxZ: 186 },
+  { id: 'excl-mosaics-house', minX: 188, maxX: 226, minZ: 498, maxZ: 536 },
+  { id: 'excl-demeter', minX: 145, maxX: 188, minZ: 556, maxZ: 596 },
+  { id: 'excl-acropolis', minX: 70, maxX: 205, minZ: 235, maxZ: 350 },
+  { id: 'excl-east-approach', minX: 28, maxX: 300, minZ: -4, maxZ: 46 },
+  { id: 'excl-se-terrace-street', minX: 195, maxX: 255, minZ: 185, maxZ: 360 },
+  { id: 'excl-theatre-ascent', minX: 210, maxX: 295, minZ: 36, maxZ: 148 },
 ];
+
+export interface WallSegmentSpec {
+  id: string;
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  height: number;
+}
+
+/**
+ * Peninsula fortification circuit following the true OSM satellite rim (~15–25 m inland).
+ * Leaves clear 18 m opening at East Gate (x=286, z=11..29) and North Arrival axis.
+ */
+export const PENINSULA_WALL_SEGMENTS: WallSegmentSpec[] = [
+  { id: 'w-n1', x1: -48, z1: -50, x2: 80, z2: -100, height: 4.4 },
+  { id: 'w-n2', x1: 80, z1: -100, x2: 230, z2: -90, height: 4.4 },
+  { id: 'w-n3', x1: 230, z1: -90, x2: 328, z2: -55, height: 4.2 },
+  { id: 'w-e0', x1: 328, z1: -55, x2: 286, z2: 11, height: 4.2 },
+  { id: 'w-e1', x1: 286, z1: 29, x2: 356, z2: 80, height: 4.2 },
+  { id: 'w-e2', x1: 356, z1: 80, x2: 384, z2: 180, height: 4.2 },
+  { id: 'w-e3', x1: 384, z1: 180, x2: 376, z2: 300, height: 4.0 },
+  { id: 'w-e4', x1: 376, z1: 300, x2: 336, z2: 410, height: 4.0 },
+  { id: 'w-e5', x1: 336, z1: 410, x2: 280, z2: 520, height: 3.8 },
+  { id: 'w-e6', x1: 280, z1: 520, x2: 242, z2: 625, height: 3.8 },
+  { id: 'w-s1', x1: 242, z1: 625, x2: 175, z2: 650, height: 3.8 },
+  { id: 'w-s2', x1: 175, z1: 650, x2: 118, z2: 605, height: 3.8 },
+  { id: 'w-w1', x1: 118, z1: 605, x2: 98, z2: 520, height: 4.0 },
+  { id: 'w-w2', x1: 98, z1: 520, x2: 56, z2: 440, height: 4.0 },
+  { id: 'w-w3', x1: 56, z1: 440, x2: 22, z2: 360, height: 4.0 },
+  { id: 'w-w4', x1: 22, z1: 360, x2: -12, z2: 270, height: 4.0 },
+  { id: 'w-w5', x1: -12, z1: 270, x2: -36, z2: 180, height: 3.8 },
+  { id: 'w-w6', x1: -36, z1: 180, x2: -42, z2: 90, height: 3.8 },
+  { id: 'w-w7', x1: -42, z1: 90, x2: -48, z2: -50, height: 4.0 },
+];
+
+export function distancePointToSegment(
+  px: number,
+  pz: number,
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number
+): number {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-6) return Math.hypot(px - x1, pz - z1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (pz - z1) * dz) / lenSq));
+  return Math.hypot(px - (x1 + t * dx), pz - (z1 + t * dz));
+}
+
+export function minDistanceToCityWalls(px: number, pz: number): number {
+  let minD = Infinity;
+  for (const seg of PENINSULA_WALL_SEGMENTS) {
+    const d = distancePointToSegment(px, pz, seg.x1, seg.z1, seg.x2, seg.z2);
+    if (d < minD) minD = d;
+  }
+  return minD;
+}
 
 export interface HousePlacement {
   id: string;
   zoneId: string;
   x: number;
   y: number;
+  minCornerY: number;
+  maxCornerY: number;
   z: number;
   sizeX: number;
   sizeZ: number;
   wallHeight: number;
   roofHeight: number;
   rotationY: number;
+  ridgeTurn: 0 | 1;
+  hasAnnex: boolean;
+  annexOffsetSign: -1 | 1;
   paletteIndex: 0 | 1;
 }
 
@@ -65,16 +131,16 @@ export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
   let counter = 0;
 
   for (const zone of BUILDABLE_ZONES) {
-    const stepX = 13.5;
-    const stepZ = 13.5;
+    const stepX = 14.0;
+    const stepZ = 14.0;
     for (let x = zone.minX + 5; x <= zone.maxX - 5; x += stepX) {
       for (let z = zone.minZ + 5; z <= zone.maxZ - 5; z += stepZ) {
-        if (rand() < 0.2) continue;
+        if (rand() < 0.22) continue;
 
-        const sizeX = 6.2 + rand() * 3.0;
-        const sizeZ = 5.8 + rand() * 3.0;
-        const px = x + (rand() - 0.5) * 1.8;
-        const pz = z + (rand() - 0.5) * 1.8;
+        const sizeX = 6.2 + rand() * 2.8;
+        const sizeZ = 5.8 + rand() * 2.8;
+        const px = x + (rand() - 0.5) * 1.6;
+        const pz = z + (rand() - 0.5) * 1.6;
 
         const halfX = sizeX / 2;
         const halfZ = sizeZ / 2;
@@ -95,20 +161,36 @@ export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
           continue;
         }
 
+        if (minDistanceToCityWalls(px, pz) < Math.hypot(halfX, halfZ) + 4.5) {
+          continue;
+        }
+
+        const c1 = sampleTerrainHeight(px - halfX, pz - halfZ);
+        const c2 = sampleTerrainHeight(px + halfX, pz - halfZ);
+        const c3 = sampleTerrainHeight(px - halfX, pz + halfZ);
+        const c4 = sampleTerrainHeight(px + halfX, pz + halfZ);
         const y = sampleTerrainHeight(px, pz);
         if (y < SEA_LEVEL_Y + 2.5) continue;
+
+        const minCornerY = Math.min(y, c1, c2, c3, c4);
+        const maxCornerY = Math.max(y, c1, c2, c3, c4);
 
         placements.push({
           id: `house-${zone.id}-${counter++}`,
           zoneId: zone.id,
           x: px,
           y,
+          minCornerY,
+          maxCornerY,
           z: pz,
           sizeX,
           sizeZ,
-          wallHeight: 3.3 + rand() * 2.4,
-          roofHeight: 1.2 + rand() * 0.65,
-          rotationY: (rand() - 0.5) * 0.18,
+          wallHeight: 3.4 + rand() * 2.2,
+          roofHeight: 1.25 + rand() * 0.6,
+          rotationY: (rand() - 0.5) * 0.14,
+          ridgeTurn: rand() > 0.5 ? 1 : 0,
+          hasAnnex: rand() > 0.42,
+          annexOffsetSign: rand() > 0.5 ? 1 : -1,
           paletteIndex: rand() > 0.45 ? 0 : 1,
         });
       }
@@ -116,6 +198,18 @@ export function getSeededHousePlacements(seed = 1500): HousePlacement[] {
   }
 
   return placements;
+}
+
+function overlapsAnyHouse(x: number, z: number, margin: number, houses: HousePlacement[]): boolean {
+  for (const h of houses) {
+    if (
+      Math.abs(x - h.x) < h.sizeX / 2 + margin &&
+      Math.abs(z - h.z) < h.sizeZ / 2 + margin
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export interface TreePlacement {
@@ -129,54 +223,77 @@ export interface TreePlacement {
 
 export function getSeededTreePlacements(seed = 2026): TreePlacement[] {
   const rand = createSeededRandom(seed);
+  const houses = getSeededHousePlacements(1500);
   const trees: TreePlacement[] = [];
 
-  for (let i = 0; i < 240; i++) {
-    const x = -380 + rand() * 720;
-    const z = -320 + rand() * 920;
+  for (let i = 0; i < 720; i++) {
+    const x = -390 + rand() * 880;
+    const z = -340 + rand() * 1080;
     const y = sampleTerrainHeight(x, z);
-    if (y < SEA_LEVEL_Y + 2.2 || y > 52) continue;
+    if (y < SEA_LEVEL_Y + 2.0 || y > 52) continue;
 
-    if (
-      EXCLUSION_ZONES.some((ex) => overlapsRect(x - 3, x + 3, z - 3, z + 3, ex))
-    ) {
+    if (EXCLUSION_ZONES.some((ex) => overlapsRect(x - 3.5, x + 3.5, z - 3.5, z + 3.5, ex))) {
       continue;
     }
-    if (Math.abs(x + 60) < 30 && Math.abs(z + 180) < 34) continue;
+    if (Math.abs(x + 112) < 34 && Math.abs(z + 261) < 38) continue;
+    if (minDistanceToCityWalls(x, z) < 5.0) continue;
+    if (overlapsAnyHouse(x, z, 2.4, houses)) continue;
 
     trees.push({
       x,
       y,
       z,
-      scale: 0.78 + rand() * 0.95,
+      scale: 0.85 + rand() * 1.05,
       rotY: rand() * Math.PI * 2,
-      kind: rand() > 0.68 ? 'cypress' : 'olive',
+      kind: rand() > 0.72 ? 'cypress' : 'olive',
     });
+    if (trees.length >= 430) break;
   }
 
   return trees;
 }
 
-export interface WallSegmentSpec {
-  id: string;
-  x1: number;
-  z1: number;
-  x2: number;
-  z2: number;
-  height: number;
+export interface ClutterPlacement {
+  x: number;
+  y: number;
+  z: number;
+  scaleX: number;
+  scaleY: number;
+  scaleZ: number;
+  rotY: number;
+  kind: 'boulder' | 'scrub';
 }
 
-/** Schematic peninsula circuit wall aligned roughly to the GLO-30 shoreline rim (E08 unacquired). */
-export const PENINSULA_WALL_SEGMENTS: WallSegmentSpec[] = [
-  { id: 'w-e1', x1: 42, z1: -32, x2: 148, z2: -8, height: 4.0 },
-  { id: 'w-e2', x1: 148, z1: -8, x2: 205, z2: 26, height: 4.0 },
-  { id: 'w-e3', x1: 205, z1: 42, x2: 235, z2: 165, height: 3.8 },
-  { id: 'w-e4', x1: 235, z1: 165, x2: 220, z2: 330, height: 3.6 },
-  { id: 'w-s1', x1: 220, z1: 330, x2: 132, z2: 520, height: 3.4 },
-  { id: 'w-s2', x1: 132, z1: 520, x2: 18, z2: 555, height: 3.4 },
-  { id: 'w-w1', x1: 18, z1: 555, x2: -86, z2: 390, height: 3.6 },
-  { id: 'w-w2', x1: -86, z1: 390, x2: -102, z2: 170, height: 3.6 },
-  { id: 'w-w3', x1: -102, z1: 170, x2: -76, z2: 22, height: 3.4 },
-  { id: 'w-n1', x1: -76, z1: 22, x2: -24, z2: -38, height: 3.6 },
-  { id: 'w-n2', x1: 18, z1: -38, x2: 42, z2: -32, height: 3.6 },
-];
+export function getSeededGroundClutter(seed = 3030): ClutterPlacement[] {
+  const rand = createSeededRandom(seed);
+  const houses = getSeededHousePlacements(1500);
+  const clutter: ClutterPlacement[] = [];
+
+  for (let i = 0; i < 950; i++) {
+    const x = -390 + rand() * 880;
+    const z = -340 + rand() * 1080;
+    const y = sampleTerrainHeight(x, z);
+    if (y < SEA_LEVEL_Y + 0.8 || y > 53) continue;
+    if (EXCLUSION_ZONES.some((ex) => overlapsRect(x - 2.5, x + 2.5, z - 2.5, z + 2.5, ex))) {
+      continue;
+    }
+    if (minDistanceToCityWalls(x, z) < 3.5) continue;
+    if (overlapsAnyHouse(x, z, 1.8, houses)) continue;
+
+    const kind: 'boulder' | 'scrub' = rand() > 0.54 ? 'scrub' : 'boulder';
+    const base = kind === 'boulder' ? 0.55 + rand() * 1.25 : 0.85 + rand() * 1.4;
+    clutter.push({
+      x,
+      y,
+      z,
+      scaleX: base * (0.9 + rand() * 0.45),
+      scaleY: kind === 'boulder' ? base * (0.45 + rand() * 0.35) : base * (0.5 + rand() * 0.3),
+      scaleZ: base * (0.85 + rand() * 0.45),
+      rotY: rand() * Math.PI * 2,
+      kind,
+    });
+    if (clutter.length >= 580) break;
+  }
+
+  return clutter;
+}

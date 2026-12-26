@@ -175,3 +175,205 @@ export function createAmphoraGeometry(): THREE.LatheGeometry {
   geo.computeVertexNormals();
   return geo;
 }
+
+/**
+ * Closed solid terrain-conforming ashlar fortification wall ribbon.
+ * Follows terrain elevation every `<= stepMeters` with deeply anchored foundations
+ * (terrainY - 4.5 m) and top wall-walk at terrainY + wallHeight plus a raised outer parapet lip
+ * (+0.65 m high, 0.55 m thick). Never floats, never sinks below terrain!
+ */
+export function createTerrainConformingWallGeometry(
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  wallHeight: number,
+  thickness: number,
+  sampleHeight: (x: number, z: number) => number,
+  stepMeters = 6
+): THREE.BufferGeometry {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const totalLen = Math.hypot(dx, dz);
+  const segs = Math.max(4, Math.ceil(totalLen / stepMeters));
+  const dirX = dx / totalLen;
+  const dirZ = dz / totalLen;
+  // Perpendicular normal pointing to left/right side of segment
+  const nx = -dirZ;
+  const nz = dirX;
+  const ht = thickness * 0.5;
+  const parapetT = 0.55;
+  const parapetH = 0.65;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const pushQuad = (
+    a: [number, number, number],
+    b: [number, number, number],
+    c: [number, number, number],
+    d: [number, number, number],
+    ua: number, ub: number, va: number, vb: number
+  ) => {
+    const base = positions.length / 3;
+    positions.push(...a, ...b, ...c, ...d);
+    uvs.push(ua, va, ub, va, ub, vb, ua, vb);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+
+  for (let i = 0; i < segs; i++) {
+    const t0 = i / segs;
+    const t1 = (i + 1) / segs;
+    const ax = x1 + dx * t0;
+    const az = z1 + dz * t0;
+    const bx = x1 + dx * t1;
+    const bz = z1 + dz * t1;
+    const ya = sampleHeight(ax, az);
+    const yb = sampleHeight(bx, bz);
+    const u0 = (t0 * totalLen) / 6;
+    const u1 = (t1 * totalLen) / 6;
+
+    const aBot = ya - 4.5;
+    const bBot = yb - 4.5;
+    const aWalk = ya + wallHeight;
+    const bWalk = yb + wallHeight;
+    const aPar = aWalk + parapetH;
+    const bPar = bWalk + parapetH;
+
+    // Outer face (+n side) rises all the way to parapet top
+    const aOL: [number, number, number] = [ax + nx * ht, aBot, az + nz * ht];
+    const bOL: [number, number, number] = [bx + nx * ht, bBot, bz + nz * ht];
+    const bOH: [number, number, number] = [bx + nx * ht, bPar, bz + nz * ht];
+    const aOH: [number, number, number] = [ax + nx * ht, aPar, az + nz * ht];
+    pushQuad(aOL, bOL, bOH, aOH, u0, u1, 0, 2.2);
+
+    // Inner face (-n side) rises to wall-walk
+    const bIL: [number, number, number] = [bx - nx * ht, bBot, bz - nz * ht];
+    const aIL: [number, number, number] = [ax - nx * ht, aBot, az - nz * ht];
+    const aIH: [number, number, number] = [ax - nx * ht, aWalk, az - nz * ht];
+    const bIH: [number, number, number] = [bx - nx * ht, bWalk, bz - nz * ht];
+    pushQuad(bIL, aIL, aIH, bIH, u1, u0, 0, 2.0);
+
+    // Wall-walk flat top surface (from -ht to ht - parapetT)
+    const pOff = ht - parapetT;
+    const aPI: [number, number, number] = [ax + nx * pOff, aWalk, az + nz * pOff];
+    const bPI: [number, number, number] = [bx + nx * pOff, bWalk, bz + nz * pOff];
+    pushQuad(aIH, aPI, bPI, bIH, u0, u1, 0, 0.5);
+
+    // Parapet inner step face
+    const aPT: [number, number, number] = [ax + nx * pOff, aPar, az + nz * pOff];
+    const bPT: [number, number, number] = [bx + nx * pOff, bPar, bz + nz * pOff];
+    pushQuad(bPI, aPI, aPT, bPT, u1, u0, 0, 0.25);
+
+    // Parapet top cap
+    pushQuad(aPT, aOH, bOH, bPT, u0, u1, 0, 0.2);
+
+    // End caps on first & last segments
+    if (i === 0) {
+      pushQuad(aIL, aOL, aOH, aPT, 0, 0.5, 0, 2.0);
+      pushQuad(aIL, aPT, aPI, aIH, 0, 0.5, 0, 2.0);
+    }
+    if (i === segs - 1) {
+      pushQuad(bOL, bIL, bIH, bPI, 0, 0.5, 0, 2.0);
+      pushQuad(bOL, bPI, bPT, bOH, 0, 0.5, 0, 2.0);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Curved double-ended Roman merchant ship (oneraria) hull (~12 m long × 4 m beam).
+ * Lofted cross-sections with rising prow/sternpost sheer and rounded bilge.
+ */
+export function createRomanShipHullGeometry(): THREE.BufferGeometry {
+  const halfLen = 6.2;
+  const maxBeam = 2.1;
+  const stations = 12;
+  const ringPts = 9; // port gunwale -> keel -> starboard gunwale
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= stations; i++) {
+    const t = i / stations; // 0 = stern, 1 = bow
+    const s = (t - 0.5) * 2.0; // -1..1
+    const z = s * halfLen;
+    // Smooth elliptical taper with slightly fuller stern
+    const beamFactor = Math.pow(Math.max(0.0, 1.0 - s * s), 0.58);
+    const beam = Math.max(0.14, maxBeam * beamFactor);
+    const sheer = Math.pow(Math.abs(s), 2.4) * 0.92;
+    const keelY = -0.85 + Math.pow(Math.abs(s), 3.0) * 0.58;
+    const gunwaleY = 0.72 + sheer;
+
+    for (let j = 0; j < ringPts; j++) {
+      const a = (j / (ringPts - 1)) * Math.PI; // 0 (port) -> PI (starboard)
+      const x = Math.cos(a) * beam;
+      const depthSin = Math.sin(a);
+      const y = gunwaleY - depthSin * (gunwaleY - keelY);
+      positions.push(x, y, z);
+      uvs.push(t * 3, j / (ringPts - 1));
+    }
+  }
+
+  for (let i = 0; i < stations; i++) {
+    for (let j = 0; j < ringPts - 1; j++) {
+      const a = i * ringPts + j;
+      const b = a + 1;
+      const c = (i + 1) * ringPts + j + 1;
+      const d = (i + 1) * ringPts + j;
+      indices.push(a, d, b, b, d, c);
+    }
+  }
+
+  // Flat wooden deck closing the hull top
+  const deckBase = positions.length / 3;
+  for (let i = 0; i <= stations; i++) {
+    const t = i / stations;
+    const s = (t - 0.5) * 2.0;
+    const z = s * halfLen;
+    const beamFactor = Math.pow(Math.max(0.0, 1.0 - s * s), 0.58);
+    const beam = Math.max(0.14, maxBeam * beamFactor);
+    const sheer = Math.pow(Math.abs(s), 2.4) * 0.92;
+    const deckY = 0.55 + sheer * 0.85;
+    positions.push(-beam, deckY, z, beam, deckY, z);
+    uvs.push(0, t * 3, 1, t * 3);
+  }
+  for (let i = 0; i < stations; i++) {
+    const a = deckBase + i * 2;
+    const b = a + 1;
+    const c = a + 3;
+    const d = a + 2;
+    indices.push(a, b, d, b, c, d);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Curved billowing square Roman linen sail geometry. */
+export function createBillowingSailGeometry(width = 5.4, height = 3.5): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(width, height, 10, 8);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const nx = x / (width / 2);
+    const ny = y / (height / 2);
+    const belly = Math.max(0, 1 - ny * ny * 0.72) * (1 - nx * nx * 0.35) * 0.82;
+    pos.setZ(i, belly);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
