@@ -1,0 +1,51 @@
+{
+  "version": "0.1.0-provisional",
+  "status": "provisional_prototype",
+  "datum": null,
+  "projectedCrs": "EPSG:32635 (candidate, uncalibrated)",
+  "unit": "metre",
+  "originName": "Provisional local origin at center of Agora civic square",
+  "originEasting": null,
+  "originNorthing": null,
+  "originElevation": null,
+  "verticalDatum": null,
+  "orientationConvention": "+X east, +Y up, -Z north; metres; navigation heading clockwise from true north",
+  "sourceResolutionMeters": null,
+  "horizontalRmseMeters": null,
+  "uncertaintyNote": "Provisional georeferencing; not survey accurate. Peninsula proportions and harbour orientation qualitatively follow E03 Fig. 1 (Masturzo 2013), while Bouleuterion ground dimensions strictly match E02 Table 1. Neither the 2021 105-ha photogrammetric survey (E09) nor the Copernicus GLO-30 tile (E16) has been obtained yet.",
+  "sourceBounds": {
+    "minX": -260,
+    "maxX": 260,
+    "minZ": -260,
+    "maxZ": 360
+  },
+  "controlPoints": [
+    {
+      "id": "CP-PROVISIONAL-01",
+      "description": "Agora center local origin (uncalibrated to UTM)",
+      "sourceEasting": null,
+      "sourceNorthing": null,
+      "localX": 0,
+      "localZ": 0,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-E02-K-START",
+      "description": "Bouleuterion NE facade baseline k west/NW corner (E02 Fig. 4)",
+      "sourceEasting": null,
+      "sourceNorthing": null,
+      "localX": -12.822,
+      "localZ": 28.0,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-E02-K-END",
+      "description": "Bouleuterion NE facade baseline k east/SE corner (E02 Fig. 4, 25.644 m span)",
+      "sourceEasting": null,
+      "sourceNorthing": null,
+      "localX": 12.822,
+      "localZ": 28.0,
+      "residualMeters": null
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+import { useIasosStore } from '../state/useIasosStore.ts';
+import { SPATIAL_REF } from '../data/siteData.ts';
+
+export function LandingOverlay() {
+  const startCity = useIasosStore((s) => s.startCity);
+  const openOverview = useIasosStore((s) => s.openOverview);
+  const setShowSettings = useIasosStore((s) => s.setShowSettings);
+
+  return (
+    <div className="landing-backdrop" role="dialog" aria-labelledby="landing-title">
+      <div className="landing-card">
+        <div className="landing-kicker">Caria · Near Kıyıkışlacık, Milas</div>
+        <h1 id="landing-title" className="landing-title">
+          IASOS · CIRCA 150 CE
+        </h1>
+        <p className="landing-subtitle">Evidence-based historical reconstruction</p>
+
+        <div className="provisional-banner" role="status">
+          <strong>Provisional georeferencing; not survey accurate.</strong>{' '}
+          Peninsula relief qualitatively follows Masturzo 2013 (E03 Fig. 1); Bouleuterion
+          ground dimensions match E02 Table 1 (k = 25.644 m). Raw 2021 photogrammetry
+          and laser scan files have not yet been obtained.
+        </div>
+
+        <p className="landing-copy">
+          Walk freely at human eye level from the Roman Agora into the Bouleuterion,
+          inspect per-component confidence levels (A–D), and switch between the ~150 CE
+          Antonine snapshot and Present Evidence outlines.
+        </p>
+
+        <div className="landing-actions">
+          <button className="btn btn-primary" onClick={startCity}>
+            Enter City (Walk)
+          </button>
+          <button className="btn btn-secondary" onClick={openOverview}>
+            View Overview
+          </button>
+          <button className="btn btn-ghost" onClick={() => setShowSettings(true)}>
+            Settings
+          </button>
+        </div>
+
+        <div className="landing-meta">
+          <span>Frame: {SPATIAL_REF.orientationConvention}</span>
+          <span>Controls: WASD / Arrows · Drag or dbl-click to look · M Map · E Inspect</span>
+        </div>
+      </div>
+    </div>
+  );
+}

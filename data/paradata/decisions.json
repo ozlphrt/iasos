@@ -1,0 +1,89 @@
+[
+  {
+    "id": "D01",
+    "date": "2026-12-26",
+    "affectedFeatures": ["agora", "site"],
+    "competingInterpretations": [
+      "Hellenistic civic phase",
+      "Mid-2nd century CE Antonine phase (~150 CE)",
+      "Late Antique / Byzantine multi-period mix"
+    ],
+    "selectedChoice": "Antonine snapshot circa 150 CE",
+    "reason": "Follows dated Agora east stoa imperial dedications of 136/7 CE (Hadrian) and 138/9 CE (Antoninus Pius) per E03 p. 370.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E04"],
+    "reconsiderIf": "Full E04 monograph reveals major uncompleted Agora sections at 150 CE."
+  },
+  {
+    "id": "D02",
+    "date": "2026-12-26",
+    "affectedFeatures": ["terrain", "harbour-west", "harbour-east"],
+    "competingInterpretations": [
+      "Provisional peninsula relief from E03 Fig. 1 qualitative silhouette",
+      "Survey-grade GIS/DTM from 2021 photogrammetric survey"
+    ],
+    "selectedChoice": "Provisional local-metric prototype with explicit null origin & warning badge",
+    "reason": "Raw 2021 survey (E09) and GLO-30 tile (E16) are not yet acquired; fabricating coordinates would violate project rules.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E09", "E16"],
+    "reconsiderIf": "Authorized GIS/DTM/orthophoto files or GLO-30 tile are acquired and georeferenced."
+  },
+  {
+    "id": "D03",
+    "date": "2026-12-26",
+    "affectedFeatures": ["bouleuterion"],
+    "competingInterpretations": [
+      "Open-air ruin-only seating",
+      "Covered timber-truss hall (separate C/D hypothesis layer)"
+    ],
+    "selectedChoice": "Anchor plan geometry strictly to E02 Table 1 (k=25.644 m, a=1.614 m, e=2.798 m, j=11.051 m); separate roof/upper walls as C/D",
+    "reason": "Plan spans are measured at ±0.018 m between photogrammetry and laser scan (E02 Table 1); roof is unpreserved.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E02"],
+    "reconsiderIf": "Raw E02 laser/photogrammetric mesh or specialist structural elevation drawings become available."
+  },
+  {
+    "id": "D04",
+    "date": "2026-12-26",
+    "affectedFeatures": ["south-agora"],
+    "competingInterpretations": [
+      "Temple of Artemis Astias",
+      "Sanctuary of Apollo",
+      "Sanctuary of Aphrodite",
+      "Artemis Astias located outside walls near Balik Pazar / eastern esplanade"
+    ],
+    "selectedChoice": "Neutral label 'South Agora sacred/civic complex (identification debated)'; exclude Commodus exedrae",
+    "reason": "I.Iasos 251 dedicates the exedrae to Commodus (post-150 CE), and cult attribution remains debated per E03 p. 370.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E07"],
+    "reconsiderIf": "New epigraphic or architectural evidence settles the sanctuary attribution."
+  },
+  {
+    "id": "D05",
+    "date": "2026-12-26",
+    "affectedFeatures": ["phase-late", "harbour-west", "acropolis-ridge"],
+    "competingInterpretations": [
+      "Show today's iconic harbour tower and castle",
+      "Exclude securely post-150 CE phases from Roman view"
+    ],
+    "selectedChoice": "Exclude Christian basilicas, 12th-13th c. Byzantine western harbour tower, and medieval kastron from 150 CE mode",
+    "reason": "Chronologically incompatible with ~150 CE (E03, E11 pp. 157-158); preserved as Evidence Mode reference outlines.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E10", "E11"],
+    "reconsiderIf": "A later historical era timeline view is added post-v1."
+  },
+  {
+    "id": "D06",
+    "date": "2026-12-26",
+    "affectedFeatures": ["mosaics-house", "mausoleum-fish-market"],
+    "competingInterpretations": [
+      "Omit broadly 2nd-century monuments",
+      "Include conditionally with explicit dating caveats"
+    ],
+    "selectedChoice": "Conditionally include with badge; represent Balik Pazari strictly as funerary Roman mausoleum",
+    "reason": "Avoids misrepresenting broad 2nd-century dating as exact 150 CE certainty and corrects the historical 'fish market' misnomer.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E10", "E12", "E15"],
+    "reconsiderIf": "Stratigraphic dating refines completion dates relative to 150 CE."
+  }
+]

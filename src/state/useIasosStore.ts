@@ -1,0 +1,275 @@
+import { create } from 'zustand';
+import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
+import { WAYPOINTS, WAYPOINT_BY_ID } from '../data/siteData.ts';
+import { inferDistrictAt, sampleTerrainHeight } from '../world/terrain.ts';
+import { normalizeHeadingDeg } from '../world/coordinates.ts';
+
+export type CameraMode = 'walk' | 'overview' | 'harbour';
+export type EvidenceOverlay = 'off' | 'confidence' | 'strict';
+export type QualityPreset = 'low' | 'balanced' | 'high';
+
+export interface UserSettings {
+  sensitivity: number;
+  invertY: boolean;
+  fov: number;
+  reducedMotion: boolean;
+  sprintEnabled: boolean;
+  showTouchControls: boolean;
+  textScale: 'normal' | 'large';
+}
+
+export interface PlayerPose {
+  x: number;
+  y: number;
+  z: number;
+  yawDeg: number;
+  pitchDeg: number;
+  district: string;
+}
+
+export interface PerfStats {
+  fps: number;
+  frameMs: number;
+  drawCalls: number;
+  triangles: number;
+}
+
+export interface VirtualMove {
+  forward: number;
+  right: number;
+}
+
+const DEFAULT_WP = WAYPOINT_BY_ID.get('wp-agora-north') ?? WAYPOINTS[0];
+
+const SETTINGS_STORAGE_KEY = 'iasos150ce.settings.v1';
+
+function loadSavedSettings(): Partial<UserSettings> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Partial<UserSettings>;
+  } catch {
+    return {};
+  }
+}
+
+function saveSettings(settings: UserSettings) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const defaultSettings: UserSettings = {
+  sensitivity: 1.0,
+  invertY: false,
+  fov: 75,
+  reducedMotion: false,
+  sprintEnabled: true,
+  showTouchControls:
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches,
+  textScale: 'normal',
+  ...loadSavedSettings(),
+};
+
+const initialY = sampleTerrainHeight(DEFAULT_WP.position.x, DEFAULT_WP.position.z);
+
+export interface IasosState {
+  started: boolean;
+  cameraMode: CameraMode;
+  historicalLayer: HistoricalLayer;
+  evidenceOverlay: EvidenceOverlay;
+  qualityPreset: QualityPreset;
+  showMap: boolean;
+  showSettings: boolean;
+  selectedFeatureId: string | null;
+  hoveredFeatureId: string | null;
+  pointerLocked: boolean;
+  contextLost: boolean;
+  recoveryNotice: string | null;
+  blockedCue: string | null;
+  activeWaypointId: string;
+  poseVersion: number;
+  playerPose: PlayerPose;
+  virtualMove: VirtualMove;
+  lookDelta: { dx: number; dy: number };
+  settings: UserSettings;
+  perfStats: PerfStats;
+
+  startCity: () => void;
+  openOverview: () => void;
+  setCameraMode: (mode: CameraMode) => void;
+  setHistoricalLayer: (layer: HistoricalLayer) => void;
+  setEvidenceOverlay: (overlay: EvidenceOverlay) => void;
+  setQualityPreset: (preset: QualityPreset) => void;
+  setShowMap: (open: boolean) => void;
+  setShowSettings: (open: boolean) => void;
+  selectFeature: (id: string | null) => void;
+  setHoveredFeature: (id: string | null) => void;
+  setPointerLocked: (locked: boolean) => void;
+  setContextLost: (lost: boolean) => void;
+  setRecoveryNotice: (msg: string | null) => void;
+  setBlockedCue: (cue: string | null) => void;
+  updatePlayerPose: (pose: Partial<PlayerPose>) => void;
+  teleportToWaypoint: (wp: WaypointRecord, enterWalk?: boolean) => void;
+  resetToNearestSafeWaypoint: () => void;
+  setVirtualMove: (mv: VirtualMove) => void;
+  addLookDelta: (dx: number, dy: number) => void;
+  consumeLookDelta: () => { dx: number; dy: number };
+  updateSettings: (patch: Partial<UserSettings>) => void;
+  setPerfStats: (stats: PerfStats) => void;
+}
+
+export const useIasosStore = create<IasosState>((set, get) => ({
+  started: false,
+  cameraMode: 'walk',
+  historicalLayer: 'roman_150ce',
+  evidenceOverlay: 'off',
+  qualityPreset: 'balanced',
+  showMap: false,
+  showSettings: false,
+  selectedFeatureId: null,
+  hoveredFeatureId: null,
+  pointerLocked: false,
+  contextLost: false,
+  recoveryNotice: null,
+  blockedCue: null,
+  activeWaypointId: DEFAULT_WP.id,
+  poseVersion: 0,
+  playerPose: {
+    x: DEFAULT_WP.position.x,
+    y: initialY,
+    z: DEFAULT_WP.position.z,
+    yawDeg: DEFAULT_WP.lookAtHeadingDeg,
+    pitchDeg: DEFAULT_WP.lookAtPitchDeg,
+    district: DEFAULT_WP.district,
+  },
+  virtualMove: { forward: 0, right: 0 },
+  lookDelta: { dx: 0, dy: 0 },
+  settings: defaultSettings,
+  perfStats: { fps: 60, frameMs: 16.6, drawCalls: 0, triangles: 0 },
+
+  startCity: () =>
+    set({
+      started: true,
+      cameraMode: 'walk',
+      showMap: false,
+      showSettings: false,
+    }),
+
+  openOverview: () =>
+    set({
+      started: true,
+      cameraMode: 'overview',
+      showMap: false,
+      pointerLocked: false,
+    }),
+
+  setCameraMode: (mode) =>
+    set({
+      cameraMode: mode,
+      pointerLocked: mode === 'walk' ? get().pointerLocked : false,
+    }),
+
+  setHistoricalLayer: (layer) =>
+    set({
+      historicalLayer: layer,
+      recoveryNotice:
+        layer === 'evidence_now'
+          ? 'Evidence Mode: showing surviving lower shells & post-150 CE reference outlines (not modern photo scans).'
+          : '150 CE Mode: later basilicas, Byzantine harbour tower, and medieval castle hidden.',
+    }),
+
+  setEvidenceOverlay: (overlay) => set({ evidenceOverlay: overlay }),
+  setQualityPreset: (preset) => set({ qualityPreset: preset }),
+  setShowMap: (open) => set({ showMap: open, pointerLocked: open ? false : get().pointerLocked }),
+  setShowSettings: (open) =>
+    set({ showSettings: open, pointerLocked: open ? false : get().pointerLocked }),
+  selectFeature: (id) =>
+    set({
+      selectedFeatureId: id,
+      pointerLocked: id !== null ? false : get().pointerLocked,
+    }),
+  setHoveredFeature: (id) => set({ hoveredFeatureId: id }),
+  setPointerLocked: (locked) => set({ pointerLocked: locked }),
+  setContextLost: (lost) => set({ contextLost: lost }),
+  setRecoveryNotice: (msg) => set({ recoveryNotice: msg }),
+  setBlockedCue: (cue) => set({ blockedCue: cue }),
+
+  updatePlayerPose: (patch) =>
+    set((state) => {
+      const nextX = patch.x ?? state.playerPose.x;
+      const nextZ = patch.z ?? state.playerPose.z;
+      return {
+        playerPose: {
+          x: nextX,
+          y: patch.y ?? state.playerPose.y,
+          z: nextZ,
+          yawDeg: normalizeHeadingDeg(patch.yawDeg ?? state.playerPose.yawDeg),
+          pitchDeg: Math.max(-85, Math.min(85, patch.pitchDeg ?? state.playerPose.pitchDeg)),
+          district: inferDistrictAt(nextX, nextZ),
+        },
+      };
+    }),
+
+  teleportToWaypoint: (wp, enterWalk = true) => {
+    const gy = sampleTerrainHeight(wp.position.x, wp.position.z);
+    set((state) => ({
+      started: true,
+      cameraMode: enterWalk ? 'walk' : state.cameraMode,
+      showMap: false,
+      activeWaypointId: wp.id,
+      poseVersion: state.poseVersion + 1,
+      blockedCue: null,
+      playerPose: {
+        x: wp.position.x,
+        y: Math.max(0.35, gy),
+        z: wp.position.z,
+        yawDeg: wp.lookAtHeadingDeg,
+        pitchDeg: wp.lookAtPitchDeg,
+        district: wp.district,
+      },
+      recoveryNotice: `Moved to ${wp.label} (${wp.routeType}).`,
+    }));
+  },
+
+  resetToNearestSafeWaypoint: () => {
+    const { playerPose, historicalLayer } = get();
+    const candidates = WAYPOINTS.filter((w) => w.sceneLayers.includes(historicalLayer));
+    let best = candidates[0] ?? DEFAULT_WP;
+    let bestD = Infinity;
+    for (const wp of candidates) {
+      const d = Math.hypot(wp.position.x - playerPose.x, wp.position.z - playerPose.z);
+      if (d < bestD) {
+        bestD = d;
+        best = wp;
+      }
+    }
+    get().teleportToWaypoint(best, true);
+  },
+
+  setVirtualMove: (mv) => set({ virtualMove: mv }),
+  addLookDelta: (dx, dy) =>
+    set((s) => ({ lookDelta: { dx: s.lookDelta.dx + dx, dy: s.lookDelta.dy + dy } })),
+  consumeLookDelta: () => {
+    const d = get().lookDelta;
+    if (d.dx !== 0 || d.dy !== 0) {
+      set({ lookDelta: { dx: 0, dy: 0 } });
+    }
+    return d;
+  },
+
+  updateSettings: (patch) =>
+    set((s) => {
+      const next = { ...s.settings, ...patch };
+      saveSettings(next);
+      return { settings: next };
+    }),
+
+  setPerfStats: (stats) => set({ perfStats: stats }),
+}));

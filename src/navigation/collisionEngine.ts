@@ -1,0 +1,322 @@
+import { forwardVectorFromHeadingDeg, rightVectorFromHeadingDeg } from '../world/coordinates.ts';
+import { SEA_LEVEL_Y } from '../world/terrain.ts';
+import { getAgoraColliders } from '../world/agoraGeometry.ts';
+import { getBouleuterionColliders } from '../world/bouleuterionGeometry.ts';
+import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
+
+/**
+ * Deterministic 60 Hz kinematic capsule controller (pure TypeScript — zero DOM/Three dependency).
+ * Parameters from docs/IASOS_WALKTHROUGH_UX.md:
+ *   - Eye height: 1.65 m
+ *   - Capsule height: 1.78 m, radius: 0.28 m
+ *   - Walk speed: 1.55 m/s, optional sprint: 2.55 m/s
+ *   - Max step height: 0.24 m, max slope: 40 deg
+ *   - Sea level boundary blocks walking into deep water
+ */
+
+export const PLAYER_PARAMS = {
+  eyeHeight: 1.65,
+  capsuleHeight: 1.78,
+  capsuleRadius: 0.28,
+  walkSpeed: 1.55,
+  sprintSpeed: 2.55,
+  maxStepHeight: 0.24,
+  maxSlopeDeg: 40,
+  minWalkY: SEA_LEVEL_Y + 0.35,
+  fixedDt: 1 / 60,
+  maxAccumulator: 0.1,
+} as const;
+
+export interface BoxCollider {
+  id: string;
+  kind: 'box';
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+  blocksMovement: boolean;
+  featureId: string;
+}
+
+export interface CylinderCollider {
+  id: string;
+  kind: 'cylinder';
+  cx: number;
+  cz: number;
+  radius: number;
+  minY: number;
+  maxY: number;
+  blocksMovement: boolean;
+  featureId: string;
+}
+
+export type StaticCollider = BoxCollider | CylinderCollider;
+
+export interface PlayerState {
+  x: number;
+  y: number;
+  z: number;
+  yawDeg: number; // clockwise from north (-Z)
+  pitchDeg: number; // clamped to [-85, 85]
+  grounded: boolean;
+  blockedReason: string | null;
+}
+
+export interface MoveInput {
+  forward: number; // -1..1
+  right: number; // -1..1
+  sprint: boolean;
+  sprintEnabled: boolean;
+}
+
+export type TerrainSampler = (x: number, z: number) => number;
+
+/** Builds the authoritative static collider set for the requested historical layer. */
+export function buildSceneColliders(layer: HistoricalLayer): StaticCollider[] {
+  const agoraCols = getAgoraColliders(layer);
+  const boulCols = getBouleuterionColliders();
+
+  // In Evidence mode, keep low surviving wall perimeter from Bouleuterion only
+  if (layer === 'evidence_now') {
+    return [
+      ...agoraCols,
+      ...boulCols.map((c) => ({
+        ...c,
+        maxY: c.minY + 2.05,
+      })),
+    ];
+  }
+
+  return [...agoraCols, ...boulCols];
+}
+
+function resolveCircleVsBox(
+  x: number,
+  z: number,
+  radius: number,
+  b: BoxCollider
+): { x: number; z: number; collided: boolean } {
+  const closestX = Math.max(b.minX, Math.min(x, b.maxX));
+  const closestZ = Math.max(b.minZ, Math.min(z, b.maxZ));
+  const dx = x - closestX;
+  const dz = z - closestZ;
+  const distSq = dx * dx + dz * dz;
+
+  if (distSq >= radius * radius) {
+    return { x, z, collided: false };
+  }
+
+  if (distSq > 1e-8) {
+    const dist = Math.sqrt(distSq);
+    const push = radius - dist;
+    return {
+      x: x + (dx / dist) * push,
+      z: z + (dz / dist) * push,
+      collided: true,
+    };
+  }
+
+  // Center is inside box; push out along shortest axis
+  const left = x - b.minX;
+  const right = b.maxX - x;
+  const front = z - b.minZ;
+  const back = b.maxZ - z;
+  const minPen = Math.min(left, right, front, back);
+  if (minPen === left) return { x: b.minX - radius, z, collided: true };
+  if (minPen === right) return { x: b.maxX + radius, z, collided: true };
+  if (minPen === front) return { x, z: b.minZ - radius, collided: true };
+  return { x, z: b.maxZ + radius, collided: true };
+}
+
+function resolveCircleVsCylinder(
+  x: number,
+  z: number,
+  radius: number,
+  c: CylinderCollider
+): { x: number; z: number; collided: boolean } {
+  const dx = x - c.cx;
+  const dz = z - c.cz;
+  const minDist = radius + c.radius;
+  const distSq = dx * dx + dz * dz;
+  if (distSq >= minDist * minDist) {
+    return { x, z, collided: false };
+  }
+  const dist = Math.sqrt(Math.max(distSq, 1e-8));
+  const push = minDist - dist;
+  return {
+    x: x + (dx / dist) * push,
+    z: z + (dz / dist) * push,
+    collided: true,
+  };
+}
+
+export function isPositionInsideAnyCollider(
+  x: number,
+  y: number,
+  z: number,
+  colliders: StaticCollider[],
+  radius = PLAYER_PARAMS.capsuleRadius
+): boolean {
+  const feetY = y;
+  const headY = y + PLAYER_PARAMS.capsuleHeight;
+  for (const col of colliders) {
+    if (!col.blocksMovement) continue;
+    if (col.kind === 'box') {
+      if (headY <= col.minY || feetY >= col.maxY) continue;
+      if (resolveCircleVsBox(x, z, radius, col).collided) return true;
+    } else {
+      if (headY <= col.minY || feetY >= col.maxY) continue;
+      if (resolveCircleVsCylinder(x, z, radius, col).collided) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Steps the kinematic capsule one fixed tick (`dt` seconds).
+ * - Diagonal movement vector is normalized so speed is constant in all directions.
+ * - Resolves collisions against static boxes and cylinders in multiple iterations.
+ * - Blocks walking into the sea (y < minWalkY) or slopes steeper than maxSlopeDeg.
+ * - Clamps to terrain world bounds safely.
+ */
+export function stepKinematicCapsule(
+  state: PlayerState,
+  input: MoveInput,
+  dt: number,
+  colliders: StaticCollider[],
+  sampleHeight: TerrainSampler
+): PlayerState {
+  let mag = Math.hypot(input.forward, input.right);
+  let moveF = input.forward;
+  let moveR = input.right;
+  if (mag > 1) {
+    moveF /= mag;
+    moveR /= mag;
+    mag = 1;
+  }
+
+  let blockedReason: string | null = null;
+  const speed = input.sprint && input.sprintEnabled ? PLAYER_PARAMS.sprintSpeed : PLAYER_PARAMS.walkSpeed;
+
+  const fwd = forwardVectorFromHeadingDeg(state.yawDeg);
+  const rgt = rightVectorFromHeadingDeg(state.yawDeg);
+
+  let nextX = state.x + (fwd.x * moveF + rgt.x * moveR) * speed * dt;
+  let nextZ = state.z + (fwd.z * moveF + rgt.z * moveR) * speed * dt;
+
+  // World safe perimeter clamp
+  const boundMinX = -225;
+  const boundMaxX = 185;
+  const boundMinZ = -225;
+  const boundMaxZ = 220;
+  if (nextX < boundMinX || nextX > boundMaxX || nextZ < boundMinZ || nextZ > boundMaxZ) {
+    nextX = Math.max(boundMinX, Math.min(boundMaxX, nextX));
+    nextZ = Math.max(boundMinZ, Math.min(boundMaxZ, nextZ));
+    blockedReason = 'boundary';
+  }
+
+  // Sea & steep slope check
+  const nextTerrainY = sampleHeight(nextX, nextZ);
+  const stepDist = Math.hypot(nextX - state.x, nextZ - state.z);
+
+  if (nextTerrainY < PLAYER_PARAMS.minWalkY) {
+    // Reject moving into water
+    nextX = state.x;
+    nextZ = state.z;
+    blockedReason = 'sea';
+  } else if (stepDist > 1e-5) {
+    const dy = nextTerrainY - state.y;
+    const slopeDeg = Math.atan2(Math.abs(dy), stepDist) * (180 / Math.PI);
+    if (slopeDeg > PLAYER_PARAMS.maxSlopeDeg && dy > PLAYER_PARAMS.maxStepHeight) {
+      nextX = state.x;
+      nextZ = state.z;
+      blockedReason = 'slope';
+    }
+  }
+
+  // Two-pass static collision resolution (solid walls, columns)
+  const feetY = state.y;
+  const headY = state.y + PLAYER_PARAMS.capsuleHeight;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const col of colliders) {
+      if (!col.blocksMovement) continue;
+      if (headY <= col.minY || feetY >= col.maxY) continue;
+      if (col.kind === 'box') {
+        const res = resolveCircleVsBox(nextX, nextZ, PLAYER_PARAMS.capsuleRadius, col);
+        if (res.collided) {
+          nextX = res.x;
+          nextZ = res.z;
+          blockedReason = col.featureId;
+        }
+      } else {
+        const res = resolveCircleVsCylinder(nextX, nextZ, PLAYER_PARAMS.capsuleRadius, col);
+        if (res.collided) {
+          nextX = res.x;
+          nextZ = res.z;
+          blockedReason = col.featureId;
+        }
+      }
+    }
+  }
+
+  const finalGroundY = Math.max(PLAYER_PARAMS.minWalkY, sampleHeight(nextX, nextZ));
+
+  return {
+    x: nextX,
+    y: finalGroundY,
+    z: nextZ,
+    yawDeg: state.yawDeg,
+    pitchDeg: Math.max(-85, Math.min(85, state.pitchDeg)),
+    grounded: true,
+    blockedReason,
+  };
+}
+
+/**
+ * Finds the safest valid recovery waypoint after a layer swap or collision recovery.
+ * Preserves current position if it remains valid and dry; otherwise returns nearest safe waypoint.
+ */
+export function resolveSafePositionAfterLayerSwap(
+  current: PlayerState,
+  colliders: StaticCollider[],
+  sampleHeight: TerrainSampler,
+  waypoints: WaypointRecord[],
+  layer: HistoricalLayer
+): { state: PlayerState; relocatedTo: WaypointRecord | null } {
+  const groundY = sampleHeight(current.x, current.z);
+  const dry = groundY >= PLAYER_PARAMS.minWalkY;
+  const clear = !isPositionInsideAnyCollider(current.x, groundY, current.z, colliders);
+
+  if (dry && clear) {
+    return {
+      state: { ...current, y: groundY, blockedReason: null },
+      relocatedTo: null,
+    };
+  }
+
+  const candidates = waypoints.filter((w) => w.sceneLayers.includes(layer));
+  let best = candidates[0];
+  let bestDist = Infinity;
+  for (const w of candidates) {
+    const d = Math.hypot(w.position.x - current.x, w.position.z - current.z);
+    if (d < bestDist) {
+      bestDist = d;
+      best = w;
+    }
+  }
+  const wy = sampleHeight(best.position.x, best.position.z);
+  return {
+    state: {
+      x: best.position.x,
+      y: wy,
+      z: best.position.z,
+      yawDeg: best.lookAtHeadingDeg,
+      pitchDeg: best.lookAtPitchDeg,
+      grounded: true,
+      blockedReason: null,
+    },
+    relocatedTo: best,
+  };
+}

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "asset-agora-module",
+    "uri": "src/world/agoraGeometry.ts",
+    "kind": "procedural_module",
+    "byteSize": null,
+    "lod": "LOD0 (instanced colonnades)",
+    "boundingBoxMeters": { "sizeX": 48, "sizeY": 9.5, "sizeZ": 48 },
+    "collisionProxy": "static-box-set",
+    "rightsCredit": "Original procedural geometry authored for Iasos 150 CE",
+    "redistributable": true,
+    "sourceId": "E03",
+    "fallback": "Footprint plinth blockout",
+    "contentHash": null
+  },
+  {
+    "id": "asset-bouleuterion-module",
+    "uri": "src/world/bouleuterionGeometry.ts",
+    "kind": "procedural_module",
+    "byteSize": null,
+    "lod": "LOD0 (exact E02 plan spans)",
+    "boundingBoxMeters": { "sizeX": 25.644, "sizeY": 9.2, "sizeZ": 18.5 },
+    "collisionProxy": "static-wall-and-ramp-set",
+    "rightsCredit": "Original procedural geometry derived from factual E02 Table 1 dimensions",
+    "redistributable": true,
+    "sourceId": "E02",
+    "fallback": "Footprint shell blockout",
+    "contentHash": null
+  },
+  {
+    "id": "asset-procedural-materials",
+    "uri": "src/world/proceduralMaterials.ts",
+    "kind": "texture",
+    "byteSize": null,
+    "lod": "512px seeded canvas PBR kits (sRGB albedo, linear normal/roughness)",
+    "boundingBoxMeters": null,
+    "collisionProxy": null,
+    "rightsCredit": "Original procedurally synthesized textures — zero third-party images",
+    "redistributable": true,
+    "sourceId": "E18",
+    "fallback": "Flat PBR dielectric colors",
+    "contentHash": null
+  }
+]

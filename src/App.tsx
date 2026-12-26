@@ -1,0 +1,73 @@
+import { Canvas } from '@react-three/fiber';
+import * as THREE from 'three';
+import { IasosWorld } from './world/IasosWorld.tsx';
+import { PlayerController } from './navigation/PlayerController.tsx';
+import { CameraRig } from './navigation/CameraRig.tsx';
+import { LandingOverlay } from './ui/LandingOverlay.tsx';
+import { Hud } from './ui/Hud.tsx';
+import { SourceCard } from './ui/SourceCard.tsx';
+import { OrthoMapModal } from './ui/OrthoMapModal.tsx';
+import { SettingsModal } from './ui/SettingsModal.tsx';
+import { TouchControls } from './ui/TouchControls.tsx';
+import { useIasosStore } from './state/useIasosStore.ts';
+
+export function App() {
+  const started = useIasosStore((s) => s.started);
+  const qualityPreset = useIasosStore((s) => s.qualityPreset);
+  const contextLost = useIasosStore((s) => s.contextLost);
+  const setContextLost = useIasosStore((s) => s.setContextLost);
+  const settings = useIasosStore((s) => s.settings);
+
+  const maxDpr: [number, number] =
+    qualityPreset === 'low' ? [1, 1.15] : qualityPreset === 'balanced' ? [1, 1.5] : [1, 2];
+
+  return (
+    <div className="app-shell">
+      <div className="canvas-container">
+        <Canvas
+          shadows
+          dpr={maxDpr}
+          camera={{ fov: settings.fov, near: 0.15, far: 1200, position: [0, 4.65, -34] }}
+          gl={{
+            antialias: qualityPreset !== 'low',
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.0,
+            powerPreference: 'high-performance',
+          }}
+          onCreated={({ gl }) => {
+            const canvas = gl.domElement;
+            canvas.addEventListener('webglcontextlost', (e) => {
+              e.preventDefault();
+              setContextLost(true);
+            });
+            canvas.addEventListener('webglcontextrestored', () => {
+              setContextLost(false);
+            });
+          }}
+        >
+          <IasosWorld />
+          <PlayerController />
+          <CameraRig />
+        </Canvas>
+      </div>
+
+      {contextLost && (
+        <div className="modal-backdrop" role="alert">
+          <div className="settings-modal">
+            <h2>WebGL Context Interrupted</h2>
+            <p>Your waypoint and settings are preserved. Waiting for browser GPU recovery.</p>
+            <button className="btn btn-primary" onClick={() => window.location.reload()}>
+              Reload Viewer
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!started ? <LandingOverlay /> : <Hud />}
+      <TouchControls />
+      <SourceCard />
+      <OrthoMapModal />
+      <SettingsModal />
+    </div>
+  );
+}

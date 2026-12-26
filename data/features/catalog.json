@@ -1,0 +1,1243 @@
+[
+  {
+    "id": "agora",
+    "label": "Roman Agora",
+    "bilingualLabel": "Agora / Roma Agorası",
+    "type": "civic",
+    "district": "Civic Centre",
+    "priority": "P1",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "135–139 CE Imperial redevelopment (over earlier 4th c. BCE–Hellenistic square)",
+      "earliestYearCE": 135,
+      "latestYearCE": 139,
+      "includes150CE": true,
+      "datingNote": "East stoa dedications securely dated to 136/7 CE (Hadrian) and 138/9 CE (Antoninus Pius) per E03 p. 370."
+    },
+    "center": { "x": 0, "z": 0 },
+    "footprintPolygon": [
+      { "x": -24, "z": -24 },
+      { "x": 24, "z": -24 },
+      { "x": 24, "z": 24 },
+      { "x": -24, "z": 24 }
+    ],
+    "baseElevationMeters": 3.0,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "B",
+      "footprint": "B",
+      "elevation": "C",
+      "dating": "A",
+      "function": "A",
+      "facadeOrRoof": "C",
+      "materials": "B",
+      "accessibility": "B"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "agora-paving",
+        "label": "Civic plaza floor & stylobate",
+        "assetRef": "procedural:agora/paving",
+        "geometryConfidence": "B",
+        "appearanceConfidence": "C",
+        "layerVisibility": "both",
+        "sourceIds": ["E01", "E03", "E04"],
+        "rationale": "Central civic square documented in E03 Fig. 1; provisional 48 x 48 m working footprint pending E09 survey vector."
+      },
+      {
+        "id": "agora-stoa-colonnades",
+        "label": "Four-sided portico colonnades",
+        "assetRef": "procedural:agora/stoa-colonnades",
+        "geometryConfidence": "B",
+        "appearanceConfidence": "C",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E03", "E04", "E05"],
+        "rationale": "Porticoed Agora documented post-135–139 CE; exact column order and quarry polychromy await full E04 text."
+      },
+      {
+        "id": "agora-stoa-roofs",
+        "label": "Timber-and-terracotta stoa roofs",
+        "assetRef": "procedural:agora/stoa-roofs",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "C",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E04", "E05"],
+        "rationale": "Plausible Roman Imperial timber truss and terracotta roof covering over documented portico bays."
+      }
+    ],
+    "sourceIds": ["E01", "E03", "E04", "E05"],
+    "summary": "Monumental civic plaza of Roman Iasos, anchored by the 136/7 CE and 138/9 CE imperial redevelopment of the eastern stoa.",
+    "knownFacts": [
+      "E03 p. 370 confirms the eastern stoa was divided into dedications to Artemis Astias & Hadrian (136/7 CE) and Artemis Astias & Antoninus Pius (138/9 CE).",
+      "E04 notes a varied polychrome marble architectural programme during the mid-2nd-century CE redevelopment (full text not yet acquired).",
+      "The Bouleuterion sits immediately behind the southern stoa."
+    ],
+    "conjecturalNotes": [
+      "Exact 48 × 48 m plaza dimensions are provisional until georeferenced survey vectors (E09/E13) are obtained.",
+      "Column heights, capitals, roof framing, and exact stone quarry palette are plausible interpretations (C), not measured as-built drawings."
+    ],
+    "alternatives": [
+      "Later Christian basilica and medieval overbuilding inside the Agora are excluded from 150 CE and shown only as Evidence outlines."
+    ]
+  },
+  {
+    "id": "bouleuterion",
+    "label": "Bouleuterion (Council Hall)",
+    "bilingualLabel": "Bouleuterion / Meclis Binası",
+    "type": "council",
+    "district": "Civic Centre",
+    "priority": "P1",
+    "provisional": false,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "4th c. BCE origins; remodeled 1st c. CE Roman form",
+      "earliestYearCE": 1,
+      "latestYearCE": 100,
+      "includes150CE": true,
+      "datingNote": "1st c. CE remodeling documented as surviving civic hall configuration (E02, E10)."
+    },
+    "center": { "x": 0, "z": 36.2 },
+    "footprintPolygon": [
+      { "x": -12.822, "z": 28.0 },
+      { "x": 12.822, "z": 28.0 },
+      { "x": 12.822, "z": 46.5 },
+      { "x": -12.822, "z": 46.5 }
+    ],
+    "baseElevationMeters": 3.15,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "B",
+      "footprint": "A",
+      "elevation": "B",
+      "dating": "B",
+      "function": "A",
+      "facadeOrRoof": "D",
+      "materials": "B",
+      "accessibility": "A"
+    },
+    "measuredSpans": [
+      {
+        "marker": "k",
+        "description": "Long northeast facade wall baseline (E02 Fig. 4)",
+        "traditionalMeters": 25.643,
+        "photogrammetryMeters": 25.644,
+        "laserMeters": 25.662,
+        "sourceId": "E02",
+        "figureOrTable": "Fig. 4 & Table 1 (p. 60, 62)",
+        "confidence": "A"
+      },
+      {
+        "marker": "a",
+        "description": "Northeast entrance door threshold opening",
+        "traditionalMeters": 1.614,
+        "photogrammetryMeters": 1.614,
+        "laserMeters": 1.613,
+        "sourceId": "E02",
+        "figureOrTable": "Fig. 4 & Table 1 (p. 60, 62)",
+        "confidence": "A"
+      },
+      {
+        "marker": "e",
+        "description": "Flat straight segment of horseshoe orchestra",
+        "traditionalMeters": 2.797,
+        "photogrammetryMeters": 2.798,
+        "laserMeters": 2.796,
+        "sourceId": "E02",
+        "figureOrTable": "Fig. 4 & Table 1 (p. 60, 62)",
+        "confidence": "A"
+      },
+      {
+        "marker": "j",
+        "description": "Northwest facade wall length from corner to jamb",
+        "traditionalMeters": 11.05,
+        "photogrammetryMeters": 11.051,
+        "laserMeters": 11.058,
+        "sourceId": "E02",
+        "figureOrTable": "Fig. 4 & Table 1 (p. 60, 62)",
+        "confidence": "A"
+      },
+      {
+        "marker": "b",
+        "description": "Floor stone at start of entrance stairs to cavea",
+        "traditionalMeters": 0.535,
+        "photogrammetryMeters": 0.53,
+        "laserMeters": 0.53,
+        "sourceId": "E02",
+        "figureOrTable": "Fig. 4 & Table 1 (p. 62)",
+        "confidence": "A"
+      },
+      {
+        "marker": "c",
+        "description": "Niche width in northeast wall",
+        "traditionalMeters": 1.515,
+        "photogrammetryMeters": 1.516,
+        "laserMeters": 1.513,
+        "sourceId": "E02",
+        "figureOrTable": "Fig. 4 & Table 1 (p. 62)",
+        "confidence": "A"
+      },
+      {
+        "marker": "d",
+        "description": "Single stone width from orchestra",
+        "traditionalMeters": 0.708,
+        "photogrammetryMeters": 0.708,
+        "laserMeters": 0.708,
+        "sourceId": "E02",
+        "figureOrTable": "Fig. 4 & Table 1 (p. 62)",
+        "confidence": "A"
+      },
+      {
+        "marker": "f",
+        "description": "First step of klimax",
+        "traditionalMeters": 0.295,
+        "photogrammetryMeters": 0.295,
+        "laserMeters": 0.294,
+        "sourceId": "E02",
+        "figureOrTable": "Table 1 (p. 62)",
+        "confidence": "A"
+      },
+      {
+        "marker": "g",
+        "description": "Original Iasos marble paving slab in front of proskenion",
+        "traditionalMeters": 0.154,
+        "photogrammetryMeters": 0.155,
+        "laserMeters": 0.154,
+        "sourceId": "E02",
+        "figureOrTable": "Table 1 (p. 62)",
+        "confidence": "A"
+      },
+      {
+        "marker": "h",
+        "description": "Concrete cast floor sample (modern repair)",
+        "traditionalMeters": 1.218,
+        "photogrammetryMeters": 1.218,
+        "laserMeters": 1.217,
+        "sourceId": "E02",
+        "figureOrTable": "Table 1 (p. 62)",
+        "confidence": "A"
+      },
+      {
+        "marker": "ı",
+        "description": "Southeast entrance threshold opening (Turkish dotless ı)",
+        "traditionalMeters": 0.863,
+        "photogrammetryMeters": 0.863,
+        "laserMeters": 0.865,
+        "sourceId": "E02",
+        "figureOrTable": "Table 1 (p. 62)",
+        "confidence": "A"
+      },
+      {
+        "marker": "i",
+        "description": "Northeast interior door threshold",
+        "traditionalMeters": 0.875,
+        "photogrammetryMeters": 0.878,
+        "laserMeters": 0.878,
+        "sourceId": "E02",
+        "figureOrTable": "Table 1 (p. 62)",
+        "confidence": "A"
+      }
+    ],
+    "components": [
+      {
+        "id": "bouleuterion-plan-walls",
+        "label": "Surviving lower walls, facade baseline k & doorway a",
+        "assetRef": "procedural:bouleuterion/plan-walls",
+        "geometryConfidence": "A",
+        "appearanceConfidence": "B",
+        "layerVisibility": "both",
+        "sourceIds": ["E02"],
+        "rationale": "Facade k (25.644 m), doorway a (1.614 m), and side jamb j (11.051 m) anchored directly to E02 Table 1."
+      },
+      {
+        "id": "bouleuterion-cavea",
+        "label": "Horseshoe orchestra (span e) & stepped seating cavea",
+        "assetRef": "procedural:bouleuterion/cavea",
+        "geometryConfidence": "B",
+        "appearanceConfidence": "C",
+        "layerVisibility": "both",
+        "sourceIds": ["E02", "E10"],
+        "rationale": "Curved ~3/4 seating arc and straight orchestra edge e=2.798 m traced from E02 Fig. 4; tier heights modeled conservatively."
+      },
+      {
+        "id": "bouleuterion-upper-walls",
+        "label": "Reconstructed upper enclosing walls & windows",
+        "assetRef": "procedural:bouleuterion/upper-walls",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "C",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E02"],
+        "rationale": "Upper elevation above surviving courses is not preserved; plausibly restored for inhabited Roman view."
+      },
+      {
+        "id": "bouleuterion-roof",
+        "label": "Conjectural timber-truss terracotta roof",
+        "assetRef": "procedural:bouleuterion/roof",
+        "geometryConfidence": "D",
+        "appearanceConfidence": "D",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E02"],
+        "rationale": "Roof structure is completely lost; shown as a clearly tagged hypothetical layer and hidden in Strict Evidence & Evidence Now modes."
+      }
+    ],
+    "sourceIds": ["E01", "E02", "E10"],
+    "summary": "Primary dimensional anchor for the project: surviving +0.65 m plan documented by traditional survey, UAV photogrammetry, and Leica P20 laser scanning (E02).",
+    "knownFacts": [
+      "Photogrammetry vs. laser scan agreement on facade k: 25.644 m vs. 25.662 m (Δ = 0.018 m).",
+      "NE entry opening a = 1.614 m allows safe first-person walk-through at exact measured width.",
+      "Straight horseshoe orchestra span e = 2.798 m; NW corner-to-jamb span j = 11.051 m.",
+      "Global site orientation in this provisional scene simplifies E02's tilted north arrow until full GIS georeferencing."
+    ],
+    "conjecturalNotes": [
+      "Upper wall heights, clerestory openings, interior plaster, and entire timber-truss roof are hypothetical (C/D) — toggle 'Strict' or 'Evidence Mode' to inspect the surviving lower shell."
+    ],
+    "alternatives": [
+      "Open-air vs. covered council hall roof remains debated without structural beam-socket evidence in hand."
+    ]
+  },
+  {
+    "id": "south-agora",
+    "label": "South Agora sacred/civic complex (identification debated)",
+    "bilingualLabel": "South of Agora Precinct / Güney Agora Alanı",
+    "type": "sanctuary",
+    "district": "Civic Centre",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Hecatomnid core temple; Roman imperial porticoes (Commodus exedrae excluded)",
+      "earliestYearCE": -377,
+      "latestYearCE": 150,
+      "includes150CE": true,
+      "datingNote": "Per E03 p. 370, the three southern exedrae dedicated to Artemis Astias & Commodus (I.Iasos 251, 177–192 CE) post-date 150 CE and are omitted."
+    },
+    "center": { "x": -6, "z": 66 },
+    "footprintPolygon": [
+      { "x": -22, "z": 52 },
+      { "x": 10, "z": 52 },
+      { "x": 10, "z": 80 },
+      { "x": -22, "z": 80 }
+    ],
+    "baseElevationMeters": 3.4,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "B",
+      "footprint": "C",
+      "elevation": "C",
+      "dating": "B",
+      "function": "D",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "C"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "south-agora-precinct",
+        "label": "Colonnaded enclosure & small distyle-in-antis temple base",
+        "assetRef": "procedural:south-agora/precinct",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "D",
+        "layerVisibility": "both",
+        "sourceIds": ["E03", "E07"],
+        "rationale": "Schematic layout following E03 Fig. 1 (#2); Commodus-era southern exedrae explicitly excluded from 150 CE."
+      }
+    ],
+    "sourceIds": ["E03", "E05", "E07"],
+    "summary": "Peribolos courtyard south of the Agora traditionally labeled 'Artemis Astias', whose cult identity is actively debated in recent scholarship (E03).",
+    "knownFacts": [
+      "E03 p. 370 documents a small Hecatomnid distyle-in-antis temple inside an imperial porticoed courtyard.",
+      "I.Iasos 251 dedicates the southern exedrae to Artemis Astias and Emperor Commodus (later than 150 CE)."
+    ],
+    "conjecturalNotes": [
+      "Superstructure heights and exact footprint require the unacquired Italian monograph E07 and survey vectors E09."
+    ],
+    "alternatives": [
+      "Traditional identification: Sanctuary of Artemis Astias.",
+      "Alternative attributions inside this complex: Apollo (Laviosa 1982; Berti) or Aphrodite (Masturzo 2016, 2021).",
+      "Alternative locations for Artemis Astias: near the isthmus / Balik Pazar basilica (Berti & Masturzo 2000) or the 110 × 47 m esplanade east/near Balik Pazar (Masturzo 2005)."
+    ]
+  },
+  {
+    "id": "theatre",
+    "label": "Theatre",
+    "bilingualLabel": "Tiyatro",
+    "type": "theatre",
+    "district": "Theatre Slope",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Hellenistic core with Roman modifications (marble robbed 1887)",
+      "earliestYearCE": -300,
+      "latestYearCE": 200,
+      "includes150CE": true,
+      "datingNote": "Substantial seating survived into the Roman period; exact stage wall elevation at 150 CE unresolved."
+    },
+    "center": { "x": 48, "z": 68 },
+    "footprintPolygon": null,
+    "baseElevationMeters": 14.0,
+    "orientationDeg": 90,
+    "attributeConfidence": {
+      "position": "B",
+      "footprint": "C",
+      "elevation": "C",
+      "dating": "B",
+      "function": "A",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "C"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "theatre-cavea",
+        "label": "Hillside cavea & orchestra",
+        "assetRef": "procedural:theatre/cavea",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "C",
+        "layerVisibility": "both",
+        "sourceIds": ["E01", "E03", "E06"],
+        "rationale": "Nested into the eastern slope of the central acropolis hill per E03 Fig. 1; provisional blockout pending measured theatre sections."
+      },
+      {
+        "id": "theatre-stage",
+        "label": "Low schematic Roman stage building",
+        "assetRef": "procedural:theatre/stage",
+        "geometryConfidence": "D",
+        "appearanceConfidence": "D",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E01", "E06"],
+        "rationale": "Stage wall height not yet measured from primary drawings; marked hypothetical."
+      }
+    ],
+    "sourceIds": ["E01", "E03", "E06", "E10"],
+    "summary": "Public hillside theatre overlooking the eastern harbour, connected to the Agora by an interpretive terrace ascent route.",
+    "knownFacts": [
+      "Positioned on the eastern flank of the rocky central hill facing the eastern harbour (E03 Fig. 1).",
+      "No seating capacity is claimed here pending verified tier measurements."
+    ],
+    "conjecturalNotes": [
+      "The ascending walkway from the Agora to the theatre overlook is labeled as an interpretive visitor connector."
+    ],
+    "alternatives": ["Upper cavea reconstruction awaits historical drawings and survey sections."]
+  },
+  {
+    "id": "walls-peninsula",
+    "label": "Peninsula City Walls",
+    "bilingualLabel": "Yarımada Şehir Surları",
+    "type": "fortification",
+    "district": "Fortifications",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "4th c. BCE–Hellenistic circuit (Byzantine repairs excluded)",
+      "earliestYearCE": -400,
+      "latestYearCE": 150,
+      "includes150CE": true,
+      "datingNote": "Medieval/Byzantine superstructures excluded pending Cornieti 2018 (E08)."
+    },
+    "center": { "x": 68, "z": 18 },
+    "footprintPolygon": null,
+    "baseElevationMeters": null,
+    "orientationDeg": null,
+    "attributeConfidence": {
+      "position": "C",
+      "footprint": "C",
+      "elevation": "D",
+      "dating": "B",
+      "function": "A",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "C"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "walls-segments",
+        "label": "Terrain-following Roman-phase wall circuit segments",
+        "assetRef": "procedural:walls/segments",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "C",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E01", "E03", "E08"],
+        "rationale": "Schematic perimeter segments following E03 Fig. 1; detailed phase-by-phase survey awaits E08 acquisition."
+      }
+    ],
+    "sourceIds": ["E01", "E03", "E08"],
+    "summary": "Earlier Classical/Hellenistic peninsula defensive perimeter retained in lower segments without medieval battlements or kastron.",
+    "knownFacts": ["Distinct from the unfinished mainland fortifications and later medieval castle (E03, E08)."],
+    "conjecturalNotes": ["Wall heights and tower spacing are schematic until BAR S2886 (E08) is consulted."],
+    "alternatives": []
+  },
+  {
+    "id": "east-gate",
+    "label": "East Gate",
+    "bilingualLabel": "Doğu Kapısı",
+    "type": "gate",
+    "district": "Fortifications",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Layered gateway; Roman target-phase opening",
+      "earliestYearCE": -300,
+      "latestYearCE": 150,
+      "includes150CE": true,
+      "datingNote": "Later rebuild arches excluded from 150 CE."
+    },
+    "center": { "x": 66, "z": 28 },
+    "footprintPolygon": null,
+    "baseElevationMeters": 4.2,
+    "orientationDeg": 90,
+    "attributeConfidence": {
+      "position": "C",
+      "footprint": "C",
+      "elevation": "D",
+      "dating": "B",
+      "function": "A",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "C"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "east-gate-opening",
+        "label": "Roman-phase threshold & flanking piers",
+        "assetRef": "procedural:east-gate/piers",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "D",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E01", "E05", "E08"],
+        "rationale": "Schematic threshold marking the eastern city entrance."
+      }
+    ],
+    "sourceIds": ["E01", "E05", "E08", "E10"],
+    "summary": "Eastern entry portal connecting the Agora civic zone toward the eastern harbour coastal approach.",
+    "knownFacts": ["Adjacent to the Zeus Megistos sanctuary area per E10 visitor map (#10–11)."],
+    "conjecturalNotes": ["Doorway height and masonry courses require E05/E08 drawings."],
+    "alternatives": []
+  },
+  {
+    "id": "housing-se",
+    "label": "Southeast Terrace Housing",
+    "bilingualLabel": "Güneydoğu Teras Yerleşimi",
+    "type": "domestic",
+    "district": "Eastern Terraces",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Hellenistic–Roman terrace housing",
+      "earliestYearCE": -200,
+      "latestYearCE": 250,
+      "includes150CE": true,
+      "datingNote": "Domestic terraces occupied across Roman period; individual house phases vary."
+    },
+    "center": { "x": 62, "z": 106 },
+    "footprintPolygon": null,
+    "baseElevationMeters": 11.0,
+    "orientationDeg": 15,
+    "attributeConfidence": {
+      "position": "C",
+      "footprint": "D",
+      "elevation": "C",
+      "dating": "C",
+      "function": "B",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "C"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "housing-se-blocks",
+        "label": "Seeded deterministic terrace house massing",
+        "assetRef": "procedural:housing/se-terraces",
+        "geometryConfidence": "D",
+        "appearanceConfidence": "C",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E07", "E12"],
+        "rationale": "Low-detail procedural houses strictly constrained to SE terrace buildable zone polygons; hidden in Strict Evidence mode."
+      }
+    ],
+    "sourceIds": ["E07", "E10", "E12"],
+    "summary": "Slope-adapted residential quarters southeast of the theatre; represented as seeded, constrained massing rather than fabricated exact street plans.",
+    "knownFacts": ["Iasos domestic quarters adapted to terraced hillsides rather than a uniform Hippodamian grid (E06, E10)."],
+    "conjecturalNotes": ["Individual walls, upper stories, and roofs are hypothetical (D) and excluded from Strict Evidence mode."],
+    "alternatives": []
+  },
+  {
+    "id": "mosaics-house",
+    "label": "House of the Mosaics (conditional 2nd c. CE)",
+    "bilingualLabel": "Mozaikli Ev",
+    "type": "domestic",
+    "district": "Southern Quarter",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": true,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Broadly 2nd century CE (exact 150 CE completion unresolved)",
+      "earliestYearCE": 100,
+      "latestYearCE": 200,
+      "includes150CE": true,
+      "datingNote": "Conditionally included per D06 because E12's broad 2nd c. CE date does not verify exact state at 150 CE."
+    },
+    "center": { "x": -12, "z": 134 },
+    "footprintPolygon": [
+      { "x": -22, "z": 124 },
+      { "x": -2, "z": 124 },
+      { "x": -2, "z": 144 },
+      { "x": -22, "z": 144 }
+    ],
+    "baseElevationMeters": 14.0,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "C",
+      "footprint": "C",
+      "elevation": "D",
+      "dating": "C",
+      "function": "B",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "D"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "mosaics-house-peristyle",
+        "label": "Peristyle court footprint (13 × 12 m reported)",
+        "assetRef": "procedural:mosaics-house/peristyle",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "C",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E12"],
+        "rationale": "Representative peristyle courtyard scaled to reported 13 x 12 m footprint; mosaic photos not redistributed."
+      }
+    ],
+    "sourceIds": ["E10", "E12"],
+    "summary": "Notable Roman peristyle residence conditionally included in ~150 CE view pending exact chronological refinement.",
+    "knownFacts": ["Excavation reports cite a 13 × 12 m peristyle court (E12, pending live DNS revalidation)."],
+    "conjecturalNotes": ["Roof, upper floor, room functions, and exact position on the slope are schematic placeholders."],
+    "alternatives": ["May be omitted in stricter chronological snapshots if dated post-150 CE."]
+  },
+  {
+    "id": "housing-south",
+    "label": "Southern Residential Complex",
+    "bilingualLabel": "Güney Yerleşim Alanı",
+    "type": "domestic",
+    "district": "Southern Quarter",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Multi-phase domestic terraces",
+      "earliestYearCE": -100,
+      "latestYearCE": 250,
+      "includes150CE": true,
+      "datingNote": "Individual room phases not yet extracted from E12/E07."
+    },
+    "center": { "x": 18, "z": 152 },
+    "footprintPolygon": null,
+    "baseElevationMeters": 16.0,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "C",
+      "footprint": "D",
+      "elevation": "D",
+      "dating": "C",
+      "function": "B",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "D"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "housing-south-blocks",
+        "label": "Low-confidence domestic massing",
+        "assetRef": "procedural:housing/south-terraces",
+        "geometryConfidence": "D",
+        "appearanceConfidence": "C",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E10", "E12"],
+        "rationale": "Schematic constrained massing; hidden in Strict Evidence mode."
+      }
+    ],
+    "sourceIds": ["E10", "E12"],
+    "summary": "Southern slope domestic terraces represented schematically to convey urban fabric without inventing surveyed walls.",
+    "knownFacts": ["Identified as settlement area on the southern peninsula slope (E10 #18)."],
+    "conjecturalNotes": ["All room divisions and roof elevations are hypothetical (D)."],
+    "alternatives": []
+  },
+  {
+    "id": "zeus-precinct",
+    "label": "Zeus Megistos Precinct",
+    "bilingualLabel": "Zeus Megistos Kutsal Alanı",
+    "type": "sanctuary",
+    "district": "Eastern Terraces",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Classical–Roman sanctuary enclosure",
+      "earliestYearCE": -400,
+      "latestYearCE": 200,
+      "includes150CE": true,
+      "datingNote": "Sanctuary attested in inscriptions (E03 p. 370); architectural elevation uncertain."
+    },
+    "center": { "x": 54, "z": 36 },
+    "footprintPolygon": null,
+    "baseElevationMeters": 6.5,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "C",
+      "footprint": "D",
+      "elevation": "D",
+      "dating": "B",
+      "function": "B",
+      "facadeOrRoof": "D",
+      "materials": "D",
+      "accessibility": "D"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "zeus-enclosure",
+        "label": "Schematic enclosure wall",
+        "assetRef": "procedural:zeus/enclosure",
+        "geometryConfidence": "D",
+        "appearanceConfidence": "D",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E01", "E03", "E10"],
+        "rationale": "Low wall outline only; no invented temple order per catalog rules."
+      }
+    ],
+    "sourceIds": ["E01", "E03", "E05", "E10"],
+    "summary": "Sacred enclosure near the East Gate; modeled conservatively without inventing an unverified temple order.",
+    "knownFacts": ["Epigraphically attested in I.Iasos 219 and I.Iasos 82 (E03 p. 370)."],
+    "conjecturalNotes": ["Precise footprint and superstructure remain unresolved."],
+    "alternatives": []
+  },
+  {
+    "id": "demeter-kore",
+    "label": "Sanctuary of Demeter and Kore",
+    "bilingualLabel": "Demeter ve Kore Kutsal Alanı",
+    "type": "sanctuary",
+    "district": "Southern Quarter",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Hellenistic–Roman use",
+      "earliestYearCE": -300,
+      "latestYearCE": 250,
+      "includes150CE": true,
+      "datingNote": "Long-lived sanctuary at southern end of peninsula (E10 p. 2)."
+    },
+    "center": { "x": 8, "z": 182 },
+    "footprintPolygon": null,
+    "baseElevationMeters": 9.0,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "C",
+      "footprint": "D",
+      "elevation": "D",
+      "dating": "C",
+      "function": "B",
+      "facadeOrRoof": "D",
+      "materials": "D",
+      "accessibility": "D"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "demeter-kore-enclosure",
+        "label": "Schematic southern sanctuary outline",
+        "assetRef": "procedural:demeter/outline",
+        "geometryConfidence": "D",
+        "appearanceConfidence": "D",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E01", "E10"],
+        "rationale": "Schematic marker for documented southern sanctuary; no invented temple facade."
+      }
+    ],
+    "sourceIds": ["E01", "E10"],
+    "summary": "Sanctuary near the southern tip of the peninsula, indicated conservatively as an enclosure footprint.",
+    "knownFacts": ["Documented at the southern end of the peninsula (E10 #19, p. 2)."],
+    "conjecturalNotes": ["150 CE superstructure unresolved."],
+    "alternatives": []
+  },
+  {
+    "id": "acropolis-ridge",
+    "label": "Acropolis Hill (no medieval castle)",
+    "bilingualLabel": "Akropol Tepesi",
+    "type": "terrain",
+    "district": "Acropolis",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Natural rocky summit (medieval kastron excluded from 150 CE)",
+      "earliestYearCE": -1000,
+      "latestYearCE": 150,
+      "includes150CE": true,
+      "datingNote": "Present-day hilltop castle/kastron is post-Roman and shown only in Evidence mode."
+    },
+    "center": { "x": 16, "z": 110 },
+    "footprintPolygon": null,
+    "baseElevationMeters": 48.0,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "B",
+      "footprint": "B",
+      "elevation": "D",
+      "dating": "A",
+      "function": "B",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "C"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "acropolis-terrain",
+        "label": "Rocky central peninsula ridge",
+        "assetRef": "procedural:terrain/acropolis",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "C",
+        "layerVisibility": "both",
+        "sourceIds": ["E03", "E06"],
+        "rationale": "Qualitative summit silhouette following E03 Fig. 1 contours; vertical height provisional pending GLO-30/DTM."
+      }
+    ],
+    "sourceIds": ["E03", "E06", "E10"],
+    "summary": "Steep central rocky hill defining Iasos' skyline. Deliberately free of the later medieval kastron in 150 CE mode.",
+    "knownFacts": ["Medieval castle ruins atop the summit post-date the Roman target phase (E10 #16)."],
+    "conjecturalNotes": ["Peak elevation (~48 m provisional) must be replaced when DEM/DTM data are acquired."],
+    "alternatives": ["Switch to Evidence Mode to inspect the later medieval kastron outline."]
+  },
+  {
+    "id": "harbour-west",
+    "label": "Western Harbour (Byzantine tower excluded)",
+    "bilingualLabel": "Batı Limanı",
+    "type": "harbour",
+    "district": "Western Harbour",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Hellenistic–Early Imperial basin & breakwaters (12th–13th c. tower excluded)",
+      "earliestYearCE": -300,
+      "latestYearCE": 150,
+      "includes150CE": true,
+      "datingNote": "E11 dates western harbour traces to Early Imperial/Agora level and the standing tower to 12th–13th c. CE."
+    },
+    "center": { "x": -92, "z": 68 },
+    "footprintPolygon": null,
+    "baseElevationMeters": 0.0,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "B",
+      "footprint": "B",
+      "elevation": "D",
+      "dating": "B",
+      "function": "A",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "B"
+    },
+    "measuredSpans": [
+      {
+        "marker": "west-basin-len",
+        "description": "Approximate western harbour north-south length (E11 p. 161)",
+        "traditionalMeters": 575,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E11",
+        "figureOrTable": "p. 161 (PDF p. 5)",
+        "confidence": "B"
+      },
+      {
+        "marker": "east-breakwater",
+        "description": "Preserved above-water eastern breakwater length (E11 p. 161)",
+        "traditionalMeters": 55,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E11",
+        "figureOrTable": "p. 161 (PDF p. 5)",
+        "confidence": "B"
+      },
+      {
+        "marker": "harbour-entrance",
+        "description": "Entrance channel narrowed by opposing breakwaters (E11 p. 161)",
+        "traditionalMeters": 54,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E11",
+        "figureOrTable": "p. 161 (PDF p. 5)",
+        "confidence": "B"
+      }
+    ],
+    "components": [
+      {
+        "id": "harbour-west-breakwater",
+        "label": "Early-phase eastern breakwater mole (no medieval tower)",
+        "assetRef": "procedural:harbour-west/breakwater",
+        "geometryConfidence": "B",
+        "appearanceConfidence": "C",
+        "layerVisibility": "both",
+        "sourceIds": ["E11"],
+        "rationale": "Submerged/low ashlar breakwater documented in E11 p. 161; Byzantine 12th-13th c. tower omitted from 150 CE."
+      },
+      {
+        "id": "harbour-west-quay",
+        "label": "Plausible Roman stone quay edge",
+        "assetRef": "procedural:harbour-west/quay",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "C",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E11"],
+        "rationale": "Indicative quay apron along Agora-facing shoreline; exact Roman shoreline height unresolved."
+      }
+    ],
+    "sourceIds": ["E01", "E03", "E11"],
+    "summary": "Sheltered artificial western bay (~575 m long, ~54 m breakwater-narrowed entrance) serving trade and defense. Byzantine tower excluded.",
+    "knownFacts": [
+      "E11 p. 161 reports a ~100,000 m² basin narrowed from ~240 m to ~54 m by two opposing breakwaters.",
+      "The iconic standing tower on the eastern breakwater dates to the 12th–13th centuries CE (E11 pp. 157–158)."
+    ],
+    "conjecturalNotes": [
+      "Ancient sea level and seabed bathymetry are NOT established; current water plane (y=0) is a provisional approximation."
+    ],
+    "alternatives": ["Byzantine tower outline is viewable in Evidence Mode."]
+  },
+  {
+    "id": "harbour-east",
+    "label": "Eastern Harbour",
+    "bilingualLabel": "Doğu Limanı",
+    "type": "harbour",
+    "district": "Eastern Harbour",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Natural commercial anchorage",
+      "earliestYearCE": -500,
+      "latestYearCE": 500,
+      "includes150CE": true,
+      "datingNote": "Broad natural anchorage with few surviving quay remains (E11 p. 159)."
+    },
+    "center": { "x": 124, "z": 16 },
+    "footprintPolygon": null,
+    "baseElevationMeters": 0.0,
+    "orientationDeg": 90,
+    "attributeConfidence": {
+      "position": "B",
+      "footprint": "C",
+      "elevation": "D",
+      "dating": "B",
+      "function": "A",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "B"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "harbour-east-quay",
+        "label": "Interpretive eastern shoreline apron",
+        "assetRef": "procedural:harbour-east/apron",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "C",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E05", "E11"],
+        "rationale": "Natural bay with no confirmed breakwaters (E11 p. 159); quay edge is a low-confidence interpretive zone."
+      }
+    ],
+    "sourceIds": ["E03", "E05", "E11"],
+    "summary": "Larger natural open bay east of the peninsula, used as an anchorage without surviving monumental breakwaters.",
+    "knownFacts": ["E11 p. 159 reports no breakwater traces in the eastern harbour."],
+    "conjecturalNotes": ["Shoreline and bathymetry are provisional approximations."],
+    "alternatives": []
+  },
+  {
+    "id": "mausoleum-fish-market",
+    "label": "Roman Mausoleum (so-called 'Balik Pazari', conditional 2nd c. CE)",
+    "bilingualLabel": "Roma Mozolesi (sözde Balık Pazarı)",
+    "type": "funerary",
+    "district": "Mainland Approach",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": true,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "2nd century CE funerary monument (exact 150 CE status unresolved)",
+      "earliestYearCE": 100,
+      "latestYearCE": 200,
+      "includes150CE": true,
+      "datingNote": "Conditionally included per D06 pending exact chronological evidence."
+    },
+    "center": { "x": -38, "z": -162 },
+    "footprintPolygon": [
+      { "x": -58, "z": -186 },
+      { "x": -18, "z": -186 },
+      { "x": -18, "z": -138 },
+      { "x": -58, "z": -138 }
+    ],
+    "baseElevationMeters": 4.0,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "B",
+      "footprint": "C",
+      "elevation": "C",
+      "dating": "C",
+      "function": "A",
+      "facadeOrRoof": "C",
+      "materials": "C",
+      "accessibility": "D"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "mausoleum-enclosure",
+        "label": "Porticoed enclosure (~40 × 48 m reported) & funerary podium (~10 × 7 m)",
+        "assetRef": "procedural:mausoleum/enclosure",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "C",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E03", "E10", "E15"],
+        "rationale": "Funerary temple-form tomb on mainland NNW of isthmus (E03 Fig. 1 #3). 'Fish market' is a historical misnomer."
+      }
+    ],
+    "sourceIds": ["E03", "E10", "E15"],
+    "summary": "Temple-form Roman funerary mausoleum set within a rectangular porticoed court on the mainland. Historically misnamed 'Balik Pazari' (Fish Market).",
+    "knownFacts": [
+      "E03 Fig. 1 #3 locates it on the mainland north-northwest of the peninsula isthmus.",
+      "Function is funerary, NOT a commercial fish market (E15)."
+    ],
+    "conjecturalNotes": ["Restored modern masonry differs from surviving original fabric; exact 150 CE completion unresolved."],
+    "alternatives": ["Some scholars place an alternative Artemis Astias sanctuary near the adjacent Christian basilica (E03 p. 370)."]
+  },
+  {
+    "id": "aqueduct-north",
+    "label": "Roman Aqueduct Fragment",
+    "bilingualLabel": "Su Kemeri",
+    "type": "infrastructure",
+    "district": "Mainland Approach",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "1st century CE water infrastructure",
+      "earliestYearCE": 1,
+      "latestYearCE": 100,
+      "includes150CE": true,
+      "datingNote": "Documented fragment north of Iasos (E15); exact route toward isthmus uncertain."
+    },
+    "center": { "x": -14, "z": -196 },
+    "footprintPolygon": null,
+    "baseElevationMeters": 5.0,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "C",
+      "footprint": "D",
+      "elevation": "D",
+      "dating": "C",
+      "function": "A",
+      "facadeOrRoof": "C",
+      "materials": "C",
+      "accessibility": "D"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "aqueduct-fragment",
+        "label": "Observed partial arcade fragment (unextended)",
+        "assetRef": "procedural:aqueduct/fragment",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "C",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E01", "E10", "E15"],
+        "rationale": "Only a short observed fragment is modeled; course across isthmus is not extruded without evidence."
+      }
+    ],
+    "sourceIds": ["E01", "E10", "E15"],
+    "summary": "Short representative arcade representing Iasos' Roman water supply without fabricating the full unverified alignment toward the city.",
+    "knownFacts": ["Listed north of the city on E10 visitor map (#1)."],
+    "conjecturalNotes": ["Arcade span height and alignment require specialist survey data."],
+    "alternatives": []
+  },
+  {
+    "id": "chamber-tombs",
+    "label": "Mainland Chamber Necropolis",
+    "bilingualLabel": "Oda Mezarlar Nekropolü",
+    "type": "funerary",
+    "district": "Mainland Approach",
+    "priority": "P3",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Hellenistic–Roman necropolis",
+      "earliestYearCE": -300,
+      "latestYearCE": 300,
+      "includes150CE": true,
+      "datingNote": "Exterior schematic only; underground interiors out of scope."
+    },
+    "center": { "x": -118, "z": -60 },
+    "footprintPolygon": null,
+    "baseElevationMeters": 10.0,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "C",
+      "footprint": "D",
+      "elevation": "D",
+      "dating": "C",
+      "function": "A",
+      "facadeOrRoof": "D",
+      "materials": "D",
+      "accessibility": "D"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "chamber-tombs-markers",
+        "label": "Exterior necropolis zone markers",
+        "assetRef": "procedural:necropolis/markers",
+        "geometryConfidence": "D",
+        "appearanceConfidence": "D",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E01", "E11"],
+        "rationale": "Low-detail exterior context on western mainland promontory (E11 note 13)."
+      }
+    ],
+    "sourceIds": ["E01", "E10", "E11"],
+    "summary": "Hellenistic and Roman tomb zone along the western mainland slope opposite the peninsula.",
+    "knownFacts": ["E11 footnote 13 confirms Hellenistic and Roman tombs along the western headland."],
+    "conjecturalNotes": ["Individual tomb counts and forms are schematic."],
+    "alternatives": []
+  },
+  {
+    "id": "baldachin-tomb",
+    "label": "Baldachin 'Clock' Tomb (post-150 CE / omitted)",
+    "bilingualLabel": "Saat Kulesi / Baldaken Mezar",
+    "type": "funerary",
+    "district": "Mainland Approach",
+    "priority": "omit",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Later Roman period (excluded from 150 CE)",
+      "earliestYearCE": 200,
+      "latestYearCE": 400,
+      "includes150CE": false,
+      "datingNote": "Not established for circa 150 CE; excluded from Roman mode."
+    },
+    "center": { "x": -80, "z": -190 },
+    "footprintPolygon": null,
+    "baseElevationMeters": null,
+    "orientationDeg": null,
+    "attributeConfidence": {
+      "position": "C",
+      "footprint": "D",
+      "elevation": "D",
+      "dating": "C",
+      "function": "B",
+      "facadeOrRoof": "D",
+      "materials": "D",
+      "accessibility": "D"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "baldachin-record",
+        "label": "Archival later-period record",
+        "assetRef": null,
+        "geometryConfidence": "D",
+        "appearanceConfidence": "D",
+        "layerVisibility": "evidence_now",
+        "sourceIds": ["E01", "E10"],
+        "rationale": "Excluded from 150 CE view until dated earlier."
+      }
+    ],
+    "sourceIds": ["E01", "E10"],
+    "summary": "Later Roman funerary monument retained in the archive record only and omitted from the 150 CE snapshot.",
+    "knownFacts": ["Attributed to later Roman period; not established by 150 CE."],
+    "conjecturalNotes": [],
+    "alternatives": []
+  },
+  {
+    "id": "phase-late",
+    "label": "Post-Roman Phases (Basilicas, Byzantine Tower, Kastron)",
+    "bilingualLabel": "Geç Dönem Yapıları (Bazilikalar, Kule, Kale)",
+    "type": "late_phase",
+    "district": "Evidence Overlay",
+    "priority": "evidence_only",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": "Intentionally overlaps acropolis-ridge, harbour-west breakwater tip, and mainland area #4 in Evidence Mode only.",
+    "phaseInterval": {
+      "label": "5th–13th centuries CE (excluded from 150 CE)",
+      "earliestYearCE": 400,
+      "latestYearCE": 1300,
+      "includes150CE": false,
+      "datingNote": "Christian basilicas (5th–6th c.), Byzantine western harbour tower (12th–13th c., E11), and medieval kastron."
+    },
+    "center": { "x": 16, "z": 110 },
+    "footprintPolygon": null,
+    "baseElevationMeters": null,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "B",
+      "footprint": "C",
+      "elevation": "D",
+      "dating": "A",
+      "function": "A",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "D"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "phase-late-outlines",
+        "label": "Evidence-mode reference outlines (excluded from 150 CE)",
+        "assetRef": "procedural:evidence/late-phases",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "D",
+        "layerVisibility": "evidence_now",
+        "sourceIds": ["E03", "E10", "E11"],
+        "rationale": "Shows where later basilica, 12th–13th c. harbour tower, and acropolis kastron stand today without polluting the Roman scene."
+      }
+    ],
+    "sourceIds": ["E03", "E10", "E11"],
+    "summary": "Post-150 CE standing monuments intentionally hidden in Roman view and displayed as wireframe outlines in Present Evidence mode.",
+    "knownFacts": [
+      "Western harbour tower dates to 12th–13th c. CE (E11 pp. 157–158).",
+      "Large Christian basilica fronts the Roman mausoleum (#4 in E03 Fig. 1).",
+      "Medieval kastron crowns the acropolis summit (E10 #16)."
+    ],
+    "conjecturalNotes": ["Outlines are schematic spatial indicators, not modern laser scans."],
+    "alternatives": []
+  }
+]
