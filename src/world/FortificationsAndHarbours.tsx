@@ -7,6 +7,7 @@ import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import {
   createAmphoraGeometry,
   createBillowingSailGeometry,
+  createBronzeBrazierGeometry,
   createPedimentTriangleGeometry,
   createPitchedGableRoofGeometry,
   createRomanShipHullGeometry,
@@ -138,6 +139,7 @@ export function FortificationsAndHarbours({
   const shipHullGeo = useMemo(() => createRomanShipHullGeometry(), []);
   const sailGeo = useMemo(() => createBillowingSailGeometry(5.4, 3.5), []);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
+  const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
   const mausRoofGeo = useMemo(() => createPitchedGableRoofGeometry(10.6, 7.6, 2.2, 0.4), []);
   const mausPedGeo = useMemo(() => createPedimentTriangleGeometry(10.2, 2.1, 0.5), []);
   const eastMoleGeo = useMemo(
@@ -169,6 +171,7 @@ export function FortificationsAndHarbours({
       shipHullGeo.dispose();
       sailGeo.dispose();
       amphoraGeo.dispose();
+      brazierGeo.dispose();
       mausRoofGeo.dispose();
       mausPedGeo.dispose();
       eastMoleGeo.dispose();
@@ -181,6 +184,7 @@ export function FortificationsAndHarbours({
     shipHullGeo,
     sailGeo,
     amphoraGeo,
+    brazierGeo,
     mausRoofGeo,
     mausPedGeo,
     eastMoleGeo,
@@ -310,6 +314,17 @@ export function FortificationsAndHarbours({
               <cylinderGeometry args={[0.26, 0.32, 0.72, 10]} />
             </mesh>
           ))}
+        {/* #14 Emissive Roman harbour navigation beacon brazier on eastern mole tip (NO Byzantine tower!) */}
+        {isRoman && (
+          <group position={[31.0, 1.4, HARBOUR_MOLE_METRICS.moleZ]}>
+            <mesh geometry={brazierGeo} scale={[1.25, 1.25, 1.25]} castShadow material={kit.bronzeHardware} />
+            <mesh position={[0, 1.32, 0]} material={kit.brazierEmber}>
+              <sphereGeometry args={[0.28, 12, 10]} />
+            </mesh>
+          </group>
+        )}
+
+        {/* #30 World Dressing: timber cargo crates, coiled mooring ropes & amphora clusters on W. Harbour quay */}
         {showD && (
           <group name="west-harbour-dressing">
             {[
@@ -320,6 +335,20 @@ export function FortificationsAndHarbours({
               [-67.2, 1.35, 126.7],
             ].map(([ax, ay, az], i) => (
               <mesh key={`wamp-${i}`} position={[ax, ay, az]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
+            ))}
+            {[
+              [-71.5, 1.85, 88],
+              [-72.8, 1.85, 89.1],
+              [-71.2, 1.85, 130],
+            ].map(([cx, cy, cz], ci) => (
+              <mesh key={`wcrate-${ci}`} position={[cx, cy, cz]} rotation={[0, ci * 0.4, 0]} castShadow receiveShadow material={kit.timberDark}>
+                <boxGeometry args={[1.15, 0.96, 1.15]} />
+              </mesh>
+            ))}
+            {[-26, 0, 26].map((dz) => (
+              <mesh key={`wrope-${dz}`} position={[-76.8, 1.42, 110 + dz]} rotation={[Math.PI / 2, 0, 0]} material={kit.linenCanopy}>
+                <torusGeometry args={[0.42, 0.08, 8, 16]} />
+              </mesh>
             ))}
             <group position={[-52, 1.18, 110]}>
               <mesh position={[0, 1.6, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>

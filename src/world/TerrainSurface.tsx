@@ -2,19 +2,26 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 
 /**
- * World-space triplanar & slope-blended PBR terrain material with 4-scale crisp procedural
- * soil/rock grain AND analytical screen-space micro-bump normal perturbation.
- * Preserves full Three.js shadows, IBL environment lighting, ACES tone mapping, and fog.
+ * World-space triplanar & slope-blended PBR terrain material with:
+ *   - 4-scale crisp procedural soil/rock grain (#5 Procedural Noise + #6 Procedural Textures)
+ *   - Analytical screen-space micro-bump normal perturbation (#7 Normal Mapping)
+ *   - Animated shallow-seabed solar water caustics projected directly onto submerged rock (#22 Water Caustics)
+ *   - Triplanar stratified Carian limestone rock on steep slopes (#9 Triplanar Mapping)
+ *   - Wet-shore roughness transition (#8 Roughness Mapping)
  */
 export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
   const material = useMemo(() => {
+    const uTime = { value: 0 };
     const mat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       roughness: 0.92,
       metalness: 0.0,
     });
+    mat.userData.uTime = uTime;
 
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uCausticTime = uTime;
+
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -34,6 +41,7 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
         .replace(
           '#include <common>',
           `#include <common>
+           uniform float uCausticTime;
            varying vec3 vTerrainWorldPos;
            varying vec3 vTerrainWorldNormal;
 
@@ -69,13 +77,11 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
            float elev = wp.y;
            float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
 
-           // 4-scale world-space procedural albedo detail (eliminates blurry upsampled DEM spots!)
            float nMacro = tFbm(wp.xz * 0.016);
            float nMid = tFbm(wp.xz * 0.095);
            float nDetail = tFbm(wp.xz * 0.48);
            float nMicro = tNoise(wp.xz * 2.1);
 
-           // Triplanar stratified Carian limestone rock on steep slopes & rocky outcrops
            float rockX = tFbm(vec2(wp.z * 0.08, wp.y * 0.22));
            float rockZ = tFbm(vec2(wp.x * 0.08, wp.y * 0.22));
            vec3 blendW = abs(wn);
@@ -84,7 +90,6 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
            vec3 rockCol = mix(vec3(0.42, 0.39, 0.34), vec3(0.68, 0.64, 0.56), rockStrata);
            rockCol *= (0.86 + 0.26 * nMicro);
 
-           // Authentic lush Carian Aegean Mediterranean biome palette
            vec3 deepBed = vec3(0.06, 0.19, 0.23);
            vec3 sandWet = vec3(0.32, 0.28, 0.22);
            vec3 sandDry = vec3(0.56, 0.49, 0.36);
@@ -93,7 +98,6 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
            vec3 darkMaquis = vec3(0.22, 0.30, 0.15);
            vec3 karst = vec3(0.57, 0.54, 0.47);
 
-           // Broad olive-sage Mediterranean scrub coverage across slopes & uplands
            vec3 flatCol = mix(terra, sageMaquis, smoothstep(0.30, 0.62, nMacro * 0.72 + nMid * 0.28));
            flatCol = mix(flatCol, darkMaquis, smoothstep(0.42, 0.72, nMid) * smoothstep(1.8, 7.5, elev));
            flatCol = mix(flatCol, karst, smoothstep(26.0, 58.0, elev) * smoothstep(0.46, 0.74, nDetail));
@@ -104,8 +108,17 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
 
            float rockMask = smoothstep(0.11, 0.29, slope);
            vec3 finalCol = mix(bioCol, rockCol, rockMask);
-           // Crisp pebble / earth / dry-grass micro texture contrast
            finalCol *= (0.78 + 0.26 * nDetail + 0.18 * nMicro);
+
+           // #22 Water Caustics projected directly onto submerged shallow seabed rock & sand
+           if (elev < 0.08 && elev > -4.6) {
+             float cA = tFbm(wp.xz * 0.42 + vec2(uCausticTime * 0.22, -uCausticTime * 0.16));
+             float cB = tFbm(wp.xz * 0.55 - vec2(uCausticTime * 0.18, uCausticTime * 0.21));
+             float caust = pow(clamp(1.0 - abs(cA - cB) * 4.0, 0.0, 1.0), 3.0);
+             float cFade = smoothstep(-4.5, -0.4, elev) * (1.0 - smoothstep(-0.15, 0.08, elev));
+             finalCol += vec3(0.34, 0.56, 0.52) * caust * cFade;
+           }
+
            diffuseColor.rgb = finalCol;`
         )
         .replace(
@@ -144,7 +157,7 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
         );
     };
 
-    mat.customProgramCacheKey = () => 'iasos-triplanar-terrain-v2';
+    mat.customProgramCacheKey = () => 'iasos-triplanar-terrain-v3';
     return mat;
   }, []);
 

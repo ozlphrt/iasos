@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   AGORA_METRICS,
@@ -9,6 +10,8 @@ import {
 import {
   createAmphoraGeometry,
   createAtticBaseGeometry,
+  createBeveledBoxGeometry,
+  createBronzeBrazierGeometry,
   createCorinthianCapitalGeometry,
   createEntasisColumnShaftGeometry,
   createPedimentTriangleGeometry,
@@ -18,12 +21,15 @@ import {
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import type { Confidence } from '../data/schemas.ts';
+import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
 
 interface AgoraProps {
   kit: MaterialKit;
   isRoman: boolean;
   isStrict: boolean;
   evidenceOverlay: 'off' | 'confidence' | 'strict';
+  qualityPreset: QualityPreset;
+  lightingPreset: LightingPreset;
   onSelect: (id?: string) => void;
 }
 
@@ -57,7 +63,7 @@ function useInstanced(
  *   - Central Agora Naiskos a Edicola (NK-01..07, Masturzo 1995, E24 — NO invented roof!)
  *   - SE Tripartite Building (~14 × 23 m immediately east of SE Agora corner, E30)
  */
-export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect }: AgoraProps) {
+export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityPreset, lightingPreset, onSelect }: AgoraProps) {
   const mat = (normal: THREE.Material, conf: Confidence) =>
     evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
 
@@ -80,6 +86,10 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
   const atticGeo = useMemo(() => createAtticBaseGeometry(), []);
   const shaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.26), []);
   const capGeo = useMemo(() => createCorinthianCapitalGeometry(0.42), []);
+  const plinthGeo = useMemo(() => createBeveledBoxGeometry(0.98, 0.2, 0.98, 0.03), []);
+  const abacusGeo = useMemo(() => createBeveledBoxGeometry(0.88, 0.14, 0.88, 0.025), []);
+  const benchGeo = useMemo(() => createBeveledBoxGeometry(0.72, 0.56, 3.6, 0.04), []);
+  const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
   const gableNRoofGeo = useMemo(() => createPitchedGableRoofGeometry(nsTotalW + 0.8, m.northStoaDepth + 0.8, 2.0, 0.35), [nsTotalW, m.northStoaDepth]);
   const gableSRoofGeo = useMemo(() => createPitchedGableRoofGeometry(nsTotalW + 0.8, sStoaD + 0.1, 1.9, 0.32), [nsTotalW, sStoaD]);
   const shedERoofGeo = useMemo(() => createShedRoofGeometry(ewCourtLen - 0.1, m.eastStoaDepth + 0.6, 1.35, 0.12), [ewCourtLen, m.eastStoaDepth]);
@@ -94,6 +104,10 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
       atticGeo.dispose();
       shaftGeo.dispose();
       capGeo.dispose();
+      plinthGeo.dispose();
+      abacusGeo.dispose();
+      benchGeo.dispose();
+      brazierGeo.dispose();
       gableNRoofGeo.dispose();
       gableSRoofGeo.dispose();
       shedERoofGeo.dispose();
@@ -103,7 +117,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
       propRoofGeo.dispose();
       tripRoofGeo.dispose();
     };
-  }, [atticGeo, shaftGeo, capGeo, gableNRoofGeo, gableSRoofGeo, shedERoofGeo, shedWRoofGeo, amphoraGeo, propPedGeo, propRoofGeo, tripRoofGeo]);
+  }, [atticGeo, shaftGeo, capGeo, plinthGeo, abacusGeo, benchGeo, brazierGeo, gableNRoofGeo, gableSRoofGeo, shedERoofGeo, shedWRoofGeo, amphoraGeo, propPedGeo, propRoofGeo, tripRoofGeo]);
 
   // Outer columns sit cleanly on raised stylobate top (baseY + 0.30); total column ≈ 4.14 m (AG-01)
   const plinthRef = useInstanced(cols.length, (d, i) => {
@@ -242,16 +256,12 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
 
       {isRoman && (
         <>
-          {/* Outer Corinthian colonnade: gray veined shafts vs white Milas bases & Corinthian capitals (Source A/C) */}
-          <instancedMesh ref={plinthRef} args={[undefined, undefined, cols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-            <boxGeometry args={[0.98, 0.2, 0.98]} />
-          </instancedMesh>
+          {/* Outer Corinthian colonnade: beveled plinths/abaci (#1), gray veined shafts, white Milas capitals (Source A/C) */}
+          <instancedMesh ref={plinthRef} args={[plinthGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
           <instancedMesh ref={atticRef} args={[atticGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
           <instancedMesh ref={shaftRef} args={[shaftGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.agoraMarbleShaftGray, 'B')} />
           <instancedMesh ref={capRef} args={[capGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
-          <instancedMesh ref={abacusRef} args={[undefined, undefined, cols.length]} castShadow receiveShadow material={mat(kit.polychromeAccentMarble, 'C')}>
-            <boxGeometry args={[0.88, 0.14, 0.88]} />
-          </instancedMesh>
+          <instancedMesh ref={abacusRef} args={[abacusGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.polychromeAccentMarble, 'C')} />
           <instancedMesh ref={aoRef} args={[undefined, undefined, cols.length]} material={kit.contactAo}>
             <planeGeometry args={[1, 1]} />
           </instancedMesh>
@@ -289,13 +299,17 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
             </mesh>
           ))}
 
-          {/* Recessed civic tabernae doorways along W & E rear stoa walls */}
+          {/* Recessed civic tabernae doorways with #13 alpha-masked bronze transom grilles */}
           {[-56, -42, -10, 4].map((dz) => (
             <group key={`tab-${dz}`}>
               {[m.outerMinX + 0.78, m.outerMaxX - 0.78].map((wx, wi) => (
                 <group key={wi} position={[wx, baseY + 1.65, dz]}>
                   <mesh material={kit.darkRecess}>
                     <boxGeometry args={[0.08, 2.7, 1.8]} />
+                  </mesh>
+                  {/* #13 Alpha-masked Roman bronze transom lattice grille */}
+                  <mesh position={[wi === 0 ? 0.08 : -0.08, 1.02, 0]} rotation={[0, Math.PI / 2, 0]} material={kit.bronzeGrille}>
+                    <planeGeometry args={[1.76, 0.62]} />
                   </mesh>
                   <mesh position={[0, 1.46, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
                     <boxGeometry args={[0.26, 0.28, 2.3]} />
@@ -409,16 +423,56 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
 
           {showDressing && (
             <group name="agora-dressing">
+              {/* #1 Beveled marble seating benches */}
               {[-44, -8].map((z) => (
                 <group key={`bench-${z}`}>
-                  <mesh position={[m.outerMinX + 1.8, baseY + 0.58, z]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-                    <boxGeometry args={[0.72, 0.56, 3.6]} />
-                  </mesh>
-                  <mesh position={[m.outerMaxX - 1.8, baseY + 0.58, z]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-                    <boxGeometry args={[0.72, 0.56, 3.6]} />
-                  </mesh>
+                  <mesh position={[m.outerMinX + 1.8, baseY + 0.58, z]} geometry={benchGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
+                  <mesh position={[m.outerMaxX - 1.8, baseY + 0.58, z]} geometry={benchGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
                 </group>
               ))}
+              {/* #18 Planar Reflective Marble Lustration Fountain Basin (east of x=18 walk axis) */}
+              <group name="agora-lustral-fountain" position={[29.0, baseY + 0.18, -26.0]}>
+                <mesh position={[0, 0.34, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <boxGeometry args={[4.6, 0.68, 4.6]} />
+                </mesh>
+                <mesh position={[0, 0.695, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                  <planeGeometry args={[3.7, 3.7]} />
+                  {qualityPreset !== 'low' ? (
+                    <MeshReflectorMaterial
+                      resolution={qualityPreset === 'high' ? 512 : 256}
+                      blur={[180, 60]}
+                      mixBlur={0.3}
+                      mixStrength={1.6}
+                      mirror={0.78}
+                      roughness={0.08}
+                      metalness={0.05}
+                      color="#276e7f"
+                    />
+                  ) : (
+                    <meshStandardMaterial color="#276e7f" roughness={0.14} metalness={0.1} />
+                  )}
+                </mesh>
+              </group>
+              {/* #14 Emissive Roman Bronze Tripod Braziers flanking Propylon, Naiskos & Tripartite Building */}
+              {[
+                [13.4, baseY, -80.0],
+                [22.6, baseY, -80.0],
+                [2.2, baseY + 0.18, -34.0],
+                [5.8, baseY + 0.18, -34.0],
+                [61.2, baseY, 13.0],
+                [61.2, baseY, 17.0],
+              ].map(([bx, by, bz], bi) => (
+                <group key={`ag-brazier-${bi}`} position={[bx, by, bz]}>
+                  <mesh geometry={brazierGeo} castShadow material={kit.bronzeHardware} />
+                  <mesh position={[0, 1.04, 0]} material={kit.brazierEmber}>
+                    <sphereGeometry args={[0.22, 12, 10]} />
+                  </mesh>
+                  {lightingPreset === 'late_afternoon' && bi < 4 && (
+                    <pointLight position={[0, 1.35, 0]} color="#ff8e36" intensity={3.2} distance={8} decay={2} />
+                  )}
+                </group>
+              ))}
+              {/* Market stalls with #11 refractive Roman blown-glass vessels */}
               {[{ x: 2.0, z: -50.0 }, { x: 35.0, z: -2.0 }].map((st, idx) => (
                 <group key={`stall-${idx}`} position={[st.x, baseY + 0.18, st.z]}>
                   {[[-1.4, -0.9], [1.4, -0.9], [-1.4, 0.9], [1.4, 0.9]].map(([px, pz], pi) => (
@@ -435,6 +489,13 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, onSelect
                   <mesh position={[-0.75, 0.9, 0.05]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
                   <mesh position={[0.55, 0.9, -0.1]} geometry={amphoraGeo} scale={[0.92, 0.92, 0.92]} castShadow material={kit.terracottaRoof} />
                   <mesh position={[-1.75, 0.0, 0.45]} geometry={amphoraGeo} scale={[1.1, 1.05, 1.1]} castShadow material={kit.terracottaRoof} />
+                  {/* #11 Refractive Roman glass display jars */}
+                  <mesh position={[0.0, 1.08, 0.1]} material={kit.romanGlass}>
+                    <cylinderGeometry args={[0.11, 0.14, 0.34, 16]} />
+                  </mesh>
+                  <mesh position={[0.28, 1.04, 0.18]} material={kit.romanGlass}>
+                    <sphereGeometry args={[0.13, 16, 14]} />
+                  </mesh>
                 </group>
               ))}
               {[[2.0, -2.0], [34.0, -50.0]].map(([px, pz], idx) => (

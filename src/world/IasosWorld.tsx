@@ -8,9 +8,12 @@ import {
   sampleTerrainHeight,
 } from './terrain.ts';
 import { createMaterialKit, pickConfidenceMaterial } from './proceduralMaterials.ts';
-import { createPitchedGableRoofGeometry } from './architecturalGeometries.ts';
+import { createDisplacedBoulderGeometry, createPitchedGableRoofGeometry } from './architecturalGeometries.ts';
+import { createFractalCypressGeometry, createFractalOliveTreeGeometries } from './fractalTrees.ts';
 import { useTriplanarTerrainMaterial } from './TerrainSurface.tsx';
 import { SceneLighting } from './SceneLighting.tsx';
+import { AtmosphericEffects } from './AtmosphericEffects.tsx';
+import { AtmosphericParticles } from './AtmosphericParticles.tsx';
 import { AgoraComplex } from './AgoraComplex.tsx';
 import { BouleuterionComplex } from './BouleuterionComplex.tsx';
 import { SouthAgoraComplex } from './SouthAgoraComplex.tsx';
@@ -46,13 +49,18 @@ function useInstancedLayout(
   return ref;
 }
 
-export function IasosWorld() {
+interface IasosWorldProps {
+  onSunMeshReady?: (mesh: THREE.Mesh | null) => void;
+}
+
+export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
   const lightingPreset = useIasosStore((s) => s.lightingPreset);
   const shorelineMode = useIasosStore((s) => s.shorelineMode);
   const showDevOverlay = useIasosStore((s) => s.showDevOverlay);
+  const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const selectFeature = useIasosStore((s) => s.selectFeature);
   const setPerfStats = useIasosStore((s) => s.setPerfStats);
   const { gl } = useThree();
@@ -62,7 +70,20 @@ export function IasosWorld() {
 
   const triplanarMat = useTriplanarTerrainMaterial();
   const houseRoofGeo = useMemo(() => createPitchedGableRoofGeometry(1, 1, 0.95, 0.08), []);
-  useEffect(() => () => houseRoofGeo.dispose(), [houseRoofGeo]);
+  // #2 + #4 + #31 Displaced subdivided limestone boulders & recursive fractal olive/cypress trees
+  const displacedBoulderGeo = useMemo(() => createDisplacedBoulderGeometry(77), []);
+  const fractalOlive = useMemo(() => createFractalOliveTreeGeometries(101), []);
+  const fractalCypress = useMemo(() => createFractalCypressGeometry(202), []);
+  useEffect(() => {
+    return () => {
+      houseRoofGeo.dispose();
+      displacedBoulderGeo.dispose();
+      fractalOlive.trunkGeo.dispose();
+      fractalOlive.canopyGeo.dispose();
+      fractalCypress.trunkGeo.dispose();
+      fractalCypress.canopyGeo.dispose();
+    };
+  }, [houseRoofGeo, displacedBoulderGeo, fractalOlive, fractalCypress]);
 
   // High-resolution near peninsula mesh (210 × 255) for silky-smooth coastal curves
   const nearTerrainGeo = useMemo(() => buildPeninsulaTerrainGeometry(210, 255), []);
@@ -167,38 +188,24 @@ export function IasosWorld() {
     d.scale.set(aw, h.roofHeight * 0.55, ad);
   });
 
-  // Lush alpha-masked olive groves & layered cypress spires (strictly clear of walls & houses!)
+  // #31 Fractal olive groves & cypress spires (strictly clear of walls & houses!)
   const allTrees = useMemo(() => getSeededTreePlacements(2026), []);
   const olives = useMemo(() => allTrees.filter((t) => t.kind === 'olive'), [allTrees]);
   const cypresses = useMemo(() => allTrees.filter((t) => t.kind === 'cypress'), [allTrees]);
   const oliveCount = qualityPreset === 'low' ? Math.floor(olives.length * 0.45) : olives.length;
   const cypressCount = qualityPreset === 'low' ? Math.floor(cypresses.length * 0.45) : cypresses.length;
 
-  const oliveTrunkRef = useInstancedLayout(oliveCount, (d, i) => {
+  const oliveTreeRef = useInstancedLayout(oliveCount, (d, i) => {
     const t = olives[i];
-    d.position.set(t.x, t.y + 1.15 * t.scale, t.z);
+    d.position.set(t.x, t.y - 0.1, t.z);
     d.rotation.set(0, t.rotY, 0);
     d.scale.set(t.scale, t.scale, t.scale);
   });
-  const oliveCardRef = useInstancedLayout(oliveCount * 3, (d, idx) => {
-    const ti = Math.floor(idx / 3);
-    const ci = idx % 3;
-    const t = olives[ti];
-    d.position.set(t.x, t.y + (3.2 + ci * 0.28) * t.scale, t.z);
-    d.rotation.set(ci === 2 ? -0.35 : 0.14, t.rotY + (ci * Math.PI) / 3, ci === 1 ? 0.22 : -0.1);
-    d.scale.set(5.4 * t.scale, 4.4 * t.scale, 1);
-  });
-  const cypressLowRef = useInstancedLayout(cypressCount, (d, i) => {
+  const cypressTreeRef = useInstancedLayout(cypressCount, (d, i) => {
     const t = cypresses[i];
-    d.position.set(t.x, t.y + 2.8 * t.scale, t.z);
+    d.position.set(t.x, t.y - 0.1, t.z);
     d.rotation.set(0, t.rotY, 0);
-    d.scale.set(t.scale * 0.95, t.scale * 1.15, t.scale * 0.95);
-  });
-  const cypressHighRef = useInstancedLayout(cypressCount, (d, i) => {
-    const t = cypresses[i];
-    d.position.set(t.x, t.y + 5.1 * t.scale, t.z);
-    d.rotation.set(0, t.rotY + 0.5, 0);
-    d.scale.set(t.scale * 0.65, t.scale * 1.0, t.scale * 0.65);
+    d.scale.set(t.scale, t.scale, t.scale);
   });
 
   // Ground clutter: weathered limestone boulders & low Mediterranean maquis scrub bushes
@@ -221,8 +228,24 @@ export function IasosWorld() {
     d.scale.set(c.scaleX, c.scaleY, c.scaleZ);
   });
 
+  const oliveCanopyRef = useInstancedLayout(oliveCount, (d, i) => {
+    const t = olives[i];
+    d.position.set(t.x, t.y - 0.1, t.z);
+    d.rotation.set(0, t.rotY, 0);
+    d.scale.set(t.scale, t.scale, t.scale);
+  });
+  const cypressCanopyRef = useInstancedLayout(cypressCount, (d, i) => {
+    const t = cypresses[i];
+    d.position.set(t.x, t.y - 0.1, t.z);
+    d.rotation.set(0, t.rotY, 0);
+    d.scale.set(t.scale, t.scale, t.scale);
+  });
+
   const perfAccumRef = useRef({ frames: 0, time: 0 });
   useFrame((_state, delta) => {
+    if (triplanarMat.userData.uTime) {
+      triplanarMat.userData.uTime.value += delta;
+    }
     const acc = perfAccumRef.current;
     acc.frames += 1;
     acc.time += delta;
@@ -242,7 +265,14 @@ export function IasosWorld() {
 
   return (
     <group name="iasos-world">
-      <SceneLighting lightingPreset={lightingPreset} qualityPreset={qualityPreset} />
+      <SceneLighting
+        lightingPreset={lightingPreset}
+        qualityPreset={qualityPreset}
+        onSunMeshReady={onSunMeshReady}
+      />
+
+      <AtmosphericEffects lightingPreset={lightingPreset} qualityPreset={qualityPreset} />
+      <AtmosphericParticles qualityPreset={qualityPreset} reducedMotion={reducedMotion} />
 
       <mesh
         geometry={nearTerrainGeo}
@@ -270,6 +300,8 @@ export function IasosWorld() {
         isRoman={isRoman}
         isStrict={isStrict}
         evidenceOverlay={evidenceOverlay}
+        qualityPreset={qualityPreset}
+        lightingPreset={lightingPreset}
         onSelect={(id) => selectFromChild(id ?? 'agora')}
       />
       <BouleuterionComplex
@@ -299,6 +331,7 @@ export function IasosWorld() {
         isRoman={isRoman}
         isStrict={isStrict}
         evidenceOverlay={evidenceOverlay}
+        qualityPreset={qualityPreset}
         onSelect={() => selectFromChild('mosaics-house')}
       />
       <FortificationsAndHarbours
@@ -374,23 +407,13 @@ export function IasosWorld() {
         </group>
       )}
 
-      {/* Lush Mediterranean olive groves, cypress spires, limestone boulders & maquis scrub */}
+      {/* #31 Fractal olive groves & cypress spires, #2/#4/#9 displaced triplanar boulders & maquis scrub */}
       <group name="foliage-instanced">
-        <instancedMesh ref={oliveTrunkRef} args={[undefined, undefined, oliveCount]} material={kit.foliageTrunk}>
-          <cylinderGeometry args={[0.16, 0.30, 2.3, 6]} />
-        </instancedMesh>
-        <instancedMesh ref={oliveCardRef} args={[undefined, undefined, oliveCount * 3]} castShadow={qualityPreset !== 'low'} material={kit.foliageOliveSprite}>
-          <planeGeometry args={[1, 1]} />
-        </instancedMesh>
-        <instancedMesh ref={cypressLowRef} args={[undefined, undefined, cypressCount]} castShadow={qualityPreset !== 'low'} material={kit.foliageCypress}>
-          <coneGeometry args={[1.1, 4.9, 8]} />
-        </instancedMesh>
-        <instancedMesh ref={cypressHighRef} args={[undefined, undefined, cypressCount]} castShadow={qualityPreset !== 'low'} material={kit.foliageCypress}>
-          <coneGeometry args={[0.88, 4.4, 8]} />
-        </instancedMesh>
-        <instancedMesh ref={boulderRef} args={[undefined, undefined, boulderCount]} castShadow={qualityPreset === 'high'} receiveShadow material={kit.boulderRock}>
-          <dodecahedronGeometry args={[1, 0]} />
-        </instancedMesh>
+        <instancedMesh ref={oliveTreeRef} args={[fractalOlive.trunkGeo, undefined, oliveCount]} castShadow={qualityPreset !== 'low'} material={kit.foliageTrunk} />
+        <instancedMesh ref={oliveCanopyRef} args={[fractalOlive.canopyGeo, undefined, oliveCount]} castShadow={qualityPreset !== 'low'} material={kit.foliageOliveSprite} />
+        <instancedMesh ref={cypressTreeRef} args={[fractalCypress.trunkGeo, undefined, cypressCount]} material={kit.foliageTrunk} />
+        <instancedMesh ref={cypressCanopyRef} args={[fractalCypress.canopyGeo, undefined, cypressCount]} castShadow={qualityPreset !== 'low'} material={kit.foliageCypress} />
+        <instancedMesh ref={boulderRef} args={[displacedBoulderGeo, undefined, boulderCount]} castShadow={qualityPreset === 'high'} receiveShadow material={kit.boulderRock} />
         <instancedMesh ref={scrubRef} args={[undefined, undefined, scrubCount]} receiveShadow material={kit.foliageScrub}>
           <icosahedronGeometry args={[1, 0]} />
         </instancedMesh>

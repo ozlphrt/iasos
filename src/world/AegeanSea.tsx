@@ -44,6 +44,7 @@ const FRAG = /* glsl */ `
   uniform float uQuality;
   uniform float uSeaY;
   uniform sampler2D uDemTex;
+  uniform sampler2D uFlowTex; // #23 Coastal flow map (R=fx, G=fz, B=speed)
   uniform vec4 uDemBounds; // minX, maxX, minZ, maxZ
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
@@ -117,12 +118,31 @@ const FRAG = /* glsl */ `
     return uSeaY - terrH;
   }
 
+  vec2 sampleFlow(vec2 xz) {
+    vec2 uv = (xz - uDemBounds.xz) / (uDemBounds.yw - uDemBounds.xz);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+      return vec2(0.18, 0.12);
+    }
+    vec3 f = texture2D(uFlowTex, uv).rgb;
+    vec2 dir = f.rg * 2.0 - 1.0;
+    return dir * (0.25 + f.b * 0.95);
+  }
+
   void main() {
     float depth = sampleDepth(vWorldPos.xz);
     float dist = length(cameraPosition - vWorldPos);
     float distFade = 1.0 - smoothstep(280.0, 1600.0, dist) * 0.65;
 
-    vec3 N = waveNormal(vWorldPos.xz, uTime, distFade);
+    // #23 Dual-phase flow-map advection bending wave ripples & surf smoothly around headlands!
+    vec2 flowDir = sampleFlow(vWorldPos.xz);
+    float fPhase0 = fract(uTime * 0.16);
+    float fPhase1 = fract(uTime * 0.16 + 0.5);
+    float fBlend = abs(2.0 * fPhase0 - 1.0);
+    vec2 p0 = vWorldPos.xz - flowDir * (fPhase0 - 0.5) * 9.5;
+    vec2 p1 = vWorldPos.xz - flowDir * (fPhase1 - 0.5) * 9.5;
+    vec3 N0 = waveNormal(p0, uTime * 0.95, distFade);
+    vec3 N1 = waveNormal(p1, uTime * 0.95 + 1.7, distFade);
+    vec3 N = normalize(mix(N0, N1, fBlend));
     vec3 V = normalize(cameraPosition - vWorldPos);
     vec3 L = normalize(uSunDir);
 
@@ -151,9 +171,11 @@ const FRAG = /* glsl */ `
     float spec = (pow(ndh, 360.0) * 0.90 + pow(ndh, 42.0) * 0.12) * distFade;
     col += uSunColor * spec;
 
-    // Subtle organic fBM-broken coastal sea-lap (NO thick cartoon white outline!)
+    // Subtle organic fBM-broken coastal sea-lap advected by flow map (NO thick cartoon white outline!)
     float waveLap = sin(vWorldPos.x * 0.19 - vWorldPos.z * 0.17 + uTime * 1.8) * 0.07;
-    float surfNoise = wFbm(vWorldPos.xz * 0.32 + vec2(uTime * 0.15, -uTime * 0.12));
+    float surfNoise0 = wFbm(p0 * 0.34);
+    float surfNoise1 = wFbm(p1 * 0.34);
+    float surfNoise = mix(surfNoise0, surfNoise1, fBlend);
     float surfBreak = smoothstep(0.42, 0.78, surfNoise);
     float foamBand = (1.0 - smoothstep(0.02, 0.34, depth + waveLap)) * smoothstep(-0.02, 0.08, depth);
     float foam = foamBand * surfBreak;
@@ -195,7 +217,48 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
     return tex;
   }, []);
 
-  useEffect(() => () => demTexture.dispose(), [demTexture]);
+  // #23 Bake 2D coastal flow map from DEM heightfield tangent vectors bending around Iasos peninsula
+  const flowTexture = useMemo(() => {
+    const data = new Uint8Array(DEM.cols * DEM.rows * 4);
+    for (let r = 0; r < DEM.rows; r++) {
+      for (let c = 0; c < DEM.cols; c++) {
+        const cL = Math.max(0, c - 1);
+        const cR = Math.min(DEM.cols - 1, c + 1);
+        const rU = Math.max(0, r - 1);
+        const rD = Math.min(DEM.rows - 1, r + 1);
+        const gx = DEM.heights[r * DEM.cols + cR] - DEM.heights[r * DEM.cols + cL];
+        const gz = DEM.heights[rD * DEM.cols + c] - DEM.heights[rU * DEM.cols + c];
+        // Tangent vector perpendicular to coastal slope gradient + gentle NW Aegean drift
+        let fx = -gz + 0.14;
+        let fz = gx + 0.10;
+        const mag = Math.hypot(fx, fz);
+        if (mag > 1e-4) {
+          fx /= mag;
+          fz /= mag;
+        }
+        const h = DEM.heights[r * DEM.cols + c];
+        const shoreSpeed = Math.max(0.15, Math.min(1.0, 1.0 - Math.abs(h + 1.0) / 10.0));
+        const idx = (r * DEM.cols + c) * 4;
+        data[idx] = Math.max(0, Math.min(255, Math.round((fx * 0.5 + 0.5) * 255)));
+        data[idx + 1] = Math.max(0, Math.min(255, Math.round((fz * 0.5 + 0.5) * 255)));
+        data[idx + 2] = Math.round(shoreSpeed * 255);
+        data[idx + 3] = 255;
+      }
+    }
+    const tex = new THREE.DataTexture(data, DEM.cols, DEM.rows, THREE.RGBAFormat);
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.flipY = false;
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
+
+  useEffect(() => () => {
+    demTexture.dispose();
+    flowTexture.dispose();
+  }, [demTexture, flowTexture]);
 
   const seaY = shorelineMode === 'minus_0_5m' ? SEA_LEVEL_Y - 0.5 : SEA_LEVEL_Y;
 
@@ -205,6 +268,7 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
       uQuality: { value: 1 },
       uSeaY: { value: seaY },
       uDemTex: { value: demTexture },
+      uFlowTex: { value: flowTexture },
       uDemBounds: { value: new THREE.Vector4(DEM.minX, DEM.maxX, DEM.minZ, DEM.maxZ) },
       uSunDir: { value: new THREE.Vector3(140, 145, -90).normalize() },
       uSunColor: { value: new THREE.Color('#fff5dc') },

@@ -7,6 +7,8 @@ import {
   getBouleuterionWallSpecs,
 } from './bouleuterionGeometry.ts';
 import {
+  createBeveledBoxGeometry,
+  createBronzeBrazierGeometry,
   createCaveaTierArcGeometry,
   createPedimentTriangleGeometry,
   createShedRoofGeometry,
@@ -107,6 +109,9 @@ export function BouleuterionComplex({
     () => createPedimentTriangleGeometry(m.nicheWidthC + 0.72, 0.48, 0.34),
     [m.nicheWidthC]
   );
+  const bemaBlockGeo = useMemo(() => createBeveledBoxGeometry(7.4, 0.64, 1.15, 0.04), []);
+  const doorLintelGeo = useMemo(() => createBeveledBoxGeometry(m.doorWidthA + 0.9, 0.34, 1.18, 0.035), [m.doorWidthA]);
+  const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
 
   useEffect(() => {
     return () => {
@@ -119,8 +124,11 @@ export function BouleuterionComplex({
       eaveNSGeo.dispose();
       eaveEWGeo.dispose();
       nicheHoodGeo.dispose();
+      bemaBlockGeo.dispose();
+      doorLintelGeo.dispose();
+      brazierGeo.dispose();
     };
-  }, [tierGeos, outerDrumGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo]);
+  }, [tierGeos, innerDiazomaGeo, outerDrumGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo, bemaBlockGeo, doorLintelGeo, brazierGeo]);
 
   // Moderate upper wall height (3.6 m) so daylight floods into the marble horseshoe seating
   const upperH = 3.6;
@@ -148,10 +156,22 @@ export function BouleuterionComplex({
         <cylinderGeometry args={[1.65, 1.65, 0.02, 24]} />
       </mesh>
 
-      {/* Pilastered marble speaker's bema ledge (B) + two vertical orders of stage ornament (Source B Parapetti) */}
-      <mesh position={[0, m.baseY + 0.48, m.orchestraZ - 2.3]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-        <boxGeometry args={[7.4, 0.64, 1.15]} />
-      </mesh>
+      {/* #1 Beveled speaker's bema ledge (B) + #14 flanking emissive bronze braziers */}
+      <mesh position={[0, m.baseY + 0.48, m.orchestraZ - 2.3]} geometry={bemaBlockGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
+      {isRoman &&
+        [
+          [-7.4, m.baseY, 27.1],
+          [-4.6, m.baseY, 27.1],
+          [-3.8, m.baseY + 0.18, 33.4],
+          [3.8, m.baseY + 0.18, 33.4],
+        ].map(([bx, by, bz], bi) => (
+          <group key={`boul-br-${bi}`} position={[bx, by, bz]}>
+            <mesh geometry={brazierGeo} castShadow material={kit.bronzeHardware} />
+            <mesh position={[0, 1.04, 0]} material={kit.brazierEmber}>
+              <sphereGeometry args={[0.20, 12, 10]} />
+            </mesh>
+          </group>
+        ))}
       <mesh position={[0, m.baseY + 0.82, m.orchestraZ - 2.3]} castShadow receiveShadow material={mat(kit.polychromeAccentMarble, 'B')}>
         <boxGeometry args={[7.7, 0.12, 1.32]} />
       </mesh>
@@ -248,10 +268,8 @@ export function BouleuterionComplex({
             </mesh>
           ))}
 
-          {/* Projecting doorway cornice lintel & console brackets */}
-          <mesh position={[m.doorCenterX, m.baseY + 2.54, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[m.doorWidthA + 0.9, 0.34, 1.18]} />
-          </mesh>
+          {/* #1 Beveled doorway cornice lintel & console brackets */}
+          <mesh position={[m.doorCenterX, m.baseY + 2.54, m.facadeZ]} geometry={doorLintelGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
           <mesh position={[m.doorCenterX - m.doorWidthA / 2 - 0.25, m.baseY + 2.26, m.facadeZ - 0.52]} castShadow material={mat(kit.limestoneTrim, 'C')}>
             <boxGeometry args={[0.18, 0.4, 0.24]} />
           </mesh>
@@ -269,14 +287,20 @@ export function BouleuterionComplex({
             </mesh>
           ))}
 
-          {/* Tall recessed upper gallery windows on east & west outer walls */}
+          {/* #11 Refractive Roman blown-glass gallery windows + #13 alpha-masked bronze grilles */}
           {[32.0, 36.5, 41.0].map((wz) => (
             <group key={`win-${wz}`}>
-              <mesh position={[-m.facadeWidthK / 2 - 0.02, m.baseY + 3.75, wz]} material={kit.darkRecess}>
-                <boxGeometry args={[0.08, 1.35, 1.55]} />
+              <mesh position={[-m.facadeWidthK / 2 - 0.02, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={kit.romanGlass}>
+                <planeGeometry args={[1.55, 1.35]} />
               </mesh>
-              <mesh position={[m.facadeWidthK / 2 + 0.02, m.baseY + 3.75, wz]} material={kit.darkRecess}>
-                <boxGeometry args={[0.08, 1.35, 1.55]} />
+              <mesh position={[-m.facadeWidthK / 2 - 0.07, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={kit.bronzeGrille}>
+                <planeGeometry args={[1.55, 1.35]} />
+              </mesh>
+              <mesh position={[m.facadeWidthK / 2 + 0.02, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={kit.romanGlass}>
+                <planeGeometry args={[1.55, 1.35]} />
+              </mesh>
+              <mesh position={[m.facadeWidthK / 2 + 0.07, m.baseY + 3.75, wz]} rotation={[0, Math.PI / 2, 0]} material={kit.bronzeGrille}>
+                <planeGeometry args={[1.55, 1.35]} />
               </mesh>
             </group>
           ))}

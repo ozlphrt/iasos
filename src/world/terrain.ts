@@ -77,12 +77,27 @@ export function sampleRawDemHeight(x: number, z: number): number {
 export function sampleTerrainHeight(x: number, z: number): number {
   let h = sampleRawDemHeight(x, z);
 
-  // Subtle rock micro-detail ONLY outside architectural pads
-  const flatGuard =
-    (1 - smoothstep(56, 74, Math.hypot(x - 18, z + 18))) *
-    (1 - smoothstep(24, 38, Math.hypot(x - 15, z - 80)));
+  // Subtle rock micro-detail & #4 stratified cliff displacement ONLY outside architectural pads
+  const outsidePads =
+    smoothstep(56, 74, Math.hypot(x - 18, z + 18)) *
+    smoothstep(24, 38, Math.hypot(x - 15, z - 80)) *
+    smoothstep(18, 28, Math.hypot(x - 207, z - 520)) *
+    smoothstep(32, 46, Math.hypot(x - 201, z - 150)) *
+    smoothstep(14, 24, Math.hypot(x - 148, z - 284));
   if (h > 0.6) {
-    h += Math.sin(x * 0.08) * Math.cos(z * 0.09) * 0.2 * flatGuard;
+    h += Math.sin(x * 0.08) * Math.cos(z * 0.09) * 0.2 * outsidePads;
+  }
+  if (h > 1.2 && outsidePads > 0.01) {
+    const rawSlope = Math.hypot(
+      sampleRawDemHeight(x + 2, z) - sampleRawDemHeight(x - 2, z),
+      sampleRawDemHeight(x, z + 2) - sampleRawDemHeight(x, z - 2)
+    ) / 4.0;
+    const cliffMask = smoothstep(0.16, 0.42, rawSlope);
+    if (cliffMask > 0.01) {
+      const strata = Math.sin(h * 1.35 + Math.sin(x * 0.07 + z * 0.05) * 1.4);
+      const ridge = Math.sin(x * 0.19 - z * 0.15) * Math.cos(x * 0.11 + z * 0.21);
+      h += (strata * 0.26 + ridge * 0.19) * cliffMask * outsidePads;
+    }
   }
 
   // 1. Expanded Agora (62 × 82 m court / 87 × 107 m walled) + SE Tripartite Building pad (y = 4.5 m)

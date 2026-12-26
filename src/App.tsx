@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing';
+import { Bloom, EffectComposer, GodRays, N8AO, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 import { IasosWorld } from './world/IasosWorld.tsx';
@@ -20,6 +21,7 @@ export function App() {
   const contextLost = useIasosStore((s) => s.contextLost);
   const setContextLost = useIasosStore((s) => s.setContextLost);
   const settings = useIasosStore((s) => s.settings);
+  const [sunMesh, setSunMesh] = useState<THREE.Mesh | null>(null);
 
   const useComposer = qualityPreset !== 'low';
   const maxDpr: [number, number] =
@@ -31,10 +33,10 @@ export function App() {
         <Canvas
           shadows
           dpr={maxDpr}
-          camera={{ fov: settings.fov, near: 0.35, far: 9500, position: [0, 6.15, -34] }}
+          camera={{ fov: settings.fov, near: 0.35, far: 9500, position: [18, 6.15, -92] }}
           gl={{
             antialias: qualityPreset === 'low',
-            // Single-pass ACES rule: EffectComposer applies ACES when active; renderer applies it on Low fallback.
+            // #21 Single-pass ACES rule: EffectComposer applies ACES when active; renderer applies it on Low fallback.
             toneMapping: useComposer ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping,
             toneMappingExposure: 1.0,
             powerPreference: 'high-performance',
@@ -50,19 +52,42 @@ export function App() {
             });
           }}
         >
-          <IasosWorld />
+          <IasosWorld onSunMeshReady={setSunMesh} />
           <PlayerController />
           <CameraRig />
           <BenchmarkRunner />
 
           {useComposer && (
             <EffectComposer multisampling={qualityPreset === 'high' ? 4 : 0}>
+              {/* #16 Ground-Truth Ambient Occlusion */}
               <N8AO
                 aoRadius={qualityPreset === 'high' ? 1.9 : 1.4}
                 distanceFalloff={0.85}
                 intensity={qualityPreset === 'high' ? 2.1 : 1.65}
                 halfRes={qualityPreset !== 'high'}
               />
+              {/* #20 Selective Bloom on HDR sun, sky & emissive bronze fire braziers */}
+              <Bloom
+                mipmapBlur
+                luminanceThreshold={1.08}
+                luminanceSmoothing={0.22}
+                intensity={qualityPreset === 'high' ? 0.44 : 0.34}
+                radius={0.62}
+              />
+              {/* #27 Screen-Space God Rays from visible sun emitter */}
+              {sunMesh && (
+                <GodRays
+                  sun={sunMesh}
+                  samples={qualityPreset === 'high' ? 42 : 26}
+                  density={0.92}
+                  decay={0.93}
+                  weight={0.24}
+                  exposure={0.30}
+                  clampMax={0.85}
+                  blur
+                />
+              )}
+              {/* #21 Single-Pass ACES Filmic Tone Mapping */}
               <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
             </EffectComposer>
           )}

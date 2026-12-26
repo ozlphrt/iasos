@@ -182,6 +182,23 @@ export function SettingsModal() {
               </div>
             </div>
           )}
+
+          <details className="profile-box" style={{ fontSize: 11, lineHeight: 1.45 }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#f3c677' }}>
+              Visual Techniques Matrix (31 / 31 Implemented)
+            </summary>
+            <div style={{ marginTop: 6, color: '#cbd5e1' }}>
+              <strong>Geometry:</strong> Beveling · Subdivision · Procedural Modeling · Cliff &amp; Boulder Displacement<br />
+              <strong>Textures &amp; Surfaces:</strong> Multi-scale Noise · Procedural Marble/Ashlar/Roof/Mosaic · Normal Maps · Roughness Maps · Triplanar Rock &amp; Terrain<br />
+              <strong>Materials:</strong> PBR · Glass Transmission (vessels &amp; windows) · SSS (marble, linen, leaves) · Alpha Masking (bronze grilles, olive fronds) · Emissive Braziers<br />
+              <strong>Lighting:</strong> Fresnel Rim · GTAO (N8AO) · PCSS Soft Shadows · Planar Reflections (fountain &amp; impluvium) · Baked Ground-Bounce GI<br />
+              <strong>Post &amp; Water:</strong> Selective Bloom · Single-Pass ACES · Seabed Water Caustics · Coastal Flow Maps · Particles (dust, embers, spray)<br />
+              <strong>Atmosphere &amp; World:</strong> Layered Mist · Volumetric Light Shafts · God Rays · Volumetric 3D Clouds · Instanced Foliage · World Dressing · Fractal Trees<br />
+              <span style={{ opacity: 0.78 }}>
+                Scaling: <strong>Low</strong> uses 2D cirrus sky, PCF shadows &amp; distance fog; <strong>Balanced/High</strong> enable PCSS, N8AO, Bloom, God Rays, volumetric clouds, shafts &amp; planar reflections.
+              </span>
+            </div>
+          </details>
         </div>
       </div>
     </div>

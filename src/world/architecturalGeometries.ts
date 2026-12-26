@@ -509,3 +509,93 @@ export function createCaveaTierArcGeometry(
   geo.computeVertexNormals();
   return geo;
 }
+
+/**
+ * #1 Beveling — Chamfered/beveled box preserving exact outer dimensions (w, h, d).
+ * Catches thin sunlight specular highlights on plinths, abaci, benches, statue bases & bema blocks.
+ */
+export function createBeveledBoxGeometry(
+  w: number,
+  h: number,
+  d: number,
+  bevel = 0.04
+): THREE.BufferGeometry {
+  const b = Math.min(bevel, Math.min(w, h, d) * 0.22);
+  const iw = Math.max(0.01, w - b * 2);
+  const ih = Math.max(0.01, h - b * 2);
+  const id = Math.max(0.01, d - b * 2);
+  const hw = iw * 0.5;
+  const hh = ih * 0.5;
+
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, -hh);
+  shape.lineTo(hw, -hh);
+  shape.lineTo(hw, hh);
+  shape.lineTo(-hw, hh);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: id,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
+    curveSegments: 2,
+  });
+  geo.translate(0, 0, -id * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * #2 Subdivision + #4 Displacement mapping — Subdivided organic limestone boulder
+ * with seeded 3-octave stratified Carian rock displacement modifying BOTH silhouette and shadows.
+ */
+export function createDisplacedBoulderGeometry(seed = 77): THREE.BufferGeometry {
+  const geo = new THREE.IcosahedronGeometry(1, 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+
+  const s1 = seed * 0.13;
+  const s2 = seed * 0.37;
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const n1 = Math.sin(v.x * 2.7 + s1) * Math.cos(v.y * 3.1 - s2) * Math.sin(v.z * 2.4 + s1);
+    const n2 = Math.cos(v.x * 5.9 - v.z * 5.3 + s2) * Math.sin(v.y * 6.4 + s1);
+    // Horizontal limestone bedding planes
+    const strata = Math.sin(v.y * 7.8 + n1 * 1.4) * 0.08;
+    const disp = 1.0 + n1 * 0.22 + n2 * 0.085 + strata;
+    // Slight natural flattening on bottom so boulders rest firmly on slopes
+    const bottomFlatten = v.y < -0.55 ? 0.82 : 1.0;
+    pos.setXYZ(i, v.x * disp, v.y * disp * bottomFlatten, v.z * disp);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * #2 Subdivision + #30 World Dressing — Classical Roman bronze tripod fire-brazier basin.
+ * Smooth 24-segment LatheGeometry with flared rim, fluted pedestal & moulded base.
+ */
+export function createBronzeBrazierGeometry(): THREE.LatheGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.32, 0.0),
+    new THREE.Vector2(0.34, 0.05),
+    new THREE.Vector2(0.24, 0.10),
+    new THREE.Vector2(0.11, 0.18),
+    new THREE.Vector2(0.085, 0.48),
+    new THREE.Vector2(0.125, 0.56), // mid collar
+    new THREE.Vector2(0.095, 0.62),
+    new THREE.Vector2(0.13, 0.72),
+    new THREE.Vector2(0.32, 0.82), // bowl underside
+    new THREE.Vector2(0.41, 0.94),
+    new THREE.Vector2(0.46, 1.02), // flared bronze lip
+    new THREE.Vector2(0.42, 1.05),
+    new THREE.Vector2(0.34, 0.93),
+    new THREE.Vector2(0.0, 0.86),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 24);
+  geo.computeVertexNormals();
+  return geo;
+}
