@@ -377,3 +377,84 @@ export function createBillowingSailGeometry(width = 5.4, height = 3.5): THREE.Bu
   geo.computeVertexNormals();
   return geo;
 }
+
+/**
+ * True hollow-ring annular arc sector for amphitheater / bouleuterion seating tiers & diazoma.
+ * Uses Three.js CylinderGeometry angle convention: x = r * sin(theta), z = r * cos(theta),
+ * so theta = 0 points along +Z, -PI/2 along -X, +PI/2 along +X.
+ * Bottom sits at y = 0, flat horizontal bench tread at y = height.
+ * Guarantees the inner orchestra and all lower seating tiers remain 100% open and visible!
+ */
+export function createCaveaTierArcGeometry(
+  innerRadius: number,
+  outerRadius: number,
+  height: number,
+  thetaStart: number,
+  thetaLength: number,
+  segments = 36
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const pushQuad = (
+    a: [number, number, number],
+    b: [number, number, number],
+    c: [number, number, number],
+    d: [number, number, number],
+    ua: number, ub: number, va: number, vb: number
+  ) => {
+    const base = positions.length / 3;
+    positions.push(...a, ...b, ...c, ...d);
+    uvs.push(ua, va, ub, va, ub, vb, ua, vb);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+
+  const midR = (innerRadius + outerRadius) * 0.5;
+  const vH = height / 2.0;
+  const radialLen = Math.max(0.1, outerRadius - innerRadius);
+
+  for (let i = 0; i < segments; i++) {
+    const t0 = thetaStart + (i / segments) * thetaLength;
+    const t1 = thetaStart + ((i + 1) / segments) * thetaLength;
+    const s0 = Math.sin(t0), c0 = Math.cos(t0);
+    const s1 = Math.sin(t1), c1 = Math.cos(t1);
+    const u0 = ((i / segments) * thetaLength * midR) / 3.0;
+    const u1 = (((i + 1) / segments) * thetaLength * midR) / 3.0;
+
+    // 8 corners of this wedge slice
+    const i0b: [number, number, number] = [innerRadius * s0, 0, innerRadius * c0];
+    const i1b: [number, number, number] = [innerRadius * s1, 0, innerRadius * c1];
+    const i0t: [number, number, number] = [innerRadius * s0, height, innerRadius * c0];
+    const i1t: [number, number, number] = [innerRadius * s1, height, innerRadius * c1];
+
+    const o0b: [number, number, number] = [outerRadius * s0, 0, outerRadius * c0];
+    const o1b: [number, number, number] = [outerRadius * s1, 0, outerRadius * c1];
+    const o0t: [number, number, number] = [outerRadius * s0, height, outerRadius * c0];
+    const o1t: [number, number, number] = [outerRadius * s1, height, outerRadius * c1];
+
+    // Inner vertical riser (normal pointing inward toward r = 0)
+    pushQuad(i0b, i0t, i1t, i1b, u0, u1, 0, vH);
+    // Outer vertical wall (normal pointing outward away from r = 0)
+    pushQuad(o0b, o1b, o1t, o0t, u0, u1, 0, vH);
+    // Top flat horizontal bench tread (normal pointing +Y)
+    pushQuad(i0t, o0t, o1t, i1t, u0, u1, 0, radialLen / 2.0);
+    // Bottom face (normal pointing -Y)
+    pushQuad(i0b, i1b, o1b, o0b, u0, u1, 0, radialLen / 2.0);
+
+    // Start & end radial caps closing the arc ends cleanly
+    if (i === 0) {
+      pushQuad(i0b, o0b, o0t, i0t, 0, radialLen / 2.0, 0, vH);
+    }
+    if (i === segments - 1) {
+      pushQuad(o1b, i1b, i1t, o1t, 0, radialLen / 2.0, 0, vH);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}

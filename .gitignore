@@ -10,6 +10,8 @@ coverage/
 Thumbs.db
 .env
 .env.*
+__pycache__/
+*.pyc
 
 # Private downloaded sources & raw survey data (NEVER commit or ship)
 research/sources/raw/

@@ -135,10 +135,33 @@ export function sampleTerrainHeight(x: number, z: number): number {
     (1 - smoothstep(13, 22, Math.abs(z - 517)));
   h = h * (1 - mosaicsFlat) + MOSAICS_BASE_Y * mosaicsFlat;
 
-  // 9. Theatre orchestra terrace pad (OSM way 361123361: 201, 150, y = 30.0 m)
-  const theatreDist = Math.hypot(x - 201, z - 150);
-  const theatreFlat = 1 - smoothstep(10, 18, theatreDist);
-  h = h * (1 - theatreFlat) + THEATRE_ORCHESTRA_Y * theatreFlat;
+  // 9. Oriented Theatre orchestra & conical cavea bowl excavation (201, 150, rot = -PI/4)
+  {
+    const dx = x - 201;
+    const dz = z - 150;
+    const lx = dx * Math.SQRT1_2 - dz * Math.SQRT1_2;
+    const lz = dx * Math.SQRT1_2 + dz * Math.SQRT1_2;
+    const r = Math.hypot(lx, lz);
+    // Flat orchestra floor pad
+    const orchFlat = 1 - smoothstep(12, 17, r);
+    h = h * (1 - orchFlat) + THEATRE_ORCHESTRA_Y * orchFlat;
+    // Excavate hillside cleanly underneath all 14 marble seating tiers (lz > -3)
+    if (lz > -3 && r < 39) {
+      const bowlMask = (1 - smoothstep(33, 39, r)) * smoothstep(-3, 2, lz);
+      const bowlMaxY = THEATRE_ORCHESTRA_Y - 0.6 + Math.max(0, r - 9.0) * 0.42;
+      if (h > bowlMaxY) {
+        h = h * (1 - bowlMask) + bowlMaxY * bowlMask;
+      }
+    }
+    // Keep stage / scaenae frons platform pad clear below orchestra level
+    const stageMask =
+      (1 - smoothstep(11, 15, Math.abs(lx))) *
+      smoothstep(-18, -15, lz) *
+      (1 - smoothstep(-9, -6, lz));
+    if (stageMask > 0 && h > THEATRE_ORCHESTRA_Y - 0.1) {
+      h = h * (1 - stageMask) + (THEATRE_ORCHESTRA_Y - 0.1) * stageMask;
+    }
+  }
 
   return h;
 }

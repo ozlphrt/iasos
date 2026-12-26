@@ -80,34 +80,28 @@ const FRAG = /* glsl */ `
     return v;
   }
 
-  // 6 irrational-angle directional wave octaves with gentle domain warp (zero zebra stripes!)
+  // 6 irrational-angle medium/fine Aegean ripple octaves (zero zebra stripes or broad white blotches!)
   vec3 waveNormal(vec2 p, float t, float distFade) {
-    vec2 pw = p + vec2(sin(p.y * 0.045), cos(p.x * 0.045)) * 1.4;
+    vec2 pw = p + vec2(sin(p.y * 0.075), cos(p.x * 0.075)) * 1.1;
     vec2 grad = vec2(0.0);
 
     vec2 d0 = vec2(0.94, 0.34);
-    float ph0 = dot(pw, d0) * 0.11 + t * 0.72;
-    grad += d0 * cos(ph0) * 0.068;
+    grad += d0 * cos(dot(pw, d0) * 0.24 + t * 0.85) * 0.030;
 
     vec2 d1 = vec2(-0.42, 0.91);
-    float ph1 = dot(pw, d1) * 0.19 - t * 0.94;
-    grad += d1 * cos(ph1) * 0.056;
+    grad += d1 * cos(dot(pw, d1) * 0.43 - t * 1.08) * 0.026;
 
     vec2 d2 = vec2(0.28, -0.96);
-    float ph2 = dot(pw, d2) * 0.31 + t * 1.18;
-    grad += d2 * cos(ph2) * 0.046;
+    grad += d2 * cos(dot(pw, d2) * 0.79 + t * 1.32) * 0.022;
 
     vec2 d3 = vec2(-0.87, -0.49);
-    float ph3 = dot(pw, d3) * 0.53 - t * 1.42;
-    grad += d3 * cos(ph3) * 0.036;
+    grad += d3 * cos(dot(pw, d3) * 1.37 - t * 1.56) * 0.018;
 
     vec2 d4 = vec2(0.71, -0.70);
-    float ph4 = dot(pw, d4) * 0.89 + t * 1.78;
-    grad += d4 * cos(ph4) * 0.025;
+    grad += d4 * cos(dot(pw, d4) * 2.31 + t * 1.92) * 0.014;
 
     vec2 d5 = vec2(-0.63, 0.78);
-    float ph5 = dot(pw, d5) * 1.47 - t * 2.15;
-    grad += d5 * cos(ph5) * 0.017;
+    grad += d5 * cos(dot(pw, d5) * 3.89 - t * 2.24) * 0.010;
 
     grad *= distFade;
     return normalize(vec3(-grad.x, 1.0, -grad.y));
@@ -151,9 +145,10 @@ const FRAG = /* glsl */ `
     float fresnel = 0.03 + 0.88 * pow(1.0 - max(dot(N, V), 0.0), 4.5);
     vec3 col = mix(waterBase, uSkyColor, clamp(fresnel * 0.72, 0.0, 0.78));
 
-    // Crisp sunlight specular glint
+    // Refined sunlight sparkle (no chunky rectangular blotches)
     vec3 H = normalize(L + V);
-    float spec = pow(max(dot(N, H), 0.0), 220.0) * 1.25 * distFade;
+    float ndh = max(dot(N, H), 0.0);
+    float spec = (pow(ndh, 360.0) * 0.90 + pow(ndh, 42.0) * 0.12) * distFade;
     col += uSunColor * spec;
 
     // Subtle organic fBM-broken coastal sea-lap (NO thick cartoon white outline!)

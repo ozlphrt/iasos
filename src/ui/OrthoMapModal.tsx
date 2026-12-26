@@ -221,7 +221,14 @@ export function OrthoMapModal() {
   const seaY = 74 - ((0 - minY) / (maxY - minY)) * 68;
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-labelledby="map-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-labelledby="map-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setShowMap(false);
+      }}
+    >
       <div className="map-modal">
         <div className="modal-header">
           <div>

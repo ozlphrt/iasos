@@ -25,7 +25,14 @@ export function SettingsModal() {
   if (!showSettings) return null;
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-labelledby="settings-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-labelledby="settings-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setShowSettings(false);
+      }}
+    >
       <div className="settings-modal">
         <div className="modal-header">
           <h2 id="settings-title">Settings & Graphics</h2>

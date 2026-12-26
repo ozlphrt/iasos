@@ -280,11 +280,11 @@ export function FortificationsAndHarbours({
           </group>
         )}
 
-        {/* Sculpted Roman oneraria merchant vessels floating cleanly in deep Western Harbour bay water */}
+        {/* Sculpted Roman oneraria merchant vessels floating cleanly in deep mid-bay water */}
         {showD &&
           [
-            { x: -118, z: 220, rot: 0.32 },
-            { x: -110, z: 320, rot: -0.24 },
+            { x: -105, z: 195, rot: 0.32 },
+            { x: -118, z: 305, rot: -0.24 },
           ].map((b, i) => (
             <group key={`ship-${i}`} position={[b.x, 0.08, b.z]} rotation={[0, b.rot, 0]}>
               <mesh geometry={shipHullGeo} castShadow receiveShadow material={kit.timberDark} />

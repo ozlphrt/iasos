@@ -389,6 +389,22 @@ def apply_seabed_falloff(grid: np.ndarray, step_m: float, max_depth: float = 6.5
     return out
 
 
+def chaikin_smooth(pts: list[tuple[float, float]], iterations: int = 3) -> list[tuple[float, float]]:
+    """Corner-cutting Chaikin curve smoother for open polylines (keeps endpoints pinned)."""
+    cur = pts
+    for _ in range(iterations):
+        if len(cur) < 3:
+            break
+        nxt = [cur[0]]
+        for i in range(len(cur) - 1):
+            p0, p1 = cur[i], cur[i + 1]
+            nxt.append((0.75 * p0[0] + 0.25 * p1[0], 0.75 * p0[1] + 0.25 * p1[1]))
+            nxt.append((0.25 * p0[0] + 0.75 * p1[0], 0.25 * p0[1] + 0.75 * p1[1]))
+        nxt.append(cur[-1])
+        cur = nxt
+    return cur
+
+
 def apply_osm_coastline(
     grid: np.ndarray,
     xs: np.ndarray,
@@ -400,14 +416,16 @@ def apply_osm_coastline(
     """
     Rasterizes the exact OpenStreetMap Bing-satellite coastline (data/site/osm-coastline-iasos.json,
     ODbL) over Copernicus GLO-30 elevations so the 0.0 m bay contour matches satellite maps closely
-    (zero 30 m pixel staircases!). Visual seabed falloff is NOT hydrographic bathymetry.
+    (zero 30 m pixel staircases!). Applies Chaikin smoothing to turn sparse OSM straight bends
+    into organic Mediterranean coves. Visual seabed falloff is NOT hydrographic bathymetry.
     """
     coast_data = json.loads(OSM_COAST_JSON.read_text(encoding="utf-8"))
     raw_coords = coast_data["coordinates"]  # (lon, lat)
-    poly_pts = []
+    raw_pts = []
     for lon, lat in raw_coords:
         e, n = wgs84_to_utm35n(float(lon), float(lat))
-        poly_pts.append((e - oe, on - n))
+        raw_pts.append((e - oe, on - n))
+    poly_pts = chaikin_smooth(raw_pts, iterations=3)
 
     # Build closed land polygon by wrapping northwest mainland corner outside the grid
     # (OSM coastline convention: land is on the LEFT side of the way direction)

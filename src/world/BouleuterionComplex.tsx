@@ -7,8 +7,9 @@ import {
   getBouleuterionWallSpecs,
 } from './bouleuterionGeometry.ts';
 import {
+  createCaveaTierArcGeometry,
   createPedimentTriangleGeometry,
-  createPitchedGableRoofGeometry,
+  createShedRoofGeometry,
 } from './architecturalGeometries.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
@@ -23,13 +24,22 @@ interface BouleuterionProps {
   onSelect: () => void;
 }
 
+const CAVEA_CENTER_Z = 35.8;
+const CAVEA_TIER_COUNT = 10;
+const CAVEA_INNER_R = 2.6;
+const CAVEA_STEP_W = 0.73;
+const CAVEA_STEP_RISE = 0.42;
+const THETA_START = -Math.PI * 0.56;
+const THETA_LENGTH = Math.PI * 1.12;
+
 /**
- * Visual Overhaul Pass 1 — Sculpted Iasos Bouleuterion (exact E02 Table 1 anchor):
- *   - k = 25.644 m facade baseline, a = 1.614 m walkable doorway, c = 1.516 m NE niche,
- *     e = 2.798 m orchestra curb, j = 11.051 m NW span, f = 0.295 m klimax step
- *   - Molded doorway architrave jambs, console-bracket lintel & bronze-studded cedar doors
- *   - True classical triangular pediments & pitched gable terracotta roof (D — hidden in Strict/Evidence)
- *   - Pilastered niche hood, recessed clerestory windows, lion's-paw seat ends (E10)
+ * Rebuilt Open-Sky Horseshoe Bouleuterion (Council Hall, exact E02 Table 1 anchor):
+ *   - True hollow-ring annular seating tiers via createCaveaTierArcGeometry (ZERO solid pie occlusion!)
+ *   - Facing NORTH (-Z) toward the speaker's bema & E02 doorway 'a' (1.614 m), curving around SOUTH (+Z)
+ *   - 10 recessed shadow-riser + overhanging travertine bench tiers, 3 radial klimax stairways,
+ *     carved lion's-paw seat-end cheek blocks (E10 p. 2), and semicircular inner masonry drum wall
+ *   - Open-sky perimeter gallery cornice & inward-sloping terracotta perimeter eaves (D) so the iconic
+ *     gleaming marble horseshoe amphitheater is unmistakably visible from BOTH aerial & eye-level views!
  */
 export function BouleuterionComplex({
   kit,
@@ -47,42 +57,69 @@ export function BouleuterionComplex({
   const measurePairs = useMemo(() => getBouleuterionMeasurementEndpoints(), []);
   const showD = !isStrict && isRoman;
 
-  // Sculpted gable roof & triangular pediments (ridge running along X axis over 25.644 m width)
-  const roofGeo = useMemo(
-    () => createPitchedGableRoofGeometry(m.facadeWidthK + 0.5, m.backZ - m.facadeZ + 0.4, 3.1, 0.55),
-    [m]
+  // Build 10 true hollow-ring horseshoe marble seating tiers (riser + overhanging tread)
+  const tierGeos = useMemo(() => {
+    const out: Array<{
+      riser: THREE.BufferGeometry;
+      tread: THREE.BufferGeometry;
+      y: number;
+      innerR: number;
+      outerR: number;
+    }> = [];
+    for (let i = 0; i < CAVEA_TIER_COUNT; i++) {
+      const innerR = CAVEA_INNER_R + i * CAVEA_STEP_W;
+      const outerR = innerR + CAVEA_STEP_W;
+      out.push({
+        riser: createCaveaTierArcGeometry(innerR + 0.08, outerR, 0.30, THETA_START, THETA_LENGTH, 34),
+        tread: createCaveaTierArcGeometry(innerR, outerR + 0.04, 0.12, THETA_START, THETA_LENGTH, 34),
+        y: m.baseY + 0.20 + i * CAVEA_STEP_RISE,
+        innerR,
+        outerR,
+      });
+    }
+    return out;
+  }, [m.baseY]);
+
+  // Curved inner auditorium masonry drum wall wrapping behind tier 10
+  const outerDrumGeo = useMemo(
+    () =>
+      createCaveaTierArcGeometry(
+        CAVEA_INNER_R + CAVEA_TIER_COUNT * CAVEA_STEP_W + 0.05,
+        CAVEA_INNER_R + CAVEA_TIER_COUNT * CAVEA_STEP_W + 0.75,
+        5.0,
+        THETA_START,
+        THETA_LENGTH,
+        36
+      ),
+    []
   );
-  const pedimentGeo = useMemo(
-    () => createPedimentTriangleGeometry(m.facadeWidthK - 0.08, 3.0, 0.72),
-    [m]
-  );
+
+  // Refined open-sky perimeter terracotta eaves framing the sunlit amphitheater
+  const eaveNSGeo = useMemo(() => createShedRoofGeometry(m.facadeWidthK + 1.2, 2.4, 0.62, 0.08), [m.facadeWidthK]);
+  const eaveEWGeo = useMemo(() => createShedRoofGeometry(m.backZ - m.facadeZ - 4.0, 2.4, 0.62, 0.08), [m.backZ, m.facadeZ]);
   const nicheHoodGeo = useMemo(
     () => createPedimentTriangleGeometry(m.nicheWidthC + 0.72, 0.48, 0.34),
-    [m]
+    [m.nicheWidthC]
   );
 
   useEffect(() => {
     return () => {
-      roofGeo.dispose();
-      pedimentGeo.dispose();
+      tierGeos.forEach((t) => {
+        t.riser.dispose();
+        t.tread.dispose();
+      });
+      outerDrumGeo.dispose();
+      eaveNSGeo.dispose();
+      eaveEWGeo.dispose();
       nicheHoodGeo.dispose();
     };
-  }, [roofGeo, pedimentGeo, nicheHoodGeo]);
+  }, [tierGeos, outerDrumGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo]);
 
-  const caveaTiers = useMemo(() => {
-    const out: Array<{ radius: number; y: number }> = [];
-    for (let i = 0; i < m.caveaTiers; i++) {
-      out.push({
-        radius: m.caveaRadiusInner + i * 0.72,
-        y: m.baseY + 0.35 + i * 0.42,
-      });
-    }
-    return out;
-  }, [m]);
-
-  const trussZs = useMemo(() => [31.5, 34.8, 38.1, 41.4, 44.2], []);
-  const roofBaseY = m.baseY + m.lowerWallHeight + m.upperWallHeight + 0.14;
+  // Moderate upper wall height (3.6 m) so daylight floods into the marble horseshoe seating
+  const upperH = 3.6;
+  const wallTopY = m.baseY + m.lowerWallHeight + upperH; // baseY + 5.15
   const midZ = (m.facadeZ + m.backZ) / 2;
+  const klimaxAnglesDeg = [-45, 0, 45];
 
   return (
     <group name="feature-bouleuterion" onClick={(e) => { e.stopPropagation(); onSelect(); }}>
@@ -96,7 +133,7 @@ export function BouleuterionComplex({
         <boxGeometry args={[m.orchestraFlatSpanE, 0.1, 0.5]} />
       </mesh>
 
-      {/* Pilastered marble speaker's bema ledge (B) */}
+      {/* Pilastered marble speaker's bema ledge (B) facing south toward cavea */}
       <mesh position={[0, m.baseY + 0.48, m.orchestraZ - 2.3]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')}>
         <boxGeometry args={[7.4, 0.64, 1.15]} />
       </mesh>
@@ -117,7 +154,7 @@ export function BouleuterionComplex({
         </mesh>
       ))}
 
-      {/* Sculpted NE facade niche c = 1.516 m (recessed shadow + flanking pilasters + pediment hood) */}
+      {/* Sculpted NE facade niche c = 1.516 m */}
       <group position={[m.nicheCenterX, m.baseY + 1.25, m.facadeZ - 0.42]}>
         <mesh material={kit.darkRecess}>
           <boxGeometry args={[m.nicheWidthC, 1.68, 0.08]} />
@@ -167,18 +204,18 @@ export function BouleuterionComplex({
         </>
       )}
 
-      {/* Reconstructed upper walls (C) + decorative facade pilasters + clerestory window recesses */}
+      {/* Reconstructed perimeter upper walls (C, moderate height so amphitheater gleams in daylight!) */}
       {isRoman && (
         <>
           {walls.map((w) => (
             <mesh
               key={`up-${w.id}`}
-              position={[w.cx, m.baseY + w.lowerHeight + w.upperHeight / 2, w.cz]}
+              position={[w.cx, m.baseY + w.lowerHeight + upperH / 2, w.cz]}
               castShadow
               receiveShadow
               material={mat(kit.limestoneWall, 'C')}
             >
-              <boxGeometry args={[w.sizeX, w.upperHeight, w.sizeZ]} />
+              <boxGeometry args={[w.sizeX, upperH, w.sizeZ]} />
             </mesh>
           ))}
 
@@ -192,100 +229,116 @@ export function BouleuterionComplex({
           <mesh position={[m.doorCenterX + m.doorWidthA / 2 + 0.25, m.baseY + 2.26, m.facadeZ - 0.52]} castShadow material={mat(kit.limestoneTrim, 'C')}>
             <boxGeometry args={[0.18, 0.4, 0.24]} />
           </mesh>
-          <mesh position={[m.doorCenterX, m.baseY + 4.82, m.facadeZ]} castShadow material={mat(kit.limestoneWall, 'C')}>
-            <boxGeometry args={[m.doorWidthA, 4.28, 0.76]} />
+          <mesh position={[m.doorCenterX, m.baseY + 3.93, m.facadeZ]} castShadow material={mat(kit.limestoneWall, 'C')}>
+            <boxGeometry args={[m.doorWidthA, 2.44, 0.76]} />
           </mesh>
 
-          {/* Facade corner & bay pilasters pushed cleanly proud of front wall face */}
+          {/* Facade corner & bay pilasters proud of front wall face */}
           {[-12.5, -3.5, 3.5, 12.5].map((px) => (
-            <mesh key={`pil-${px}`} position={[px, m.baseY + 3.45, m.facadeZ - 0.50]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-              <boxGeometry args={[0.62, 6.9, 0.22]} />
+            <mesh key={`pil-${px}`} position={[px, m.baseY + 2.57, m.facadeZ - 0.50]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+              <boxGeometry args={[0.62, 5.15, 0.22]} />
             </mesh>
           ))}
 
-          {/* Recessed clerestory window bays on upper side walls */}
+          {/* Tall recessed upper gallery windows on east & west outer walls */}
           {[32.0, 36.5, 41.0].map((wz) => (
             <group key={`win-${wz}`}>
-              <mesh position={[-m.facadeWidthK / 2 - 0.02, m.baseY + 5.2, wz]} material={kit.darkRecess}>
-                <boxGeometry args={[0.08, 1.45, 1.55]} />
+              <mesh position={[-m.facadeWidthK / 2 - 0.02, m.baseY + 3.75, wz]} material={kit.darkRecess}>
+                <boxGeometry args={[0.08, 1.35, 1.55]} />
               </mesh>
-              <mesh position={[m.facadeWidthK / 2 + 0.02, m.baseY + 5.2, wz]} material={kit.darkRecess}>
-                <boxGeometry args={[0.08, 1.45, 1.55]} />
+              <mesh position={[m.facadeWidthK / 2 + 0.02, m.baseY + 3.75, wz]} material={kit.darkRecess}>
+                <boxGeometry args={[0.08, 1.35, 1.55]} />
               </mesh>
             </group>
           ))}
 
-          {/* Wrapping stone entablature cornice band seated cleanly ON TOP of walls (zero z-fighting) */}
-          <mesh position={[0, roofBaseY + 0.04, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[m.facadeWidthK + 0.9, 0.36, 1.25]} />
+          {/* Wrapping perimeter stone cornice cap seated cleanly ON TOP of walls */}
+          <mesh position={[0, wallTopY + 0.16, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[m.facadeWidthK + 0.9, 0.32, 1.25]} />
           </mesh>
-          <mesh position={[0, roofBaseY + 0.04, m.backZ - 0.4]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[m.facadeWidthK + 0.9, 0.36, 1.25]} />
+          <mesh position={[0, wallTopY + 0.16, m.backZ - 0.4]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[m.facadeWidthK + 0.9, 0.32, 1.25]} />
           </mesh>
-
-          {/* Warm interior indirect bounce light */}
-          <pointLight position={[0, m.baseY + 5.8, 35.8]} color="#ffe6bf" intensity={11} distance={26} decay={2} />
+          <mesh position={[-m.facadeWidthK / 2 + 0.4, wallTopY + 0.16, midZ]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[1.25, 0.32, m.backZ - m.facadeZ - 0.8]} />
+          </mesh>
+          <mesh position={[m.facadeWidthK / 2 - 0.4, wallTopY + 0.16, midZ]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[1.25, 0.32, m.backZ - m.facadeZ - 0.8]} />
+          </mesh>
         </>
       )}
 
-      {/* Curved ~3/4 Horseshoe Cavea Seating Tiers (B) with overhanging seat nosing */}
-      {caveaTiers.map((tier, idx) => (
-        <group key={`boul-tier-${idx}`}>
-          <mesh
-            position={[0, tier.y + 0.16, m.caveaCenterZ]}
-            rotation={[0, Math.PI, 0]}
-            castShadow
-            receiveShadow
-            material={mat(kit.theatreStone, 'B')}
-          >
-            <cylinderGeometry
-              args={[tier.radius + 0.68, tier.radius + 0.68, 0.38, 32, 1, false, -Math.PI * 0.65, Math.PI * 1.3]}
+      {/* Iconic 10-tier hollow-ring horseshoe marble amphitheater (ZERO solid pie occlusion, faces NORTH!) */}
+      <group name="bouleuterion-horseshoe-cavea" position={[0, 0, CAVEA_CENTER_Z]}>
+        {tierGeos.map((t, idx) => (
+          <group key={`boul-tier-${idx}`}>
+            <mesh
+              position={[0, t.y, 0]}
+              geometry={t.riser}
+              castShadow
+              receiveShadow
+              material={mat(kit.limestoneDark, 'B')}
             />
-          </mesh>
-          <mesh
-            position={[0, tier.y + 0.35, m.caveaCenterZ]}
-            rotation={[0, Math.PI, 0]}
-            receiveShadow
-            material={mat(kit.limestoneTrim, 'B')}
-          >
-            <cylinderGeometry
-              args={[tier.radius + 0.72, tier.radius + 0.72, 0.06, 32, 1, false, -Math.PI * 0.65, Math.PI * 1.3]}
+            <mesh
+              position={[0, t.y + 0.30, 0]}
+              geometry={t.tread}
+              castShadow
+              receiveShadow
+              material={mat(kit.limestoneTrim, 'B')}
             />
-          </mesh>
-        </group>
-      ))}
+          </group>
+        ))}
 
-      {/* Lion's-paw seat-end cheek blocks (E10 p. 2) */}
-      {[-3.25, 3.25].map((sx, idx) => (
-        <mesh key={`paw-${idx}`} position={[sx, m.baseY + 0.71, m.caveaCenterZ - 1.5]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-          <boxGeometry args={[0.46, 0.82, 1.1]} />
+        {/* 3 radial stepped stone klimax stairways slicing crisply up the horseshoe tiers */}
+        {klimaxAnglesDeg.map((deg) => {
+          const rad = (deg * Math.PI) / 180;
+          return (
+            <group key={`boul-klimax-${deg}`} rotation={[0, rad, 0]}>
+              {tierGeos.map((t, ti) => (
+                <mesh
+                  key={`bks-${deg}-${ti}`}
+                  position={[0, t.y + 0.38, t.innerR + CAVEA_STEP_W * 0.5]}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneDark, 'B')}
+                >
+                  <boxGeometry args={[0.78, 0.16, CAVEA_STEP_W + 0.08]} />
+                </mesh>
+              ))}
+            </group>
+          );
+        })}
+
+        {/* Semicircular curved inner auditorium masonry drum wall behind tier 10 */}
+        <mesh
+          position={[0, m.baseY + 0.16, 0]}
+          geometry={outerDrumGeo}
+          castShadow
+          receiveShadow
+          material={mat(kit.limestoneWall, 'B')}
+        />
+      </group>
+
+      {/* Lion's-paw seat-end cheek blocks (E10 p. 2) framing inner front arms */}
+      {[-2.85, 2.85].map((sx, idx) => (
+        <mesh key={`paw-${idx}`} position={[sx, m.baseY + 0.58, CAVEA_CENTER_Z - 0.9]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+          <boxGeometry args={[0.48, 0.78, 1.05]} />
         </mesh>
       ))}
 
-      {/* True classical triangular pediments & pitched gable terracotta roof (D - hidden in Strict/Evidence) */}
+      {/* Open-sky perimeter terracotta gallery eaves (D — frames sunlit marble cavea, never hides it!) */}
       {showD && (
-        <group name="bouleuterion-roof-d">
-          <mesh position={[0, roofBaseY + 0.22, m.facadeZ + 0.04]} geometry={pedimentGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
-          <mesh position={[0, roofBaseY + 0.22, m.backZ - 0.42]} geometry={pedimentGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
-          <mesh position={[0, roofBaseY + 0.22, midZ]} geometry={roofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+        <group name="bouleuterion-perimeter-eaves-d">
+          <mesh position={[0, wallTopY + 0.32, m.facadeZ + 0.85]} geometry={eaveNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[0, wallTopY + 0.32, m.backZ - 1.15]} rotation={[0, Math.PI, 0]} geometry={eaveNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[-m.facadeWidthK / 2 + 1.15, wallTopY + 0.32, midZ]} rotation={[0, Math.PI / 2, 0]} geometry={eaveEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[m.facadeWidthK / 2 - 1.15, wallTopY + 0.32, midZ]} rotation={[0, -Math.PI / 2, 0]} geometry={eaveEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
 
           {/* Corner acroteria finial plinths */}
-          {[-m.facadeWidthK / 2 - 0.1, m.facadeWidthK / 2 + 0.1].map((ax, i) => (
-            <mesh key={`acr-${i}`} position={[ax, roofBaseY + 0.58, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-              <boxGeometry args={[0.52, 0.65, 0.52]} />
+          {[[-12.6, m.facadeZ], [12.6, m.facadeZ], [-12.6, m.backZ - 0.4], [12.6, m.backZ - 0.4]].map(([ax, az], i) => (
+            <mesh key={`acr-${i}`} position={[ax, wallTopY + 0.52, az]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+              <boxGeometry args={[0.56, 0.62, 0.56]} />
             </mesh>
-          ))}
-
-          {/* Interior king-post timber trusses */}
-          {trussZs.map((tz) => (
-            <group key={`truss-${tz}`} position={[0, roofBaseY - 0.2, tz]}>
-              <mesh material={mat(kit.timberDark, 'D')}>
-                <boxGeometry args={[24.4, 0.28, 0.28]} />
-              </mesh>
-              <mesh position={[0, 1.1, 0]} material={mat(kit.timberDark, 'D')}>
-                <boxGeometry args={[0.26, 2.2, 0.26]} />
-              </mesh>
-            </group>
           ))}
         </group>
       )}

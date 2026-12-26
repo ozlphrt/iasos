@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useIasosStore } from '../state/useIasosStore.ts';
 import { CITATION_BY_ID, FEATURE_BY_ID } from '../data/siteData.ts';
 import { getConfidenceMeta } from '../data/schemas.ts';
@@ -32,17 +32,38 @@ export function SourceCard() {
   const selectedFeatureId = useIasosStore((s) => s.selectedFeatureId);
   const selectFeature = useIasosStore((s) => s.selectFeature);
   const [tab, setTab] = useState<DrawerTab>('overview');
+  const cardRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setTab('overview');
   }, [selectedFeatureId]);
+
+  // Dismiss drawer when tapping/clicking anywhere outside it
+  useEffect(() => {
+    if (!selectedFeatureId) return;
+    let active = false;
+    const raf = window.requestAnimationFrame(() => {
+      active = true;
+    });
+    const onPointerDown = (e: PointerEvent) => {
+      if (!active) return;
+      if (cardRef.current && !cardRef.current.contains(e.target as Node)) {
+        selectFeature(null);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [selectedFeatureId, selectFeature]);
 
   if (!selectedFeatureId) return null;
   const feature = FEATURE_BY_ID.get(selectedFeatureId);
   if (!feature) return null;
 
   return (
-    <aside className="fg-drawer" role="dialog" aria-labelledby="fg-title">
+    <aside ref={cardRef} className="fg-drawer" role="dialog" aria-labelledby="fg-title">
       <div className="fg-header">
         <div className="fg-head-text">
           <div className="fg-kicker">Field Guide · {feature.district}</div>
@@ -208,7 +229,7 @@ export function SourceCard() {
       </div>
 
       <div className="fg-footer">
-        <span>Press <strong>Esc</strong> or <strong>E</strong> to close</span>
+        <span>Click outside, <strong>Esc</strong>, or <strong>E</strong> to close</span>
       </div>
     </aside>
   );

@@ -122,9 +122,12 @@ export function SceneLighting({ lightingPreset, qualityPreset }: SceneLightingPr
     <>
       {qualityPreset === 'high' && <SoftShadows size={18} samples={10} focus={0.45} />}
 
+      {/* Sunlit horizon clear color so sky never exposes pitch black at distance */}
+      <color attach="background" args={[isAfternoon ? '#dfbe9e' : '#bdd4e5']} />
+
       {/* Custom Mediterranean Atmospheric SkyDome with Mie solar halo & wispy cirrus clouds */}
       <mesh name="sky-dome">
-        <sphereGeometry args={[3200, 40, 24]} />
+        <sphereGeometry args={[4800, 48, 28]} />
         <shaderMaterial
           ref={skyMatRef}
           vertexShader={SKY_VERT}
