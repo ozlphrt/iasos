@@ -27,6 +27,8 @@ export interface MaterialKit {
   bronzeHardware: THREE.MeshStandardMaterial;
   linenCanopy: THREE.MeshStandardMaterial;
   stoneRoad: THREE.MeshStandardMaterial;
+  interpretivePath: THREE.MeshStandardMaterial;
+  mosaicFloor: THREE.MeshStandardMaterial;
   theatreStone: THREE.MeshStandardMaterial;
   quayStone: THREE.MeshStandardMaterial;
   terrainDetail: THREE.MeshStandardMaterial;
@@ -344,6 +346,110 @@ function createTimberKit(seed: number) {
   };
 }
 
+/** Original procedurally synthesized Roman geometric tesserae mosaic (zero copied photos). */
+function createMosaicFloorKit() {
+  const size = 512;
+  const rand = createSeededRandom(808);
+  const [cAlb, ctx] = makeCanvas(size);
+  const [cH, ctxH] = makeCanvas(size);
+
+  ctx.fillStyle = '#ddd4c1'; // pale ivory tesserae field
+  ctx.fillRect(0, 0, size, size);
+  ctxH.fillStyle = '#c8c8c8';
+  ctxH.fillRect(0, 0, size, size);
+
+  // Outer charcoal meander-style framing band
+  ctx.strokeStyle = '#33302c';
+  ctx.lineWidth = 22;
+  ctx.strokeRect(24, 24, size - 48, size - 48);
+
+  // Inner terracotta-ochre double border
+  ctx.strokeStyle = '#a85d3d';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(48, 48, size - 96, size - 96);
+  ctx.strokeStyle = '#c89b54';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(64, 64, size - 128, size - 128);
+
+  // Subtle geometric diamond grid in corners
+  ctx.strokeStyle = '#47423b';
+  ctx.lineWidth = 4;
+  for (let i = 0; i < 4; i++) {
+    const cx = i % 2 === 0 ? 116 : size - 116;
+    const cy = i < 2 ? 116 : size - 116;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 30);
+    ctx.lineTo(cx + 30, cy);
+    ctx.lineTo(cx, cy + 30);
+    ctx.lineTo(cx - 30, cy);
+    ctx.closePath();
+    ctx.fillStyle = i % 2 === 0 ? '#a85d3d' : '#3d5a5c';
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Central compass rosette medallion
+  const mid = size / 2;
+  ctx.beginPath();
+  ctx.arc(mid, mid, 128, 0, Math.PI * 2);
+  ctx.strokeStyle = '#33302c';
+  ctx.lineWidth = 12;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(mid, mid, 108, 0, Math.PI * 2);
+  ctx.strokeStyle = '#a85d3d';
+  ctx.lineWidth = 8;
+  ctx.stroke();
+
+  for (let p = 0; p < 12; p++) {
+    const a = (p / 12) * Math.PI * 2;
+    ctx.save();
+    ctx.translate(mid, mid);
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(22, -46);
+    ctx.lineTo(0, -96);
+    ctx.lineTo(-22, -46);
+    ctx.closePath();
+    ctx.fillStyle = p % 3 === 0 ? '#33302c' : p % 3 === 1 ? '#a85d3d' : '#c89b54';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.beginPath();
+  ctx.arc(mid, mid, 24, 0, Math.PI * 2);
+  ctx.fillStyle = '#ddd4c1';
+  ctx.fill();
+  ctx.strokeStyle = '#33302c';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+
+  // Subtle individual tesserae grout grid overlay
+  const step = 8;
+  ctx.strokeStyle = 'rgba(70, 62, 52, 0.14)';
+  ctx.lineWidth = 1;
+  ctxH.strokeStyle = '#606060';
+  ctxH.lineWidth = 1;
+  for (let g = 0; g <= size; g += step) {
+    ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, size); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(size, g); ctx.stroke();
+    ctxH.beginPath(); ctxH.moveTo(g, 0); ctxH.lineTo(g, size); ctxH.stroke();
+    ctxH.beginPath(); ctxH.moveTo(0, g); ctxH.lineTo(size, g); ctxH.stroke();
+  }
+  for (let k = 0; k < 600; k++) {
+    const x = Math.floor(rand() * (size / step)) * step;
+    const y = Math.floor(rand() * (size / step)) * step;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,250,240,0.08)' : 'rgba(40,32,24,0.07)';
+    ctx.fillRect(x, y, step, step);
+  }
+
+  return {
+    map: finalizeTexture(cAlb, true, 1, 1),
+    normalMap: finalizeTexture(heightToNormalCanvas(cH, 1.5), false, 1, 1),
+  };
+}
+
 function createTerrainMicroNormal() {
   const size = 256;
   const rand = createSeededRandom(707);
@@ -425,6 +531,7 @@ export function createMaterialKit(): MaterialKit {
   const fluted = createFlutedColumnKit();
   const roof = createTerracottaKit(404, 10, 2.5);
   const timber = createTimberKit(505);
+  const mosaic = createMosaicFloorKit();
   const terrainNormal = track(createTerrainMicroNormal());
   const aoTex = track(createContactAoTexture());
 
@@ -444,6 +551,8 @@ export function createMaterialKit(): MaterialKit {
     roof.normalMap,
     timber.map,
     timber.normalMap,
+    mosaic.map,
+    mosaic.normalMap,
   ].forEach(track);
 
   const confTexA = track(createConfidenceTexture('A'));
@@ -561,6 +670,22 @@ export function createMaterialKit(): MaterialKit {
         color: '#bfb5a2',
         roughness: 0.92,
         metalness: 0.0,
+      })
+    ),
+    interpretivePath: trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#c9bc9e',
+        roughness: 0.95,
+        metalness: 0.0,
+      })
+    ),
+    mosaicFloor: trackMat(
+      new THREE.MeshStandardMaterial({
+        map: mosaic.map,
+        normalMap: mosaic.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.58,
+        metalness: 0.02,
       })
     ),
     theatreStone: trackMat(

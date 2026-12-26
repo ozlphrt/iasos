@@ -128,5 +128,83 @@
     "featureId": "acropolis-ridge",
     "safeCapsuleMargin": 1.5,
     "note": "Panoramic hilltop view north across the Agora, isthmus, and both harbours."
+  },
+  {
+    "id": "wp-south-agora",
+    "label": "South Agora Complex (debated ID)",
+    "district": "Civic Centre",
+    "position": { "x": -6, "y": 4.9, "z": 55 },
+    "lookAtHeadingDeg": 180,
+    "lookAtPitchDeg": -1,
+    "routeType": "interpretive",
+    "sceneLayers": ["roman_150ce", "evidence_now"],
+    "featureId": "south-agora",
+    "safeCapsuleMargin": 1.2,
+    "note": "North court entry facing the Hecatomnid distyle-in-antis temple (Commodus exedrae excluded)."
+  },
+  {
+    "id": "wp-east-gate",
+    "label": "East Gate Roadway",
+    "district": "Fortifications",
+    "position": { "x": 194, "y": 4.0, "z": 34 },
+    "lookAtHeadingDeg": 90,
+    "lookAtPitchDeg": 0,
+    "routeType": "interpretive",
+    "sceneLayers": ["roman_150ce", "evidence_now"],
+    "featureId": "east-gate",
+    "safeCapsuleMargin": 1.5,
+    "note": "Roman-phase gateway corridor connecting the Agora east toward the Eastern Harbour."
+  },
+  {
+    "id": "wp-mosaics-entry",
+    "label": "House of the Mosaics Entry",
+    "district": "Southern Quarter",
+    "position": { "x": 34, "y": 21.2, "z": 146 },
+    "lookAtHeadingDeg": 180,
+    "lookAtPitchDeg": -1,
+    "routeType": "interpretive",
+    "sceneLayers": ["roman_150ce", "evidence_now"],
+    "featureId": "mosaics-house",
+    "safeCapsuleMargin": 0.8,
+    "note": "Approach outside the 2.0 m north entry doorway (conditional 2nd c. CE residence)."
+  },
+  {
+    "id": "wp-mosaics-court",
+    "label": "House of the Mosaics Peristyle",
+    "district": "Southern Quarter",
+    "position": { "x": 34, "y": 21.2, "z": 160 },
+    "lookAtHeadingDeg": 180,
+    "lookAtPitchDeg": -4,
+    "routeType": "evidenced",
+    "sceneLayers": ["roman_150ce", "evidence_now"],
+    "featureId": "mosaics-house",
+    "safeCapsuleMargin": 1.2,
+    "note": "Inside the 13 × 12 m peristyle courtyard with original procedural geometric mosaic."
+  },
+  {
+    "id": "wp-se-terrace-street",
+    "label": "SE Terrace Domestic Street",
+    "district": "Eastern Terraces",
+    "position": { "x": 136, "y": 22.8, "z": 178 },
+    "lookAtHeadingDeg": 110,
+    "lookAtPitchDeg": -2,
+    "routeType": "interpretive",
+    "sceneLayers": ["roman_150ce", "evidence_now"],
+    "featureId": "housing-se",
+    "safeCapsuleMargin": 1.2,
+    "note": "Interpretive hillside street between deterministic seeded terrace houses."
+  },
+  {
+    "id": "wp-theatre-orchestra",
+    "label": "Theatre Orchestra & Cavea",
+    "district": "Theatre Slope",
+    "position": { "x": 192, "y": 23.0, "z": 280 },
+    "lookAtHeadingDeg": 270,
+    "lookAtPitchDeg": 10,
+    "routeType": "evidenced",
+    "sceneLayers": ["roman_150ce", "evidence_now"],
+    "featureId": "theatre",
+    "safeCapsuleMargin": 1.5,
+    "note": "Inside the theatre orchestra looking up the hillside cavea tiers."
   }
 ]

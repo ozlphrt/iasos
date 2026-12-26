@@ -24,11 +24,15 @@ export const BUILDABLE_ZONES: RectZone[] = [
 export const EXCLUSION_ZONES: RectZone[] = [
   { id: 'excl-agora', minX: -32, maxX: 32, minZ: -44, maxZ: 52 },
   { id: 'excl-south-agora', minX: -28, maxX: 14, minZ: 50, maxZ: 84 },
-  { id: 'excl-theatre', minX: 138, maxX: 238, minZ: 242, maxZ: 318 },
-  { id: 'excl-mosaics-house', minX: 20, maxX: 48, minZ: 145, maxZ: 175 },
+  { id: 'excl-theatre', minX: 148, maxX: 242, minZ: 246, maxZ: 318 },
+  { id: 'excl-mosaics-house', minX: 18, maxX: 50, minZ: 142, maxZ: 178 },
   { id: 'excl-demeter', minX: 40, maxX: 82, minZ: 520, maxZ: 562 },
   { id: 'excl-acropolis', minX: -12, maxX: 112, minZ: 295, maxZ: 398 },
-  { id: 'excl-east-approach', minX: 42, maxX: 165, minZ: 12, maxZ: 58 },
+  { id: 'excl-east-approach', minX: 42, maxX: 215, minZ: 12, maxZ: 58 },
+  // Interpretive street corridor protecting route-mosaics-terraces across SE terraces
+  { id: 'excl-se-terrace-street', minX: 70, maxX: 165, minZ: 160, maxZ: 192 },
+  // Interpretive ascent corridor protecting route-theatre-ascent
+  { id: 'excl-theatre-ascent', minX: 190, maxX: 222, minZ: 42, maxZ: 248 },
 ];
 
 export interface HousePlacement {

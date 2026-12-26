@@ -127,4 +127,23 @@ describe('Dataset integrity & provenance gates (DATA-01..07, SEC-01)', () => {
     expect(gitignore).toContain('research/sources/raw/');
     expect(gitignore).toContain('assets/authoring/');
   });
+
+  it('G4-COVERAGE: all 19 catalog features have valid phases and 7 routes are registered', () => {
+    const bundle = loadBundle();
+    expect(bundle.features.length).toBe(19);
+    const routes = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'data/site/routes.json'), 'utf-8')
+    ) as Array<{ id: string; routeType: string; points: Array<{ x: number; z: number }> }>;
+    expect(routes.length).toBe(7);
+    for (const r of routes) {
+      expect(['evidenced', 'interpretive']).toContain(r.routeType);
+      expect(r.points.length).toBeGreaterThanOrEqual(2);
+    }
+    // Zero post-150 CE features visible in roman_150ce
+    for (const f of bundle.features) {
+      if (!f.phaseInterval.includes150CE) {
+        expect(isFeatureVisibleInLayer(f, 'roman_150ce')).toBe(false);
+      }
+    }
+  });
 });

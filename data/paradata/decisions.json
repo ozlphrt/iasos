@@ -100,5 +100,19 @@
     "author": "Project Spec & Technical Director",
     "sourceIds": ["E03", "E16"],
     "reconsiderIf": "Authorized 2021 photogrammetric DTM/GIS files (E09) are obtained."
+  },
+  {
+    "id": "D08",
+    "date": "2026-12-26",
+    "affectedFeatures": ["theatre", "south-agora", "mosaics-house", "east-gate", "walls-peninsula"],
+    "competingInterpretations": [
+      "Unconnected monument islands",
+      "Connected public and explicitly labeled interpretive routes over GLO-30 slopes"
+    ],
+    "selectedChoice": "Add terrain-hugging interpretive routes, slope-integrated Theatre cavea, South Agora court (no Commodus exedrae), and original procedural mosaic in House of the Mosaics",
+    "reason": "Connects the walkable peninsula while keeping uncertain streets visibly tagged as interpretive and using zero copied mosaic photographs or unverified temple orders.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E06", "E10", "E11", "E12"],
+    "reconsiderIf": "Specialist excavation monographs E07/E08 or survey vectors E09 become available."
   }
 ]

@@ -2,6 +2,10 @@ import { forwardVectorFromHeadingDeg, rightVectorFromHeadingDeg } from '../world
 import { SEA_LEVEL_Y } from '../world/terrain.ts';
 import { getAgoraColliders } from '../world/agoraGeometry.ts';
 import { getBouleuterionColliders } from '../world/bouleuterionGeometry.ts';
+import { getSouthAgoraColliders } from '../world/SouthAgoraComplex.tsx';
+import { getMosaicsHouseColliders } from '../world/MosaicsHouseComplex.tsx';
+import { getTheatreColliders } from '../world/TheatreComplex.tsx';
+import { getEastGateColliders } from '../world/FortificationsAndHarbours.tsx';
 import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
 
 /**
@@ -77,19 +81,31 @@ export type TerrainSampler = (x: number, z: number) => number;
 export function buildSceneColliders(layer: HistoricalLayer): StaticCollider[] {
   const agoraCols = getAgoraColliders(layer);
   const boulCols = getBouleuterionColliders();
+  const southCols = getSouthAgoraColliders(layer);
+  const mosaicsCols = getMosaicsHouseColliders(layer);
+  const theatreCols = getTheatreColliders(layer);
+  const gateCols = getEastGateColliders(layer);
 
-  // In Evidence mode, keep low surviving wall perimeter from Bouleuterion only
+  // In Evidence mode, keep low surviving wall/curb perimeters
   if (layer === 'evidence_now') {
     return [
       ...agoraCols,
-      ...boulCols.map((c) => ({
-        ...c,
-        maxY: c.minY + 2.05,
-      })),
+      ...boulCols.map((c) => ({ ...c, maxY: c.minY + 2.05 })),
+      ...southCols,
+      ...mosaicsCols,
+      ...theatreCols,
+      ...gateCols,
     ];
   }
 
-  return [...agoraCols, ...boulCols];
+  return [
+    ...agoraCols,
+    ...boulCols,
+    ...southCols,
+    ...mosaicsCols,
+    ...theatreCols,
+    ...gateCols,
+  ];
 }
 
 function resolveCircleVsBox(

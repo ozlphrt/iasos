@@ -1,0 +1,96 @@
+[
+  {
+    "id": "route-civic-arrival",
+    "label": "Isthmus → Agora North Approach",
+    "routeType": "interpretive",
+    "widthMeters": 5.2,
+    "points": [
+      { "x": -20, "z": -108 },
+      { "x": -10, "z": -72 },
+      { "x": 0, "z": -34 },
+      { "x": 0, "z": -24 }
+    ]
+  },
+  {
+    "id": "route-agora-bouleuterion",
+    "label": "Agora → Bouleuterion (E02 doorway a)",
+    "routeType": "evidenced",
+    "widthMeters": 4.2,
+    "points": [
+      { "x": 0, "z": 0 },
+      { "x": 0, "z": 19.5 },
+      { "x": -6, "z": 25 },
+      { "x": -6, "z": 31 },
+      { "x": -1.5, "z": 34 }
+    ]
+  },
+  {
+    "id": "route-agora-south",
+    "label": "Agora → South Agora Complex",
+    "routeType": "interpretive",
+    "widthMeters": 4.0,
+    "points": [
+      { "x": -16, "z": 26 },
+      { "x": -18, "z": 46 },
+      { "x": -6, "z": 54 },
+      { "x": -6, "z": 66 }
+    ]
+  },
+  {
+    "id": "route-mosaics-terraces",
+    "label": "South Agora → House of the Mosaics → SE Terraces",
+    "routeType": "interpretive",
+    "widthMeters": 3.4,
+    "points": [
+      { "x": -6, "z": 66 },
+      { "x": 10, "z": 95 },
+      { "x": 24, "z": 128 },
+      { "x": 34, "z": 148 },
+      { "x": 75, "z": 165 },
+      { "x": 120, "z": 175 },
+      { "x": 156, "z": 186 }
+    ]
+  },
+  {
+    "id": "route-east-gate-harbour",
+    "label": "Agora → East Gate → Eastern Harbour",
+    "routeType": "interpretive",
+    "widthMeters": 4.4,
+    "points": [
+      { "x": 24, "z": 0 },
+      { "x": 60, "z": 12 },
+      { "x": 92, "z": 34 },
+      { "x": 150, "z": 34 },
+      { "x": 205, "z": 34 },
+      { "x": 245, "z": 60 }
+    ]
+  },
+  {
+    "id": "route-theatre-ascent",
+    "label": "East Gate → Theatre Hillside Overlook",
+    "routeType": "interpretive",
+    "widthMeters": 3.6,
+    "points": [
+      { "x": 205, "z": 34 },
+      { "x": 215, "z": 90 },
+      { "x": 210, "z": 145 },
+      { "x": 200, "z": 195 },
+      { "x": 195, "z": 240 },
+      { "x": 205, "z": 268 },
+      { "x": 225, "z": 280 }
+    ]
+  },
+  {
+    "id": "route-west-harbour",
+    "label": "Agora → Western Harbour Quay",
+    "routeType": "interpretive",
+    "widthMeters": 4.2,
+    "points": [
+      { "x": -24, "z": 0 },
+      { "x": -52, "z": 24 },
+      { "x": -80, "z": 60 },
+      { "x": -105, "z": 100 },
+      { "x": -122, "z": 140 }
+    ]
+  }
+]

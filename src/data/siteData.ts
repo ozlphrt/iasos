@@ -1,6 +1,7 @@
 import spatialRefJson from '../../data/site/spatial-reference.json';
 import featuresJson from '../../data/features/catalog.json';
 import waypointsJson from '../../data/site/waypoints.json';
+import routesJson from '../../data/site/routes.json';
 import citationsJson from '../../data/sources/public-citations.json';
 import decisionsJson from '../../data/paradata/decisions.json';
 import type {
@@ -9,6 +10,14 @@ import type {
   WaypointRecord,
   DecisionRecord,
 } from './schemas.ts';
+
+export interface RouteRecord {
+  id: string;
+  label: string;
+  routeType: 'evidenced' | 'interpretive';
+  widthMeters: number;
+  points: Array<{ x: number; z: number }>;
+}
 
 export interface PublicCitation {
   id: string;
@@ -24,6 +33,7 @@ export interface PublicCitation {
 export const SPATIAL_REF = spatialRefJson as SpatialReference;
 export const FEATURES = featuresJson as FeatureRecord[];
 export const WAYPOINTS = waypointsJson as WaypointRecord[];
+export const ROUTES = routesJson as RouteRecord[];
 export const PUBLIC_CITATIONS = citationsJson as PublicCitation[];
 export const DECISIONS = decisionsJson as DecisionRecord[];
 

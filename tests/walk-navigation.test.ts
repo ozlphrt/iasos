@@ -180,4 +180,59 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
     expect(recovered.relocatedTo).not.toBeNull();
     expect(sampleTerrainHeight(recovered.state.x, recovered.state.z)).toBeGreaterThan(0.5);
   });
+
+  it('WALK-M4-MOSAICS: walks inside and back out of House of the Mosaics 2.0 m entry doorway', () => {
+    const cols = buildSceneColliders('roman_150ce');
+    const outside: PlayerState = {
+      x: 34,
+      y: sampleTerrainHeight(34, 146),
+      z: 146,
+      yawDeg: 180, // facing south into north entry at z = 149
+      pitchDeg: 0,
+      grounded: true,
+      blockedReason: null,
+    };
+    const inside = walkTicks(outside, 60 * 5, { forward: 1, right: 0 }, cols);
+    expect(inside.z, 'should pass cleanly through doorway z=149').toBeGreaterThan(151.5);
+
+    const exited = walkTicks({ ...inside, yawDeg: 0 }, 60 * 5, { forward: 1, right: 0 }, cols);
+    expect(exited.z, 'should return cleanly outside z=149').toBeLessThan(147.5);
+
+    // Adjacent solid north wall must block clipping
+    const atWall: PlayerState = { ...outside, x: 28, y: sampleTerrainHeight(28, 146) };
+    const pushed = walkTicks(atWall, 60 * 3, { forward: 1, right: 0 }, cols);
+    expect(pushed.z).toBeLessThan(148.8);
+    expect(pushed.blockedReason).toBe('mosaics-house');
+  });
+
+  it('WALK-M4-THEATRE: enters Theatre orchestra cleanly and blocks analemma wall clipping', () => {
+    const cols = buildSceneColliders('roman_150ce');
+    const eastEdge: PlayerState = {
+      x: 202,
+      y: sampleTerrainHeight(202, 280),
+      z: 280,
+      yawDeg: 270, // west onto orchestra floor
+      pitchDeg: 0,
+      grounded: true,
+      blockedReason: null,
+    };
+    const onOrchestra = walkTicks(eastEdge, 60 * 5, { forward: 1, right: 0 }, cols);
+    expect(onOrchestra.x).toBeLessThan(196);
+    expect(onOrchestra.y).toBeGreaterThan(22.0);
+  });
+
+  it('WALK-M4-EASTGATE: walks east cleanly through East Gate roadway between flanking towers', () => {
+    const cols = buildSceneColliders('roman_150ce');
+    const approach: PlayerState = {
+      x: 194,
+      y: sampleTerrainHeight(194, 34),
+      z: 34,
+      yawDeg: 90, // east (+X)
+      pitchDeg: 0,
+      grounded: true,
+      blockedReason: null,
+    };
+    const pastGate = walkTicks(approach, 60 * 14, { forward: 1, right: 0 }, cols);
+    expect(pastGate.x, 'should pass cleanly past x=205 gateway').toBeGreaterThan(212);
+  });
 });

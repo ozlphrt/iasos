@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useIasosStore } from '../state/useIasosStore.ts';
-import { FEATURES, SPATIAL_REF, WAYPOINTS } from '../data/siteData.ts';
+import { FEATURES, ROUTES, SPATIAL_REF, WAYPOINTS, WAYPOINT_BY_ID } from '../data/siteData.ts';
+import { BUILDABLE_ZONES } from '../world/cityBlockouts.ts';
 import {
   sampleElevationProfile,
   sampleTerrainHeight,
@@ -86,6 +87,41 @@ export function OrthoMapModal() {
       }
     }
     ctx.putImageData(img, 0, 0);
+
+    // Draw dotted buildable residential zones
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 1;
+    for (const z of BUILDABLE_ZONES) {
+      ctx.strokeRect(
+        toPxX(z.minX),
+        toPxY(z.minZ),
+        toPxX(z.maxX) - toPxX(z.minX),
+        toPxY(z.maxZ) - toPxY(z.minZ)
+      );
+    }
+    ctx.restore();
+
+    // Draw connected public & interpretive walking routes
+    for (const route of ROUTES) {
+      ctx.save();
+      ctx.beginPath();
+      route.points.forEach((p, idx) => {
+        if (idx === 0) ctx.moveTo(toPxX(p.x), toPxY(p.z));
+        else ctx.lineTo(toPxX(p.x), toPxY(p.z));
+      });
+      if (route.routeType === 'evidenced') {
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 2.6;
+      } else {
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2.0;
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     for (const f of FEATURES) {
       if (historicalLayer === 'roman_150ce' && !f.phaseInterval.includes150CE) continue;
@@ -222,6 +258,35 @@ export function OrthoMapModal() {
           </div>
 
           <div className="map-sidebar">
+            <h3>Short Guided Tour</h3>
+            <div className="shot-grid">
+              {[
+                { label: '1. Agora', id: 'wp-agora-north' },
+                { label: '2. Bouleuterion', id: 'wp-bouleuterion-interior' },
+                { label: '3. S. Agora', id: 'wp-south-agora' },
+                { label: '4. Mosaics', id: 'wp-mosaics-court' },
+                { label: '5. East Gate', id: 'wp-east-gate' },
+                { label: '6. Theatre', id: 'wp-theatre-orchestra' },
+                { label: '7. W. Harbour', id: 'wp-harbour-west' },
+              ].map((stop) => {
+                const wp = WAYPOINT_BY_ID.get(stop.id);
+                if (!wp) return null;
+                return (
+                  <button
+                    key={stop.id}
+                    className="shot-btn"
+                    onClick={() => teleportToWaypoint(wp, true)}
+                  >
+                    {stop.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="dem-credit" style={{ marginBottom: 10 }}>
+              <strong>Coverage:</strong> 19 features (2 P1 hero · 14 P2 city · 1 P3 · 2 post-150 CE excluded) · 7 connected routes (solid = evidenced, dashed = interpretive). Pending: E08 walls, E04 marble orders, E09 2021 survey.
+            </div>
+
             <h3>Validation Shots (A–F)</h3>
             <div className="shot-grid">
               {(['A', 'B', 'C', 'D', 'E', 'F'] as const).map((id) => (

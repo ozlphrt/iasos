@@ -379,9 +379,9 @@
       "includes150CE": true,
       "datingNote": "Substantial seating survived into the Roman period; exact stage wall elevation at 150 CE unresolved."
     },
-    "center": { "x": 175, "z": 280 },
+    "center": { "x": 192, "z": 280 },
     "footprintPolygon": null,
-    "baseElevationMeters": 27.0,
+    "baseElevationMeters": 23.0,
     "orientationDeg": 90,
     "attributeConfidence": {
       "position": "B",

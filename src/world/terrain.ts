@@ -30,6 +30,8 @@ const DISTANT_GRID = distantDemJson as DemGrid;
 export const SEA_LEVEL_Y = 0.0;
 export const AGORA_BASE_Y = 4.5;
 export const BOULEUTERION_BASE_Y = 4.65;
+export const MOSAICS_BASE_Y = 21.2;
+export const THEATRE_ORCHESTRA_Y = 23.0;
 export const TERRAIN_MIN_X = NEAR_GRID.minX;
 export const TERRAIN_MAX_X = NEAR_GRID.maxX;
 export const TERRAIN_MIN_Z = NEAR_GRID.minZ;
@@ -129,6 +131,17 @@ export function sampleTerrainHeight(x: number, z: number): number {
     (1 - smoothstep(8, 18, Math.abs(x - 245))) *
     (1 - smoothstep(20, 32, Math.abs(z - 60)));
   h = h * (1 - eQuayFlat) + 2.4 * eQuayFlat;
+
+  // 8. House of the Mosaics level terrace pad (34, 160, y = 21.2 m)
+  const mosaicsFlat =
+    (1 - smoothstep(13, 22, Math.abs(x - 34))) *
+    (1 - smoothstep(13, 22, Math.abs(z - 160)));
+  h = h * (1 - mosaicsFlat) + MOSAICS_BASE_Y * mosaicsFlat;
+
+  // 9. Theatre orchestra level terrace pad (192, 280, y = 23.0 m) while cavea rises westward
+  const theatreDist = Math.hypot(x - 192, z - 280);
+  const theatreFlat = 1 - smoothstep(10, 18, theatreDist);
+  h = h * (1 - theatreFlat) + THEATRE_ORCHESTRA_Y * theatreFlat;
 
   return h;
 }
