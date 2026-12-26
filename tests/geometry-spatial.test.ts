@@ -12,6 +12,7 @@ import {
   getBouleuterionMeasurementEndpoints,
 } from '../src/world/bouleuterionGeometry.ts';
 import { AGORA_METRICS } from '../src/world/agoraGeometry.ts';
+import { VILLA_I_METRICS } from '../src/world/MosaicsHouseComplex.tsx';
 import { THEATRE_SURVEY_METRICS } from '../src/world/TheatreComplex.tsx';
 import { HARBOUR_MOLE_METRICS } from '../src/world/FortificationsAndHarbours.tsx';
 import {
@@ -156,12 +157,28 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
   });
 
   it('GEO-06: enforces published measured dimensions from IASOS_MEASURED_GEOMETRY.md (AG, TH, NK, HB)', () => {
-    // Roman Agora (Berti 2015, E19)
+    // Roman Agora (Berti 2015, E19) + Spanu 2013 Fig. 1 (E30)
+    expect(AGORA_METRICS.courtWidthEW).toBe(62); // E30 inner court E-W
+    expect(AGORA_METRICS.courtLengthNS).toBe(82); // E30 inner court N-S
+    expect(AGORA_METRICS.outerWidthEW).toBe(87); // E30 outer walled E-W
+    expect(AGORA_METRICS.outerLengthNS).toBe(107); // E30 outer walled N-S
+    expect(AGORA_METRICS.northStoaDepth).toBe(13.5); // E30 double-aisled N stoa
+    expect(AGORA_METRICS.southStoaDepth).toBe(13.5); // E30 double-aisled S stoa
     expect(AGORA_METRICS.colHeight).toBeCloseTo(4.14, 3); // AG-01
     expect(AGORA_METRICS.eastElevationTop).toBeCloseTo(6.17, 3); // AG-02
     expect(AGORA_METRICS.westStoaDepth).toBeCloseTo(7.25, 3); // AG-03
     expect(AGORA_METRICS.eastStoaDepth).toBeCloseTo(7.40, 3); // AG-04
     expect(AGORA_METRICS.westMarbleDadoH).toBeCloseTo(1.30, 3); // AG-08
+
+    // Villa I / House of the Mosaics (Baldıran 2026 Fig. 4, E27)
+    expect(VILLA_I_METRICS.room2W).toBeCloseTo(5.20, 2);
+    expect(VILLA_I_METRICS.room2D).toBeCloseTo(7.41, 2);
+    expect(VILLA_I_METRICS.room3W).toBeCloseTo(3.93, 2);
+    expect(VILLA_I_METRICS.room3D).toBeCloseTo(7.47, 2);
+    expect(VILLA_I_METRICS.room4W).toBeCloseTo(3.63, 2);
+    expect(VILLA_I_METRICS.room4D).toBeCloseTo(7.31, 2);
+    expect(VILLA_I_METRICS.room5W).toBeCloseTo(5.29, 2);
+    expect(VILLA_I_METRICS.room5D).toBeCloseTo(9.00, 2);
 
     // Central Agora Naiskos (Masturzo 1995, E24)
     expect(AGORA_METRICS.naiskosExtW).toBeCloseTo(2.454, 3); // NK-01

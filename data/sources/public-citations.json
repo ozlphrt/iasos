@@ -258,5 +258,45 @@
     "pageOrFigure": "pp. 49-58, Figs. 1-3 (East Agora entrance vestibule opus sectile)",
     "rightsCredit": "JMR / Author; original procedural pattern synthesized, no copied photos",
     "accessStatus": "local_spec"
+  },
+  {
+    "id": "E27",
+    "title": "İasos: Villa I Zemin Mozaikleri (Höyük 18, pp. 129-152)",
+    "authorsOrInstitution": "Baldıran, A.",
+    "year": 2026,
+    "urlOrRef": "https://doi.org/10.37879/hoyuk.2026.2.129",
+    "pageOrFigure": "pp. 129-137, Figs. 1-4 (measured Villa I room plan, cisterns, latrina/bath, south corridor)",
+    "rightsCredit": "Höyük / TTK (CC BY-NC 4.0); factual published dimensions cited only",
+    "accessStatus": "acquired_private"
+  },
+  {
+    "id": "E28",
+    "title": "Archaeological Sites in Their Rural Settings: Iasos-Kıyıkışlacık (METU Thesis) & 2025 METU labeled plan",
+    "authorsOrInstitution": "Yeşilbağ, D. (METU, 2019) & METU 2025 thesis",
+    "year": 2019,
+    "urlOrRef": "https://open.metu.edu.tr/bitstream/handle/11511/27927/index.pdf",
+    "pageOrFigure": "2019 PDF p. 146 Fig. 3.23, p. 147 Fig. 3.24, p. 156 Fig. 3.29; 2025 PDF p. 82 Fig. 3.7 after Berti 2010",
+    "rightsCredit": "METU institutional repository; landmark identity reference only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E29",
+    "title": "Byzantine Harbour & Tower Phase Study at Iasos (DergiPark)",
+    "authorsOrInstitution": "Serin, U.",
+    "year": 2023,
+    "urlOrRef": "https://dergipark.org.tr/en/download/article-file/3122407#page=18",
+    "pageOrFigure": "PDF p. 18 (7th c. CE early phase of Western Harbour tower + Spanu 2013 site plan reproduction)",
+    "rightsCredit": "DergiPark / Author; scholarly dating debate cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E30",
+    "title": "The 2012 and 2013 Excavation and Research Campaigns at Iasos (36. KST vol. 3, pp. 575-596)",
+    "authorsOrInstitution": "Spanu, M.",
+    "year": 2014,
+    "urlOrRef": "https://figures.academia-assets.com/38152237/figure_002.jpg",
+    "pageOrFigure": "Fig. 1 (p. 587, 0-100 m scaled Agora plan) & Fig. 12 (p. 595, 1 m contour general map)",
+    "rightsCredit": "KST / Author; factual scaled measurements cited only",
+    "accessStatus": "local_spec"
   }
 ]

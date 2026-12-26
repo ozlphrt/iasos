@@ -8,31 +8,58 @@ import { createShedRoofGeometry } from './architecturalGeometries.ts';
 import { MOSAICS_BASE_Y } from './terrain.ts';
 
 /**
- * Conditional 2nd c. CE House of the Mosaics (E12, D06):
- *   - 13 × 12 m peristyle courtyard centered at (34, 21.2, 160)
- *   - 2.0 m wide north entry doorway at (34, 149) for clean first-person walkthrough
- *   - Original procedurally synthesized geometric tesserae mosaic floor (NO copied photos)
- *   - Visual Overhaul Pass 2: 4 true inward-sloping terracotta shed roofs draining into impluvium,
- *     column bases/capitals, strictly vertically stacked domestic facades (zero z-fighting).
+ * Villa I / House of the Mosaics scaled to Baldıran 2026 (Höyük 18, E27, Fig. 4, pp. 132–135):
+ *   - 4 northern living rooms opening SOUTH into Room 1 (pastas) above a 13 × 12 m peristyle court
+ *   - Solid north exterior windbreak wall (with 2.0 m visitor walk opening at x = 207, z = 506)
+ *   - Room 1 (pastas): 6.57 × 7.41 m reported (DISCREPANCY: E27 prints 89.68 m² vs arithmetic 48.68 m²)
+ *   - Room 2 (NE, probable triclinium): 5.20 × 7.41 m (38.53 m²)
+ *   - Room 3: 3.93 × 7.47 m (29.36 m²)
+ *   - Room 4: 3.63 × 7.31 m (26.54 m²)
+ *   - Room 5 (NW, probable cubiculum): 5.29 × 9.00 m (47.61 m²) + adjacent latrina/bath
+ *   - 3-sided porticoes (W, S, E — NOT N, where pastas opens directly onto the court)
+ *   - 3 small circular cistern rims; Corinthian roof tiles attested in excavation
+ *   - CHRONOLOGY DISCIPLINE: Published luxury B&W octagonal and polychrome animal-hunt mosaics
+ *     (bear, wild ass, dog) & red frescoes date to LATE 2nd–MID 3rd c. CE — NOT confirmed 150 CE!
+ *     In 150 CE mode, show conservative early-Roman lime/stone paving and omit the later ~25 m
+ *     south approach corridor. In Evidence Mode, display surviving plinths + corridor/mosaic outlines.
  */
+export const VILLA_I_METRICS = {
+  room1PastasDepth: 6.57,
+  room1PastasReportedW: 7.41, // printed area 89.68 m² conflicts with 48.68 m²
+  room2W: 5.20,
+  room2D: 7.41,
+  room3W: 3.93,
+  room3D: 7.47,
+  room4W: 3.63,
+  room4D: 7.31,
+  room5W: 5.29,
+  room5D: 9.00,
+  peristyleW: 13.0,
+  peristyleD: 12.0,
+  southCorridorLen: 25.0,
+} as const;
+
 export const MOSAICS_HOUSE_METRICS = {
   cx: 207,
   cz: 517,
   baseY: MOSAICS_BASE_Y, // 23.5 m
-  outerHalfX: 10.5, // 21 m wide
-  outerHalfZ: 11.0, // 22 m deep
-  peristyleW: 13.0,
-  peristyleD: 12.0,
+  minXLocal: -9.80,
+  maxXLocal: 8.25,
+  northZLocal: -11.0,
+  southZLocal: 15.04,
+  peristyleW: VILLA_I_METRICS.peristyleW,
+  peristyleD: VILLA_I_METRICS.peristyleD,
+  peristyleCenterZLocal: 9.04, // z_world = 526.04
   doorWidth: 2.0,
 } as const;
 
 export function getMosaicsHouseColliders(layer: HistoricalLayer): BoxCollider[] {
   const m = MOSAICS_HOUSE_METRICS;
   const maxH = layer === 'evidence_now' ? 1.4 : 4.2;
-  const northZ = m.cz - m.outerHalfZ;
-  const southZ = m.cz + m.outerHalfZ;
-  const westX = m.cx - m.outerHalfX;
-  const eastX = m.cx + m.outerHalfX;
+  const northZ = m.cz + m.northZLocal; // 506.0
+  const southZ = m.cz + m.southZLocal; // 532.04
+  const westX = m.cx + m.minXLocal; // 197.20
+  const eastX = m.cx + m.maxXLocal; // 215.25
   const halfDoor = m.doorWidth / 2;
 
   return [
@@ -118,26 +145,44 @@ export function MosaicsHouseComplex({
     evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
 
   const m = MOSAICS_HOUSE_METRICS;
+  const v = VILLA_I_METRICS;
   const showD = !isStrict && isRoman;
+  const totalW = m.maxXLocal - m.minXLocal; // 18.05 m
+  const totalD = m.southZLocal - m.northZLocal; // 26.04 m
+  const midX = (m.minXLocal + m.maxXLocal) / 2; // -0.775 m
+  const midZ = (m.northZLocal + m.southZLocal) / 2; // +2.02 m
 
-  const roofNSGeo = useMemo(() => createShedRoofGeometry(22.2, 6.2, 1.35, 0.12), []);
-  const roofEWGeo = useMemo(() => createShedRoofGeometry(10.8, 5.8, 1.35, 0.12), []);
+  // Room x-boundaries derived directly from Baldıran 2026 Fig. 4 widths
+  const r5MinX = m.minXLocal; // -9.80
+  const r5MaxX = r5MinX + v.room5W; // -4.51
+  const r4MaxX = r5MaxX + v.room4W; // -0.88
+  const r3MaxX = r4MaxX + v.room3W; // +3.05 (Room 2 spans +3.05..+8.25 = m.maxXLocal)
+
+  const northRoofGeo = useMemo(() => createShedRoofGeometry(totalW + 0.8, 14.4, 1.35, 0.14), [totalW]);
+  const southRoofGeo = useMemo(() => createShedRoofGeometry(totalW + 0.8, 3.8, 1.35, 0.12), [totalW]);
+  const sideRoofGeo = useMemo(() => createShedRoofGeometry(12.2, 3.2, 1.35, 0.12), []);
+
   useEffect(() => {
     return () => {
-      roofNSGeo.dispose();
-      roofEWGeo.dispose();
+      northRoofGeo.dispose();
+      southRoofGeo.dispose();
+      sideRoofGeo.dispose();
     };
-  }, [roofNSGeo, roofEWGeo]);
+  }, [northRoofGeo, southRoofGeo, sideRoofGeo]);
 
+  // 3-sided peristyle columns (W, S, E) + south colonnade of the open Room 1 pastas (N)
   const periCols = useMemo(() => {
     const out: Array<[number, number]> = [];
-    const hx = m.peristyleW / 2 - 1.2;
-    const hz = m.peristyleD / 2 - 1.2;
+    const cz = m.peristyleCenterZLocal;
+    const hx = m.peristyleW / 2 - 1.1; // 5.4 m
+    const hz = m.peristyleD / 2 - 1.1; // 4.9 m
+    // North edge: pastas colonnade opening south into peristyle
     for (const x of [-hx, -hx * 0.35, hx * 0.35, hx]) {
-      out.push([x, -hz]);
-      out.push([x, hz]);
+      out.push([x, cz - hz]);
+      out.push([x, cz + hz]);
     }
-    for (const z of [-hz * 0.35, hz * 0.35]) {
+    // West & East sides of 3-sided porticoes
+    for (const z of [cz - hz * 0.35, cz + hz * 0.35]) {
       out.push([-hx, z]);
       out.push([hx, z]);
     }
@@ -153,114 +198,179 @@ export function MosaicsHouseComplex({
         onSelect();
       }}
     >
-      {/* Heavy ashlar downhill terrace retaining base (top -0.08, well under floor slab) */}
-      <mesh position={[0, -2.18, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[21.8, 4.2, 22.8]} />
+      {/* Heavy ashlar downhill terrace retaining base */}
+      <mesh position={[midX, -2.18, midZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
+        <boxGeometry args={[totalW + 1.0, 4.2, totalD + 1.0]} />
       </mesh>
 
-      {/* Main peristyle & room floor slab (top +0.16) */}
-      <mesh position={[0, 0.04, 0]} receiveShadow material={mat(kit.stoneRoad, 'C')}>
-        <boxGeometry args={[21.0, 0.24, 22.0]} />
+      {/* Main early-Roman lime/stone floor slab across Rooms 1–5 + peristyle (top +0.16) */}
+      <mesh position={[midX, 0.04, midZ]} receiveShadow material={mat(kit.stoneRoad, 'B')}>
+        <boxGeometry args={[totalW, 0.24, totalD]} />
       </mesh>
 
-      {/* 13 × 12 m peristyle original procedural geometric mosaic floor (+0.20) */}
+      {/* Peristyle courtyard marble opus sectile center (+0.185) — NOT late 2nd–3rd c. CE mosaics in 150 CE mode! */}
       <mesh
-        position={[0, 0.2, 0]}
+        position={[0, 0.185, m.peristyleCenterZLocal]}
         rotation={[-Math.PI / 2, 0, 0]}
         receiveShadow
-        material={mat(kit.mosaicFloor, 'C')}
+        material={mat(kit.agoraMarblePaving, 'B')}
       >
-        <planeGeometry args={[m.peristyleW, m.peristyleD]} />
+        <planeGeometry args={[m.peristyleW - 2.6, m.peristyleD - 2.6]} />
       </mesh>
 
-      {/* Low central stone impluvium curb */}
-      <mesh position={[0, 0.28, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+      {/* Later 2nd–mid 3rd c. CE luxury mosaic reference zone — Evidence Mode ONLY! */}
+      {!isRoman && (
+        <mesh
+          position={[0, 0.205, m.peristyleCenterZLocal]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          receiveShadow
+          material={kit.mosaicFloor}
+        >
+          <planeGeometry args={[m.peristyleW, m.peristyleD]} />
+        </mesh>
+      )}
+
+      {/* Low central stone impluvium curb & shallow water basin */}
+      <mesh position={[0, 0.26, m.peristyleCenterZLocal]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
         <boxGeometry args={[3.4, 0.16, 2.8]} />
       </mesh>
-      <mesh position={[0, 0.38, 0]}>
+      <mesh position={[0, 0.36, m.peristyleCenterZLocal]}>
         <boxGeometry args={[2.8, 0.04, 2.2]} />
         <meshStandardMaterial color="#2a6e7c" roughness={0.18} metalness={0.08} />
       </mesh>
 
-      {/* Surviving lower wall plinths (y = +0.16 .. +1.56, W/E trimmed cleanly between N/S inner faces) */}
-      <mesh position={[-5.75, 0.86, -m.outerHalfZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[9.5, 1.4, 0.65]} />
+      {/* Three small cistern stone rims documented in Baldıran 2026 (E27 p. 132) */}
+      {[
+        [-4.2, m.peristyleCenterZLocal - 3.0],
+        [4.1, m.peristyleCenterZLocal + 2.8],
+        [-7.8, 0.2],
+      ].map(([cx, cz], ci) => (
+        <mesh key={`vi-cistern-${ci}`} position={[cx, 0.34, cz]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+          <cylinderGeometry args={[0.52, 0.58, 0.34, 12]} />
+        </mesh>
+      ))}
+
+      {/* Adjacent small latrina & bath basin south of Room 5 (E27 Fig. 4) */}
+      <mesh position={[-8.1, 0.32, -0.25]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+        <boxGeometry args={[2.6, 0.28, 3.1]} />
       </mesh>
-      <mesh position={[5.75, 0.86, -m.outerHalfZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[9.5, 1.4, 0.65]} />
-      </mesh>
-      <mesh position={[-m.outerHalfX, 0.86, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[0.65, 1.4, 21.35]} />
-      </mesh>
-      <mesh position={[m.outerHalfX, 0.86, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[0.65, 1.4, 21.35]} />
-      </mesh>
-      <mesh position={[0, 0.86, m.outerHalfZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[21.65, 1.4, 0.65]} />
+      <mesh position={[-8.1, 0.48, -0.25]}>
+        <boxGeometry args={[1.9, 0.04, 2.2]} />
+        <meshStandardMaterial color="#2f707d" roughness={0.22} metalness={0.06} />
       </mesh>
 
-      {/* Peristyle domestic columns with bases & capitals */}
+      {/* Surviving lower exterior plinths matching Baldıran 2026 perimeter (2.0 m north entry at x_local=0) */}
+      <mesh position={[(m.minXLocal - 1.0) / 2, 0.86, m.northZLocal]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <boxGeometry args={[-1.0 - m.minXLocal, 1.4, 0.65]} />
+      </mesh>
+      <mesh position={[(1.0 + m.maxXLocal) / 2, 0.86, m.northZLocal]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <boxGeometry args={[m.maxXLocal - 1.0, 1.4, 0.65]} />
+      </mesh>
+      <mesh position={[m.minXLocal, 0.86, midZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <boxGeometry args={[0.65, 1.4, totalD - 0.65]} />
+      </mesh>
+      <mesh position={[m.maxXLocal, 0.86, midZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <boxGeometry args={[0.65, 1.4, totalD - 0.65]} />
+      </mesh>
+      <mesh position={[midX, 0.86, m.southZLocal]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <boxGeometry args={[totalW + 0.65, 1.4, 0.65]} />
+      </mesh>
+
+      {/* Baldıran 2026 Fig. 4 interior dividers between Rooms 5, 4, 3, and 2 (opening south into Room 1 pastas) */}
+      {[
+        { x: r5MaxX, d: v.room5D },
+        { x: r4MaxX, d: v.room4D },
+        { x: r3MaxX, d: v.room3D },
+      ].map((div, di) => (
+        <mesh
+          key={`vi-div-${di}`}
+          position={[div.x, isRoman ? 1.56 : 0.72, m.northZLocal + 0.35 + div.d / 2]}
+          castShadow
+          receiveShadow
+          material={mat(kit.limestoneWall, 'B')}
+        >
+          <boxGeometry args={[0.36, isRoman ? 2.8 : 1.12, div.d]} />
+        </mesh>
+      ))}
+
+      {/* South room walls facing into pastas, leaving doors open (wider triclinium entry in Room 2) */}
+      <mesh position={[r5MinX + v.room5W / 2, 0.86, m.northZLocal + v.room5D]} castShadow material={mat(kit.limestoneWall, 'B')}>
+        <boxGeometry args={[v.room5W - 1.4, 1.4, 0.36]} />
+      </mesh>
+      <mesh position={[r5MaxX + v.room4W / 2, 0.86, m.northZLocal + v.room4D]} castShadow material={mat(kit.limestoneWall, 'B')}>
+        <boxGeometry args={[v.room4W - 1.3, 1.4, 0.36]} />
+      </mesh>
+      <mesh position={[r3MaxX + v.room2W / 2, 0.86, m.northZLocal + v.room2D]} castShadow material={mat(kit.limestoneWall, 'B')}>
+        <boxGeometry args={[v.room2W - 2.2, 1.4, 0.36]} />
+      </mesh>
+
+      {/* Peristyle & pastas columns with Attic plinths and capitals */}
       {isRoman &&
         periCols.map(([px, pz], idx) => (
           <group key={`mp-col-${idx}`} position={[px, 0.2, pz]}>
             <mesh position={[0, 0.09, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <boxGeometry args={[0.58, 0.18, 0.58]} />
+              <boxGeometry args={[0.56, 0.18, 0.56]} />
             </mesh>
             <mesh position={[0, 1.84, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
               <cylinderGeometry args={[0.18, 0.21, 3.3, 12]} />
             </mesh>
             <mesh position={[0, 3.57, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <boxGeometry args={[0.56, 0.16, 0.56]} />
+              <boxGeometry args={[0.54, 0.16, 0.54]} />
             </mesh>
           </group>
         ))}
 
-      {/* Upper domestic facade walls (y = +1.56 .. +3.96) & 4 sloped shed terracotta roofs */}
+      {/* Upper domestic walls & terracotta Corinthian-tile roofs (D, hidden in Strict Evidence mode) */}
       {showD && (
         <group>
-          <mesh position={[-5.75, 2.76, -m.outerHalfZ]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
-            <boxGeometry args={[9.5, 2.4, 0.58]} />
+          <mesh position={[(m.minXLocal - 1.0) / 2, 2.76, m.northZLocal]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
+            <boxGeometry args={[-1.0 - m.minXLocal, 2.4, 0.58]} />
           </mesh>
-          <mesh position={[5.75, 2.76, -m.outerHalfZ]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
-            <boxGeometry args={[9.5, 2.4, 0.58]} />
+          <mesh position={[(1.0 + m.maxXLocal) / 2, 2.76, m.northZLocal]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
+            <boxGeometry args={[m.maxXLocal - 1.0, 2.4, 0.58]} />
           </mesh>
-          {/* Molded entry lintel above 2.0 m north doorway */}
-          <mesh position={[0, 3.22, -m.outerHalfZ]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+          <mesh position={[0, 3.22, m.northZLocal]} castShadow material={mat(kit.limestoneTrim, 'D')}>
             <boxGeometry args={[2.5, 1.48, 0.68]} />
           </mesh>
-          <mesh position={[-m.outerHalfX, 2.76, 0]} castShadow material={mat(kit.domesticFacadeOchre, 'D')}>
-            <boxGeometry args={[0.58, 2.4, 21.35]} />
+          <mesh position={[m.minXLocal, 2.76, midZ]} castShadow material={mat(kit.domesticFacadeOchre, 'D')}>
+            <boxGeometry args={[0.58, 2.4, totalD - 0.65]} />
           </mesh>
-          <mesh position={[m.outerHalfX, 2.76, 0]} castShadow material={mat(kit.domesticFacadeOchre, 'D')}>
-            <boxGeometry args={[0.58, 2.4, 21.35]} />
+          <mesh position={[m.maxXLocal, 2.76, midZ]} castShadow material={mat(kit.domesticFacadeOchre, 'D')}>
+            <boxGeometry args={[0.58, 2.4, totalD - 0.65]} />
           </mesh>
-          <mesh position={[0, 2.76, m.outerHalfZ]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
-            <boxGeometry args={[21.65, 2.4, 0.58]} />
+          <mesh position={[midX, 2.76, m.southZLocal]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
+            <boxGeometry args={[totalW + 0.58, 2.4, 0.58]} />
           </mesh>
 
-          {/* 4 true inward-sloping terracotta shed roofs draining toward the impluvium */}
-          <mesh position={[0, 3.98, -8.5]} geometry={roofNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
-          <mesh position={[0, 3.98, 8.5]} rotation={[0, Math.PI, 0]} geometry={roofNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
-          <mesh position={[-8.2, 3.98, 0]} rotation={[0, Math.PI / 2, 0]} geometry={roofEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
-          <mesh position={[8.2, 3.98, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={roofEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          {/* Shed terracotta roof over north Rooms 2–5 + pastas, and 3-sided peristyle portico roofs */}
+          <mesh position={[midX, 3.98, -3.9]} geometry={northRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[midX, 3.98, 13.8]} rotation={[0, Math.PI, 0]} geometry={southRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[m.minXLocal + 1.4, 3.98, m.peristyleCenterZLocal]} rotation={[0, Math.PI / 2, 0]} geometry={sideRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[m.maxXLocal - 1.4, 3.98, m.peristyleCenterZLocal]} rotation={[0, -Math.PI / 2, 0]} geometry={sideRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
 
-          {/* Source B pp. 106-107 (Tomasello): Western upper-storey wing & three communicating north room bays */}
-          <mesh position={[-8.6, 5.25, 0]} castShadow receiveShadow material={mat(kit.domesticFacadeOchre, 'D')}>
-            <boxGeometry args={[3.8, 2.3, 18.0]} />
+          {/* Western upper-storey wing (E20 Tomasello) */}
+          <mesh position={[m.minXLocal + 1.9, 5.25, -2.0]} castShadow receiveShadow material={mat(kit.domesticFacadeOchre, 'D')}>
+            <boxGeometry args={[3.6, 2.3, 17.5]} />
           </mesh>
-          <mesh position={[-8.6, 6.52, 0]} castShadow material={mat(kit.terracottaRoof, 'D')}>
-            <boxGeometry args={[4.2, 0.24, 18.6]} />
+          <mesh position={[m.minXLocal + 1.9, 6.52, -2.0]} castShadow material={mat(kit.terracottaRoof, 'D')}>
+            <boxGeometry args={[4.0, 0.24, 18.1]} />
           </mesh>
-          {/* Three north room dividers */}
-          {[-3.4, 3.4].map((rx, ri) => (
-            <mesh key={`mh-ndiv-${ri}`} position={[rx, 1.56, -8.4]} material={mat(kit.limestoneWall, 'C')}>
-              <boxGeometry args={[0.35, 2.6, 4.4]} />
+        </group>
+      )}
+
+      {/* Later ~25 m south approach corridor & 5 southern entry steps (Evidence Mode ONLY — uncertain/post-150 CE!) */}
+      {!isRoman && (
+        <group name="villa-i-later-south-corridor" position={[0, 0.22, m.southZLocal + v.southCorridorLen / 2]}>
+          <mesh receiveShadow>
+            <boxGeometry args={[4.4, 0.08, v.southCorridorLen]} />
+            <meshStandardMaterial color="#f59e0b" transparent opacity={0.35} roughness={0.9} />
+          </mesh>
+          {[0, 1, 2, 3, 4].map((si) => (
+            <mesh key={`vi-step-${si}`} position={[0, -0.08 - si * 0.14, v.southCorridorLen / 2 + si * 0.36]}>
+              <boxGeometry args={[4.4, 0.14, 0.34]} />
+              <meshStandardMaterial color="#fbbf24" transparent opacity={0.55} roughness={0.8} />
             </mesh>
           ))}
-          {/* Courtyard cistern stone rim */}
-          <mesh position={[3.8, 0.34, 3.2]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <cylinderGeometry args={[0.62, 0.68, 0.36, 12]} />
-          </mesh>
         </group>
       )}
     </group>

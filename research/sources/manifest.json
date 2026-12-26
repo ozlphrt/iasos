@@ -474,6 +474,81 @@
       "byteSize": null,
       "sha256": null,
       "notes": "Polychrome irregular marble opus sectile (white/gray/red/black pieces with thin white tesserae joints) strictly for East Agora entrance vestibule."
+    },
+    {
+      "id": "E27",
+      "title": "İasos: Villa I Zemin Mozaikleri (Höyük 18, pp. 129-152)",
+      "authorsOrInstitution": "Baldıran, A.",
+      "year": 2026,
+      "urlOrRef": "https://doi.org/10.37879/hoyuk.2026.2.129",
+      "secondaryUrls": [],
+      "pageOrFigure": "pp. 129-137, Figs. 1-4 (measured Villa I room plan, cisterns, latrina/bath, south corridor)",
+      "dateAccessed": "2026-12-26",
+      "rightsCredit": "Höyük / TTK (CC BY-NC 4.0); private excerpt retained locally, factual measurements extracted only",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "acquired_private",
+      "localRawPath": "docs/IASOS_VILLA_I_2026_SOURCE_EXCERPT.pdf",
+      "byteSize": 1866465,
+      "sha256": "c8e8df9c4eb2340ee572257af588e0964881c475afdc5131d23f3a7554fdeb91",
+      "notes": "Primary excavation report for Villa I / House of the Mosaics. Initial phase late 1st c. BCE; luxury B&W octagonal and polychrome animal-hunt mosaics (bear, wild ass, dog) and red frescoes date to late 2nd–mid 3rd c. CE — NOT presented as confirmed 150 CE. Fig. 4 documents Room 1 pastas (6.57x7.41 m, flagging 89.68 vs 48.68 m² source discrepancy), Room 2 (5.20x7.41 m), Room 3 (3.93x7.47 m), Room 4 (3.63x7.31 m), Room 5 (5.29x9.00 m), 3 cisterns, latrina/bath, Corinthian roof tiles, and later ~25 m south corridor."
+    },
+    {
+      "id": "E28",
+      "title": "Archaeological Sites in Their Rural Settings: Iasos-Kıyıkışlacık (METU Thesis) & 2025 METU labeled plan",
+      "authorsOrInstitution": "Yeşilbağ, D. (METU, 2019) & METU 2025 thesis",
+      "year": 2019,
+      "urlOrRef": "https://open.metu.edu.tr/bitstream/handle/11511/27927/index.pdf",
+      "secondaryUrls": [
+        "https://open.metu.edu.tr/bitstream/handle/11511/118243/10770476.pdf#page=82"
+      ],
+      "pageOrFigure": "2019 PDF p. 146 Fig. 3.23, p. 147 Fig. 3.24, p. 156 Fig. 3.29; 2025 PDF p. 82 Fig. 3.7 after Berti 2010",
+      "dateAccessed": "2026-12-26",
+      "rightsCredit": "METU institutional repository; reference only for landmark identity resolution",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": "docs/IASOS_REGISTERED_SITE_GEOMETRY.md",
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Resolves numbered landmark identities on the Spanu 2013 general map and provides Texier historical theatre geometry reference."
+    },
+    {
+      "id": "E29",
+      "title": "Byzantine Harbour & Tower Phase Study at Iasos (DergiPark)",
+      "authorsOrInstitution": "Serin, U.",
+      "year": 2023,
+      "urlOrRef": "https://dergipark.org.tr/en/download/article-file/3122407#page=18",
+      "secondaryUrls": [],
+      "pageOrFigure": "PDF p. 18 (7th c. CE early phase of Western Harbour tower + Spanu 2013 site plan reproduction)",
+      "dateAccessed": "2026-12-26",
+      "rightsCredit": "DergiPark / Author; scholarly dating debate cited only",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": "docs/IASOS_ORIGINAL_DRAWINGS_AND_VILLA.md",
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Argues for a 7th-century CE early phase of the Western Harbour tower, contrasted with 12th–13th c. CE in Baldıran & Görgülü 2023 (E11). Both phases post-date 150 CE and remain excluded from 150 CE mode."
+    },
+    {
+      "id": "E30",
+      "title": "The 2012 and 2013 Excavation and Research Campaigns at Iasos (36. KST vol. 3, pp. 575-596)",
+      "authorsOrInstitution": "Spanu, M.",
+      "year": 2014,
+      "urlOrRef": "https://figures.academia-assets.com/38152237/figure_002.jpg",
+      "secondaryUrls": [
+        "https://figures.academia-assets.com/38152237/figure_013.jpg",
+        "https://www.academia.edu/figures/41844555/figure-1-plan-of-agora",
+        "https://www.academia.edu/figures/41844584/figure-13-the-and-excavation-and-research-campaigns-at-iasos",
+        "https://iasoskazisi.selcuk.edu.tr/agora.html"
+      ],
+      "pageOrFigure": "Fig. 1 (p. 587, 0-100 m scaled Agora plan, 1446x1967 px) & Fig. 12 (p. 595, 1 m contour general map, 1418x2108 px)",
+      "dateAccessed": "2026-12-26",
+      "rightsCredit": "KST / Author; factual scaled measurements extracted via docs/IASOS_REGISTERED_SITE_GEOMETRY.md",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": "docs/IASOS_REGISTERED_SITE_GEOMETRY.md",
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Resolves Agora footprint ambiguity: inner courtyard stylobate ~62 x 82 m inside 87 x 107 m ancient walled area; N/S double-aisled stoas ~13-14 m deep, E/W single-aisled ~7.3-7.6 m; Bouleuterion 25.44 x 21.93 m at SW corner of South Stoa; Tripartite Building ~14 x 23 m immediately east of SE Agora corner."
     }
   ]
 }

@@ -2,6 +2,13 @@
 
 > Status: **DRAFT ONLY — zero external requests submitted.** Owner approval required before contacting any institution.
 
+## 0. Newly Obtained Open-Access Plates (Supplement 3, `E27`–`E30`)
+Already downloaded/extracted for local reference (not redistributed in `public/` or `dist/`):
+- **`E27` Baldıran 2026 (*Höyük* 18, pp. 129–152, DOI `10.37879/hoyuk.2026.2.129`):** Villa I / House of the Mosaics measured room plan (Fig. 4), 3 cisterns, latrina/bath, later ~25 m south corridor, and late 2nd–mid 3rd c. CE mosaic dating.
+- **`E28` Yeşilbağ 2019 & 2025 METU theses:** Numbered landmark identification maps (2019 PDF p. 146 Fig. 3.23, p. 147 Fig. 3.24, p. 156 Fig. 3.29; 2025 PDF p. 82 Fig. 3.7 after Berti 2010).
+- **`E29` Serin 2023 (DergiPark):** Western Harbour tower 7th c. CE early phase argument (contrasted with 12th–13th c. CE in `E11`).
+- **`E30` Spanu 2014 (36. KST vol. 3):** Full-res raster plates Fig. 1 (Agora 0–100 m scaled plan) and Fig. 12 (1 m contour general map). **Digital vector CAD/DTM files and SAIA N.I.G. archival plates below remain pending.**
+
 ## 1. Iasos Archaeological Excavation Team (`iasoskazisi@gmail.com`)
 Requesting authorized, non-sensitive digital subset covering Agora, Bouleuterion, Theatre, and peninsula public paths for a private, historically transparent 3D reconstruction (~150 CE):
 - **Spanu 2012–13 DTM & Survey (36. KST vol. 3, pp. 575–596):** 7,300-point dual-frequency GPS / total-station 1 m contour DTM, georeferenced 216-remain footprint layer, Agora DWG/DXF & wall orthophotos, moved block register (120 shafts, 74 architraves, 53 cornices, etc.).

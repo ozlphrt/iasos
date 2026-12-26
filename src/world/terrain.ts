@@ -79,23 +79,23 @@ export function sampleTerrainHeight(x: number, z: number): number {
 
   // Subtle rock micro-detail ONLY outside architectural pads
   const flatGuard =
-    (1 - smoothstep(26, 44, Math.hypot(x, z - 12))) *
+    (1 - smoothstep(56, 74, Math.hypot(x - 18, z + 18))) *
     (1 - smoothstep(24, 38, Math.hypot(x - 15, z - 80)));
   if (h > 0.6) {
     h += Math.sin(x * 0.08) * Math.cos(z * 0.09) * 0.2 * flatGuard;
   }
 
-  // 1. Agora civic plaza pad (0, 0, y = 4.5 m)
+  // 1. Expanded Agora (62 × 82 m court / 87 × 107 m walled) + SE Tripartite Building pad (y = 4.5 m)
   const agoraFlat =
-    (1 - smoothstep(25, 39, Math.abs(x))) *
-    (1 - smoothstep(25, 39, Math.abs(z)));
+    (1 - smoothstep(52, 68, Math.abs(x - 26))) *
+    (1 - smoothstep(56, 70, Math.abs(z + 27)));
   h = h * (1 - agoraFlat) + AGORA_BASE_Y * agoraFlat;
 
-  // 2. North arrival causeway pad (x in [-12,12], z in [-58,-24])
+  // 2. North arrival causeway pad (x in [6,30], z in [-112,-82])
   const northFlat =
-    (1 - smoothstep(10, 22, Math.abs(x))) *
-    smoothstep(-66, -48, z) *
-    (1 - smoothstep(-26, -16, z));
+    (1 - smoothstep(12, 24, Math.abs(x - 18))) *
+    smoothstep(-122, -104, z) *
+    (1 - smoothstep(-82, -72, z));
   h = h * (1 - northFlat) + AGORA_BASE_Y * northFlat;
 
   // 3. Bouleuterion terrace pad immediately behind south stoa (y = 4.65 m)
@@ -129,10 +129,10 @@ export function sampleTerrainHeight(x: number, z: number): number {
   const eTarget = x < 368 ? 2.2 : 1.05;
   h = h * (1 - eQuayFlat) + eTarget * eQuayFlat;
 
-  // 8. House of the Mosaics terrace pad (OSM node 12402043501: 207, 517, y = 23.5 m)
+  // 8. House of the Mosaics / Villa I terrace pad (Baldıran 2026 core + south peristyle: x∈[192,222], z∈[502,538], y = 23.5 m)
   const mosaicsFlat =
-    (1 - smoothstep(13, 22, Math.abs(x - 207))) *
-    (1 - smoothstep(13, 22, Math.abs(z - 517)));
+    (1 - smoothstep(15, 24, Math.abs(x - 207))) *
+    (1 - smoothstep(18, 28, Math.abs(z - 520)));
   h = h * (1 - mosaicsFlat) + MOSAICS_BASE_Y * mosaicsFlat;
 
   // 9. Oriented semi-elliptical Theatre orchestra & conical cavea bowl excavation (TH-01/02: 65.375 x 39.225 m)
@@ -181,7 +181,7 @@ export function isAboveSeaLevel(x: number, z: number, margin = 0.35): boolean {
 
 export function inferDistrictAt(x: number, z: number): string {
   if (z < -120) return 'Mainland Approach';
-  if (Math.abs(x) <= 34 && z >= -42 && z <= 49) return 'Civic Centre';
+  if (x >= -32 && x <= 82 && z >= -92 && z <= 52) return 'Civic Centre';
   if (Math.abs(x - 15) <= 26 && z > 49 && z <= 102) return 'Civic Centre';
   if (Math.hypot(x - 201, z - 150) < 52) return 'Theatre Slope';
   if (Math.hypot(x - 148, z - 284) < 85) return 'Acropolis';

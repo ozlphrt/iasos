@@ -20,15 +20,15 @@ export const BUILDABLE_ZONES: RectZone[] = [
   { id: 'zone-se-terraces', minX: 235, maxX: 325, minZ: 215, maxZ: 345 },
   // E10 #18: South hillside settlement quarter above House of the Mosaics
   { id: 'zone-south-quarter', minX: 112, maxX: 215, minZ: 405, maxZ: 482 },
-  // Gentle eastern civic terrace between Agora & Theatre / East Gate
-  { id: 'zone-east-terrace', minX: 80, maxX: 162, minZ: 48, maxZ: 120 },
+  // Gentle eastern civic terrace between Agora/Tripartite Building & Theatre / East Gate
+  { id: 'zone-east-terrace', minX: 90, maxX: 162, minZ: 48, maxZ: 120 },
 ];
 
 export const EXCLUSION_ZONES: RectZone[] = [
-  { id: 'excl-agora', minX: -32, maxX: 32, minZ: -44, maxZ: 52 },
+  { id: 'excl-agora', minX: -32, maxX: 84, minZ: -92, maxZ: 52 },
   { id: 'excl-south-agora', minX: -8, maxX: 38, minZ: 60, maxZ: 102 },
   { id: 'excl-theatre', minX: 164, maxX: 240, minZ: 114, maxZ: 186 },
-  { id: 'excl-mosaics-house', minX: 188, maxX: 226, minZ: 498, maxZ: 536 },
+  { id: 'excl-mosaics-house', minX: 186, maxX: 228, minZ: 496, maxZ: 552 },
   { id: 'excl-demeter', minX: 145, maxX: 188, minZ: 556, maxZ: 596 },
   { id: 'excl-acropolis', minX: 70, maxX: 205, minZ: 235, maxZ: 350 },
   { id: 'excl-east-approach', minX: 28, maxX: 300, minZ: -4, maxZ: 46 },
@@ -50,8 +50,9 @@ export interface WallSegmentSpec {
  * Leaves clear 18 m opening at East Gate (x=286, z=11..29) and North Arrival axis.
  */
 export const PENINSULA_WALL_SEGMENTS: WallSegmentSpec[] = [
-  { id: 'w-n1', x1: -48, z1: -50, x2: 80, z2: -100, height: 4.4 },
-  { id: 'w-n2', x1: 80, z1: -100, x2: 230, z2: -90, height: 4.4 },
+  { id: 'w-n0', x1: -48, z1: -94, x2: 10, z2: -104, height: 4.4 },
+  { id: 'w-n1', x1: 26, z1: -104, x2: 90, z2: -102, height: 4.4 },
+  { id: 'w-n2', x1: 90, z1: -102, x2: 230, z2: -90, height: 4.4 },
   { id: 'w-n3', x1: 230, z1: -90, x2: 328, z2: -55, height: 4.2 },
   { id: 'w-e0', x1: 328, z1: -55, x2: 286, z2: 11, height: 4.2 },
   { id: 'w-e1', x1: 286, z1: 29, x2: 356, z2: 80, height: 4.2 },
@@ -68,7 +69,7 @@ export const PENINSULA_WALL_SEGMENTS: WallSegmentSpec[] = [
   { id: 'w-w4', x1: 22, z1: 360, x2: -12, z2: 270, height: 4.0 },
   { id: 'w-w5', x1: -12, z1: 270, x2: -36, z2: 180, height: 3.8 },
   { id: 'w-w6', x1: -36, z1: 180, x2: -42, z2: 90, height: 3.8 },
-  { id: 'w-w7', x1: -42, z1: 90, x2: -48, z2: -50, height: 4.0 },
+  { id: 'w-w7', x1: -42, z1: 90, x2: -48, z2: -94, height: 4.0 },
 ];
 
 export function distancePointToSegment(

@@ -20,8 +20,8 @@ export interface BenchmarkKeyframe {
 
 /** Deterministic reference camera trail covering Agora, Bouleuterion, South Agora, Theatre & Western Harbour (PERF-01). */
 export const BENCHMARK_KEYFRAMES: BenchmarkKeyframe[] = [
-  { label: 'Agora North Entry', pos: [0, 6.2, -30], lookAt: [0, 6.0, 20] },
-  { label: 'Shaded Colonnade', pos: [-20.2, 6.2, 4], lookAt: [8, 6.4, 8] },
+  { label: 'Agora North Entry', pos: [18, 6.2, -88], lookAt: [18, 6.0, 15] },
+  { label: 'Shaded Colonnade', pos: [-16.6, 6.2, -26], lookAt: [24, 6.4, -20] },
   { label: 'Bouleuterion Interior', pos: [-1.5, 6.3, 33.8], lookAt: [0, 6.8, 42] },
   { label: 'South Agora Complex', pos: [15, 6.6, 65], lookAt: [15, 7.0, 82] },
   { label: 'Theatre Overlook', pos: [222, 34.0, 135], lookAt: [195, 32.0, 155] },

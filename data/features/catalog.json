@@ -17,25 +17,25 @@
       "datingNote": "East stoa dedications securely dated to 136/7 CE (Hadrian) and 138/9 CE (Antoninus Pius) per E03 p. 370."
     },
     "center": {
-      "x": 0,
-      "z": 0
+      "x": 18,
+      "z": -26
     },
     "footprintPolygon": [
       {
-        "x": -24,
-        "z": -24
+        "x": -25.5,
+        "z": -80.5
       },
       {
-        "x": 24,
-        "z": -24
+        "x": 61.5,
+        "z": -80.5
       },
       {
-        "x": 24,
-        "z": 24
+        "x": 61.5,
+        "z": 26.5
       },
       {
-        "x": -24,
-        "z": 24
+        "x": -25.5,
+        "z": 26.5
       }
     ],
     "baseElevationMeters": 4.5,
@@ -102,18 +102,19 @@
       "E19",
       "E20",
       "E21",
-      "E26"
+      "E26",
+      "E30"
     ],
-    "summary": "Monumental civic plaza of Roman Iasos, anchored by the 136/7 CE and 138/9 CE imperial redevelopment of the eastern stoa.",
+    "summary": "Monumental civic plaza of Roman Iasos, scaled to the Spanu 2013 Fig. 1 plan (62 × 82 m inner court inside 87 × 107 m walled perimeter) and anchored by the 136/7 and 138/9 CE eastern stoa dedications.",
     "knownFacts": [
       "E03 p. 370 confirms the eastern stoa was divided into dedications to Artemis Astias & Hadrian (136/7 CE) and Artemis Astias & Antoninus Pius (138/9 CE).",
-      "E04 notes a varied polychrome marble architectural programme during the mid-2nd-century CE redevelopment (full text not yet acquired).",
-      "The Bouleuterion sits immediately behind the southern stoa.",
-      "AG-01..08 (E19): E cols 4.14 m, E elev 6.17 m, W stoa depth 7.25 m, E stoa depth 7.40 m, W marble dado 1.30 m; Corinthian order & double-aisled N/S porticoes (E20).",
-      "E21 Table 1: gray-veined stepped shafts (Euromos/Ephesos compatible) contrasted with white Milas capitals/friezes and Proconnesos paving; East vestibule opus sectile (E26)."
+      "Spanu 2013 Fig. 1 (E30, 0–100 m scale bar) establishes the inner open courtyard stylobate at ~62 × 82 m inside the ~87 × 107 m ancient walled Agora area.",
+      "N/S double-aisled stoas measure ~13–14 m deep (modeled 13.5 m with square inner pier rows); E/W single-aisled stoas measure 7.25 m W / 7.40 m E (AG-03/04, E19).",
+      "The Bouleuterion (25.44 × 21.93 m in Spanu Fig. 1; k = 25.644 m in E02) sits behind the SW corner of the South Stoa, and the Tripartite Building sits east of the SE corner.",
+      "AG-01..08 (E19): E cols 4.14 m, E elev 6.17 m, W marble dado 1.30 m; gray-veined stepped shafts vs white Milas capitals/friezes and Proconnesos paving (E21); East vestibule opus sectile (E26)."
     ],
     "conjecturalNotes": [
-      "Exact 48 × 48 m plaza dimensions are provisional until georeferenced survey vectors (E09/E13) are obtained.",
+      "Northern and western unexcavated outer lines are dashed on Spanu 2013 Fig. 1 (E30); local scene keeps the Agora axis-aligned to the Bouleuterion facade baseline for exact collision control rather than rotating 28.9° clockwise.",
       "Column heights, capitals, roof framing, and exact stone quarry palette are plausible interpretations (C), not measured as-built drawings."
     ],
     "alternatives": [
@@ -138,25 +139,25 @@
       "datingNote": "Per Masturzo 1995 (E24) Figs. 3, 5-9; Roman walking level encountered step 1."
     },
     "center": {
-      "x": -8.5,
-      "z": -4.5
+      "x": 4,
+      "z": -34
     },
     "footprintPolygon": [
       {
-        "x": -9.73,
-        "z": -5.57
+        "x": 2.77,
+        "z": -35.07
       },
       {
-        "x": -7.27,
-        "z": -5.57
+        "x": 5.23,
+        "z": -35.07
       },
       {
-        "x": -7.27,
-        "z": -3.43
+        "x": 5.23,
+        "z": -32.93
       },
       {
-        "x": -9.73,
-        "z": -3.43
+        "x": 2.77,
+        "z": -32.93
       }
     ],
     "baseElevationMeters": 4.68,
@@ -838,8 +839,8 @@
   },
   {
     "id": "mosaics-house",
-    "label": "House of the Mosaics (conditional 2nd c. CE)",
-    "bilingualLabel": "Mozaikli Ev",
+    "label": "House of the Mosaics / Villa I (early core c. 150 CE; mosaics late 2nd–3rd c. CE)",
+    "bilingualLabel": "Mozaikli Ev / Villa I",
     "type": "domestic",
     "district": "Southern Quarter",
     "priority": "P2",
@@ -847,11 +848,11 @@
     "conditionalInclusion": true,
     "overlapNote": null,
     "phaseInterval": {
-      "label": "Broadly 2nd century CE (exact 150 CE completion unresolved)",
-      "earliestYearCE": 100,
-      "latestYearCE": 200,
+      "label": "Initial phase late 1st c. BCE; luxury mosaics late 2nd–mid 3rd c. CE",
+      "earliestYearCE": -25,
+      "latestYearCE": 260,
       "includes150CE": true,
-      "datingNote": "Conditionally included per D06 because E12's broad 2nd c. CE date does not verify exact state at 150 CE."
+      "datingNote": "Per Baldıran 2026 (E27), Villa I originated in the late 1st c. BCE and remained occupied to the 4th c. CE, while its published B&W and polychrome mosaics and red frescoes date to the late 2nd–mid 3rd c. CE (excluded as confirmed 150 CE)."
     },
     "center": {
       "x": 207,
@@ -859,63 +860,122 @@
     },
     "footprintPolygon": [
       {
-        "x": 197,
-        "z": 507
+        "x": 197.2,
+        "z": 506
       },
       {
-        "x": 217,
-        "z": 507
+        "x": 215.25,
+        "z": 506
       },
       {
-        "x": 217,
-        "z": 527
+        "x": 215.25,
+        "z": 532
       },
       {
-        "x": 197,
-        "z": 527
+        "x": 197.2,
+        "z": 532
       }
     ],
     "baseElevationMeters": 23.5,
     "orientationDeg": 0,
     "attributeConfidence": {
       "position": "C",
-      "footprint": "C",
+      "footprint": "B",
       "elevation": "D",
-      "dating": "C",
+      "dating": "B",
       "function": "B",
       "facadeOrRoof": "D",
-      "materials": "C",
+      "materials": "B",
       "accessibility": "D"
     },
-    "measuredSpans": [],
+    "measuredSpans": [
+      {
+        "marker": "VI-R2",
+        "description": "Room 2 (NE, probable triclinium) width (E27 Fig. 4)",
+        "traditionalMeters": 5.2,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E27",
+        "figureOrTable": "pp. 132–135, Fig. 4",
+        "confidence": "A"
+      },
+      {
+        "marker": "VI-R3",
+        "description": "Room 3 width (E27 Fig. 4)",
+        "traditionalMeters": 3.93,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E27",
+        "figureOrTable": "pp. 132–135, Fig. 4",
+        "confidence": "A"
+      },
+      {
+        "marker": "VI-R4",
+        "description": "Room 4 width (E27 Fig. 4)",
+        "traditionalMeters": 3.63,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E27",
+        "figureOrTable": "pp. 132–135, Fig. 4",
+        "confidence": "A"
+      },
+      {
+        "marker": "VI-R5",
+        "description": "Room 5 (NW, probable cubiculum) width (E27 Fig. 4)",
+        "traditionalMeters": 5.29,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E27",
+        "figureOrTable": "pp. 132–135, Fig. 4",
+        "confidence": "A"
+      }
+    ],
     "components": [
       {
         "id": "mosaics-house-peristyle",
-        "label": "Peristyle court footprint (13 × 12 m reported)",
+        "label": "Rooms 1–5, south-facing pastas & 13 × 12 m peristyle core",
         "assetRef": "procedural:mosaics-house/peristyle",
-        "geometryConfidence": "C",
+        "geometryConfidence": "B",
         "appearanceConfidence": "C",
-        "layerVisibility": "roman_150ce",
+        "layerVisibility": "both",
         "sourceIds": [
-          "E12"
+          "E12",
+          "E27"
         ],
-        "rationale": "Representative peristyle courtyard scaled to reported 13 x 12 m footprint; mosaic photos not redistributed."
+        "rationale": "Exact Baldıran 2026 (E27 Fig. 4) room layout; 150 CE mode shows conservative lime/stone floors (not late 2nd–3rd c. CE luxury mosaics)."
+      },
+      {
+        "id": "mosaics-house-south-corridor",
+        "label": "Later ~25 m south approach corridor & mosaic zone (post-150 CE ref)",
+        "assetRef": "procedural:mosaics-house/south-corridor",
+        "geometryConfidence": "C",
+        "appearanceConfidence": "D",
+        "layerVisibility": "evidence_now",
+        "sourceIds": [
+          "E27"
+        ],
+        "rationale": "South corridor (5 entry steps) and luxury animal-hunt/octagonal mosaics post-date or remain uncertain for 150 CE; shown as Evidence Mode outline only."
       }
     ],
     "sourceIds": [
       "E10",
       "E12",
-      "E20"
+      "E20",
+      "E27"
     ],
-    "summary": "Notable Roman peristyle residence conditionally included in ~150 CE view pending exact chronological refinement.",
+    "summary": "Roman peristyle house (Villa I) modeled to Baldıran 2026 (E27 Fig. 4) room dimensions, keeping late 2nd–mid 3rd c. CE luxury mosaics out of confirmed 150 CE view.",
     "knownFacts": [
-      "Excavation reports cite a 13 × 12 m peristyle court (E12, pending live DNS revalidation)."
+      "Baldıran 2026 (E27) documents 4 northern rooms opening south into Room 1 (pastas) above a ~13 × 12 m marble opus sectile peristyle with 3-sided porticoes (W, S, E), 3 small cisterns, and Corinthian roof tiles.",
+      "Measured room widths/depths (Fig. 4): Room 1 pastas 6.57 × 7.41 m, Room 2 (NE triclinium) 5.20 × 7.41 m (38.53 m²), Room 3 3.93 × 7.47 m (29.36 m²), Room 4 3.63 × 7.31 m (26.54 m²), Room 5 (NW cubiculum) 5.29 × 9.00 m (47.61 m²) with adjacent latrina/bath.",
+      "Discrepancy preserved transparently: E27 prints 89.68 m² for Room 1 pastas, conflicting arithmetically with 6.57 × 7.41 = 48.68 m² because the gallery spans across Rooms 2–4.",
+      "Initial phase dates to late 1st c. BCE; published luxury B&W octagonal and polychrome animal-hunt mosaics (bear, wild ass, dog) and red frescoes date to late 2nd–mid 3rd c. CE."
     ],
     "conjecturalNotes": [
-      "Roof, upper floor, room functions, and exact position on the slope are schematic placeholders."
+      "In 150 CE mode, conservative early-Roman lime/stone paving is shown in Rooms 1–5; roof heights and western upper-storey wing (E20) are schematic placeholders.",
+      "The later ~25 m south approach corridor with 5 entry steps is shown only in Evidence Mode."
     ],
     "alternatives": [
-      "May be omitted in stricter chronological snapshots if dated post-150 CE."
+      "Switch to Evidence Mode to inspect the later south corridor outline and late 2nd–3rd c. CE mosaic reference zone."
     ]
   },
   {
@@ -1164,14 +1224,17 @@
     "sourceIds": [
       "E03",
       "E06",
-      "E10"
+      "E10",
+      "E16",
+      "E30"
     ],
     "summary": "Steep central rocky hill defining Iasos' skyline. Deliberately free of the later medieval kastron in 150 CE mode.",
     "knownFacts": [
-      "Medieval castle ruins atop the summit post-date the Roman target phase (E10 #16)."
+      "Medieval castle ruins atop the summit post-date the Roman target phase (E10 #16).",
+      "Native Copernicus GLO-30 DSM (E16) registers a peak of 53.96 m (51.8 m at sampled Acropolis reference point)."
     ],
     "conjecturalNotes": [
-      "Peak elevation (~48 m provisional) must be replaced when DEM/DTM data are acquired."
+      "Documented height discrepancy preserved transparently: printed museum guide cites ~80 m whereas native Copernicus GLO-30 DSM max is 53.96 m (see docs/IASOS_NATIVE_ELEVATION_GRID.md). Terrain follows GLO-30 without artificial inflation."
     ],
     "alternatives": [
       "Switch to Evidence Mode to inspect the later medieval kastron outline."
@@ -1272,12 +1335,13 @@
     "sourceIds": [
       "E01",
       "E03",
-      "E11"
+      "E11",
+      "E29"
     ],
-    "summary": "Sheltered artificial western bay (~575 m long, ~54 m breakwater-narrowed entrance) serving trade and defense. Byzantine tower excluded.",
+    "summary": "Sheltered artificial western bay (~575 m long, ~54 m breakwater-narrowed entrance) serving trade and defense. Later Byzantine tower excluded.",
     "knownFacts": [
       "E11 p. 161 reports a ~100,000 m² basin narrowed from ~240 m to ~54 m by two opposing breakwaters.",
-      "The iconic standing tower on the eastern breakwater dates to the 12th–13th centuries CE (E11 pp. 157–158).",
+      "Dating debate on the standing eastern-breakwater tower: Baldıran & Görgülü 2023 (E11) date it to 12th–13th c. CE, whereas Serin 2023 (E29) argues for a 7th c. CE early phase. Both post-date 150 CE and are excluded from Roman mode.",
       "HB-01..11 (E11, Fig. 7 & Fig. 9): basin 575 x 270 m, narrowed entrance 54 m, E mole 55 m above sea (65 m seabed, 20->5 m taper), W submerged mole ~115 m (20 m base)."
     ],
     "conjecturalNotes": [
@@ -1681,16 +1745,99 @@
     "sourceIds": [
       "E03",
       "E10",
-      "E11"
+      "E11",
+      "E29"
     ],
     "summary": "Post-150 CE standing monuments intentionally hidden in Roman view and displayed as wireframe outlines in Present Evidence mode.",
     "knownFacts": [
-      "Western harbour tower dates to 12th–13th c. CE (E11 pp. 157–158).",
+      "Western harbour tower dating is debated between 7th c. CE early phase (Serin 2023, E29) and 12th–13th c. CE (Baldıran & Görgülü 2023, E11); both post-date 150 CE.",
       "Large Christian basilica fronts the Roman mausoleum (#4 in E03 Fig. 1).",
       "Medieval kastron crowns the acropolis summit (E10 #16)."
     ],
     "conjecturalNotes": [
       "Outlines are schematic spatial indicators, not modern laser scans."
+    ],
+    "alternatives": []
+  },
+  {
+    "id": "tripartite-building",
+    "label": "Tripartite Building (SE Agora)",
+    "bilingualLabel": "Üç Bölümlü Yapı",
+    "type": "civic",
+    "district": "Civic Centre",
+    "priority": "P2",
+    "provisional": true,
+    "conditionalInclusion": false,
+    "overlapNote": null,
+    "phaseInterval": {
+      "label": "Roman Imperial civic complex east of SE Agora",
+      "earliestYearCE": 50,
+      "latestYearCE": 200,
+      "includes150CE": true,
+      "datingNote": "Mapped immediately east of SE Agora corner on Spanu 2013 Fig. 1 (E30); ~14 × 23 m footprint."
+    },
+    "center": {
+      "x": 69,
+      "z": 15
+    },
+    "footprintPolygon": [
+      {
+        "x": 62,
+        "z": 3.5
+      },
+      {
+        "x": 76,
+        "z": 3.5
+      },
+      {
+        "x": 76,
+        "z": 26.5
+      },
+      {
+        "x": 62,
+        "z": 26.5
+      }
+    ],
+    "baseElevationMeters": 4.5,
+    "orientationDeg": 0,
+    "attributeConfidence": {
+      "position": "B",
+      "footprint": "B",
+      "elevation": "C",
+      "dating": "C",
+      "function": "C",
+      "facadeOrRoof": "D",
+      "materials": "C",
+      "accessibility": "C"
+    },
+    "measuredSpans": [],
+    "components": [
+      {
+        "id": "tripartite-shell",
+        "label": "Three-bay ashlar civic hall east of SE Agora",
+        "assetRef": "procedural:tripartite-building/shell",
+        "geometryConfidence": "B",
+        "appearanceConfidence": "C",
+        "layerVisibility": "both",
+        "sourceIds": [
+          "E20",
+          "E28",
+          "E30"
+        ],
+        "rationale": "Scaled from Spanu 2013 Fig. 1 (E30: ~14 × 23 m); interior partitions, entablature, and roof are conservative Roman interpretations."
+      }
+    ],
+    "sourceIds": [
+      "E20",
+      "E28",
+      "E30"
+    ],
+    "summary": "Three-room civic complex standing immediately east of the southeast corner of the Roman Agora, scaled from Spanu 2013 Fig. 1 (E30).",
+    "knownFacts": [
+      "Positioned directly east of the Agora SE corner on Spanu 2013 Fig. 1 (E30) with ~14 × 23 m outer dimensions."
+    ],
+    "conjecturalNotes": [
+      "Upper elevation, doorway moldings, and terracotta gable roof are plausible Roman interpretations (C/D) awaiting detailed Italian elevation plates."
     ],
     "alternatives": []
   }

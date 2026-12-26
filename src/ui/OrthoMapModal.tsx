@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useIasosStore } from '../state/useIasosStore.ts';
 import { FEATURES, ROUTES, SPATIAL_REF, WAYPOINTS, WAYPOINT_BY_ID } from '../data/siteData.ts';
 import { BUILDABLE_ZONES } from '../world/cityBlockouts.ts';
@@ -29,6 +29,7 @@ export function OrthoMapModal() {
   const jumpToValidationShot = useIasosStore((s) => s.jumpToValidationShot);
   const selectFeature = useIasosStore((s) => s.selectFeature);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [showSurveyOverlay, setShowSurveyOverlay] = useState(true);
 
   useEffect(() => {
     if (!showMap) return;
@@ -148,6 +149,94 @@ export function OrthoMapModal() {
       }
     }
 
+    // Actual published OSM polygon vertices (ODbL, docs/IASOS_REGISTERED_SITE_GEOMETRY.md)
+    // converted to scene origin (37.279420°N, 27.584050°E) + Spanu 2013 Fig. 1 Agora court
+    if (showSurveyOverlay) {
+      const osmToLocal = (lat: number, lon: number) => ({
+        x: (lon - 27.58405) * 88685.24,
+        z: (37.27942 - lat) * 110982.86,
+      });
+      const osmPolygons: Array<{ label?: string; pts: Array<[number, number]> }> = [
+        {
+          // Bouleuterion — OSM way 361334801
+          pts: [
+            [37.2792158, 27.5839479],
+            [37.2791205, 27.5841462],
+            [37.2789514, 27.5840179],
+            [37.2790467, 27.5838195],
+          ],
+        },
+        {
+          // Theatre cavea — OSM way 361123361
+          pts: [
+            [37.2783124, 27.5861002],
+            [37.2782463, 27.5860017],
+            [37.2781463, 27.5859583],
+            [37.2780483, 27.5859481],
+            [37.2779398, 27.5859965],
+            [37.2778579, 27.5860727],
+            [37.2778032, 27.5862238],
+            [37.2777946, 27.5863695],
+            [37.2778242, 27.5864798],
+            [37.2779034, 27.5865840],
+            [37.2779944, 27.5866623],
+          ],
+        },
+        {
+          // South precinct — OSM way 1121374988
+          pts: [
+            [37.2785009, 27.5839913],
+            [37.2789576, 27.5842515],
+            [37.2788893, 27.5844366],
+            [37.2784347, 27.5841871],
+          ],
+        },
+        {
+          // Later tower registration anchor ONLY (post-150 CE) — OSM way 361079721
+          label: 'OSM ref only (post-150 CE)',
+          pts: [
+            [37.2739263, 27.5842554],
+            [37.2738351, 27.5842553],
+            [37.2738350, 27.5843732],
+            [37.2738559, 27.5843732],
+            [37.2739262, 27.5843733],
+          ],
+        },
+      ];
+
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 1.6;
+      for (const poly of osmPolygons) {
+        ctx.beginPath();
+        poly.pts.forEach(([lat, lon], idx) => {
+          const p = osmToLocal(lat, lon);
+          if (idx === 0) ctx.moveTo(toPxX(p.x), toPxY(p.z));
+          else ctx.lineTo(toPxX(p.x), toPxY(p.z));
+        });
+        ctx.closePath();
+        ctx.stroke();
+        if (poly.label) {
+          const p0 = osmToLocal(poly.pts[0][0], poly.pts[0][1]);
+          ctx.fillStyle = '#67e8f9';
+          ctx.font = '8px sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(poly.label, toPxX(p0.x) + 6, toPxY(p0.z) + 4);
+        }
+      }
+      // Spanu 2013 Fig. 1 62 × 82 m inner Agora court stylobate (x∈[-13,49], z∈[-67,15])
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(
+        toPxX(-13),
+        toPxY(-67),
+        toPxX(49) - toPxX(-13),
+        toPxY(15) - toPxY(-67)
+      );
+      ctx.restore();
+    }
+
     for (const wp of WAYPOINTS) {
       const px = toPxX(wp.position.x);
       const py = toPxY(wp.position.z);
@@ -198,7 +287,7 @@ export function OrthoMapModal() {
     ctx.fillText('0', 24, H - 26);
     ctx.textAlign = 'right';
     ctx.fillText('200 m', 26 + barPx, H - 26);
-  }, [showMap, historicalLayer, playerPose]);
+  }, [showMap, historicalLayer, playerPose, showSurveyOverlay]);
 
   if (!showMap) return null;
 
@@ -291,7 +380,7 @@ export function OrthoMapModal() {
             </div>
 
             <div className="dem-credit" style={{ marginBottom: 10 }}>
-              <strong>Coverage:</strong> 19 features (2 P1 hero · 14 P2 city · 1 P3 · 2 post-150 CE excluded) · 7 connected routes (solid = evidenced, dashed = interpretive). Pending: E08 walls, E04 marble orders, E09 2021 survey.
+              <strong>Coverage:</strong> 21 features (3 P1 hero · 15 P2 city · 1 P3 · 2 post-150 CE excluded) · 30 sources (E01–E30, incl. Villa I E27 & Spanu Fig. 1 E30) · 7 connected routes. Pending: E08 walls, E04 marble orders, E09 2021 DTM/CAD.
             </div>
 
             <h3>Validation Shots (A–F)</h3>
@@ -306,6 +395,15 @@ export function OrthoMapModal() {
                 </button>
               ))}
             </div>
+
+            <label className="setting-check" style={{ marginBottom: 8 }}>
+              <input
+                type="checkbox"
+                checked={showSurveyOverlay}
+                onChange={(e) => setShowSurveyOverlay(e.target.checked)}
+              />
+              Show OSM & Spanu Fig. 1 survey control
+            </label>
 
             <label className="setting-check" style={{ marginBottom: 12 }}>
               <input

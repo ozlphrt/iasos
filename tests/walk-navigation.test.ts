@@ -40,17 +40,17 @@ function walkTicks(
 describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)', () => {
   it('WALK-01: walks straight through the Agora north arrival axis without clipping or floor drops', () => {
     const start: PlayerState = {
-      x: 0,
-      y: sampleTerrainHeight(0, -34),
-      z: -34,
+      x: 18,
+      y: sampleTerrainHeight(18, -92),
+      z: -92,
       yawDeg: 180, // facing south (+Z)
       pitchDeg: 0,
       grounded: true,
       blockedReason: null,
     };
     const end = walkTicks(start, 60 * 24, { forward: 1, right: 0 });
-    expect(end.z).toBeGreaterThan(0); // crossed Agora plaza center
-    expect(end.y).toBeGreaterThan(2.8);
+    expect(end.z).toBeGreaterThan(-40); // crossed North Propylon into 62x82 m courtyard
+    expect(end.y).toBeGreaterThan(4.0);
     expect(Number.isFinite(end.x) && Number.isFinite(end.y) && Number.isFinite(end.z)).toBe(true);
   });
 

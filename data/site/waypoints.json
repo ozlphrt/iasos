@@ -3,40 +3,40 @@
     "id": "wp-agora-north",
     "label": "Agora North Approach (Spawn)",
     "district": "Civic Centre",
-    "position": { "x": 0, "y": 4.5, "z": -34 },
+    "position": { "x": 18, "y": 4.5, "z": -92 },
     "lookAtHeadingDeg": 180,
     "lookAtPitchDeg": -2,
     "routeType": "interpretive",
     "sceneLayers": ["roman_150ce", "evidence_now"],
     "featureId": "agora",
     "safeCapsuleMargin": 1.2,
-    "note": "Primary eye-level arrival facing south across the Roman Agora toward the Bouleuterion."
+    "note": "Primary eye-level arrival facing south through the North Propylon into the 62 × 82 m Roman Agora."
   },
   {
     "id": "wp-agora-center",
     "label": "Agora Civic Plaza",
     "district": "Civic Centre",
-    "position": { "x": 0, "y": 4.5, "z": 0 },
+    "position": { "x": 18, "y": 4.5, "z": -26 },
     "lookAtHeadingDeg": 180,
     "lookAtPitchDeg": -1,
     "routeType": "evidenced",
     "sceneLayers": ["roman_150ce", "evidence_now"],
     "featureId": "agora",
     "safeCapsuleMargin": 2.0,
-    "note": "Center of the paved civic plaza between the four porticoed stoas."
+    "note": "Center of the 62 × 82 m paved civic plaza between the four porticoed stoas."
   },
   {
     "id": "wp-agora-south-colonnade",
     "label": "South Stoa Colonnade",
     "district": "Civic Centre",
-    "position": { "x": 0, "y": 4.55, "z": 19.5 },
+    "position": { "x": 18, "y": 4.55, "z": 21.5 },
     "lookAtHeadingDeg": 180,
     "lookAtPitchDeg": 0,
     "routeType": "evidenced",
     "sceneLayers": ["roman_150ce", "evidence_now"],
     "featureId": "agora",
     "safeCapsuleMargin": 1.1,
-    "note": "Shaded southern portico directly approaching the Bouleuterion doorway."
+    "note": "Inside the 13.5 m deep double-aisled South Stoa approaching the SW Bouleuterion doorway."
   },
   {
     "id": "wp-bouleuterion-door",
@@ -170,16 +170,16 @@
   },
   {
     "id": "wp-mosaics-court",
-    "label": "House of the Mosaics Peristyle",
+    "label": "Villa I / House of the Mosaics Peristyle",
     "district": "Southern Quarter",
-    "position": { "x": 207, "y": 23.5, "z": 517 },
-    "lookAtHeadingDeg": 180,
-    "lookAtPitchDeg": -4,
+    "position": { "x": 207, "y": 23.5, "z": 526 },
+    "lookAtHeadingDeg": 0,
+    "lookAtPitchDeg": -2,
     "routeType": "evidenced",
     "sceneLayers": ["roman_150ce", "evidence_now"],
     "featureId": "mosaics-house",
     "safeCapsuleMargin": 1.2,
-    "note": "Inside the 13 × 12 m peristyle courtyard with original procedural geometric mosaic."
+    "note": "Inside the 13 × 12 m south peristyle courtyard looking north toward the pastas and Rooms 2–5 (Baldıran 2026)."
   },
   {
     "id": "wp-se-terrace-street",

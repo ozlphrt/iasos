@@ -249,8 +249,8 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   setShowDevOverlay: (open) => set({ showDevOverlay: open }),
   jumpToValidationShot: (shot) => {
     const shots: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F', { label: string; x: number; z: number; yawDeg: number; pitchDeg: number }> = {
-      A: { label: 'Shot A — Agora North Entry', x: 0, z: -20, yawDeg: 180, pitchDeg: -2 },
-      B: { label: 'Shot B — Shaded Colonnade Looking Out', x: -20.2, z: 4, yawDeg: 62, pitchDeg: -1 },
+      A: { label: 'Shot A — Agora North Entry', x: 18, z: -76, yawDeg: 180, pitchDeg: -2 },
+      B: { label: 'Shot B — Shaded Colonnade Looking Out', x: -16.6, z: -26, yawDeg: 85, pitchDeg: -1 },
       C: { label: 'Shot C — Bouleuterion Interior (E02)', x: -1.5, z: 33.8, yawDeg: 170, pitchDeg: 8 },
       D: { label: 'Shot D — SE Terrace Slope', x: 225, z: 260, yawDeg: 145, pitchDeg: -4 },
       E: { label: 'Shot E — Theatre Hillside Overlook', x: 222, z: 135, yawDeg: 225, pitchDeg: -5 },
