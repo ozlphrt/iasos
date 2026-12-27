@@ -383,11 +383,11 @@ function buildIasosLightApertures(): LightApertureSpec[] {
     const inDir = rotDirY(0, -1, thRotY);
     apertures.push({
       id: 'theatre-rear-entrance',
-      center: [wPos.x, tm.orchestraY + 12.9, wPos.z],
+      center: [wPos.x, tm.orchestraY + 12.35, wPos.z],
       uAxis: rotDirY(1, 0, thRotY),
       vAxis: [0, 1, 0],
       width: 4.8,
-      height: 2.6,
+      height: 2.2,
       inwardNormal: [inDir[0], -0.2, inDir[2]],
       floorY: tm.orchestraY + 0.20,
       maxLength: 20.0,

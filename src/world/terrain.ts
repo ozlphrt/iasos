@@ -28,7 +28,7 @@ export const SEA_LEVEL_Y = 0.0;
 export const AGORA_BASE_Y = 4.5;
 export const BOULEUTERION_BASE_Y = 4.65;
 export const MOSAICS_BASE_Y = 23.5;
-export const THEATRE_ORCHESTRA_Y = 30.0;
+export const THEATRE_ORCHESTRA_Y = 27.0;
 export const TERRAIN_MIN_X = NEAR_GRID.minX;
 export const TERRAIN_MAX_X = NEAR_GRID.maxX;
 export const TERRAIN_MIN_Z = NEAR_GRID.minZ;
@@ -188,7 +188,7 @@ export function sampleTerrainHeight(x: number, z: number): number {
     (1 - smoothstep(18, 28, Math.abs(z - 520)));
   h = h * (1 - mosaicsFlat) + MOSAICS_BASE_Y * mosaicsFlat;
 
-  // 9. Oriented semi-elliptical Theatre orchestra & conical cavea bowl excavation (TH-01/02: 65.375 x 39.225 m)
+  // 9. Oriented semi-elliptical Theatre carved into the Acropolis hillside (TH-01/02: 65.375 × 39.225 m)
   // Exact inverse of TheatreComplex rotation={[0, -Math.PI * 0.25, 0]}:
   //   forward: dx = (lx - lz)/√2, dz = (lx + lz)/√2
   //   inverse: lx = (dx + dz)/√2, lz = (-dx + dz)/√2
@@ -198,24 +198,79 @@ export function sampleTerrainHeight(x: number, z: number): number {
     const lx = (dx + dz) * Math.SQRT1_2;
     const lz = (-dx + dz) * Math.SQRT1_2;
     const r = Math.hypot(lx, lz / 1.20);
-    // Flat orchestra floor pad
-    const orchFlat = 1 - smoothstep(11, 16, r);
-    h = h * (1 - orchFlat) + THEATRE_ORCHESTRA_Y * orchFlat;
-    // Excavate hillside cleanly underneath ALL 14 semi-elliptical marble tiers (lz > -3, r <= 33.5 full mask)
-    if (lz > -3 && r < 42) {
-      const bowlMask = (1 - smoothstep(33.5, 42.0, r)) * smoothstep(-3.0, 0.5, lz);
-      const bowlMaxY = THEATRE_ORCHESTRA_Y - 1.4 + Math.max(0, r - 9.2) * 0.42;
-      if (h > bowlMaxY) {
-        h = h * (1 - bowlMask) + bowlMaxY * bowlMask;
+    const theta = Math.atan2(lx, lz / 1.20);
+    const absTheta = Math.abs(theta);
+
+    // 9a. Natural hillside earth embankment hugging the curved outer cavea up to the low perimeter parapet
+    if (r >= 29.0 && r < 72.0) {
+      const radInner = smoothstep(29.5, 32.2, r);
+      const radOuter = 1 - smoothstep(35.5, 70.0, r);
+      const angMask = 1 - smoothstep(Math.PI * 0.525, Math.PI * 0.68, absTheta);
+      const embankMask = radInner * radOuter * angMask;
+      const shoulderY =
+        THEATRE_ORCHESTRA_Y +
+        12.18 +
+        Math.cos(theta) * 0.28 +
+        terrainFbm(x * 0.035 + 11, z * 0.035 - 7) * 0.45;
+      if (embankMask > 0.001 && shoulderY > h) {
+        h = h * (1 - embankMask) + shoulderY * embankMask;
       }
     }
-    // Keep stage / scaenae frons platform pad clear below orchestra level
-    const stageMask =
-      (1 - smoothstep(12, 16, Math.abs(lx))) *
-      smoothstep(-18, -15, lz) *
-      (1 - smoothstep(-9, -6, lz));
-    if (stageMask > 0 && h > THEATRE_ORCHESTRA_Y - 0.1) {
-      h = h * (1 - stageMask) + (THEATRE_ORCHESTRA_Y - 0.1) * stageMask;
+    // Gentle back-rim drainage terrace cap keeping the 40.1 m rear parapet coping exposed cleanly
+    if (r >= 31.8 && r < 46.5 && absTheta < Math.PI * 0.54) {
+      const terraceMask =
+        smoothstep(31.8, 32.8, r) *
+        (1 - smoothstep(36.0, 46.0, r)) *
+        (1 - smoothstep(Math.PI * 0.48, Math.PI * 0.54, absTheta));
+      const terraceMaxY = THEATRE_ORCHESTRA_Y + 12.35;
+      if (terraceMask > 0.001 && h > terraceMaxY) {
+        h = h * (1 - terraceMask) + terraceMaxY * terraceMask;
+      }
+    }
+
+    // 9b. Walkable rear uphill entrance approach (TH-03: 5.230 m wide)
+    if (lz > 35.0 && lz < 52.0 && Math.abs(lx) < 7.5) {
+      const entX = 1 - smoothstep(2.9, 7.2, Math.abs(lx));
+      const entZ = smoothstep(35.5, 38.2, lz) * (1 - smoothstep(42.0, 51.0, lz));
+      const entMask = entX * entZ;
+      const entTargetY = THEATRE_ORCHESTRA_Y + 11.92;
+      if (entMask > 0.001 && h > entTargetY) {
+        h = h * (1 - entMask) + entTargetY * entMask;
+      }
+    }
+
+    // 9c. Strict interior bowl excavation underneath all 25 seat rows, diazoma & ambulatory
+    if (r < 33.4 && absTheta < Math.PI * 0.56) {
+      const innerRadMask = 1 - smoothstep(31.2, 32.5, r);
+      const innerAngMask = 1 - smoothstep(Math.PI * 0.515, Math.PI * 0.555, absTheta);
+      const bowlMask = innerRadMask * innerAngMask;
+      let seatUnderY: number;
+      if (r <= 9.0) {
+        seatUnderY = THEATRE_ORCHESTRA_Y - 0.35;
+      } else if (r <= 19.2) {
+        seatUnderY = THEATRE_ORCHESTRA_Y + 0.48 + ((r - 9.05) / 0.78) * 0.42 - 1.15;
+      } else if (r <= 21.5) {
+        seatUnderY = THEATRE_ORCHESTRA_Y + 5.94 - 1.15;
+      } else if (r <= 31.25) {
+        seatUnderY = THEATRE_ORCHESTRA_Y + 6.96 + ((r - 21.65) / 0.80) * 0.42 - 1.15;
+      } else {
+        seatUnderY = THEATRE_ORCHESTRA_Y + 12.00 - 1.15;
+      }
+      if (bowlMask > 0.001 && h > seatUnderY) {
+        h = h * (1 - bowlMask) + seatUnderY * bowlMask;
+      }
+    }
+
+    // 9d. Flat orchestra floor pad & downhill parodos/stage apron
+    const orchFlat = 1 - smoothstep(8.8, 12.8, r);
+    h = h * (1 - orchFlat) + THEATRE_ORCHESTRA_Y * orchFlat;
+    const parodosAndStageMask =
+      (1 - smoothstep(14.0, 34.0, Math.abs(lx))) *
+      smoothstep(-26.0, -16.0, lz) *
+      (1 - smoothstep(-3.2, -0.5, lz));
+    const apronTargetY = THEATRE_ORCHESTRA_Y - 0.12 + Math.max(0, Math.abs(lx) - 16.0) * 0.18;
+    if (parodosAndStageMask > 0.001 && h > apronTargetY) {
+      h = h * (1 - parodosAndStageMask) + apronTargetY * parodosAndStageMask;
     }
   }
 

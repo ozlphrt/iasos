@@ -55,7 +55,7 @@ export const THEATRE_ARCH_CONSTANTS = {
   peribolosInnerR: 32.00,
   peribolosOuterR: 32.75,
   peribolosBaseY: -4.0,
-  peribolosTopY: 13.75,
+  peribolosTopY: 12.85,
   rearEntranceWidth: 5.230, // TH-03
 
   // Integrated radial stairways (klimakes) — 3 local feet = 0.906 m
@@ -782,8 +782,8 @@ function buildAnalemmaWall(
   for (let st = 0; st < stepCount; st++) {
     const rs0 = wallRStart + st * segLen;
     const rs1 = rs0 + segLen;
-    // Track cavea elevation cleanly (+1.05 m parapet), snapped to masonry course heights (0.52 m)
-    const rawTop = st === stepCount - 1 ? c.peribolosTopY : Math.min(c.peribolosTopY, caveaYAtR(rs1) + 1.05);
+    // Track cavea elevation cleanly (+0.85 m parapet), snapped to masonry course heights (0.52 m)
+    const rawTop = st === stepCount - 1 ? c.peribolosTopY : Math.min(c.peribolosTopY, caveaYAtR(rs1) + 0.85);
     const numCourses = Math.max(1, Math.round((rawTop - c.analemmaBaseY) / courseH));
     const topY = st === stepCount - 1 ? c.peribolosTopY : c.analemmaBaseY + numCourses * courseH;
 

@@ -14,7 +14,9 @@ import {
   TERRAIN_MAX_Z,
   TERRAIN_MIN_X,
   TERRAIN_MIN_Z,
+  THEATRE_ORCHESTRA_Y,
 } from '../src/world/terrain.ts';
+import { THEATRE_ARCH_CONSTANTS } from '../src/world/theatreArchitecture.ts';
 import {
   BOULEUTERION_METRICS,
   getBouleuterionMeasurementEndpoints,
@@ -214,12 +216,48 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
     expect(THEATRE_SURVEY_METRICS.orchestraDiameter).toBeCloseTo(8.154, 3); // TH-04
     expect(THEATRE_SURVEY_METRICS.skeneDoorwayWidth).toBeCloseTo(1.208, 3); // TH-10
 
-    // Theatre bowl excavation clearance: local (0, 18) -> world (188.27, 162.73) & (0, 26) -> (182.62, 168.38)
-    // must remain strictly below the cavea seating tiers (never poke through!)
-    const hMid = sampleTerrainHeight(201 - 18 * Math.SQRT1_2, 150 + 18 * Math.SQRT1_2);
-    const hUpper = sampleTerrainHeight(201 - 26 * Math.SQRT1_2, 150 + 26 * Math.SQRT1_2);
-    expect(hMid).toBeLessThan(30.0 + (18 / 1.2 - 9.2) * 0.42 + 0.1);
-    expect(hUpper).toBeLessThan(30.0 + (26 / 1.2 - 9.2) * 0.42 + 0.1);
+    // Theatre carved-into-hillside verification:
+    //   forward mapping from local (lx, lz) to world (wx, wz) for rotation={[0, -Math.PI * 0.25, 0]}
+    const theatreToWorld = (r: number, thetaRad: number) => {
+      const lx = r * Math.sin(thetaRad);
+      const lz = r * Math.cos(thetaRad) * 1.2;
+      return [201 + (lx - lz) * Math.SQRT1_2, 150 + (lx + lz) * Math.SQRT1_2] as const;
+    };
+    const seatSurfaceY = (r: number) => {
+      if (r <= 19.2) return THEATRE_ORCHESTRA_Y + 0.48 + ((r - 9.05) / 0.78) * 0.42;
+      if (r <= 21.5) return THEATRE_ORCHESTRA_Y + 5.94;
+      if (r <= 31.25) return THEATRE_ORCHESTRA_Y + 6.96 + ((r - 21.65) / 0.80) * 0.42;
+      return THEATRE_ORCHESTRA_Y + 12.0;
+    };
+    // 1. Zero terrain poke-through across interior bowl
+    for (const r of [15, 22, 29]) {
+      for (const deg of [-45, 0, 45]) {
+        const [wx, wz] = theatreToWorld(r, (deg * Math.PI) / 180);
+        expect(
+          sampleTerrainHeight(wx, wz),
+          `theatre interior poke-through at r=${r} theta=${deg}deg`
+        ).toBeLessThan(seatSurfaceY(r) - 0.15);
+      }
+    }
+    // 2. Curved outer peribolos is embedded in the Acropolis hillside (not a 12 m freestanding drum)
+    const rimTopY = THEATRE_ORCHESTRA_Y + THEATRE_ARCH_CONSTANTS.peribolosTopY;
+    for (const deg of [-60, 0, 60]) {
+      const [wx, wz] = theatreToWorld(34.5, (deg * Math.PI) / 180);
+      const hOut = sampleTerrainHeight(wx, wz);
+      expect(
+        hOut,
+        `theatre outer hill too low at theta=${deg}deg`
+      ).toBeGreaterThanOrEqual(THEATRE_ORCHESTRA_Y + 11.45);
+      expect(
+        hOut,
+        `theatre outer hill buries parapet at theta=${deg}deg`
+      ).toBeLessThanOrEqual(rimTopY);
+    }
+    // 3. Rear TH-03 entrance approach stays cleanly graded & walkable
+    {
+      const [wx, wz] = theatreToWorld(34.0, 0);
+      expect(sampleTerrainHeight(wx, wz)).toBeLessThanOrEqual(THEATRE_ORCHESTRA_Y + 12.25);
+    }
 
     // Western Harbour dual moles (Baldıran & Görgülü 2023, E11)
     expect(HARBOUR_MOLE_METRICS.eastMoleStartX - HARBOUR_MOLE_METRICS.eastMoleTipX).toBe(55); // HB-05

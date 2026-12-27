@@ -12,7 +12,7 @@ import { THEATRE_ORCHESTRA_Y } from './terrain.ts';
 export const THEATRE_METRICS = {
   orchestraX: 201,
   orchestraZ: 150,
-  orchestraY: THEATRE_ORCHESTRA_Y, // 30.0 m
+  orchestraY: THEATRE_ORCHESTRA_Y, // 27.0 m
   orchestraRadius: 8.2,
   caveaTiers: THEATRE_ARCH_CONSTANTS.imaRows + THEATRE_ARCH_CONSTANTS.summaRows, // 25 human-scale rows
 } as const;
