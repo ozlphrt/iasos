@@ -128,5 +128,19 @@
     "author": "Project Spec & Technical Director",
     "sourceIds": ["E11", "E16", "E17", "E18"],
     "reconsiderIf": "Güllük Gulf geoarchaeological sea-level studies are acquired."
+  },
+  {
+    "id": "D10",
+    "date": "2026-12-27",
+    "affectedFeatures": ["agora", "tripartite-building", "walls-peninsula", "east-gate", "housing-se", "harbour-west"],
+    "competingInterpretations": [
+      "Keep generic evenly spaced peninsula bastions and show the SE Tripartite Building in 150 CE",
+      "Apply Supplement 4 (E32–E38) phase exclusions, North Stoa NST blocks, piece-specific WAL fortifications, and split eastern contour vs southern orthogonal neighbourhoods"
+    ],
+    "selectedChoice": "Exclude Tripartite Building from 150 CE (retain exact Baldoni 2014 23.77×13.75 m lower shell in Evidence Mode); model NST-02..05 North Stoa blocks & ~4.1 m double-aisle pitch; replace 18 uniform bastions with piece-specific WAL-01..08 East Gate (2.23 m), T.01/T.02/T.03, Isthmus Gate & 4 uncertain headland watchtowers; split eastern contour-following terraces from southern orthogonal grid",
+    "reason": "Baldoni 2013/2014 dates the Tripartite Building to late 2nd/early 3rd c. CE; Berti 2012/2024 & Curti 2013 show the 18 towers belong to the mainland circuit, not peninsula walls; Spanu 2017 confirms distinct eastern vs southern urban alignments.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E32", "E33", "E34", "E35", "E36", "E37", "E38"],
+    "reconsiderIf": "Native 2012–2014 CAD/GIS vectors, 20+35 station control tables, or Cornieti 2018 measured plates are acquired."
   }
 ]

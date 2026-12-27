@@ -11,7 +11,7 @@ import {
   BOULEUTERION_METRICS,
   getBouleuterionMeasurementEndpoints,
 } from '../src/world/bouleuterionGeometry.ts';
-import { AGORA_METRICS, getAgoraColliders } from '../src/world/agoraGeometry.ts';
+import { AGORA_METRICS, getAgoraColliders, NORTH_STOA_METRICS } from '../src/world/agoraGeometry.ts';
 import { AGORA_BRAZIER_WORLD_POSITIONS } from '../src/world/AgoraComplex.tsx';
 import {
   CIVIC_PIVOT_X,
@@ -21,7 +21,7 @@ import {
 import { boxToObbCollider } from '../src/navigation/collisionEngine.ts';
 import { VILLA_I_METRICS } from '../src/world/MosaicsHouseComplex.tsx';
 import { THEATRE_SURVEY_METRICS } from '../src/world/TheatreComplex.tsx';
-import { HARBOUR_MOLE_METRICS } from '../src/world/FortificationsAndHarbours.tsx';
+import { FORTIFICATION_METRICS, HARBOUR_MOLE_METRICS } from '../src/world/FortificationsAndHarbours.tsx';
 import {
   BUILDABLE_ZONES,
   EXCLUSION_ZONES,
@@ -114,6 +114,9 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
     const runAlt = getSeededHousePlacements(9999);
 
     expect(runA.length).toBeGreaterThan(5);
+    // Supplement 4 (E32 p. 235): verify both distinct neighbourhood generators are active
+    expect(runA.some((h) => h.generatorKind === 'east_contour_terrace')).toBe(true);
+    expect(runA.some((h) => h.generatorKind === 'south_orthogonal')).toBe(true);
     // Same seed gives identical output
     expect(runA).toEqual(runB);
     // Different seed changes layout
@@ -210,6 +213,18 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
     expect(HARBOUR_MOLE_METRICS.eastMoleStartX - HARBOUR_MOLE_METRICS.eastMoleTipX).toBe(55); // HB-05
     expect(HARBOUR_MOLE_METRICS.westMoleTipX - HARBOUR_MOLE_METRICS.westMoleStartX).toBe(115); // HB-09
     expect(HARBOUR_MOLE_METRICS.eastMoleTipX - HARBOUR_MOLE_METRICS.westMoleTipX).toBe(54); // HB-04
+
+    // Supplement 4: North Stoa (E34), Fortifications (E35), and Baldoni 2014 Tripartite Building (E36)
+    expect(NORTH_STOA_METRICS.outerBlockL).toBeCloseTo(1.15, 2); // NST-02
+    expect(NORTH_STOA_METRICS.interBlockL).toBeCloseTo(1.48, 2); // NST-03
+    expect(NORTH_STOA_METRICS.centralBaseX).toBeCloseTo(1.30, 2); // NST-04
+    expect(FORTIFICATION_METRICS.curtainThickness).toBeCloseTo(2.0, 2); // WAL-01
+    expect(FORTIFICATION_METRICS.eastGateOpeningW).toBeCloseTo(2.23, 2); // WAL-02
+    expect(FORTIFICATION_METRICS.t02BaseH + FORTIFICATION_METRICS.t02UpperSurvivingH).toBeCloseTo(5.0, 2); // WAL-04
+    expect(FORTIFICATION_METRICS.t03OuterSize).toBeCloseTo(7.0, 2); // WAL-05
+    expect(FORTIFICATION_METRICS.isthmusCourtSize).toBeCloseTo(22.0, 2); // WAL-08
+    expect(AGORA_METRICS.tripartiteW).toBeCloseTo(13.75, 2); // Baldoni 2014 derived
+    expect(AGORA_METRICS.tripartiteD).toBeCloseTo(23.77, 2); // Baldoni 2014 derived
   });
 
   it('GEO-07: rotated Agora braziers sit cleanly outside rotated OBB back walls and Naiskos cella (>= 0.5 m clearance)', () => {

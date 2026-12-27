@@ -308,5 +308,75 @@
     "pageOrFigure": "Search summaries only; no page/figure access",
     "rightsCredit": "Secondary web summaries; facts cited only",
     "accessStatus": "local_spec"
+  },
+  {
+    "id": "E32",
+    "title": "Iasos 2011–2013. Scavi e ricerche (DHA 43/2, pp. 231–244)",
+    "authorsOrInstitution": "Spanu, M.",
+    "year": 2017,
+    "urlOrRef": "https://www.persee.fr/doc/dha_0755-7256_2017_num_43_2_4561",
+    "pageOrFigure": "Fig. 2 (p. 234), Fig. 5 (pp. 238–239, 2014 phased Agora plan 0.11287 m/px), Fig. 6 (p. 240)",
+    "rightsCredit": "Persée / DHA 43/2; source pages linked only, factual measurements cited",
+    "accessStatus": "acquired_private"
+  },
+  {
+    "id": "E33",
+    "title": "La campagna 2012 a Iasos (BIasos 19, pp. 2–6)",
+    "authorsOrInstitution": "Spanu, M.",
+    "year": 2013,
+    "urlOrRef": "https://www.academia.edu/42754520/Bollettino_dellAssociazione_Iasos_di_Caria_19_2013",
+    "pageOrFigure": "pp. 4–5 (20 urban + 35 coastal control stations)",
+    "rightsCredit": "BIasos 19 / Author; control inventory cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E34",
+    "title": "Scavi nella stoa settentrionale dell'agora di Iasos. Campagna 2011 (BIasos 18, pp. 10–14)",
+    "authorsOrInstitution": "Romagnoli, G.",
+    "year": 2012,
+    "urlOrRef": "https://www.academia.edu/15034646/Scavi_nella_stoa_settentrionale_dell_agora_di_Iasos_Campagna_2011",
+    "pageOrFigure": "pp. 10–14, Figs. 1–6 (NST-01..07)",
+    "rightsCredit": "BIasos 18 / Author; block dimensions cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E35",
+    "title": "Nuovi dati per le mura urbane di Iasos (2012) & Iasos e i suoi sistemi difensivi (2024)",
+    "authorsOrInstitution": "Berti, F. & Masturzo, N.",
+    "year": 2024,
+    "urlOrRef": "https://www.academia.edu/128343555/Iasos_e_i_suoi_sistemi_difensivi",
+    "pageOrFigure": "2012 pp. 101–106; 2024 pp. 61–73; 2018 pp. 111–121 (WAL-01..10)",
+    "rightsCredit": "Authors; factual dimensions cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E36",
+    "title": "Culti orientali a Iasos (Boreas 35, 2014, pp. 369–385) & Edificio tripartito (BIasos 19, 2013, pp. 7–10)",
+    "authorsOrInstitution": "Baldoni, D.",
+    "year": 2014,
+    "urlOrRef": "https://www.researchgate.net/publication/317597426_Culti_orientali_a_Iasos_ipotesi_interpretativa_di_un_edificio_di_eta_romana_in_L_Karlsson_S_Carlsson_J_Blid_Kullberg_edd_LABRYS_Studies_presented_to_Pontus_Hellstrom_Uppsala_2014_Boreas_Acta_Universit",
+    "pageOrFigure": "2014 pp. 370–377 Figs. 1–11; 2013 pp. 7–10",
+    "rightsCredit": "Author / Boreas 35 / BIasos 19; dimensions & late-2nd/early-3rd c. dating cited",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E37",
+    "title": "Materiali dallo scavo della torre del porto occidentale di Iasos (Atti Ferrara 88, pp. 285–318)",
+    "authorsOrInstitution": "Baldoni, D.",
+    "year": 2012,
+    "urlOrRef": "https://www.academia.edu/1476278/Materiali_dallo_scavo_della_torre_del_porto_occidentale_di_Iasos",
+    "pageOrFigure": "pp. 285–318, Figs. 6–7 (p. 302)",
+    "rightsCredit": "Atti Ferrara / Author; negative tower chronology cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E38",
+    "title": "Marmi erranti / Wandering Marbles (2010/2012, pp. 175–189) & Late Hellenistic Masonry Style (BIasos 17, 2011)",
+    "authorsOrInstitution": "Berti, F., Fabiani, R., Kızıltan, Z., Nafissi, M. (eds.) & Tober, B.",
+    "year": 2012,
+    "urlOrRef": "https://iris.unito.it/retrieve/e27ce427-b005-2581-e053-d805fe0acbaa/2010_Masturzo_MarmiIasos_Monumenti_It-tk-en.pdf",
+    "pageOrFigure": "Cat. 1, 2, 4, 5 Figs. 7–12; Tober Fig. 1",
+    "rightsCredit": "Institutional repository / Authors; factual measurements cited only",
+    "accessStatus": "local_spec"
   }
 ]

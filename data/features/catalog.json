@@ -50,7 +50,48 @@
       "materials": "B",
       "accessibility": "B"
     },
-    "measuredSpans": [],
+    "measuredSpans": [
+      {
+        "marker": "NST-02",
+        "description": "North stoa outer stylobate column support blocks (5 observed)",
+        "traditionalMeters": 1.15,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E34",
+        "figureOrTable": "pp. 10–14, Figs. 4a & 5",
+        "confidence": "A"
+      },
+      {
+        "marker": "NST-03",
+        "description": "North stoa intervening stylobate slabs (7 observed; 1.45–1.50 m)",
+        "traditionalMeters": 1.48,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E34",
+        "figureOrTable": "pp. 10–14, Fig. 4a",
+        "confidence": "A"
+      },
+      {
+        "marker": "NST-04",
+        "description": "North stoa central colonnade base pads (1.25–1.35 × 1.15–1.25 m)",
+        "traditionalMeters": 1.30,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E34",
+        "figureOrTable": "pp. 10–14, Fig. 5",
+        "confidence": "A"
+      },
+      {
+        "marker": "NST-05",
+        "description": "Reported spacing between north stoa central supports (~4 m)",
+        "traditionalMeters": 4.0,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E34",
+        "figureOrTable": "pp. 10–14",
+        "confidence": "B"
+      }
+    ],
     "components": [
       {
         "id": "agora-paving",
@@ -103,19 +144,24 @@
       "E20",
       "E21",
       "E26",
-      "E30"
+      "E30",
+      "E32",
+      "E33",
+      "E34",
+      "E38"
     ],
-    "summary": "Monumental civic plaza of Roman Iasos, scaled to the Spanu 2013 Fig. 1 plan (62 × 82 m inner court inside 87 × 107 m walled perimeter) and anchored by the 136/7 and 138/9 CE eastern stoa dedications.",
+    "summary": "Monumental civic plaza of Roman Iasos, scaled to the Spanu 2013 Fig. 1 plan (62 × 82 m inner court inside 87 × 107 m walled perimeter), independently cross-checked against the 2014 phased Agora plan (E32: 0.11287 m/px, 62.0 × 81.9 m), and anchored by the 135/136 and 138 CE eastern stoa dedications.",
     "knownFacts": [
-      "E03 p. 370 confirms the eastern stoa was divided into dedications to Artemis Astias & Hadrian (136/7 CE) and Artemis Astias & Antoninus Pius (138/9 CE).",
-      "Spanu 2013 Fig. 1 (E30, 0–100 m scale bar) establishes the inner open courtyard stylobate at ~62 × 82 m inside the ~87 × 107 m ancient walled Agora area.",
-      "N/S double-aisled stoas measure ~13–14 m deep (modeled 13.5 m with square inner pier rows); E/W single-aisled stoas measure 7.25 m W / 7.40 m E (AG-03/04, E19).",
-      "The Bouleuterion (25.44 × 21.93 m in Spanu Fig. 1; k = 25.644 m in E02) sits behind the SW corner of the South Stoa, and the Tripartite Building sits east of the SE corner.",
-      "AG-01..08 (E19): E cols 4.14 m, E elev 6.17 m, W marble dado 1.30 m; gray-veined stepped shafts vs white Milas capitals/friezes and Proconnesos paving (E21); East vestibule opus sectile (E26)."
+      "E03 p. 370 & E32 pp. 238–239 confirm the Corinthian quadriporticus with eastern stoa architrave dedications to Hadrian (135/136 CE) and Antoninus Pius (138 CE).",
+      "Spanu 2013 Fig. 1 (E30) & 2014 phased Agora plan (E32, 0.11287 m/px) confirm the inner open courtyard stylobate at ~62.0 × 81.9 m inside the ~87 × 107 m enclosure.",
+      "N/S double-aisled stoas measure ~13–14 m deep (modeled 13.5 m); E/W single-aisled stoas measure 7.25 m W / 7.40 m E (AG-03/04, E19).",
+      "NST-01..05 (E34, Romagnoli 2012): 20×15 m NW sample; outer stylobate blocks 0.90×1.15 m alternating with 0.90×1.45–1.50 m slabs; central double-aisle bases 1.25–1.35×1.15–1.25 m at ~4 m spacing.",
+      "The Bouleuterion (25.44 × 21.93 m in Spanu Fig. 1; k = 25.644 m in E02) sits behind the SW corner of the South Stoa; the post-150 CE Tripartite Building lies east of the SE corner.",
+      "AG-01..08 (E19): E cols 4.14 m, E elev 6.17 m, W marble dado 1.30 m; Proconnesos paving (E21); East vestibule opus sectile (E26)."
     ],
     "conjecturalNotes": [
-      "Northern and western unexcavated outer lines are dashed on Spanu 2013 Fig. 1 (E30); local scene keeps the Agora axis-aligned to the Bouleuterion facade baseline for exact collision control rather than rotating 28.9° clockwise.",
-      "Column heights, capitals, roof framing, and exact stone quarry palette are plausible interpretations (C), not measured as-built drawings."
+      "Northern and western unexcavated outer lines are dashed on Spanu 2013 Fig. 1 (E30) and 2014 phased plan (E32); central NST-05 spacing (~4 m) awaits plan CAD verification of centre-to-centre vs clear gap.",
+      "Civic Core is rotated 28.9° clockwise around (0, 28) matching the archived iasos.org plan & OSM Bouleuterion alignment; column heights, capitals, and roof framing remain plausible interpretations (C)."
     ],
     "alternatives": [
       "Later Christian basilica and medieval overbuilding inside the Agora are excluded from 150 CE and shown only as Evidence outlines."
@@ -698,15 +744,19 @@
     "sourceIds": [
       "E01",
       "E03",
-      "E08"
+      "E08",
+      "E32",
+      "E35"
     ],
-    "summary": "Earlier Classical/Hellenistic peninsula defensive perimeter retained in lower segments without medieval battlements or kastron.",
+    "summary": "Earlier Classical/Hellenistic peninsula defensive perimeter modeled with piece-specific WAL-01..10 dimensions, excluding medieval battlements, kastron, and invented evenly spaced peninsula towers.",
     "knownFacts": [
-      "Distinct from the unfinished mainland fortifications and later medieval castle (E03, E08).",
-      "Secondary summaries (E31, low confidence): the mainland/isthmus gate opening is ~4.6 m wide, flanked by square towers ~8 x 8 m. Not yet modeled; gate position and phase need Cornieti 2018 (BAR S2886)."
+      "WAL-01 (E35): curtain width 2.0 m; east preserved segment ~20 m long / 2.80 m high (4 courses — NOT full original height).",
+      "WAL-05/06 (E35, Berti 2024 fn.19): Tower T.03 west of Bouleuterion is ~7.0 m square outside (~1.50 m exposed base) enclosing an irregular chamber (5.05, 4.50, 4.75, 4.40 m; walls 1.23–1.40 m).",
+      "WAL-08 (E35): Isthmus Gate walls 21–22 m long, 3.0 m thick; inner court 22 × 22 m (SW–NE orientation).",
+      "WAL-10 (E35, Curti 2013): the historic '18 towers' estimate refers to the mainland circuit, NOT evenly spaced peninsula bastions. Invented uniform bastions removed; only 4 phase-uncertain headland watchtowers remain in D mode."
     ],
     "conjecturalNotes": [
-      "Wall heights and tower spacing are schematic until BAR S2886 (E08) is consulted."
+      "Upper curtain elevations above the 2.80 m surviving east courses are hypothetical (D) and hidden in Strict Evidence mode until Cornieti 2018 (BAR S2886) plates are acquired."
     ],
     "alternatives": []
   },
@@ -765,14 +815,17 @@
       "E01",
       "E05",
       "E08",
-      "E10"
+      "E10",
+      "E35"
     ],
-    "summary": "Eastern entry portal connecting the Agora civic zone toward the eastern harbour coastal approach.",
+    "summary": "Eastern entry portal connecting the Agora civic zone toward the eastern harbour coastal approach, modeled to WAL-02..04 published gate & tower metrics.",
     "knownFacts": [
-      "Adjacent to the Zeus Megistos sanctuary area per E10 visitor map (#10–11)."
+      "Adjacent to the Zeus Megistos sanctuary area per E10 visitor map (#10–11).",
+      "WAL-02 (E35): original East Gate opening is 2.23 m wide (later arched closure & +2.47 m threshold excluded from 150 CE).",
+      "WAL-03/04 (E35): flanked by distinct T.01 & T.02 (6–7 m footprints); T.02 has sloping front and ~5.0 m surviving height (3.50 m solid base + 1.50 m upper)."
     ],
     "conjecturalNotes": [
-      "Doorway height and masonry courses require E05/E08 drawings."
+      "Upper elevations above surviving T.02 courses and doorway lintel details await Cornieti 2018 (E08) measured plates."
     ],
     "alternatives": []
   },
@@ -829,11 +882,12 @@
     "sourceIds": [
       "E07",
       "E10",
-      "E12"
+      "E12",
+      "E32"
     ],
-    "summary": "Slope-adapted residential quarters southeast of the theatre; represented as seeded, constrained massing rather than fabricated exact street plans.",
+    "summary": "Slope-adapted eastern contour terraces and orthogonal southern residential quarters modeled with two distinct zone generators per Spanu 2017 p. 235 (E32).",
     "knownFacts": [
-      "Iasos domestic quarters adapted to terraced hillsides rather than a uniform Hippodamian grid (E06, E10)."
+      "E32 p. 235 confirms two distinct urban alignments: contour-following irregular terrace walls on the eastern slope vs. a more regular orthogonal orientation around the southern propylon, Demeter/Kore, and House of the Mosaics."
     ],
     "conjecturalNotes": [
       "Individual walls, upper stories, and roofs are hypothetical (D) and excluded from Strict Evidence mode.",
@@ -1340,9 +1394,10 @@
       "E01",
       "E03",
       "E11",
-      "E29"
+      "E29",
+      "E37"
     ],
-    "summary": "Sheltered artificial western bay (~575 m long, ~54 m breakwater-narrowed entrance) serving trade and defense. Later Byzantine tower excluded.",
+    "summary": "Sheltered artificial western bay (~575 m long, ~54 m breakwater-narrowed entrance) serving trade and defense. Later Byzantine tower excluded per E11, E29 & Baldoni 2012 (E37).",
     "knownFacts": [
       "E11 p. 161 reports a ~100,000 m² basin narrowed from ~240 m to ~54 m by two opposing breakwaters.",
       "Dating debate on the standing eastern-breakwater tower: Baldıran & Görgülü 2023 (E11) date it to 12th–13th c. CE, whereas Serin 2023 (E29) argues for a 7th c. CE early phase. Both post-date 150 CE and are excluded from Roman mode.",
@@ -1775,11 +1830,11 @@
     "conditionalInclusion": false,
     "overlapNote": null,
     "phaseInterval": {
-      "label": "Roman Imperial civic complex east of SE Agora",
-      "earliestYearCE": 50,
-      "latestYearCE": 200,
-      "includes150CE": true,
-      "datingNote": "Mapped immediately east of SE Agora corner on Spanu 2013 Fig. 1 (E30); ~14 × 23 m footprint."
+      "label": "Late 2nd / early 3rd c. CE (post-150 CE; Baldoni 2014)",
+      "earliestYearCE": 175,
+      "latestYearCE": 225,
+      "includes150CE": false,
+      "datingNote": "Excluded from 150 CE default scene per Baldoni 2013/2014 (E36); retained in Evidence Mode with exact three-hall measured lower shell."
     },
     "center": {
       "x": 66.69,
@@ -1815,34 +1870,68 @@
       "materials": "C",
       "accessibility": "C"
     },
-    "measuredSpans": [],
+    "measuredSpans": [
+      {
+        "marker": "TRP-01",
+        "description": "Three internal hall widths N/C/S (5.83 / 6.50 / 6.24 m; central hall reported here)",
+        "traditionalMeters": 6.50,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E36",
+        "figureOrTable": "2014 p. 371 fn.4",
+        "confidence": "A"
+      },
+      {
+        "marker": "TRP-02",
+        "description": "Hall depth (2014 refined figure vs 2013 preliminary 13.0 m)",
+        "traditionalMeters": 12.45,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E36",
+        "figureOrTable": "2014 p. 371 fn.4",
+        "confidence": "A"
+      },
+      {
+        "marker": "TRP-03",
+        "description": "Derived exterior bounding box (23.77 × 13.75 m excluding vestibule/buttresses)",
+        "traditionalMeters": 23.77,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E36",
+        "figureOrTable": "2014 p. 371",
+        "confidence": "B"
+      }
+    ],
     "components": [
       {
         "id": "tripartite-shell",
-        "label": "Three-bay ashlar civic hall east of SE Agora",
+        "label": "Three-hall surviving masonry shell (Evidence Mode only; post-150 CE)",
         "assetRef": "procedural:tripartite-building/shell",
         "geometryConfidence": "B",
         "appearanceConfidence": "C",
-        "layerVisibility": "both",
+        "layerVisibility": "evidence_now",
         "sourceIds": [
-          "E20",
-          "E28",
-          "E30"
+          "E32",
+          "E36"
         ],
-        "rationale": "Scaled from Spanu 2013 Fig. 1 (E30: ~14 × 23 m); interior partitions, entablature, and roof are conservative Roman interpretations."
+        "rationale": "Exact Baldoni 2014 lower shell (13.75 × 23.77 m exterior, N=5.83 / C=6.50 / S=6.24 m halls × 12.45 m depth, 1.30 m side/divider walls, 0.65 m front/rear walls, 3.25 m passage, 4.10×3.50 m vestibule, 4.50 m marble basin). Excluded from 150 CE mode due to late-2nd/early-3rd c. CE date."
       }
     ],
     "sourceIds": [
       "E20",
       "E28",
-      "E30"
+      "E30",
+      "E32",
+      "E36"
     ],
-    "summary": "Three-room civic complex standing immediately east of the southeast corner of the Roman Agora, scaled from Spanu 2013 Fig. 1 (E30).",
+    "summary": "Post-150 CE three-hall Roman brick-vaulted complex immediately east of the SE Agora corner (Baldoni 2013/2014, E36). Hidden in 150 CE default mode; displayed as a measured surviving shell in Evidence Mode.",
     "knownFacts": [
-      "Positioned directly east of the Agora SE corner on Spanu 2013 Fig. 1 (E30) with ~14 × 23 m outer dimensions."
+      "Baldoni 2014 (E36) dates the complex to the late 2nd / early 3rd c. CE (final decades of 2nd c. favored with uncertainty), post-dating the 150 CE target.",
+      "Internal hall widths N/C/S = 5.83 / 6.50 / 6.24 m × 12.45 m depth (2013 prelim 13 m); side/divider walls 1.30 m, front/rear 0.65 m -> 23.77 × 13.75 m exterior.",
+      "Central transverse passage 3.25 m wide, vestibule 4.10 × 3.50 m, marble basin 4.50 × 0.16 m; brick barrel vaults sprung at ~6 m (C) / ~7 m (N)."
     ],
     "conjecturalNotes": [
-      "Upper elevation, doorway moldings, and terracotta gable roof are plausible Roman interpretations (C/D) awaiting detailed Italian elevation plates."
+      "Cult attribution remains interpretive and is not presented as fact; roof crown above vault springline is unverified and never fabricated."
     ],
     "alternatives": []
   }

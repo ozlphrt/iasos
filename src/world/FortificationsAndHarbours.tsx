@@ -40,31 +40,74 @@ export const HARBOUR_MOLE_METRICS = {
   moleZ: 615,
 } as const;
 
+export const FORTIFICATION_METRICS = {
+  curtainThickness: 2.0, // WAL-01 (Berti 2012/2024, E35)
+  curtainSurvivingH: 2.80, // WAL-01 east preserved 4 courses (NOT full original height)
+  eastGateOpeningW: 2.23, // WAL-02 original East Gate aperture
+  t01Size: 6.4, // WAL-03 (6-7 m)
+  t02Width: 6.6, // WAL-03
+  t02Depth: 6.8, // WAL-03
+  t02BaseH: 3.50, // WAL-04 solid base
+  t02UpperSurvivingH: 1.50, // WAL-04 upper remains (~5.0 m total)
+  t03OuterSize: 7.0, // WAL-05 (distinct from 5.05×4.75 m chamber!)
+  t03BaseH: 1.50, // WAL-05 exposed base height
+  t03WallT: 1.30, // WAL-06 (1.23-1.40 m)
+  isthmusCourtSize: 22.0, // WAL-08 (22×22 m inner court)
+  isthmusWallT: 3.0, // WAL-08
+  isthmusWallLen: 21.5, // WAL-08 (21-22 m)
+} as const;
+
 export function getEastGateColliders(layer: HistoricalLayer): BoxCollider[] {
   const baseY = sampleTerrainHeight(286, 20);
-  const maxH = layer === 'evidence_now' ? 1.8 : 7.5;
+  const maxH = layer === 'evidence_now' ? 1.8 : 7.0;
   return [
+    // T.01 North East-Gate Tower (6.4×6.4 m) + curtain jamb to 2.23 m opening (z=18.885)
     {
-      id: 'east-gate-tower-n',
+      id: 'east-gate-tower-t01',
       kind: 'box',
-      minX: 283.2,
-      maxX: 288.8,
+      minX: 282.8,
+      maxX: 289.2,
       minY: baseY - 2,
       maxY: baseY + maxH,
-      minZ: 7.8,
-      maxZ: 13.6,
+      minZ: 10.6,
+      maxZ: 17.0,
       blocksMovement: true,
       featureId: 'east-gate',
     },
     {
-      id: 'east-gate-tower-s',
+      id: 'east-gate-jamb-n',
       kind: 'box',
-      minX: 283.2,
-      maxX: 288.8,
+      minX: 285.0,
+      maxX: 287.0,
       minY: baseY - 2,
-      maxY: baseY + maxH,
-      minZ: 26.4,
-      maxZ: 32.2,
+      maxY: baseY + Math.min(maxH, 3.6),
+      minZ: 17.0,
+      maxZ: 18.885,
+      blocksMovement: true,
+      featureId: 'east-gate',
+    },
+    // T.02 South East-Gate Tower (6.6×6.8 m) + curtain jamb from 2.23 m opening (z=21.115)
+    {
+      id: 'east-gate-jamb-s',
+      kind: 'box',
+      minX: 285.0,
+      maxX: 287.0,
+      minY: baseY - 2,
+      maxY: baseY + Math.min(maxH, 3.6),
+      minZ: 21.115,
+      maxZ: 23.1,
+      blocksMovement: true,
+      featureId: 'east-gate',
+    },
+    {
+      id: 'east-gate-tower-t02',
+      kind: 'box',
+      minX: 282.7,
+      maxX: 289.3,
+      minY: baseY - 2,
+      maxY: baseY + Math.min(maxH, 5.0),
+      minZ: 23.1,
+      maxZ: 29.9,
       blocksMovement: true,
       featureId: 'east-gate',
     },
@@ -99,25 +142,13 @@ interface Props {
   onSelectFeature: (id: string) => void;
 }
 
-const BASTION_VERTICES: Array<[number, number]> = [
-  [80, -100],
-  [230, -90],
-  [328, -55],
-  [356, 80],
+// WAL-10 (Berti 2012/2024, Curti 2013): historic "18 towers" belongs to mainland circuit, NOT evenly spaced
+// peninsula bastions. Keep only 4 historically noted, phase-uncertain headland watchtowers (D-mode only).
+const UNCERTAIN_HEADLAND_WATCHTOWERS: Array<[number, number]> = [
   [384, 180],
-  [376, 300],
-  [336, 410],
-  [280, 520],
   [242, 625],
-  [175, 650],
   [118, 605],
-  [98, 520],
-  [56, 440],
-  [22, 360],
-  [-12, 270],
   [-36, 180],
-  [-42, 90],
-  [-48, -50],
 ];
 
 /**
@@ -143,18 +174,36 @@ export function FortificationsAndHarbours({
     onSelectFeature(id);
   };
 
-  // Terrain-conforming ashlar fortification wall ribbons (never sink below terrain, never float!)
-  const wallGeos = useMemo(
+  // Terrain-conforming ashlar fortification wall ribbons: 2.0 m wide (WAL-01) separating
+  // 2.80 m measured lower surviving courses (B) from conjectural upper parapet courses (D).
+  const wallLowerGeos = useMemo(
     () =>
       PENINSULA_WALL_SEGMENTS.map((seg) => ({
-        id: seg.id,
+        id: `${seg.id}-low`,
+        geo: createTerrainConformingWallGeometry(
+          seg.x1,
+          seg.z1,
+          seg.x2,
+          seg.z2,
+          FORTIFICATION_METRICS.curtainSurvivingH,
+          FORTIFICATION_METRICS.curtainThickness,
+          sampleTerrainHeight,
+          6
+        ),
+      })),
+    []
+  );
+  const wallUpperGeos = useMemo(
+    () =>
+      PENINSULA_WALL_SEGMENTS.map((seg) => ({
+        id: `${seg.id}-up`,
         geo: createTerrainConformingWallGeometry(
           seg.x1,
           seg.z1,
           seg.x2,
           seg.z2,
           seg.height,
-          2.5,
+          FORTIFICATION_METRICS.curtainThickness - 0.14,
           sampleTerrainHeight,
           6
         ),
@@ -196,7 +245,8 @@ export function FortificationsAndHarbours({
 
   useEffect(() => {
     return () => {
-      wallGeos.forEach((w) => w.geo.dispose());
+      wallLowerGeos.forEach((w) => w.geo.dispose());
+      wallUpperGeos.forEach((w) => w.geo.dispose());
       bastionRoofGeo.dispose();
       warehouseRoofGeo.dispose();
       shipHullGeo.dispose();
@@ -212,7 +262,8 @@ export function FortificationsAndHarbours({
       westMoleGeo.dispose();
     };
   }, [
-    wallGeos,
+    wallLowerGeos,
+    wallUpperGeos,
     bastionRoofGeo,
     warehouseRoofGeo,
     shipHullGeo,
@@ -230,98 +281,173 @@ export function FortificationsAndHarbours({
 
   return (
     <group name="fortifications-and-harbours">
-      {/* Peninsula City Walls & 8 Pitched-Roof Bastion Towers (Roman/Hellenistic phase, no medieval kastron) */}
+      {/* Peninsula City Walls (WAL-01..10, E35): 2.0 m wide curtains, piece-specific East Gate / T.01 / T.02 / T.03 & Isthmus Gate */}
       {isRoman && (
         <group name="feature-walls" onClick={select('walls-peninsula')}>
-          {wallGeos.map((w) => (
+          {/* Lower surviving 2.80 m masonry courses (B) */}
+          {wallLowerGeos.map((w) => (
             <mesh
               key={w.id}
               geometry={w.geo}
               castShadow
               receiveShadow
-              material={mat(kit.limestoneWall, 'C')}
+              material={mat(kit.limestoneWall, 'B')}
             />
           ))}
+          {/* Conjectural upper parapet courses above 2.80 m (D — hidden in Strict Evidence mode!) */}
+          {showD &&
+            wallUpperGeos.map((w) => (
+              <mesh
+                key={w.id}
+                geometry={w.geo}
+                castShadow
+                receiveShadow
+                material={mat(kit.limestoneWall, 'D')}
+              />
+            ))}
 
-          {/* Bastion towers at all 8 major wall vertices, anchored deeply into slope */}
-          {BASTION_VERTICES.map(([tx, tz], idx) => {
-            const ty = sampleTerrainHeight(tx, tz);
-            const towerTop = ty + 6.4;
-            const towerBot = ty - 4.5;
-            const towerH = towerTop - towerBot;
-            return (
-              <group key={`bastion-${idx}`} position={[tx, 0, tz]}>
-                <mesh
-                  position={[0, (towerTop + towerBot) * 0.5, 0]}
-                  castShadow
-                  receiveShadow
-                  material={mat(kit.limestoneWall, 'C')}
-                >
-                  <BeveledBox args={[5.4, towerH, 5.4]} />
-                </mesh>
-                {/* Mid-tower stone stringcourse & recessed arrow-slit embrasures on all 4 faces */}
-                <mesh
-                  position={[0, ty + 3.4, 0]}
-                  castShadow
-                  material={mat(kit.limestoneTrim, 'C')}
-                >
-                  <BeveledBox args={[5.68, 0.24, 5.68]} />
-                </mesh>
-                <mesh position={[0, ty + 4.8, 2.71]} material={kit.darkRecess}><boxGeometry args={[0.32, 1.15, 0.08]} /></mesh>
-                <mesh position={[0, ty + 4.8, -2.71]} material={kit.darkRecess}><boxGeometry args={[0.32, 1.15, 0.08]} /></mesh>
-                <mesh position={[2.71, ty + 4.8, 0]} material={kit.darkRecess}><boxGeometry args={[0.08, 1.15, 0.32]} /></mesh>
-                <mesh position={[-2.71, ty + 4.8, 0]} material={kit.darkRecess}><boxGeometry args={[0.08, 1.15, 0.32]} /></mesh>
-                <mesh
-                  position={[0, towerTop + 0.14, 0]}
-                  castShadow
-                  receiveShadow
-                  material={mat(kit.limestoneTrim, 'C')}
-                >
-                  <BeveledBox args={[5.9, 0.28, 5.9]} />
-                </mesh>
-                <mesh
-                  position={[0, towerTop + 0.28, 0]}
-                  geometry={bastionRoofGeo}
-                  castShadow
-                  receiveShadow
-                  material={mat(kit.terracottaRoof, 'D')}
-                />
-              </group>
-            );
-          })}
-
-          {/* East Gate flanking towers (clear 12 m wide Roman roadway at z=20) */}
-          <group onClick={select('east-gate')}>
-            {[10.7, 29.3].map((gz, gi) => {
-              const ty = sampleTerrainHeight(286, gz);
-              const top = ty + 7.0;
-              const bot = ty - 4.5;
+          {/* Only 4 historically recorded, phase-uncertain headland watchtowers (D-mode only; WAL-10) */}
+          {showD &&
+            UNCERTAIN_HEADLAND_WATCHTOWERS.map(([tx, tz], idx) => {
+              const ty = sampleTerrainHeight(tx, tz);
+              const towerTop = ty + 4.8;
+              const towerBot = ty - 4.5;
+              const towerH = towerTop - towerBot;
               return (
-                <group key={`eg-${gi}`} position={[286, 0, gz]}>
+                <group key={`watch-${idx}`} position={[tx, 0, tz]}>
                   <mesh
-                    position={[0, (top + bot) * 0.5, 0]}
+                    position={[0, (towerTop + towerBot) * 0.5, 0]}
                     castShadow
                     receiveShadow
-                    material={mat(kit.limestoneWall, 'C')}
+                    material={mat(kit.limestoneWall, 'D')}
                   >
-                    <BeveledBox args={[5.6, top - bot, 5.6]} />
+                    <BeveledBox args={[5.4, towerH, 5.4]} />
                   </mesh>
                   <mesh
-                    position={[0, top + 0.16, 0]}
+                    position={[0, towerTop + 0.14, 0]}
                     castShadow
-                    material={mat(kit.limestoneTrim, 'C')}
+                    receiveShadow
+                    material={mat(kit.limestoneTrim, 'D')}
                   >
-                    <BeveledBox args={[6.1, 0.32, 6.1]} />
+                    <BeveledBox args={[5.8, 0.28, 5.8]} />
                   </mesh>
-                  <mesh
-                    position={[0, top + 0.32, 0]}
-                    geometry={bastionRoofGeo}
-                    castShadow
-                    material={mat(kit.terracottaRoof, 'D')}
-                  />
                 </group>
               );
             })}
+
+          {/* Piece-specific Tower T.03 west of Bouleuterion (WAL-05/06): 7.0×7.0 m outer base, 1.50 m exposed, 1.30 m walls enclosing ~5.05×4.75 m chamber */}
+          {(() => {
+            const tx = -26;
+            const tz = 46;
+            const ty = sampleTerrainHeight(tx, tz);
+            const wt = FORTIFICATION_METRICS.t03WallT;
+            const out = FORTIFICATION_METRICS.t03OuterSize;
+            const h = FORTIFICATION_METRICS.t03BaseH + 1.2;
+            const yMid = ty + FORTIFICATION_METRICS.t03BaseH - h * 0.5;
+            return (
+              <group name="tower-t03-bouleuterion-west" position={[tx, 0, tz]}>
+                <mesh position={[0, yMid, -out / 2 + wt / 2]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+                  <BeveledBox args={[out, h, wt]} />
+                </mesh>
+                <mesh position={[0, yMid, out / 2 - wt / 2]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+                  <BeveledBox args={[out, h, wt]} />
+                </mesh>
+                <mesh position={[-out / 2 + wt / 2, yMid, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+                  <BeveledBox args={[wt, h, out - wt * 2]} />
+                </mesh>
+                <mesh position={[out / 2 - wt / 2, yMid, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+                  <BeveledBox args={[wt, h, out - wt * 2]} />
+                </mesh>
+              </group>
+            );
+          })()}
+
+          {/* Documented Mainland Isthmus Gate (WAL-08, SW–NE oriented): 22×22 m inner court, 3.0 m × 21.5 m walls, open roadway */}
+          {(() => {
+            const gx = 18;
+            const gz = -142;
+            const gy = sampleTerrainHeight(gx, gz);
+            const c = FORTIFICATION_METRICS.isthmusCourtSize;
+            const wt = FORTIFICATION_METRICS.isthmusWallT;
+            const wl = FORTIFICATION_METRICS.isthmusWallLen;
+            const wh = 3.2;
+            return (
+              <group name="isthmus-gate-wal08" position={[gx, gy, gz]} rotation={[0, -Math.PI * 0.22, 0]}>
+                <mesh position={[-(c / 2 + wt / 2), wh * 0.5 - 1.0, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+                  <BeveledBox args={[wt, wh + 2.0, wl]} />
+                </mesh>
+                <mesh position={[c / 2 + wt / 2, wh * 0.5 - 1.0, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+                  <BeveledBox args={[wt, wh + 2.0, wl]} />
+                </mesh>
+                {/* Front & rear court wings leaving wide central arrival passage clear */}
+                <mesh position={[-7.2, wh * 0.5 - 1.0, -c / 2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+                  <BeveledBox args={[7.6, wh + 2.0, wt]} />
+                </mesh>
+                <mesh position={[7.2, wh * 0.5 - 1.0, -c / 2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+                  <BeveledBox args={[7.6, wh + 2.0, wt]} />
+                </mesh>
+                <mesh position={[-7.2, wh * 0.5 - 1.0, c / 2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+                  <BeveledBox args={[7.6, wh + 2.0, wt]} />
+                </mesh>
+                <mesh position={[7.2, wh * 0.5 - 1.0, c / 2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+                  <BeveledBox args={[7.6, wh + 2.0, wt]} />
+                </mesh>
+              </group>
+            );
+          })()}
+
+          {/* Piece-specific East Gate (WAL-02..04): exact 2.23 m clear opening, T.01 (N) & battered T.02 (S, 3.5+1.5 m = 5.0 m surviving) */}
+          <group name="feature-east-gate" onClick={select('east-gate')}>
+            {(() => {
+              const tyN = sampleTerrainHeight(286, 13.8);
+              const tyS = sampleTerrainHeight(286, 26.5);
+              const tyG = sampleTerrainHeight(286, 20.0);
+              const openHalf = FORTIFICATION_METRICS.eastGateOpeningW * 0.5; // 1.115 m
+              return (
+                <>
+                  {/* Dressed 2.0 m thick gate jamb curtains framing EXACT 2.23 m opening */}
+                  <mesh position={[286, tyG + 1.4 - 1.0, 17.0 + (18.885 - 17.0) * 0.5]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness, 4.8, 1.885]} />
+                  </mesh>
+                  <mesh position={[286, tyG + 1.4 - 1.0, 21.115 + (23.1 - 21.115) * 0.5]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness, 4.8, 1.985]} />
+                  </mesh>
+                  <mesh position={[286, tyG + 0.08, 20.0]} receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
+                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness + 0.3, 0.16, openHalf * 2 + 0.1]} />
+                  </mesh>
+
+                  {/* Tower T.01 (North, 6.4 × 6.4 m) */}
+                  <group position={[286, 0, 13.8]}>
+                    <mesh position={[0, tyN + 1.75 - 2.0, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+                      <BeveledBox args={[FORTIFICATION_METRICS.t01Size, 7.5, FORTIFICATION_METRICS.t01Size]} />
+                    </mesh>
+                    {showD && (
+                      <>
+                        <mesh position={[0, tyN + 4.6, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                          <BeveledBox args={[FORTIFICATION_METRICS.t01Size - 0.12, 2.2, FORTIFICATION_METRICS.t01Size - 0.12]} />
+                        </mesh>
+                        <mesh position={[0, tyN + 5.84, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+                          <BeveledBox args={[FORTIFICATION_METRICS.t01Size + 0.3, 0.28, FORTIFICATION_METRICS.t01Size + 0.3]} />
+                        </mesh>
+                      </>
+                    )}
+                  </group>
+
+                  {/* Tower T.02 (South, 6.6 × 6.8 m): 3.50 m battered solid base (B) + 1.50 m surviving upper (C) = ~5.0 m total */}
+                  <group position={[286, 0, 26.5]}>
+                    <mesh position={[0, tyS + 1.75 - 2.0, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width, 7.5, FORTIFICATION_METRICS.t02Depth]} />
+                    </mesh>
+                    <mesh position={[0, tyS + 3.50 + 0.75, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width - 0.42, FORTIFICATION_METRICS.t02UpperSurvivingH, FORTIFICATION_METRICS.t02Depth - 0.42]} />
+                    </mesh>
+                    <mesh position={[0, tyS + 5.0 + 0.12, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width - 0.22, 0.24, FORTIFICATION_METRICS.t02Depth - 0.22]} />
+                    </mesh>
+                  </group>
+                </>
+              );
+            })()}
           </group>
         </group>
       )}

@@ -115,6 +115,7 @@ export interface HousePlacement {
   hasAnnex: boolean;
   annexOffsetSign: -1 | 1;
   paletteIndex: 0 | 1;
+  generatorKind: 'east_contour_terrace' | 'south_orthogonal';
 }
 
 export function overlapsRect(
@@ -173,6 +174,176 @@ export function getProceduralCacheStats() {
   return { ...cacheStats };
 }
 
+function canPlaceHouse(
+  px: number,
+  pz: number,
+  halfX: number,
+  halfZ: number,
+  zone: RectZone
+): boolean {
+  if (
+    px - halfX < zone.minX ||
+    px + halfX > zone.maxX ||
+    pz - halfZ < zone.minZ ||
+    pz + halfZ > zone.maxZ
+  ) {
+    return false;
+  }
+  if (
+    EXCLUSION_ZONES.some((ex) =>
+      overlapsRect(px - halfX, px + halfX, pz - halfZ, pz + halfZ, ex)
+    )
+  ) {
+    return false;
+  }
+  if (minDistanceToCityWalls(px, pz) < Math.hypot(halfX, halfZ) + 4.5) {
+    return false;
+  }
+  return sampleTerrainHeight(px, pz) >= SEA_LEVEL_Y + 2.5;
+}
+
+function buildHouseRecord(
+  id: string,
+  zoneId: string,
+  px: number,
+  pz: number,
+  sizeX: number,
+  sizeZ: number,
+  rotationY: number,
+  generatorKind: 'east_contour_terrace' | 'south_orthogonal',
+  rand: () => number,
+  v: number
+): HousePlacement {
+  const halfX = sizeX / 2;
+  const halfZ = sizeZ / 2;
+  const c1 = sampleTerrainHeight(px - halfX, pz - halfZ);
+  const c2 = sampleTerrainHeight(px + halfX, pz - halfZ);
+  const c3 = sampleTerrainHeight(px - halfX, pz + halfZ);
+  const c4 = sampleTerrainHeight(px + halfX, pz + halfZ);
+  const y = sampleTerrainHeight(px, pz);
+  const minCornerY = Math.min(y, c1, c2, c3, c4);
+  const maxCornerY = Math.max(y, c1, c2, c3, c4);
+  // Generic, unattested house form (confidence D): ~5/6 single storey (3.0-3.6 m), ~1/6 two storey
+  const heightRoll = rand();
+  const twoStorey = heightRoll > 5 / 6;
+  const rawOneH = 3.0 + (heightRoll / (5 / 6)) * 0.6;
+  const rawTwoH = 5.9 + ((heightRoll - 5 / 6) / (1 / 6)) * 0.7;
+  const baseH = twoStorey ? 6.25 : 3.3;
+  const rawH = twoStorey ? rawTwoH : rawOneH;
+  const wallHeight = baseH + (rawH - baseH) * Math.min(1, v);
+  return {
+    id,
+    zoneId,
+    x: px,
+    y,
+    minCornerY,
+    maxCornerY,
+    z: pz,
+    sizeX,
+    sizeZ,
+    wallHeight,
+    roofHeight: 0.42 + rand() * 0.2 * Math.min(1.2, Math.max(0.25, v)),
+    twoStorey,
+    rotationY,
+    ridgeTurn: rand() > 0.5 ? 1 : 0,
+    hasAnnex: rand() > 0.42,
+    annexOffsetSign: rand() > 0.5 ? 1 : -1,
+    paletteIndex: rand() > 0.45 ? 0 : 1,
+    generatorKind,
+  };
+}
+
+/**
+ * Eastern slope contour-following terrace generator (Spanu 2017 p. 235, E32):
+ * aligns each house parallel to the local topographic contour gradient with irregular terrace steps.
+ */
+function generateEasternTerraceHouses(
+  zone: RectZone,
+  rules: ProceduralRules,
+  rand: () => number,
+  counterRef: { value: number }
+): HousePlacement[] {
+  const out: HousePlacement[] = [];
+  const v = rules.variation;
+  const sc = rules.houseScale;
+  const stepX = rules.houseSpacingM;
+  const stepZ = rules.houseSpacingM * 1.04;
+  for (let x = zone.minX + 5; x <= zone.maxX - 5; x += stepX) {
+    const rowShift = ((Math.round((x - zone.minX) / stepX) % 2) * 2.2 - 1.1) * Math.min(1, v);
+    for (let z = zone.minZ + 5; z <= zone.maxZ - 5; z += stepZ) {
+      if (rand() < 0.22) continue;
+      const sizeX = (7.4 + (rand() - 0.5) * 2.6 * v) * sc;
+      const sizeZ = (6.4 + (rand() - 0.5) * 2.4 * v) * sc;
+      const px = x + (rand() - 0.5) * 1.8 * v;
+      const pz = z + rowShift + (rand() - 0.5) * 1.6 * v;
+      if (!canPlaceHouse(px, pz, sizeX / 2, sizeZ / 2, zone)) continue;
+      const gx = sampleTerrainHeight(px + 2, pz) - sampleTerrainHeight(px - 2, pz);
+      const gz = sampleTerrainHeight(px, pz + 2) - sampleTerrainHeight(px, pz - 2);
+      // Long axis runs along contour (perpendicular to steepest slope gradient)
+      const contourAngle = Math.hypot(gx, gz) > 0.08 ? Math.atan2(gz, gx) : 0;
+      const jitter = (rand() - 0.5) * 0.14 * v;
+      out.push(
+        buildHouseRecord(
+          `house-${zone.id}-${counterRef.value++}`,
+          zone.id,
+          px,
+          pz,
+          sizeX,
+          sizeZ,
+          contourAngle + jitter,
+          'east_contour_terrace',
+          rand,
+          v
+        )
+      );
+    }
+  }
+  return out;
+}
+
+/**
+ * Southern orthogonal neighbourhood generator (Spanu 2017 p. 235, E32):
+ * aligns plots orthogonally to the Villa I / southern sanctuary orientation (-20°).
+ */
+function generateSouthernOrthogonalHouses(
+  zone: RectZone,
+  rules: ProceduralRules,
+  rand: () => number,
+  counterRef: { value: number }
+): HousePlacement[] {
+  const out: HousePlacement[] = [];
+  const v = rules.variation;
+  const sc = rules.houseScale;
+  const orthoRotY = (-20 * Math.PI) / 180; // aligned with Villa I / southern sanctuary axis
+  const stepX = rules.houseSpacingM;
+  const stepZ = rules.houseSpacingM * 0.96;
+  for (let x = zone.minX + 5; x <= zone.maxX - 5; x += stepX) {
+    for (let z = zone.minZ + 5; z <= zone.maxZ - 5; z += stepZ) {
+      if (rand() < 0.22) continue;
+      const sizeX = (7.0 + (rand() - 0.5) * 2.2 * v) * sc;
+      const sizeZ = (6.8 + (rand() - 0.5) * 2.2 * v) * sc;
+      const px = x + (rand() - 0.5) * 0.8 * v;
+      const pz = z + (rand() - 0.5) * 0.8 * v;
+      if (!canPlaceHouse(px, pz, sizeX / 2, sizeZ / 2, zone)) continue;
+      out.push(
+        buildHouseRecord(
+          `house-${zone.id}-${counterRef.value++}`,
+          zone.id,
+          px,
+          pz,
+          sizeX,
+          sizeZ,
+          orthoRotY + (rand() - 0.5) * 0.03 * v,
+          'south_orthogonal',
+          rand,
+          v
+        )
+      );
+    }
+  }
+  return out;
+}
+
 export function getSeededHousePlacements(
   input: number | Partial<ProceduralRules> = DEFAULT_PROCEDURAL_RULES.seed
 ): HousePlacement[] {
@@ -184,83 +355,13 @@ export function getSeededHousePlacements(
   cacheStats.houseRebuilds += 1;
   const rand = createSeededRandom(rules.seed);
   const placements: HousePlacement[] = [];
-  let counter = 0;
-  const v = rules.variation;
-  const sc = rules.houseScale;
+  const counterRef = { value: 0 };
 
   for (const zone of BUILDABLE_ZONES) {
-    const stepX = rules.houseSpacingM;
-    const stepZ = rules.houseSpacingM;
-    for (let x = zone.minX + 5; x <= zone.maxX - 5; x += stepX) {
-      for (let z = zone.minZ + 5; z <= zone.maxZ - 5; z += stepZ) {
-        if (rand() < 0.22) continue;
-
-        const sizeX = (7.1 + (rand() - 0.5) * 2.8 * v) * sc;
-        const sizeZ = (6.7 + (rand() - 0.5) * 2.8 * v) * sc;
-        const px = x + (rand() - 0.5) * 1.6 * v;
-        const pz = z + (rand() - 0.5) * 1.6 * v;
-
-        const halfX = sizeX / 2;
-        const halfZ = sizeZ / 2;
-        if (
-          px - halfX < zone.minX ||
-          px + halfX > zone.maxX ||
-          pz - halfZ < zone.minZ ||
-          pz + halfZ > zone.maxZ
-        ) {
-          continue;
-        }
-
-        if (
-          EXCLUSION_ZONES.some((ex) =>
-            overlapsRect(px - halfX, px + halfX, pz - halfZ, pz + halfZ, ex)
-          )
-        ) {
-          continue;
-        }
-
-        if (minDistanceToCityWalls(px, pz) < Math.hypot(halfX, halfZ) + 4.5) {
-          continue;
-        }
-
-        const c1 = sampleTerrainHeight(px - halfX, pz - halfZ);
-        const c2 = sampleTerrainHeight(px + halfX, pz - halfZ);
-        const c3 = sampleTerrainHeight(px - halfX, pz + halfZ);
-        const c4 = sampleTerrainHeight(px + halfX, pz + halfZ);
-        const y = sampleTerrainHeight(px, pz);
-        if (y < SEA_LEVEL_Y + 2.5) continue;
-
-        const minCornerY = Math.min(y, c1, c2, c3, c4);
-        const maxCornerY = Math.max(y, c1, c2, c3, c4);
-
-        // Generic, unattested house form (confidence D): ~5/6 single storey (3.0-3.6 m), ~1/6 two storey
-        const heightRoll = rand();
-        const twoStorey = heightRoll > 5 / 6;
-        const rawOneH = 3.0 + (heightRoll / (5 / 6)) * 0.6;
-        const rawTwoH = 5.9 + ((heightRoll - 5 / 6) / (1 / 6)) * 0.7;
-        const baseH = twoStorey ? 6.25 : 3.3;
-        const rawH = twoStorey ? rawTwoH : rawOneH;
-        const wallHeight = baseH + (rawH - baseH) * Math.min(1, v);
-        placements.push({
-          id: `house-${zone.id}-${counter++}`,
-          zoneId: zone.id,
-          x: px,
-          y,
-          minCornerY,
-          maxCornerY,
-          z: pz,
-          sizeX,
-          sizeZ,
-          wallHeight,
-          roofHeight: 0.42 + rand() * 0.2 * Math.min(1.2, Math.max(0.25, v)), // low-pitched terracotta roof
-          twoStorey,
-          rotationY: (rand() - 0.5) * 0.14 * v,
-          ridgeTurn: rand() > 0.5 ? 1 : 0,
-          hasAnnex: rand() > 0.42,
-          annexOffsetSign: rand() > 0.5 ? 1 : -1,
-          paletteIndex: rand() > 0.45 ? 0 : 1,
-        });
-      }
+    if (zone.id === 'zone-south-quarter') {
+      placements.push(...generateSouthernOrthogonalHouses(zone, rules, rand, counterRef));
+    } else {
+      placements.push(...generateEasternTerraceHouses(zone, rules, rand, counterRef));
     }
   }
 

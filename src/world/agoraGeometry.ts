@@ -62,11 +62,29 @@ export const AGORA_METRICS = {
   naiskosBaseMouldH: 0.145,
   naiskosStepRise: 0.196,
   naiskosStepTread: 0.303,
-  // SE Tripartite Building (E30, ~14 × 23 m immediately east of SE Agora corner)
+  // SE Tripartite Building (Baldoni 2014, E36: late 2nd/early 3rd c. CE — Evidence Mode ONLY!)
   tripartiteX: 69.0,
   tripartiteZ: 15.0,
-  tripartiteW: 14.0,
-  tripartiteD: 23.0,
+  tripartiteW: 13.75, // 12.45 + 2 * 0.65
+  tripartiteD: 23.77, // 5.83 + 6.50 + 6.24 + 4 * 1.30
+  tripartiteHallWidths: [5.83, 6.50, 6.24] as readonly [number, number, number],
+  tripartiteHallDepth: 12.45,
+  tripartiteWallOuter: 1.30,
+  tripartiteWallFrontRear: 0.65,
+  tripartitePassageW: 3.25,
+} as const;
+
+/**
+ * North Stoa measured stylobate & central-aisle block modules (Romagnoli 2012, BIasos 18, E34).
+ */
+export const NORTH_STOA_METRICS = {
+  outerBlockW: 0.90, // NST-02
+  outerBlockL: 1.15, // NST-02
+  interBlockW: 0.90, // NST-03
+  interBlockL: 1.48, // NST-03 (midpoint of 1.45–1.50 m)
+  centralBaseX: 1.30, // NST-04 (midpoint of 1.25–1.35 m)
+  centralBaseZ: 1.20, // NST-04 (midpoint of 1.15–1.25 m)
+  centralPitchApprox: 62.0 / 15, // 4.133 m matching NST-05 (~4 m)
 } as const;
 
 export interface ColumnPos {
@@ -106,14 +124,14 @@ export function getAgoraInnerNSColumns(): ColumnPos[] {
   const { courtMinX, courtMaxX, centerX, courtMinZ, northStoaDepth, courtMaxZ, southStoaDepth } = AGORA_METRICS;
   const northMidZ = courtMinZ - northStoaDepth / 2; // -73.75
   const southMidZ = courtMaxZ + southStoaDepth / 2; // +21.75
-  const step = (courtMaxX - courtMinX) / 9; // ~6.889 m
+  const step = (courtMaxX - courtMinX) / 15; // 4.133 m matching NST-05 (~4 m, E34)
 
-  for (let i = 0; i <= 9; i++) {
+  for (let i = 0; i <= 15; i++) {
     const cx = courtMinX + i * step;
-    if (Math.abs(cx - centerX) < 4.6) continue;
+    if (Math.abs(cx - centerX) < 4.4) continue;
     cols.push({ x: cx, z: northMidZ });
     // Keep SW Bouleuterion approach & doorway a (x = -6.0, z = 25 -> 28) completely clear
-    if (Math.abs(cx - -6.0) >= 2.6) {
+    if (Math.abs(cx - -6.0) >= 2.4) {
       cols.push({ x: cx, z: southMidZ });
     }
   }
@@ -232,18 +250,8 @@ export function getAgoraColliders(layer: HistoricalLayer): Array<BoxCollider | C
     featureId: 'agora-naiskos',
   });
 
-  // SE Tripartite Building perimeter walls (3.0 m west entry opening facing Agora SE)
-  const tx = AGORA_METRICS.tripartiteX;
-  const tz = AGORA_METRICS.tripartiteZ;
-  const hw = AGORA_METRICS.tripartiteW / 2;
-  const hd = AGORA_METRICS.tripartiteD / 2;
-  result.push(
-    { id: 'tripartite-wall-n', kind: 'box', minX: tx - hw, maxX: tx + hw, minY: AGORA_METRICS.baseY - 0.5, maxY: AGORA_METRICS.baseY + 5.5, minZ: tz - hd, maxZ: tz - hd + 0.7, blocksMovement: true, featureId: 'tripartite-building' },
-    { id: 'tripartite-wall-s', kind: 'box', minX: tx - hw, maxX: tx + hw, minY: AGORA_METRICS.baseY - 0.5, maxY: AGORA_METRICS.baseY + 5.5, minZ: tz + hd - 0.7, maxZ: tz + hd, blocksMovement: true, featureId: 'tripartite-building' },
-    { id: 'tripartite-wall-e', kind: 'box', minX: tx + hw - 0.7, maxX: tx + hw, minY: AGORA_METRICS.baseY - 0.5, maxY: AGORA_METRICS.baseY + 5.5, minZ: tz - hd, maxZ: tz + hd, blocksMovement: true, featureId: 'tripartite-building' },
-    { id: 'tripartite-wall-wn', kind: 'box', minX: tx - hw, maxX: tx - hw + 0.7, minY: AGORA_METRICS.baseY - 0.5, maxY: AGORA_METRICS.baseY + 5.5, minZ: tz - hd, maxZ: tz - 1.5, blocksMovement: true, featureId: 'tripartite-building' },
-    { id: 'tripartite-wall-ws', kind: 'box', minX: tx - hw, maxX: tx - hw + 0.7, minY: AGORA_METRICS.baseY - 0.5, maxY: AGORA_METRICS.baseY + 5.5, minZ: tz + 1.5, maxZ: tz + hd, blocksMovement: true, featureId: 'tripartite-building' }
-  );
+  // NOTE: SE Tripartite Building is post-150 CE (late 2nd/early 3rd c. CE, Baldoni 2014 E36)
+  // and excluded from roman_150ce; colliders omitted here so 150 CE space stays unobstructed.
 
   return result;
 }

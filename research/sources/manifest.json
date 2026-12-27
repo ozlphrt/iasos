@@ -566,6 +566,136 @@
       "byteSize": null,
       "sha256": null,
       "notes": "LOW-CONFIDENCE secondary synthesis (confidence C at best, never A). Bouleuterion ~25.5 x 21.75 m, 12 seat rows ~0.70 m wide x 0.40 m high, capacity ~560-700, bicolour opus sectile orchestra. Mausoleum precinct ~40 x 48 m, tetrastyle prostyle tomb ~10 x 7 m facing east, arched porticoes on pilasters. Mainland/isthmus gate opening ~4.6 m flanked by square towers ~8 x 8 m. Texier estimated theatre diameter ~100 m, which conflicts with the 65.375 m 2010 CAD survey (E22); E22 is retained. Primary sources (Parapetti 1985, Pagello 1985, Cornieti 2018 BAR S2886, Berti 2010) are still needed to verify."
+    },
+    {
+      "id": "E32",
+      "title": "Iasos 2011–2013. Scavi e ricerche (DHA 43/2, pp. 231–244)",
+      "authorsOrInstitution": "Spanu, M.",
+      "year": 2017,
+      "urlOrRef": "https://www.persee.fr/doc/dha_0755-7256_2017_num_43_2_4561",
+      "secondaryUrls": [
+        "https://www.persee.fr/renderPage/dha_0755-7256_2017_num_43_2_4561/dha_0755-7256_2017_num_43_2_T15_0234_0000_1500.jpg",
+        "https://www.persee.fr/renderPage/dha_0755-7256_2017_num_43_2_4561/dha_0755-7256_2017_num_43_2_T15_0238_0000_1500.jpg",
+        "https://www.persee.fr/renderPage/dha_0755-7256_2017_num_43_2_4561/dha_0755-7256_2017_num_43_2_T15_0239_0000_1500.jpg"
+      ],
+      "pageOrFigure": "Fig. 2 (p. 234, 2013 city map), Fig. 5 (pp. 238–239, 2014 phased Agora plan 0.11287 m/px), Fig. 6 (p. 240, east stoa frieze)",
+      "dateAccessed": "2026-12-27",
+      "rightsCredit": "Persée / DHA 43/2; source pages kept private in gitignored raw/ folder, factual checks cited only",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "acquired_private",
+      "localRawPath": "research/sources/raw/E32_Spanu2017_p239_agora_2014_right.jpg",
+      "byteSize": 246334,
+      "sha256": "70d1be7f28593c1bf8e1de1039254aeb73b82f4852a924cd42a51ce44ec7aa11",
+      "notes": "Confirms 62.0 x 81.9 m inner court (0.11287 m/px on 2014 plan), Corinthian quadriporticus (135/136 & 138 CE east stoa inscriptions), double-aisled N/S vs single-aisled E/W stoas, and distinct contour-aligned eastern terraces vs orthogonal southern district (p. 235). Companion pages p. 234 (314112 B, sha256 fcec62c0...) and p. 238 (169136 B, sha256 3baa777b...) also stored in raw/."
+    },
+    {
+      "id": "E33",
+      "title": "La campagna 2012 a Iasos (Bollettino dell'Associazione Iasos di Caria 19, pp. 2–6)",
+      "authorsOrInstitution": "Spanu, M.",
+      "year": 2013,
+      "urlOrRef": "https://www.academia.edu/42754520/Bollettino_dellAssociazione_Iasos_di_Caria_19_2013",
+      "secondaryUrls": [],
+      "pageOrFigure": "pp. 4–5 (20 urban + 35 coastal total-station control stations; balloon orthophotos)",
+      "dateAccessed": "2026-12-27",
+      "rightsCredit": "BIasos 19 / Author; metadata & control inventory cited only",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Documents existence of georeferenced 20-station urban & 35-station coastal traverses (native coordinates not yet published/acquired)."
+    },
+    {
+      "id": "E34",
+      "title": "Scavi nella stoa settentrionale dell'agora di Iasos. Campagna 2011 (BIasos 18, pp. 10–14)",
+      "authorsOrInstitution": "Romagnoli, G.",
+      "year": 2012,
+      "urlOrRef": "https://www.academia.edu/15034646/Scavi_nella_stoa_settentrionale_dell_agora_di_Iasos_Campagna_2011",
+      "secondaryUrls": [],
+      "pageOrFigure": "pp. 10–14, Figs. 1–6 (phase plan Fig. 4a, supports Fig. 5; NST-01..07)",
+      "dateAccessed": "2026-12-27",
+      "rightsCredit": "BIasos 18 / Author; factual block dimensions cited only",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "NST-01 20x15 m NW sample; NST-02 outer support blocks 0.90x1.15 m; NST-03 intervening blocks 0.90x1.45-1.50 m; NST-04 central colonnade bases 1.25-1.35x1.15-1.25 m; NST-05 ~4 m spacing."
+    },
+    {
+      "id": "E35",
+      "title": "Nuovi dati per le mura urbane di Iasos (2012) & Iasos e i suoi sistemi difensivi (2024) & Berti/Masturzo (2018)",
+      "authorsOrInstitution": "Berti, F. & Masturzo, N.",
+      "year": 2024,
+      "urlOrRef": "https://www.academia.edu/128343555/Iasos_e_i_suoi_sistemi_difensivi",
+      "secondaryUrls": [
+        "https://www.academia.edu/3199452/Nuovi_dati_per_le_mura_urbane_di_Iasos",
+        "https://iris.unito.it/retrieve/e27ce42d-b0f6-2581-e053-d805fe0acbaa/2018_Berti-Masturzo_Theatroeideis_I-05_2018_estratto.pdf"
+      ],
+      "pageOrFigure": "2012 pp. 101–106 Figs. 1–7; 2024 pp. 61–73 Figs. 1a–c; 2018 pp. 111–121 (WAL-01..10)",
+      "dateAccessed": "2026-12-27",
+      "rightsCredit": "Authors / Institutional repositories; factual dimensions cited only",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "WAL-01 curtain 2.0 m wide / 2.80 m surviving east height; WAL-02 East Gate opening 2.23 m; WAL-03/04 T.01/T.02 (T.02 3.50 m base + 1.50 m upper = ~5.0 m); WAL-05/06 T.03 ~7.0 m outer vs 5.05/4.50/4.75/4.40 m inner chamber; WAL-08 Isthmus Gate 21–22x3 m walls, 22x22 m court; WAL-10 no evenly spaced peninsula towers."
+    },
+    {
+      "id": "E36",
+      "title": "Culti orientali a Iasos (Boreas 35, 2014, pp. 369–385) & Lo scavo nel vano centrale dell'edificio tripartito (BIasos 19, 2013, pp. 7–10)",
+      "authorsOrInstitution": "Baldoni, D.",
+      "year": 2014,
+      "urlOrRef": "https://www.researchgate.net/publication/317597426_Culti_orientali_a_Iasos_ipotesi_interpretativa_di_un_edificio_di_eta_romana_in_L_Karlsson_S_Carlsson_J_Blid_Kullberg_edd_LABRYS_Studies_presented_to_Pontus_Hellstrom_Uppsala_2014_Boreas_Acta_Universit",
+      "secondaryUrls": [
+        "https://www.academia.edu/42754520/Bollettino_dellAssociazione_Iasos_di_Caria_19_2013"
+      ],
+      "pageOrFigure": "2014 pp. 370–377, Figs. 1–11; 2013 pp. 7–10",
+      "dateAccessed": "2026-12-27",
+      "rightsCredit": "Author / Boreas 35 / BIasos 19; factual measurements & dating cited only",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Late 2nd / early 3rd c. CE — excluded from 150 CE default scene! Derived exterior 23.77x13.75 m: halls N=5.83 / C=6.50 / S=6.24 m x 12.45 m depth, side/divider walls 1.30 m, front/rear walls 0.65 m, transverse passage 3.25 m, vestibule 4.10x3.50 m, basin 4.50 m."
+    },
+    {
+      "id": "E37",
+      "title": "Materiali dallo scavo della torre del porto occidentale di Iasos (Atti Ferrara 88, pp. 285–318)",
+      "authorsOrInstitution": "Baldoni, D.",
+      "year": 2012,
+      "urlOrRef": "https://www.academia.edu/1476278/Materiali_dallo_scavo_della_torre_del_porto_occidentale_di_Iasos",
+      "secondaryUrls": [],
+      "pageOrFigure": "pp. 285–318, Figs. 6–7 (p. 302)",
+      "dateAccessed": "2026-12-27",
+      "rightsCredit": "Atti Ferrara / Author; negative chronological evidence cited only",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Confirms western harbour moles are probable imperial while east-mole tower is post-150 CE (5th–mid-7th c. ceramic deposits)."
+    },
+    {
+      "id": "E38",
+      "title": "Marmi erranti / Wandering Marbles (2010/2012, pp. 175–189) & Late Hellenistic Masonry Style at Iasos (BIasos 17, 2011, pp. 17–24)",
+      "authorsOrInstitution": "Berti, F., Fabiani, R., Kızıltan, Z., Nafissi, M. (eds.) & Tober, B.",
+      "year": 2012,
+      "urlOrRef": "https://iris.unito.it/retrieve/e27ce427-b005-2581-e053-d805fe0acbaa/2010_Masturzo_MarmiIasos_Monumenti_It-tk-en.pdf",
+      "secondaryUrls": [
+        "https://www.academia.edu/4296290/B_Tober_Late_Hellenistic_Masonry_Style_at_Iasos"
+      ],
+      "pageOrFigure": "Marmi erranti Cat. 1, 2, 4, 5 Figs. 7–12; Tober Fig. 1 (painted stucco bands)",
+      "dateAccessed": "2026-12-27",
+      "rightsCredit": "Institutional repository / Authors; factual catalog dimensions cited only",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Catalogue pedestal & Sopatros stoa dimensions (unresolved placement) plus Tober painted stucco reference (never applied as exterior stone)."
     }
   ]
 }
