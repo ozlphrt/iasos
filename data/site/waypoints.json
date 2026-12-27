@@ -81,14 +81,14 @@
     "id": "wp-theatre-overlook",
     "label": "Theatre Hillside Overlook",
     "district": "Theatre Slope",
-    "position": { "x": 222, "y": 23.0, "z": 135 },
-    "lookAtHeadingDeg": 225,
+    "position": { "x": 216, "y": 32.0, "z": 160 },
+    "lookAtHeadingDeg": 290,
     "lookAtPitchDeg": -4,
     "routeType": "interpretive",
     "sceneLayers": ["roman_150ce", "evidence_now"],
     "featureId": "theatre",
     "safeCapsuleMargin": 1.2,
-    "note": "NE overlook looking across the Theatre orchestra and Acropolis hillside."
+    "note": "SE parodos overlook looking across the sunlit semi-elliptical Theatre cavea, orchestra, and scaenae frons."
   },
   {
     "id": "wp-harbour-west",

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
@@ -173,6 +173,29 @@ export function TheatreComplex({
   const dSpace = sm.skeneDoorwaySpacing; // 5.436 m (TH-11)
   const dW = sm.skeneDoorwayWidth; // 1.208 m (TH-10)
 
+  // Batch all 70 radial klimax step blocks into ONE InstancedMesh
+  const klimaxRef = useRef<THREE.InstancedMesh>(null);
+  const klimaxCount = klimaxAnglesDeg.length * tierGeos.length;
+  useEffect(() => {
+    const mesh = klimaxRef.current;
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    let idx = 0;
+    for (const deg of klimaxAnglesDeg) {
+      const rad = (deg * Math.PI) / 180;
+      for (const t of tierGeos) {
+        const rMid = t.r + 0.72;
+        dummy.position.set(rMid * Math.sin(rad), t.y + 0.82, rMid * Math.cos(rad) * ERZ);
+        dummy.rotation.set(0, rad, 0);
+        dummy.scale.set(1.35, 0.28, 1.65);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(idx++, dummy.matrix);
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [tierGeos]);
+
   return (
     <group
       name="feature-theatre"
@@ -212,31 +235,10 @@ export function TheatreComplex({
       <mesh position={[0, 5.76, 0]} geometry={diazomaGeo} receiveShadow material={mat(kit.stoneRoad, 'B')} />
       <mesh position={[0, 6.04, 0]} geometry={diazomaCurbGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
 
-      {/* 5 radial stepped stone klimax stairways matching semi-elliptical curve */}
-      {klimaxAnglesDeg.map((deg) => {
-        const rad = (deg * Math.PI) / 180;
-        return (
-          <group key={`klimax-${deg}`}>
-            {tierGeos.map((t, ti) => {
-              const rMid = t.r + 0.72;
-              const sx = rMid * Math.sin(rad);
-              const sz = rMid * Math.cos(rad) * ERZ;
-              return (
-                <mesh
-                  key={`ks-${deg}-${ti}`}
-                  position={[sx, t.y + 0.82, sz]}
-                  rotation={[0, rad, 0]}
-                  castShadow
-                  receiveShadow
-                  material={mat(kit.limestoneDark, t.conf)}
-                >
-                  <boxGeometry args={[1.35, 0.28, 1.65]} />
-                </mesh>
-              );
-            })}
-          </group>
-        );
-      })}
+      {/* 5 radial stepped stone klimax stairways batched into a single InstancedMesh */}
+      <instancedMesh ref={klimaxRef} args={[undefined, undefined, klimaxCount]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <boxGeometry args={[1, 1, 1]} />
+      </instancedMesh>
 
       {/* Outer ashlar peribolos retaining wall split around 5.230 m rear entrance (TH-03) */}
       <mesh position={[0, -4.0, 0]} geometry={periLeftGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
@@ -273,8 +275,8 @@ export function TheatreComplex({
           <mesh position={[0, 0.65, sm.stageDepth * 0.5 + sm.pulpitumThickness * 0.5]} castShadow material={mat(kit.limestoneDark, 'B')}>
             <boxGeometry args={[24.0, 1.35, sm.pulpitumThickness]} />
           </mesh>
-          <mesh position={[0, -1.2, 0]} receiveShadow material={mat(kit.limestoneDark, 'D')}>
-            <boxGeometry args={[24.2, 2.4, sm.skeneBuildingDepth]} />
+          <mesh position={[0, -3.4, -0.8]} receiveShadow material={mat(kit.limestoneDark, 'D')}>
+            <boxGeometry args={[24.4, 6.8, sm.skeneBuildingDepth + 1.4]} />
           </mesh>
 
           {/* 4 lower skene wall piers (TH-08 = 1.812 m) leaving 3 exact TH-10 (1.208 m) doorways spaced TH-11 (5.436 m) */}
@@ -295,11 +297,22 @@ export function TheatreComplex({
             <boxGeometry args={[23.8, 3.58, sm.skeneWallThickness]} />
           </mesh>
 
-          {/* 3 dark portal recesses cleanly INSIDE wall thickness (zero back-face z-fighting!) */}
+          {/* 3 recessed dark portal openings framed with stone jambs & lintels on BOTH faces */}
           {[-dSpace, 0, dSpace].map((dx) => (
-            <mesh key={`tdoor-${dx}`} position={[dx, 3.12, -2.2]} material={kit.darkRecess}>
-              <boxGeometry args={[dW, 3.6, 0.08]} />
-            </mesh>
+            <group key={`tdoor-${dx}`} position={[dx, 3.12, -2.2]}>
+              <mesh material={kit.darkRecess}>
+                <boxGeometry args={[dW, 3.6, 0.08]} />
+              </mesh>
+              <mesh position={[-(dW * 0.5 + 0.115), -0.01, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+                <boxGeometry args={[0.28, 3.58, sm.skeneWallThickness + 0.24]} />
+              </mesh>
+              <mesh position={[dW * 0.5 + 0.115, -0.01, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+                <boxGeometry args={[0.28, 3.58, sm.skeneWallThickness + 0.24]} />
+              </mesh>
+              <mesh position={[0, 1.94, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+                <boxGeometry args={[dW + 0.64, 0.30, sm.skeneWallThickness + 0.28]} />
+              </mesh>
+            </group>
           ))}
 
           {/* Two-order colonnaded Roman scaenae frons (D) */}

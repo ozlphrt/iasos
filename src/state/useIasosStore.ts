@@ -263,7 +263,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       B: { label: 'Shot B — Shaded Colonnade Looking Out', x: -16.6, z: -26, yawDeg: 85, pitchDeg: -1 },
       C: { label: 'Shot C — Bouleuterion Interior (E02)', x: -1.5, z: 33.8, yawDeg: 170, pitchDeg: 8 },
       D: { label: 'Shot D — SE Terrace Slope', x: 225, z: 260, yawDeg: 145, pitchDeg: -4 },
-      E: { label: 'Shot E — Theatre Hillside Overlook', x: 222, z: 135, yawDeg: 225, pitchDeg: -5 },
+      E: { label: 'Shot E — Theatre Hillside Overlook', x: 216, z: 160, yawDeg: 290, pitchDeg: -4 },
       F: { label: 'Shot F — Western Harbour Quay', x: -52, z: 110, yawDeg: 220, pitchDeg: -3 },
     };
     const s = shots[shot];

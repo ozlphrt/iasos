@@ -11,6 +11,7 @@ import {
   createBronzeBrazierGeometry,
   createPedimentTriangleGeometry,
   createPitchedGableRoofGeometry,
+  createRomanArchBayGeometry,
   createRomanShipHullGeometry,
   createTerrainConformingWallGeometry,
   createTrapezoidalMoleGeometry,
@@ -65,6 +66,24 @@ export function getEastGateColliders(layer: HistoricalLayer): BoxCollider[] {
       maxZ: 32.2,
       blocksMovement: true,
       featureId: 'east-gate',
+    },
+  ];
+}
+
+export function getWestHarbourColliders(layer: HistoricalLayer): BoxCollider[] {
+  if (layer !== 'roman_150ce') return [];
+  return [
+    {
+      id: 'west-harbour-warehouse',
+      kind: 'box',
+      minX: -54.5,
+      maxX: -45.5,
+      minY: 0,
+      maxY: 6.0,
+      minZ: 125.2,
+      maxZ: 146.8,
+      blocksMovement: true,
+      featureId: 'harbour-west',
     },
   ];
 }
@@ -151,6 +170,8 @@ export function FortificationsAndHarbours({
   const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
   const mausRoofGeo = useMemo(() => createPitchedGableRoofGeometry(10.6, 7.6, 2.2, 0.4), []);
   const mausPedGeo = useMemo(() => createPedimentTriangleGeometry(10.2, 2.1, 0.5), []);
+  const aqArchGeo = useMemo(() => createRomanArchBayGeometry(9.0, 2.0, 7.4, 9.2, 1.6), []);
+  const mausArchGeo = useMemo(() => createRomanArchBayGeometry(4.0, 0.85, 2.85, 3.55, 0.72), []);
   const eastMoleGeo = useMemo(
     () =>
       createTrapezoidalMoleGeometry(
@@ -184,6 +205,8 @@ export function FortificationsAndHarbours({
       coalBedGeo.dispose();
       mausRoofGeo.dispose();
       mausPedGeo.dispose();
+      aqArchGeo.dispose();
+      mausArchGeo.dispose();
       eastMoleGeo.dispose();
       westMoleGeo.dispose();
     };
@@ -198,6 +221,8 @@ export function FortificationsAndHarbours({
     coalBedGeo,
     mausRoofGeo,
     mausPedGeo,
+    aqArchGeo,
+    mausArchGeo,
     eastMoleGeo,
     westMoleGeo,
   ]);
@@ -378,15 +403,27 @@ export function FortificationsAndHarbours({
                 <torusGeometry args={[0.42, 0.08, 8, 16]} />
               </mesh>
             ))}
-            <group position={[-52, 1.18, 110]}>
-              <mesh position={[0, 1.6, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-                <boxGeometry args={[8.8, 4.4, 21.4]} />
+            {/* Relocated inland/south clear of wp-harbour-west (-52, 110) with deep foundation & framed doors */}
+            <group position={[-50, 1.18, 136]}>
+              <mesh position={[0, 0.7, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                <boxGeometry args={[8.8, 6.2, 21.4]} />
               </mesh>
               <mesh position={[0, 3.82, 0]} geometry={warehouseRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
               {[-6, 0, 6].map((dz) => (
-                <mesh key={`whd-${dz}`} position={[-4.42, 1.15, dz]} material={kit.darkRecess}>
-                  <boxGeometry args={[0.08, 2.3, 2.4]} />
-                </mesh>
+                <group key={`whd-${dz}`} position={[-4.42, 1.15, dz]}>
+                  <mesh material={kit.darkRecess}>
+                    <boxGeometry args={[0.08, 2.3, 2.4]} />
+                  </mesh>
+                  <mesh position={[-0.08, 0, -1.28]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+                    <boxGeometry args={[0.24, 2.45, 0.24]} />
+                  </mesh>
+                  <mesh position={[-0.08, 0, 1.28]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+                    <boxGeometry args={[0.24, 2.45, 0.24]} />
+                  </mesh>
+                  <mesh position={[-0.08, 1.32, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+                    <boxGeometry args={[0.28, 0.28, 2.86]} />
+                  </mesh>
+                </group>
               ))}
             </group>
           </group>
@@ -474,15 +511,34 @@ export function FortificationsAndHarbours({
           <mesh position={[0, -0.04, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
             <boxGeometry args={[40, 0.4, 48]} />
           </mesh>
-          <mesh position={[0, 1.06, -23.6]} castShadow material={mat(kit.limestoneWall, 'C')}>
-            <boxGeometry args={[40, 1.8, 0.8]} />
-          </mesh>
-          <mesh position={[-19.6, 1.06, 0.4]} castShadow material={mat(kit.limestoneWall, 'C')}>
-            <boxGeometry args={[0.8, 1.8, 46.4]} />
-          </mesh>
-          <mesh position={[19.6, 1.06, 0.4]} castShadow material={mat(kit.limestoneWall, 'C')}>
-            <boxGeometry args={[0.8, 1.8, 46.4]} />
-          </mesh>
+          {/* Documented arcaded courtyard enclosure (E15, Parapetti p. 121): semicircular Roman stone arches */}
+          <group name="mausoleum-arcade-north" position={[0, 0.16, -23.6]}>
+            {Array.from({ length: 10 }, (_, i) => -18 + i * 4).map((bx, i) => (
+              <mesh key={`man-${i}`} position={[bx, 0, 0]} geometry={mausArchGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+            ))}
+            <mesh position={[0, 3.68, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+              <boxGeometry args={[40.4, 0.26, 0.96]} />
+            </mesh>
+          </group>
+          <group name="mausoleum-arcade-west" position={[-19.6, 0.16, 0]}>
+            {Array.from({ length: 11 }, (_, i) => -20 + i * 4).map((bz, i) => (
+              <mesh key={`maw-${i}`} position={[0, 0, bz]} rotation={[0, Math.PI / 2, 0]} geometry={mausArchGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+            ))}
+            <mesh position={[0, 3.68, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+              <boxGeometry args={[0.96, 0.26, 44.4]} />
+            </mesh>
+          </group>
+          <group name="mausoleum-arcade-east" position={[19.6, 0.16, 0]}>
+            {[-18, -14, -10, -6, 6, 10, 14, 18].map((bz, i) => (
+              <mesh key={`mae-${i}`} position={[0, 0, bz]} rotation={[0, Math.PI / 2, 0]} geometry={mausArchGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+            ))}
+            <mesh position={[0, 3.68, -12]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+              <boxGeometry args={[0.96, 0.26, 16.4]} />
+            </mesh>
+            <mesh position={[0, 3.68, 12]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+              <boxGeometry args={[0.96, 0.26, 16.4]} />
+            </mesh>
+          </group>
           <mesh position={[0, 2.36, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
             <boxGeometry args={[10, 4.4, 7]} />
           </mesh>
@@ -517,29 +573,30 @@ export function FortificationsAndHarbours({
         </group>
       )}
 
-      {/* Observed Northern Aqueduct Fragment (unextended per E15) */}
+      {/* Observed Northern Aqueduct Fragment (unextended per E15) — true semicircular Roman stone arches */}
       {isRoman && (
         <group name="feature-aqueduct" onClick={select('aqueduct-north')}>
-          {[0, 1, 2, 3, 4].map((i) => {
-            const az = -280 - i * 9;
+          {[-284.5, -293.5, -302.5, -311.5].map((az, i) => {
+            const baseY = sampleTerrainHeight(-78, az) - 1.8;
             return (
               <mesh
-                key={`aq-${i}`}
-                position={[-78, sampleTerrainHeight(-78, az) + 4.1, az]}
+                key={`aq-arch-${i}`}
+                position={[-78, baseY, az]}
+                rotation={[0, Math.PI / 2, 0]}
+                geometry={aqArchGeo}
                 castShadow
                 receiveShadow
                 material={mat(kit.limestoneWall, 'C')}
-              >
-                <boxGeometry args={[1.6, 8.8, 2.4]} />
-              </mesh>
+              />
             );
           })}
           <mesh
-            position={[-78, sampleTerrainHeight(-78, -298) + 8.5, -298]}
+            position={[-78, sampleTerrainHeight(-78, -298) + 7.9, -298]}
             castShadow
-            material={mat(kit.limestoneWall, 'C')}
+            receiveShadow
+            material={mat(kit.limestoneTrim, 'C')}
           >
-            <boxGeometry args={[1.9, 1.5, 42]} />
+            <boxGeometry args={[1.95, 1.0, 38.0]} />
           </mesh>
         </group>
       )}

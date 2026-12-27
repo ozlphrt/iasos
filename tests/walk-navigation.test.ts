@@ -235,4 +235,23 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
     const pastGate = walkTicks(approach, 60 * 14, { forward: 1, right: 0 }, cols);
     expect(pastGate.x, 'should pass cleanly past x=286 gateway').toBeGreaterThan(292);
   });
+
+  it('WALK-S1-HARBOUR: wp-harbour-west is clear while relocated warehouse blocks entry', () => {
+    const cols = buildSceneColliders('roman_150ce');
+    const quay: PlayerState = {
+      x: -52,
+      y: sampleTerrainHeight(-52, 110),
+      z: 110,
+      yawDeg: 180, // south (+Z) toward warehouse at z = 125.2..146.8
+      pitchDeg: 0,
+      grounded: true,
+      blockedReason: null,
+    };
+    const west = walkTicks({ ...quay, yawDeg: 270 }, 60 * 1, { forward: 1, right: 0 }, cols);
+    expect(west.blockedReason).toBeNull();
+
+    const hitWarehouse = walkTicks(quay, 60 * 6, { forward: 1, right: 0 }, cols);
+    expect(hitWarehouse.z, 'warehouse must stop walking south into walls').toBeLessThan(125.2);
+    expect(hitWarehouse.blockedReason).toBe('harbour-west');
+  });
 });

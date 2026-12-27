@@ -5,7 +5,7 @@ import { getBouleuterionColliders } from '../world/bouleuterionGeometry.ts';
 import { getSouthAgoraColliders } from '../world/SouthAgoraComplex.tsx';
 import { getMosaicsHouseColliders } from '../world/MosaicsHouseComplex.tsx';
 import { getTheatreColliders } from '../world/TheatreComplex.tsx';
-import { getEastGateColliders } from '../world/FortificationsAndHarbours.tsx';
+import { getEastGateColliders, getWestHarbourColliders } from '../world/FortificationsAndHarbours.tsx';
 import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
 
 /**
@@ -85,6 +85,7 @@ export function buildSceneColliders(layer: HistoricalLayer): StaticCollider[] {
   const mosaicsCols = getMosaicsHouseColliders(layer);
   const theatreCols = getTheatreColliders(layer);
   const gateCols = getEastGateColliders(layer);
+  const harbourCols = getWestHarbourColliders(layer);
 
   // In Evidence mode, keep low surviving wall/curb perimeters
   if (layer === 'evidence_now') {
@@ -95,6 +96,7 @@ export function buildSceneColliders(layer: HistoricalLayer): StaticCollider[] {
       ...mosaicsCols,
       ...theatreCols,
       ...gateCols,
+      ...harbourCols,
     ];
   }
 
@@ -105,6 +107,7 @@ export function buildSceneColliders(layer: HistoricalLayer): StaticCollider[] {
     ...mosaicsCols,
     ...theatreCols,
     ...gateCols,
+    ...harbourCols,
   ];
 }
 

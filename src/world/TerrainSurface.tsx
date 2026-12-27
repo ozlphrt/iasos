@@ -132,31 +132,33 @@ export function useTriplanarTerrainMaterial(): THREE.MeshStandardMaterial {
            vec3 gSoil = mix(texture2D(uSoilMap, uvA).rgb, texture2D(uSoilMap, uvB).rgb, gBlend);
            vec3 gSand = mix(texture2D(uSandMap, uvA * 0.8).rgb, texture2D(uSandMap, uvB * 0.8).rgb, gBlend);
 
-           // Mediterranean summer: grass is sun-dried toward straw, patches of bare earth
-           float grassMask = smoothstep(0.50, 0.80, nMacro * 0.66 + nMid * 0.34) * smoothstep(1.2, 4.5, elev) * 0.65;
-           vec3 dryGrass = gGrass * vec3(1.05, 0.98, 0.70);
-           vec3 lowland = mix(gSoil, dryGrass, grassMask);
-           lowland = mix(gSand, lowland, smoothstep(0.7, 3.0, elev));
+           // Mediterranean summer: sun-baked dry straw grass & warm buff limestone soil
+           float grassMask = smoothstep(0.46, 0.78, nMacro * 0.64 + nMid * 0.36) * smoothstep(1.2, 4.5, elev) * 0.68;
+           vec3 dryGrass = gGrass * vec3(1.18, 1.10, 0.78);
+           vec3 lowland = mix(gSoil * vec3(1.16, 1.12, 1.02), dryGrass, grassMask);
+           lowland = mix(gSand * vec3(1.08, 1.06, 1.0), lowland, smoothstep(0.7, 3.0, elev));
+           // Sun-baked Carian upland lift
+           lowland *= mix(vec3(1.0), vec3(1.14, 1.11, 1.04), smoothstep(1.5, 6.0, elev));
            // Underwater seabed tint
            lowland = mix(vec3(0.07, 0.20, 0.24) * (0.6 + gSand * 0.9), lowland, smoothstep(-2.4, 0.05, elev));
            // Gentle macro tint (olive maquis upland, pale karst summit)
-           vec3 tint = mix(vec3(1.0), vec3(0.92, 1.0, 0.82), smoothstep(0.5, 0.8, nMid) * smoothstep(2.0, 9.0, elev));
-           tint = mix(tint, vec3(1.12, 1.08, 1.0), smoothstep(30.0, 56.0, elev));
+           vec3 tint = mix(vec3(1.0), vec3(0.95, 1.02, 0.85), smoothstep(0.5, 0.8, nMid) * smoothstep(2.0, 9.0, elev));
+           tint = mix(tint, vec3(1.18, 1.14, 1.06), smoothstep(24.0, 52.0, elev));
            lowland *= tint;
 
-           // Triplanar mipmapped limestone strata on steep slopes
+           // Triplanar mipmapped pale Carian karst limestone strata on slopes & outcrops
            vec3 blendW = abs(wn);
            blendW /= max(blendW.x + blendW.y + blendW.z, 0.001);
            vec3 rTex =
              texture2D(uRockMap, wp.zy / 6.0 + warp).rgb * blendW.x +
              texture2D(uRockMap, wp.xz / 6.0 + warp).rgb * blendW.y +
              texture2D(uRockMap, wp.xy / 6.0 + warp).rgb * blendW.z;
-           rTex *= vec3(1.18, 1.12, 1.0);
+           rTex *= vec3(1.30, 1.24, 1.10);
 
-           float rockMask = smoothstep(0.08, 0.24, slope);
-           // Rocky karst terrain: exposed limestone outcrops also appear on gentle upland ground
-           float outcrop = smoothstep(0.60, 0.80, tFbmLow(wp.xz * 0.045 + vec2(21.0, 5.0))) * smoothstep(2.5, 9.0, elev);
-           rockMask = max(rockMask, outcrop * 0.85);
+           float rockMask = smoothstep(0.06, 0.20, slope);
+           // Rocky karst terrain: exposed pale limestone outcrops across hillside slopes
+           float outcrop = smoothstep(0.48, 0.72, tFbmLow(wp.xz * 0.045 + vec2(21.0, 5.0))) * smoothstep(2.2, 8.0, elev);
+           rockMask = max(rockMask, outcrop * 0.82);
            vec3 finalCol = mix(lowland, rTex, rockMask);
 
            // #22 Animated seabed caustics

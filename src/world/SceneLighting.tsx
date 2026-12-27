@@ -95,18 +95,39 @@ const SKY_FRAG = /* glsl */ `
     col += uSunColor * pow(sunAmt, 160.0) * 0.68;
     col += vec3(1.0, 0.99, 0.94) * smoothstep(0.9985, 0.9996, sunAmt) * 1.45;
 
-    // #28 Ray-marched volumetric cumulus clouds (8 steps Balanced, 12 High, 2D cirrus Low)
-    if (dir.y > 0.06) {
-      if (uQuality < 0.5) {
-        vec2 cuv = (dir.xz / max(dir.y + 0.14, 0.14)) * 1.15 + vec2(uTime * 0.004, -uTime * 0.002);
-        float c = sFbm(cuv);
-        float cMask = smoothstep(0.52, 0.80, c) * smoothstep(0.06, 0.26, dir.y);
-        col = mix(col, mix(vec3(0.97, 0.97, 0.98), uSunColor, 0.18), cMask * 0.44);
+    // Crisp 2-layer Mediterranean clouds on Low/Balanced (eliminates blurry purple blobs & ray-march cost);
+    // warm sky-matched 3D volumetric cumulus reserved for High preset.
+    if (dir.y > 0.05) {
+      if (uQuality < 1.5) {
+        vec2 cPlane = dir.xz / max(dir.y + 0.16, 0.16);
+        vec2 warp = vec2(
+          sFbm(cPlane * 0.65 + vec2(uTime * 0.003, 1.4)),
+          sFbm(cPlane * 0.65 + vec2(5.2, -uTime * 0.002))
+        ) - 0.5;
+        // Layer 1: delicate high sunlit cirrus streaks
+        vec2 uvCirrus = cPlane * 1.15 + warp * 0.45 + vec2(uTime * 0.004, -uTime * 0.002);
+        float cHigh = sFbm(uvCirrus * vec2(1.45, 0.72));
+        float mCirrus = smoothstep(0.56, 0.82, cHigh) * smoothstep(0.05, 0.24, dir.y);
+        vec3 cirrusCol = mix(vec3(0.99, 0.96, 0.90), uSunColor, 0.34);
+        col = mix(col, cirrusCol, mCirrus * 0.34);
+
+        // Layer 2: soft scattered fair-weather cumulus wisps with warm backlit edges
+        if (uQuality > 0.5) {
+          vec2 uvCum = cPlane * 0.78 + warp * 0.32 + vec2(uTime * 0.006, -uTime * 0.003);
+          float cLow = sFbm(uvCum) * 0.72 + sNoise(uvCum * 3.1 + vec2(2.7, 8.1)) * 0.28;
+          float cLitSample = sFbm(uvCum + sunDir.xz * 0.12);
+          float litFactor = clamp(0.55 + (cLow - cLitSample) * 2.8 + pow(sunAmt, 3.0) * 0.35, 0.0, 1.0);
+          vec3 cumShadow = mix(uMidColor, vec3(0.72, 0.78, 0.88), 0.50);
+          vec3 cumLit = mix(vec3(1.0, 0.96, 0.88), uSunColor, 0.42);
+          vec3 cumCol = mix(cumShadow, cumLit, litFactor);
+          float mCum = smoothstep(0.54, 0.78, cLow) * smoothstep(0.06, 0.26, dir.y);
+          col = mix(col, cumCol, mCum * 0.62);
+        }
       } else {
         float tMin = 520.0 / max(dir.y, 0.06);
         float tMax = 960.0 / max(dir.y, 0.06);
         float maxRange = min(tMax, 3600.0);
-        int steps = uQuality > 1.5 ? 12 : 8;
+        int steps = 12;
         float dt = (maxRange - tMin) / float(steps);
         if (dt > 0.0) {
           float transmittance = 1.0;
@@ -115,8 +136,8 @@ const SKY_FRAG = /* glsl */ `
           float cosT = dot(dir, sunDir);
           float hg = (1.0 - g * g) / pow(max(0.05, 1.0 + g * g - 2.0 * g * cosT), 1.5);
           float phase = 0.55 + min(hg * 0.16, 0.95);
-          vec3 shadowCol = mix(uMidColor * 0.65, vec3(0.60, 0.68, 0.78), 0.55);
-          vec3 litCol = mix(vec3(0.99, 0.98, 0.96), uSunColor, 0.28);
+          vec3 shadowCol = mix(uMidColor, vec3(0.72, 0.78, 0.88), 0.52);
+          vec3 litCol = mix(vec3(1.0, 0.97, 0.90), uSunColor, 0.36);
 
           for (int i = 0; i < 12; i++) {
             if (i >= steps || transmittance < 0.08) break;
@@ -124,7 +145,6 @@ const SKY_FRAG = /* glsl */ `
             vec3 pos = dir * t;
             float dens = cloudDensity(pos);
             if (dens > 0.006) {
-              // Single fast solar self-shadow tap toward sunDir
               float sunOcc = cloudDensity(pos + sunDir * 145.0);
               float sunTrans = exp(-sunOcc * 1.45);
               vec3 cStep = mix(shadowCol, litCol * phase, sunTrans);
@@ -134,7 +154,7 @@ const SKY_FRAG = /* glsl */ `
             }
           }
           float horizonFade = smoothstep(0.06, 0.22, dir.y);
-          col = mix(col, col * transmittance + scattered, horizonFade * 0.92);
+          col = mix(col, col * transmittance + scattered, horizonFade * 0.88);
         }
       }
     }

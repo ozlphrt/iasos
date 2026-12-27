@@ -234,6 +234,47 @@ export function createPedimentTriangleGeometry(
   return geo;
 }
 
+/**
+ * True extruded semicircular Roman stone arch bay (centered in X and Z, base at y = 0).
+ * Used for the 1st c. CE Northern Aqueduct (E15) and Mainland Mausoleum arcaded enclosure (E15).
+ */
+export function createRomanArchBayGeometry(
+  bayWidth: number,
+  pierWidth: number,
+  archHeight: number,
+  totalHeight: number,
+  depth: number
+): THREE.BufferGeometry {
+  const hw = bayWidth * 0.5;
+  const openingW = Math.max(0.4, bayWidth - pierWidth);
+  const r = openingW * 0.5;
+  const springY = Math.max(0.2, archHeight - r);
+
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, 0);
+  shape.lineTo(hw, 0);
+  shape.lineTo(hw, totalHeight);
+  shape.lineTo(-hw, totalHeight);
+  shape.closePath();
+
+  const hole = new THREE.Path();
+  hole.moveTo(-r, 0);
+  hole.lineTo(-r, springY);
+  hole.absarc(0, springY, r, Math.PI, 0, true);
+  hole.lineTo(r, 0);
+  hole.closePath();
+  shape.holes.push(hole);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: false,
+    curveSegments: 16,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /** Sculpted Roman terracotta amphora profile for Agora & harbour dressing. */
 export function createAmphoraGeometry(): THREE.LatheGeometry {
   const pts = [

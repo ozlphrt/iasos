@@ -204,6 +204,33 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
     return out;
   }, [m.courtMinZ, m.courtMaxZ]);
 
+  // Batch ALL cedar tie-beams & purlins into ONE InstancedMesh (saves ~100 draw calls in Agora!)
+  const beamSpecs = useMemo(() => {
+    const out: Array<[number, number, number, number, number, number]> = [];
+    for (const rx of raftersNS) {
+      out.push([rx, baseY + 4.265, nStoaCZ, 0.26, 0.22, m.northStoaDepth - 0.8]);
+      out.push([rx, baseY + 4.265, sStoaCZ, 0.26, 0.22, sStoaD - 0.8]);
+    }
+    for (const pzOff of [-3.4, 0, 3.4]) {
+      out.push([nsCenterX, baseY + 4.445, nStoaCZ + pzOff, nsTotalW - 1.4, 0.14, 0.22]);
+      out.push([nsCenterX, baseY + 4.445, sStoaCZ + pzOff, nsTotalW - 1.4, 0.14, 0.22]);
+    }
+    for (const rz of raftersEW) {
+      out.push([wStoaCX, baseY + 4.265, rz, m.westStoaDepth - 0.8, 0.22, 0.26]);
+      out.push([eStoaCX, baseY + 4.265, rz, m.eastStoaDepth - 0.8, 0.22, 0.26]);
+    }
+    out.push([wStoaCX, baseY + 4.445, m.centerZ, 0.22, 0.14, ewCourtLen - 0.6]);
+    out.push([eStoaCX, baseY + 4.445, m.centerZ, 0.22, 0.14, ewCourtLen - 0.6]);
+    return out;
+  }, [raftersNS, raftersEW, baseY, nStoaCZ, sStoaCZ, m.northStoaDepth, sStoaD, nsCenterX, nsTotalW, wStoaCX, eStoaCX, m.westStoaDepth, m.eastStoaDepth, m.centerZ, ewCourtLen]);
+
+  const beamRef = useInstanced(beamSpecs.length, (d, i) => {
+    const [bx, by, bz, sx, sy, sz] = beamSpecs[i];
+    d.position.set(bx, by, bz);
+    d.rotation.set(0, 0, 0);
+    d.scale.set(sx, sy, sz);
+  });
+
   // Classical marble dentil blocks running continuously underneath all 4 stoa cornices (1 draw call!)
   const dentilSpecs = useMemo(() => {
     const out: Array<[number, number, number, number]> = [];
@@ -467,43 +494,10 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
             <boxGeometry args={[0.56, 0.08, ewCourtLen - 1.2]} />
           </mesh>
 
-          {/* Vertically stacked cedar framing (ZERO intersecting faces!): tie-beams [4.155, 4.375], purlins [4.375, 4.515], deck [4.515, 4.595] */}
-          {raftersNS.map((rx) => (
-            <group key={`raf-ns-${rx.toFixed(1)}`}>
-              <mesh position={[rx, baseY + 4.265, nStoaCZ]} material={mat(kit.timberDark, 'C')}>
-                <boxGeometry args={[0.26, 0.22, m.northStoaDepth - 0.8]} />
-              </mesh>
-              <mesh position={[rx, baseY + 4.265, sStoaCZ]} material={mat(kit.timberDark, 'C')}>
-                <boxGeometry args={[0.26, 0.22, sStoaD - 0.8]} />
-              </mesh>
-            </group>
-          ))}
-          {[-3.4, 0, 3.4].map((pzOff) => (
-            <group key={`purl-ns-${pzOff}`}>
-              <mesh position={[nsCenterX, baseY + 4.445, nStoaCZ + pzOff]} material={mat(kit.timberDark, 'C')}>
-                <boxGeometry args={[nsTotalW - 1.4, 0.14, 0.22]} />
-              </mesh>
-              <mesh position={[nsCenterX, baseY + 4.445, sStoaCZ + pzOff]} material={mat(kit.timberDark, 'C')}>
-                <boxGeometry args={[nsTotalW - 1.4, 0.14, 0.22]} />
-              </mesh>
-            </group>
-          ))}
-          {raftersEW.map((rz) => (
-            <group key={`raf-ew-${rz.toFixed(1)}`}>
-              <mesh position={[wStoaCX, baseY + 4.265, rz]} material={mat(kit.timberDark, 'C')}>
-                <boxGeometry args={[m.westStoaDepth - 0.8, 0.22, 0.26]} />
-              </mesh>
-              <mesh position={[eStoaCX, baseY + 4.265, rz]} material={mat(kit.timberDark, 'C')}>
-                <boxGeometry args={[m.eastStoaDepth - 0.8, 0.22, 0.26]} />
-              </mesh>
-            </group>
-          ))}
-          <mesh position={[wStoaCX, baseY + 4.445, m.centerZ]} material={mat(kit.timberDark, 'C')}>
-            <boxGeometry args={[0.22, 0.14, ewCourtLen - 0.6]} />
-          </mesh>
-          <mesh position={[eStoaCX, baseY + 4.445, m.centerZ]} material={mat(kit.timberDark, 'C')}>
-            <boxGeometry args={[0.22, 0.14, ewCourtLen - 0.6]} />
-          </mesh>
+          {/* Instanced vertically stacked cedar framing (ZERO intersecting faces!): tie-beams [4.155, 4.375], purlins [4.375, 4.515], deck [4.515, 4.595] */}
+          <instancedMesh ref={beamRef} args={[undefined, undefined, beamSpecs.length]} material={mat(kit.timberDark, 'C')}>
+            <boxGeometry args={[1, 1, 1]} />
+          </instancedMesh>
 
           {/* Monumental North Propylon entrance portico framing arrival axis at x=18, z=-82.0 */}
           <group name="agora-north-propylon" position={[m.centerX, baseY, m.outerMinZ - 1.5]}>

@@ -81,28 +81,32 @@ const FRAG = /* glsl */ `
     return v;
   }
 
-  // 6 irrational-angle medium/fine Aegean ripple octaves (zero zebra stripes or broad white blotches!)
+  // 6 domain-warped irrational-angle Aegean ripple octaves (zero horizontal stripe banding!)
   vec3 waveNormal(vec2 p, float t, float distFade) {
-    vec2 pw = p + vec2(sin(p.y * 0.075), cos(p.x * 0.075)) * 1.1;
+    vec2 warp = vec2(
+      wFbm(p * 0.042 + vec2(0.0, t * 0.03)) - 0.5,
+      wFbm(p * 0.042 + vec2(9.2, 4.7 - t * 0.025)) - 0.5
+    ) * 4.8;
+    vec2 pw = p + warp;
     vec2 grad = vec2(0.0);
 
-    vec2 d0 = vec2(0.94, 0.34);
-    grad += d0 * cos(dot(pw, d0) * 0.24 + t * 0.85) * 0.030;
+    vec2 d0 = vec2(0.91, 0.41);
+    grad += d0 * cos(dot(pw, d0) * 0.29 + t * 0.85) * 0.020;
 
-    vec2 d1 = vec2(-0.42, 0.91);
-    grad += d1 * cos(dot(pw, d1) * 0.43 - t * 1.08) * 0.026;
+    vec2 d1 = vec2(-0.54, 0.84);
+    grad += d1 * cos(dot(pw, d1) * 0.47 - t * 1.08) * 0.019;
 
-    vec2 d2 = vec2(0.28, -0.96);
-    grad += d2 * cos(dot(pw, d2) * 0.79 + t * 1.32) * 0.022;
+    vec2 d2 = vec2(0.37, -0.93);
+    grad += d2 * cos(dot(pw, d2) * 0.83 + t * 1.32) * 0.018;
 
-    vec2 d3 = vec2(-0.87, -0.49);
-    grad += d3 * cos(dot(pw, d3) * 1.37 - t * 1.56) * 0.018;
+    vec2 d3 = vec2(-0.88, -0.47);
+    grad += d3 * cos(dot(pw, d3) * 1.41 - t * 1.56) * 0.016;
 
-    vec2 d4 = vec2(0.71, -0.70);
-    grad += d4 * cos(dot(pw, d4) * 2.31 + t * 1.92) * 0.014;
+    vec2 d4 = vec2(0.66, -0.75);
+    grad += d4 * cos(dot(pw, d4) * 2.37 + t * 1.92) * 0.013;
 
-    vec2 d5 = vec2(-0.63, 0.78);
-    grad += d5 * cos(dot(pw, d5) * 3.89 - t * 2.24) * 0.010;
+    vec2 d5 = vec2(-0.73, 0.68);
+    grad += d5 * cos(dot(pw, d5) * 3.91 - t * 2.24) * 0.010;
 
     grad *= distFade;
     return normalize(vec3(-grad.x, 1.0, -grad.y));
@@ -131,7 +135,7 @@ const FRAG = /* glsl */ `
   void main() {
     float depth = sampleDepth(vWorldPos.xz);
     float dist = length(cameraPosition - vWorldPos);
-    float distFade = 1.0 - smoothstep(280.0, 1600.0, dist) * 0.65;
+    float distFade = 1.0 - smoothstep(110.0, 620.0, dist) * 0.82;
 
     // #23 Dual-phase flow-map advection bending wave ripples & surf smoothly around headlands!
     vec2 flowDir = sampleFlow(vWorldPos.xz);

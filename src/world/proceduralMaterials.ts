@@ -755,11 +755,11 @@ export function createMarblePavingKit(seed: number, size = 1024) {
   const s = size / tiles;
   const scale = size / 512;
   const palette = [
-    new THREE.Color('#ded6c7'),
-    new THREE.Color('#d2c7b7'),
-    new THREE.Color('#cac0b2'),
-    new THREE.Color('#dac9be'),
-    new THREE.Color('#cfc6b9'),
+    new THREE.Color('#e7e1d5'),
+    new THREE.Color('#ded7c9'),
+    new THREE.Color('#d6cfc1'),
+    new THREE.Color('#e2dbd0'),
+    new THREE.Color('#dad2c4'),
   ];
   const cellCol = Array.from({ length: tiles * tiles }, () => palette[Math.floor(rand() * palette.length)]);
   const cellOff = Array.from({ length: tiles * tiles }, () => rand() * 10);
@@ -787,9 +787,9 @@ export function createMarblePavingKit(seed: number, size = 1024) {
         const bev = Math.min(1, (edge - 2.2 * scale) / (4.5 * scale));
         const ao = 0.86 + 0.14 * bev;
 
-        imgA.data[idx] = Math.min(255, Math.max(0, Math.round((base.r * 255 * (0.94 + n * 0.12) - vein * 34) * ao)));
-        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round((base.g * 255 * (0.94 + n * 0.12) - vein * 46) * ao)));
-        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round((base.b * 255 * (0.94 + n * 0.12) - vein * 42) * ao)));
+        imgA.data[idx] = Math.min(255, Math.max(0, Math.round((base.r * 255 * (0.94 + n * 0.12) - vein * 30) * ao)));
+        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round((base.g * 255 * (0.94 + n * 0.12) - vein * 31) * ao)));
+        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round((base.b * 255 * (0.94 + n * 0.12) - vein * 29) * ao)));
         imgA.data[idx + 3] = 255;
 
         const rv = Math.round(132 + n * 58 + (1 - bev) * 38);
@@ -1646,6 +1646,7 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
 
   const ashlarWall = createAshlarKit(101 + seedOff, '#c9bda7', '#7b7160', 6, 1024);
   const ashlarPale = createAshlarKit(209 + seedOff, '#dfd8c8', '#988f7e', 4, 1024);
+  const marblePaving = createMarblePavingKit(404 + seedOff, 1024);
   const polyMarble = createPolychromeMarbleKit(333 + seedOff);
   const fluted = createFlutedColumnKit();
   const opusSectile = createOpusSectileVestibuleKit();
@@ -1664,6 +1665,7 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
   [
     ashlarWall.map, ashlarWall.roughnessMap, ashlarWall.normalMap,
     ashlarPale.map, ashlarPale.roughnessMap, ashlarPale.normalMap,
+    marblePaving.map, marblePaving.roughnessMap, marblePaving.normalMap,
     polyMarble.map, polyMarble.roughnessMap, polyMarble.normalMap,
     fluted.map, fluted.normalMap,
     opusSectile.map,
@@ -1718,11 +1720,11 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
       bakedGI: { bounceColor: [0.94, 0.82, 0.60], strength: 0.11 },
     })),
     agoraMarblePaving: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: flagstone.map, color: '#e2dacb', roughnessMap: flagstone.roughnessMap,
-      roughness: 0.94, metalness: 0.0, envMapIntensity: 0.26,
+      map: marblePaving.map, color: '#f2ece0', roughnessMap: marblePaving.roughnessMap,
+      roughness: 0.90, metalness: 0.0, envMapIntensity: 0.30,
     }), {
-      key: 'marble-paving-v7',
-      worldBox: { tileMeters: 3.4, normalMap: flagstone.normalMap, normalStrength: 0.95, patinaStrength: 0.18, minRoughness: 0.86 },
+      key: 'marble-paving-v8',
+      worldBox: { tileMeters: 3.6, normalMap: marblePaving.normalMap, normalStrength: 0.88, patinaStrength: 0.16, minRoughness: 0.82 },
     })),
     agoraMarbleColumn: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: fluted.map, color: '#ede7da', normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.75, 0.75),
