@@ -60,6 +60,8 @@ function useInstanced(
   return ref;
 }
 
+export const AGORA_ENTABLATURE_INWARD_EXT = 0.52;
+
 export const AGORA_BRAZIER_POSITIONS: Array<[number, number, number]> = [
   // North Portal pair — seated cleanly on North Stoa stylobate (y = baseY + 0.30), 1.3 m south of back wall
   [14.8, AGORA_METRICS.baseY + 0.30, -78.5],
@@ -108,6 +110,17 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
   const sStoaD = m.outerMaxZ - 0.1 - m.courtMaxZ; // 12.90 m
   const wStoaCX = m.outerMinX + m.westStoaDepth / 2; // -16.625 m
   const eStoaCX = m.courtMaxX + m.eastStoaDepth / 2; // +52.70 m
+  // Extend all 4 entablatures, soffits & roofs inward so every 0.88 m abacus (±0.44 m) is 100% covered (+0.08 m overhang)
+  const entExt = AGORA_ENTABLATURE_INWARD_EXT;
+  const nEntD = m.northStoaDepth + entExt;
+  const nEntCZ = nStoaCZ + entExt * 0.5;
+  const sEntD = sStoaD + entExt;
+  const sEntCZ = sStoaCZ - entExt * 0.5;
+  const wEntD = m.westStoaDepth + entExt;
+  const wEntCX = wStoaCX + entExt * 0.5;
+  const eEntD = m.eastStoaDepth + entExt;
+  const eEntCX = eStoaCX - entExt * 0.5;
+  const ewEntLen = ewCourtLen - entExt * 2; // butts cleanly against extended N/S wings (zero overlap!)
 
   const atticGeo = useMemo(() => createAtticBaseGeometry(), []);
   const shaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.26), []);
@@ -125,20 +138,20 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
   );
   const benchGeo = useMemo(() => createBeveledBoxGeometry(0.72, 0.56, 3.6, 0.04), []);
   const dentilGeo = useMemo(() => createBeveledBoxGeometry(0.38, 0.22, 0.26, 0.02, 1), []);
-  const beamNSGeo = useMemo(() => createBeveledBoxGeometry(0.26, 0.22, m.northStoaDepth - 0.8, 0.032, 2), [m.northStoaDepth]);
-  const beamEWGeo = useMemo(() => createBeveledBoxGeometry(m.westStoaDepth - 0.8, 0.22, 0.26, 0.032, 2), [m.westStoaDepth]);
+  const beamNSGeo = useMemo(() => createBeveledBoxGeometry(0.26, 0.22, nEntD - 0.8, 0.032, 2), [nEntD]);
+  const beamEWGeo = useMemo(() => createBeveledBoxGeometry(wEntD - 0.8, 0.22, 0.26, 0.032, 2), [wEntD]);
   const purlinNSGeo = useMemo(() => createBeveledBoxGeometry(nsTotalW - 1.4, 0.14, 0.22, 0.024, 2), [nsTotalW]);
-  const purlinEWGeo = useMemo(() => createBeveledBoxGeometry(0.22, 0.14, ewCourtLen - 0.6, 0.024, 2), [ewCourtLen]);
+  const purlinEWGeo = useMemo(() => createBeveledBoxGeometry(0.22, 0.14, ewEntLen - 0.6, 0.024, 2), [ewEntLen]);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
   const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
   const statueGeo = useMemo(() => createClassicalStatueGeometry(), []);
-  const stoaPedNGeo = useMemo(() => createPedimentTriangleGeometry(m.northStoaDepth + 0.6, 2.0, 0.5), [m.northStoaDepth]);
-  const stoaPedSGeo = useMemo(() => createPedimentTriangleGeometry(sStoaD, 1.9, 0.5), [sStoaD]);
+  const stoaPedNGeo = useMemo(() => createPedimentTriangleGeometry(nEntD + 0.6, 2.0, 0.5), [nEntD]);
+  const stoaPedSGeo = useMemo(() => createPedimentTriangleGeometry(sEntD, 1.9, 0.5), [sEntD]);
   const tripPedGeo = useMemo(() => createPedimentTriangleGeometry(m.tripartiteW + 0.5, 2.1, 0.5), [m.tripartiteW]);
-  const gableNRoofGeo = useMemo(() => createPitchedGableRoofGeometry(nsTotalW + 0.8, m.northStoaDepth + 0.8, 2.0, 0.35), [nsTotalW, m.northStoaDepth]);
-  const gableSRoofGeo = useMemo(() => createPitchedGableRoofGeometry(nsTotalW + 0.8, sStoaD + 0.1, 1.9, 0.32), [nsTotalW, sStoaD]);
-  const shedERoofGeo = useMemo(() => createShedRoofGeometry(ewCourtLen - 0.1, m.eastStoaDepth + 0.6, 1.35, 0.12), [ewCourtLen, m.eastStoaDepth]);
-  const shedWRoofGeo = useMemo(() => createShedRoofGeometry(ewCourtLen - 0.1, m.westStoaDepth + 0.6, 1.35, 0.12), [ewCourtLen, m.westStoaDepth]);
+  const gableNRoofGeo = useMemo(() => createPitchedGableRoofGeometry(nsTotalW + 0.8, nEntD + 0.8, 2.0, 0.35), [nsTotalW, nEntD]);
+  const gableSRoofGeo = useMemo(() => createPitchedGableRoofGeometry(nsTotalW + 0.8, sEntD + 0.1, 1.9, 0.32), [nsTotalW, sEntD]);
+  const shedERoofGeo = useMemo(() => createShedRoofGeometry(ewEntLen - 0.1, eEntD + 0.6, 1.35, 0.12), [ewEntLen, eEntD]);
+  const shedWRoofGeo = useMemo(() => createShedRoofGeometry(ewEntLen - 0.1, wEntD + 0.6, 1.35, 0.12), [ewEntLen, wEntD]);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
   const propPedGeo = useMemo(() => createPedimentTriangleGeometry(12.2, 1.9, 0.6), []);
   const propRoofGeo = useMemo(() => createPitchedGableRoofGeometry(12.4, 4.6, 2.0, 0.35), []);
@@ -262,39 +275,39 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
   // Batch cedar tie-beams & purlins into 4 exact-dimensioned beveled InstancedMeshes (unstretched bevels!)
   const beamNSSpecs = useMemo(() => {
     const out: Array<[number, number, number, number]> = [];
-    const sScaleZ = (sStoaD - 0.8) / (m.northStoaDepth - 0.8);
+    const sScaleZ = (sEntD - 0.8) / (nEntD - 0.8);
     for (const rx of raftersNS) {
-      out.push([rx, baseY + 4.265, nStoaCZ, 1]);
-      out.push([rx, baseY + 4.265, sStoaCZ, sScaleZ]);
+      out.push([rx, baseY + 4.265, nEntCZ, 1]);
+      out.push([rx, baseY + 4.265, sEntCZ, sScaleZ]);
     }
     return out;
-  }, [raftersNS, baseY, nStoaCZ, sStoaCZ, m.northStoaDepth, sStoaD]);
+  }, [raftersNS, baseY, nEntCZ, sEntCZ, nEntD, sEntD]);
 
   const beamEWSpecs = useMemo(() => {
     const out: Array<[number, number, number, number]> = [];
-    const eScaleX = (m.eastStoaDepth - 0.8) / (m.westStoaDepth - 0.8);
+    const eScaleX = (eEntD - 0.8) / (wEntD - 0.8);
     for (const rz of raftersEW) {
-      out.push([wStoaCX, baseY + 4.265, rz, 1]);
-      out.push([eStoaCX, baseY + 4.265, rz, eScaleX]);
+      out.push([wEntCX, baseY + 4.265, rz, 1]);
+      out.push([eEntCX, baseY + 4.265, rz, eScaleX]);
     }
     return out;
-  }, [raftersEW, baseY, wStoaCX, eStoaCX, m.westStoaDepth, m.eastStoaDepth]);
+  }, [raftersEW, baseY, wEntCX, eEntCX, wEntD, eEntD]);
 
   const purlinNSSpecs = useMemo(() => {
     const out: Array<[number, number, number]> = [];
     for (const pzOff of [-3.4, 0, 3.4]) {
-      out.push([nsCenterX, baseY + 4.445, nStoaCZ + pzOff]);
-      out.push([nsCenterX, baseY + 4.445, sStoaCZ + pzOff]);
+      out.push([nsCenterX, baseY + 4.445, nEntCZ + pzOff]);
+      out.push([nsCenterX, baseY + 4.445, sEntCZ + pzOff]);
     }
     return out;
-  }, [baseY, nStoaCZ, sStoaCZ, nsCenterX]);
+  }, [baseY, nEntCZ, sEntCZ, nsCenterX]);
 
   const purlinEWSpecs = useMemo(
     () => [
-      [wStoaCX, baseY + 4.445, m.centerZ] as [number, number, number],
-      [eStoaCX, baseY + 4.445, m.centerZ] as [number, number, number],
+      [wEntCX, baseY + 4.445, m.centerZ] as [number, number, number],
+      [eEntCX, baseY + 4.445, m.centerZ] as [number, number, number],
     ],
-    [baseY, wStoaCX, eStoaCX, m.centerZ]
+    [baseY, wEntCX, eEntCX, m.centerZ]
   );
 
   const beamNSRef = useInstanced(beamNSSpecs.length, (d, i) => {
@@ -322,19 +335,19 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
     d.scale.set(1, 1, 1);
   });
 
-  // Classical marble dentil blocks running continuously underneath all 4 stoa cornices (1 draw call!)
+  // Classical marble dentil blocks running continuously underneath all 4 extended stoa cornices (1 draw call!)
   const dentilSpecs = useMemo(() => {
     const out: Array<[number, number, number, number]> = [];
-    for (let x = m.courtMinX + 0.6; x <= m.courtMaxX - 0.6; x += 0.92) {
-      out.push([x, baseY + 5.71, m.courtMinZ - 0.05, 0]);
-      out.push([x, baseY + 5.71, m.courtMaxZ + 0.05, 0]);
+    for (let x = m.courtMinX + 1.1; x <= m.courtMaxX - 1.1; x += 0.92) {
+      out.push([x, baseY + 5.71, m.courtMinZ + entExt - 0.05, 0]);
+      out.push([x, baseY + 5.71, m.courtMaxZ - entExt + 0.05, 0]);
     }
-    for (let z = m.courtMinZ + 0.8; z <= m.courtMaxZ - 0.8; z += 0.92) {
-      out.push([m.courtMinX - 0.05, baseY + 5.71, z, Math.PI / 2]);
-      out.push([m.courtMaxX + 0.05, baseY + 5.71, z, Math.PI / 2]);
+    for (let z = m.courtMinZ + 1.3; z <= m.courtMaxZ - 1.3; z += 0.92) {
+      out.push([m.courtMinX + entExt - 0.05, baseY + 5.71, z, Math.PI / 2]);
+      out.push([m.courtMaxX - entExt + 0.05, baseY + 5.71, z, Math.PI / 2]);
     }
     return out;
-  }, [m.courtMinX, m.courtMaxX, m.courtMinZ, m.courtMaxZ, baseY]);
+  }, [m.courtMinX, m.courtMaxX, m.courtMinZ, m.courtMaxZ, baseY, entExt]);
 
   const dentilRef = useInstanced(dentilSpecs.length, (d, i) => {
     const [dx, dy, dz, ry] = dentilSpecs[i];
@@ -518,12 +531,12 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
             </group>
           ))}
 
-          {/* Three-fascia white Milas stepped architrave, frieze & cornice reaching AG-02 ≈ 6.17 m (non-overlapping corners!) */}
+          {/* Three-fascia white Milas stepped architrave, frieze & cornice reaching AG-02 ≈ 6.17 m (covering 100% of abaci, non-overlapping corners!) */}
           {[
-            { pos: [nsCenterX, nStoaCZ] as [number, number], arch: [nsTotalW + 0.2, m.northStoaDepth + 0.2] as [number, number], frie: [nsTotalW + 0.38, m.northStoaDepth + 0.38] as [number, number], corn: [nsTotalW + 0.88, m.northStoaDepth + 0.88] as [number, number] },
-            { pos: [nsCenterX, sStoaCZ] as [number, number], arch: [nsTotalW + 0.2, sStoaD] as [number, number], frie: [nsTotalW + 0.38, sStoaD + 0.08] as [number, number], corn: [nsTotalW + 0.88, sStoaD + 0.16] as [number, number] },
-            { pos: [wStoaCX, m.centerZ] as [number, number], arch: [m.westStoaDepth + 0.2, ewCourtLen - 0.26] as [number, number], frie: [m.westStoaDepth + 0.38, ewCourtLen - 0.44] as [number, number], corn: [m.westStoaDepth + 0.88, ewCourtLen - 0.94] as [number, number] },
-            { pos: [eStoaCX, m.centerZ] as [number, number], arch: [m.eastStoaDepth + 0.2, ewCourtLen - 0.26] as [number, number], frie: [m.eastStoaDepth + 0.38, ewCourtLen - 0.44] as [number, number], corn: [m.eastStoaDepth + 0.88, ewCourtLen - 0.94] as [number, number] },
+            { pos: [nsCenterX, nEntCZ] as [number, number], arch: [nsTotalW + 0.2, nEntD + 0.14] as [number, number], frie: [nsTotalW + 0.38, nEntD + 0.34] as [number, number], corn: [nsTotalW + 0.88, nEntD + 0.84] as [number, number] },
+            { pos: [nsCenterX, sEntCZ - 0.08] as [number, number], arch: [nsTotalW + 0.2, sEntD + 0.14] as [number, number], frie: [nsTotalW + 0.38, sEntD + 0.22] as [number, number], corn: [nsTotalW + 0.88, sEntD + 0.30] as [number, number] },
+            { pos: [wEntCX, m.centerZ] as [number, number], arch: [wEntD + 0.14, ewEntLen - 0.18] as [number, number], frie: [wEntD + 0.34, ewEntLen - 0.38] as [number, number], corn: [wEntD + 0.84, ewEntLen - 0.88] as [number, number] },
+            { pos: [eEntCX, m.centerZ] as [number, number], arch: [eEntD + 0.14, ewEntLen - 0.18] as [number, number], frie: [eEntD + 0.34, ewEntLen - 0.38] as [number, number], corn: [eEntD + 0.84, ewEntLen - 0.88] as [number, number] },
           ].map((wing, idx) => (
             <group key={`wing-${idx}`}>
               <mesh position={[wing.pos[0], baseY + 4.70, wing.pos[1]]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
@@ -545,28 +558,28 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
           ))}
 
           {/* Coffered Mediterranean cedar ceiling soffit deck strictly below architrave (y ∈ [4.515, 4.595]) */}
-          <mesh position={[nsCenterX, baseY + 4.555, nStoaCZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
-            <BeveledBox args={[nsTotalW - 1.2, 0.08, m.northStoaDepth - 0.8]} bevel={0.016} />
+          <mesh position={[nsCenterX, baseY + 4.555, nEntCZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
+            <BeveledBox args={[nsTotalW - 1.2, 0.08, nEntD - 0.8]} bevel={0.016} />
           </mesh>
-          <mesh position={[nsCenterX, baseY + 4.555, sStoaCZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
-            <BeveledBox args={[nsTotalW - 1.2, 0.08, sStoaD - 0.8]} bevel={0.016} />
+          <mesh position={[nsCenterX, baseY + 4.555, sEntCZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
+            <BeveledBox args={[nsTotalW - 1.2, 0.08, sEntD - 0.8]} bevel={0.016} />
           </mesh>
-          <mesh position={[wStoaCX, baseY + 4.555, m.centerZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
-            <BeveledBox args={[m.westStoaDepth - 0.8, 0.08, ewCourtLen - 0.4]} bevel={0.016} />
+          <mesh position={[wEntCX, baseY + 4.555, m.centerZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
+            <BeveledBox args={[wEntD - 0.8, 0.08, ewEntLen - 0.4]} bevel={0.016} />
           </mesh>
-          <mesh position={[eStoaCX, baseY + 4.555, m.centerZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
-            <BeveledBox args={[m.eastStoaDepth - 0.8, 0.08, ewCourtLen - 0.4]} bevel={0.016} />
+          <mesh position={[eEntCX, baseY + 4.555, m.centerZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
+            <BeveledBox args={[eEntD - 0.8, 0.08, ewEntLen - 0.4]} bevel={0.016} />
           </mesh>
 
-      {/* Double-pitched gable roofs on double-aisled N/S stoas + triangular pedimented gable ends! */}
-          <mesh position={[nsCenterX, baseY + 6.17, nStoaCZ]} geometry={gableNRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[nsCenterX, baseY + 6.17, sStoaCZ]} geometry={gableSRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[m.outerMinX, baseY + 6.17, nStoaCZ]} rotation={[0, Math.PI / 2, 0]} geometry={stoaPedNGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-          <mesh position={[m.outerMaxX, baseY + 6.17, nStoaCZ]} rotation={[0, Math.PI / 2, 0]} geometry={stoaPedNGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-          <mesh position={[m.outerMinX, baseY + 6.17, sStoaCZ]} rotation={[0, Math.PI / 2, 0]} geometry={stoaPedSGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-          <mesh position={[m.outerMaxX, baseY + 6.17, sStoaCZ]} rotation={[0, Math.PI / 2, 0]} geometry={stoaPedSGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-          <mesh position={[wStoaCX, baseY + 6.17, m.centerZ]} rotation={[0, Math.PI / 2, 0]} geometry={shedWRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[eStoaCX, baseY + 6.17, m.centerZ]} rotation={[0, -Math.PI / 2, 0]} geometry={shedERoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          {/* Double-pitched gable roofs on double-aisled N/S stoas + triangular pedimented gable ends! */}
+          <mesh position={[nsCenterX, baseY + 6.17, nEntCZ]} geometry={gableNRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[nsCenterX, baseY + 6.17, sEntCZ - 0.08]} geometry={gableSRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[m.outerMinX, baseY + 6.17, nEntCZ]} rotation={[0, Math.PI / 2, 0]} geometry={stoaPedNGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          <mesh position={[m.outerMaxX, baseY + 6.17, nEntCZ]} rotation={[0, Math.PI / 2, 0]} geometry={stoaPedNGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          <mesh position={[m.outerMinX, baseY + 6.17, sEntCZ - 0.08]} rotation={[0, Math.PI / 2, 0]} geometry={stoaPedSGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          <mesh position={[m.outerMaxX, baseY + 6.17, sEntCZ - 0.08]} rotation={[0, Math.PI / 2, 0]} geometry={stoaPedSGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          <mesh position={[wEntCX, baseY + 6.17, m.centerZ]} rotation={[0, Math.PI / 2, 0]} geometry={shedWRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[eEntCX, baseY + 6.17, m.centerZ]} rotation={[0, -Math.PI / 2, 0]} geometry={shedERoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
 
           {/* Instanced carved classical marble dentil frieze running under all 4 courtyard cornices */}
           <instancedMesh ref={dentilRef} args={[dentilGeo, undefined, dentilSpecs.length]} material={mat(kit.limestoneTrim, 'C')} />

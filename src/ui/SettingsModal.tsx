@@ -23,6 +23,11 @@ export function SettingsModal() {
   const resetProceduralRules = useIasosStore((s) => s.resetProceduralRules);
   const updateTextureParams = useIasosStore((s) => s.updateTextureParams);
   const resetTextureParams = useIasosStore((s) => s.resetTextureParams);
+  const geoParams = useIasosStore((s) => s.geoParams);
+  const procGeometry = useIasosStore((s) => s.procGeometry);
+  const updateGeoParams = useIasosStore((s) => s.updateGeoParams);
+  const resetGeoParams = useIasosStore((s) => s.resetGeoParams);
+  const setProcGeometry = useIasosStore((s) => s.setProcGeometry);
   const setQualityPreset = useIasosStore((s) => s.setQualityPreset);
   const setLightingPreset = useIasosStore((s) => s.setLightingPreset);
   const setShorelineMode = useIasosStore((s) => s.setShorelineMode);
@@ -275,11 +280,53 @@ export function SettingsModal() {
                   onChange={(e) => updateTextureParams({ variation: Number(e.target.value) })}
                 />
               </label>
+              <label className="setting-check">
+                <input
+                  type="checkbox"
+                  checked={procGeometry}
+                  onChange={(e) => setProcGeometry(e.target.checked)}
+                />
+                Hierarchical procedural houses, walls &amp; rock (off = legacy simple geometry)
+              </label>
+              <label className="setting-row">
+                <span>Masonry Irregularity ({Math.round(geoParams.irregularity * 100)}%)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  value={geoParams.irregularity}
+                  onChange={(e) => updateGeoParams({ irregularity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Geometry Detail Density ({geoParams.detail.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0.6}
+                  max={1.6}
+                  step={0.05}
+                  value={geoParams.detail}
+                  onChange={(e) => updateGeoParams({ detail: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Detail LOD Distance ({geoParams.lodScale.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2}
+                  step={0.05}
+                  value={geoParams.lodScale}
+                  onChange={(e) => updateGeoParams({ lodScale: Number(e.target.value) })}
+                />
+              </label>
               <button
                 className="shot-btn"
                 onClick={() => {
                   resetProceduralRules();
                   resetTextureParams();
+                  resetGeoParams();
                 }}
               >
                 Reset Procedural Defaults

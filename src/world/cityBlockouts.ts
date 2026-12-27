@@ -268,6 +268,10 @@ function generateEasternTerraceHouses(
   const sc = rules.houseScale;
   const stepX = rules.houseSpacingM;
   const stepZ = rules.houseSpacingM * 1.04;
+  const cx = (zone.minX + zone.maxX) * 0.5;
+  const cz = (zone.minZ + zone.maxZ) * 0.5;
+  const rx = (zone.maxX - zone.minX) * 0.5;
+  const rz = (zone.maxZ - zone.minZ) * 0.5;
   for (let x = zone.minX + 5; x <= zone.maxX - 5; x += stepX) {
     const rowShift = ((Math.round((x - zone.minX) / stepX) % 2) * 2.2 - 1.1) * Math.min(1, v);
     for (let z = zone.minZ + 5; z <= zone.maxZ - 5; z += stepZ) {
@@ -276,6 +280,8 @@ function generateEasternTerraceHouses(
       const sizeZ = (6.4 + (rand() - 0.5) * 2.4 * v) * sc;
       const px = x + (rand() - 0.5) * 1.8 * v;
       const pz = z + rowShift + (rand() - 0.5) * 1.6 * v;
+      // Soften rigid rectangular edge with organic elliptical contour boundary
+      if (Math.hypot((px - cx) / rx, (pz - cz) / rz) > 0.96 + (rand() - 0.5) * 0.24) continue;
       if (!canPlaceHouse(px, pz, sizeX / 2, sizeZ / 2, zone)) continue;
       const gx = sampleTerrainHeight(px + 2, pz) - sampleTerrainHeight(px - 2, pz);
       const gz = sampleTerrainHeight(px, pz + 2) - sampleTerrainHeight(px, pz - 2);

@@ -89,6 +89,12 @@ export interface MaterialKit {
   foliageTrunk: THREE.MeshStandardMaterial;
   grassTuft: THREE.MeshStandardMaterial;
   boulderRock: THREE.MeshStandardMaterial;
+  /** Vertex-coloured materials for the procedural house / wall / rock generators (per-block tone lives in geometry). */
+  masonryLimestone: THREE.MeshStandardMaterial;
+  housePlaster: THREE.MeshStandardMaterial;
+  houseTimber: THREE.MeshStandardMaterial;
+  houseRoof: THREE.MeshStandardMaterial;
+  fracturedRock: THREE.MeshStandardMaterial;
   romanGlass: THREE.MeshPhysicalMaterial;
   romanGlassTransmissive: THREE.MeshPhysicalMaterial;
   bronzeGrille: THREE.MeshStandardMaterial;
@@ -1984,6 +1990,42 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
     }), {
       key: 'boulder-triplanar-v5',
       triplanarRock: true,
+    })),
+    masonryLimestone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#d6caaf', vertexColors: true,
+      roughness: 0.94, metalness: 0.0, envMapIntensity: 0.38,
+    }), {
+      key: 'masonry-limestone-vc-v1',
+      worldBox: { tileMeters: 1.6, normalMap: plaster.normalMap, normalStrength: 0.85, patinaStrength: 0.16, minRoughness: 0.84 },
+      bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.12 },
+    })),
+    housePlaster: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#eadfc8', vertexColors: true,
+      roughness: 0.95, metalness: 0.0, envMapIntensity: 0.44,
+    }), {
+      key: 'house-plaster-vc-v1',
+      worldBox: { tileMeters: 2.4, normalMap: plaster.normalMap, normalStrength: 0.9, patinaStrength: 0.14, minRoughness: 0.86 },
+    })),
+    houseTimber: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: timber.map, roughnessMap: timber.roughnessMap, color: '#ffffff', vertexColors: true,
+      roughness: 0.82, metalness: 0.0, envMapIntensity: 0.4,
+    }), {
+      key: 'house-timber-vc-v1',
+      worldBox: { tileMeters: 2.6, normalMap: timber.normalMap, normalStrength: 0.8, patinaStrength: 0.2, minRoughness: 0.74 },
+    })),
+    houseRoof: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#b4572f', vertexColors: true,
+      roughness: 0.9, metalness: 0.0, envMapIntensity: 0.46,
+    }), {
+      key: 'house-roof-vc-v1',
+      worldBox: { tileMeters: 1.2, normalMap: plaster.normalMap, normalStrength: 0.7, patinaStrength: 0.1, minRoughness: 0.82 },
+    })),
+    fracturedRock: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#d2c6ad', vertexColors: true,
+      roughness: 0.95, metalness: 0.0, envMapIntensity: 0.4,
+    }), {
+      key: 'fractured-rock-vc-v1',
+      worldBox: { tileMeters: 1.4, normalMap: plaster.normalMap, normalStrength: 1.0, patinaStrength: 0.2, minRoughness: 0.86 },
     })),
     // Fast Fresnel clearcoat glass (ZERO extra full-scene render pass on Low/Balanced!)
     romanGlass: trackMat(new THREE.MeshPhysicalMaterial({

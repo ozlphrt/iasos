@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import nearDemJson from '../../data/site/terrain-near.json';
 import {
   sampleRawDemHeight,
+  sampleTerrainHeight,
   SEA_LEVEL_Y,
   TERRAIN_MAX_X,
   TERRAIN_MAX_Z,
@@ -17,18 +17,6 @@ interface AegeanSeaProps {
   lightingPreset: LightingPreset;
   shorelineMode: ShorelineMode;
 }
-
-interface DemRaw {
-  cols: number;
-  rows: number;
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-  heights: number[];
-}
-
-const DEM = nearDemJson as DemRaw;
 
 const VERT = /* glsl */ `
   varying vec3 vWorldPos;
@@ -117,8 +105,7 @@ const FRAG = /* glsl */ `
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
       return 12.0;
     }
-    float enc = texture2D(uDemTex, uv).r;
-    float terrH = enc * 68.0 - 8.0; // inverse of [-8, 60] encoding
+    float terrH = texture2D(uDemTex, uv).r; // exact HalfFloat elevation matching 320x380 mesh
     return uSeaY - terrH;
   }
 
@@ -175,15 +162,16 @@ const FRAG = /* glsl */ `
     float spec = (pow(ndh, 360.0) * 0.90 + pow(ndh, 42.0) * 0.12) * distFade;
     col += uSunColor * spec;
 
-    // Subtle organic fBM-broken coastal sea-lap advected by flow map (NO thick cartoon white outline!)
-    float waveLap = sin(vWorldPos.x * 0.19 - vWorldPos.z * 0.17 + uTime * 1.8) * 0.07;
+    // Organic two-scale fBM-broken coastal sea-lap hugging rocky coves all 360° around the peninsula
+    float waveLap = sin(vWorldPos.x * 0.19 - vWorldPos.z * 0.17 + uTime * 1.8) * 0.06;
     float surfNoise0 = wFbm(p0 * 0.34);
     float surfNoise1 = wFbm(p1 * 0.34);
-    float surfNoise = mix(surfNoise0, surfNoise1, fBlend);
-    float surfBreak = smoothstep(0.42, 0.78, surfNoise);
-    float foamBand = (1.0 - smoothstep(0.02, 0.34, depth + waveLap)) * smoothstep(-0.02, 0.08, depth);
+    float surfNoiseMacro = wFbm(vWorldPos.xz * 0.08 + vec2(3.7, -1.9));
+    float surfNoise = mix(surfNoise0, surfNoise1, fBlend) * 0.72 + surfNoiseMacro * 0.28;
+    float surfBreak = smoothstep(0.38, 0.76, surfNoise);
+    float foamBand = (1.0 - smoothstep(0.02, 0.42, depth + waveLap)) * smoothstep(-0.04, 0.06, depth);
     float foam = foamBand * surfBreak;
-    col = mix(col, vec3(0.90, 0.94, 0.96), foam * 0.42);
+    col = mix(col, vec3(0.90, 0.94, 0.96), foam * 0.48);
 
     // Distance atmospheric horizon blend
     float fogFactor = smoothstep(420.0, 2600.0, dist);
@@ -200,18 +188,26 @@ const FRAG = /* glsl */ `
 export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: AegeanSeaProps) {
   const matRef = useRef<THREE.ShaderMaterial>(null);
 
-  // Bake real Copernicus GLO-30 near grid into a linear DataTexture for depth & foam!
+  // Bake exact 320x380 HalfFloat terrain heights matching the rendered peninsula mesh (zero 8-bit quantization!)
   const demTexture = useMemo(() => {
-    const data = new Uint8Array(DEM.cols * DEM.rows * 4);
-    for (let i = 0; i < DEM.cols * DEM.rows; i++) {
-      const h = DEM.heights[i];
-      const enc = Math.max(0, Math.min(255, Math.round(((h + 8.0) / 68.0) * 255)));
-      data[i * 4] = enc;
-      data[i * 4 + 1] = enc;
-      data[i * 4 + 2] = enc;
-      data[i * 4 + 3] = 255;
+    const cols = 320;
+    const rows = 380;
+    const data = new Uint16Array(cols * rows * 4);
+    const spanX = TERRAIN_MAX_X - TERRAIN_MIN_X;
+    const spanZ = TERRAIN_MAX_Z - TERRAIN_MIN_Z;
+    for (let r = 0; r < rows; r++) {
+      const z = TERRAIN_MIN_Z + (r / (rows - 1)) * spanZ;
+      for (let c = 0; c < cols; c++) {
+        const x = TERRAIN_MIN_X + (c / (cols - 1)) * spanX;
+        const hf = THREE.DataUtils.toHalfFloat(sampleTerrainHeight(x, z));
+        const idx = (r * cols + c) * 4;
+        data[idx] = hf;
+        data[idx + 1] = hf;
+        data[idx + 2] = hf;
+        data[idx + 3] = THREE.DataUtils.toHalfFloat(1.0);
+      }
     }
-    const tex = new THREE.DataTexture(data, DEM.cols, DEM.rows, THREE.RGBAFormat);
+    const tex = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat, THREE.HalfFloatType);
     tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearFilter;
     tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -221,17 +217,29 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
     return tex;
   }, []);
 
-  // #23 Bake 2D coastal flow map from DEM heightfield tangent vectors bending around Iasos peninsula
+  // #23 Bake 160x190 2D coastal flow map from exact sampleTerrainHeight gradient around all coves
   const flowTexture = useMemo(() => {
-    const data = new Uint8Array(DEM.cols * DEM.rows * 4);
-    for (let r = 0; r < DEM.rows; r++) {
-      for (let c = 0; c < DEM.cols; c++) {
+    const cols = 160;
+    const rows = 190;
+    const spanX = TERRAIN_MAX_X - TERRAIN_MIN_X;
+    const spanZ = TERRAIN_MAX_Z - TERRAIN_MIN_Z;
+    const heights = new Float32Array(cols * rows);
+    for (let r = 0; r < rows; r++) {
+      const z = TERRAIN_MIN_Z + (r / (rows - 1)) * spanZ;
+      for (let c = 0; c < cols; c++) {
+        const x = TERRAIN_MIN_X + (c / (cols - 1)) * spanX;
+        heights[r * cols + c] = sampleTerrainHeight(x, z);
+      }
+    }
+    const data = new Uint8Array(cols * rows * 4);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
         const cL = Math.max(0, c - 1);
-        const cR = Math.min(DEM.cols - 1, c + 1);
+        const cR = Math.min(cols - 1, c + 1);
         const rU = Math.max(0, r - 1);
-        const rD = Math.min(DEM.rows - 1, r + 1);
-        const gx = DEM.heights[r * DEM.cols + cR] - DEM.heights[r * DEM.cols + cL];
-        const gz = DEM.heights[rD * DEM.cols + c] - DEM.heights[rU * DEM.cols + c];
+        const rD = Math.min(rows - 1, r + 1);
+        const gx = heights[r * cols + cR] - heights[r * cols + cL];
+        const gz = heights[rD * cols + c] - heights[rU * cols + c];
         // Tangent vector perpendicular to coastal slope gradient + gentle NW Aegean drift
         let fx = -gz + 0.14;
         let fz = gx + 0.10;
@@ -240,16 +248,16 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
           fx /= mag;
           fz /= mag;
         }
-        const h = DEM.heights[r * DEM.cols + c];
+        const h = heights[r * cols + c];
         const shoreSpeed = Math.max(0.15, Math.min(1.0, 1.0 - Math.abs(h + 1.0) / 10.0));
-        const idx = (r * DEM.cols + c) * 4;
+        const idx = (r * cols + c) * 4;
         data[idx] = Math.max(0, Math.min(255, Math.round((fx * 0.5 + 0.5) * 255)));
         data[idx + 1] = Math.max(0, Math.min(255, Math.round((fz * 0.5 + 0.5) * 255)));
         data[idx + 2] = Math.round(shoreSpeed * 255);
         data[idx + 3] = 255;
       }
     }
-    const tex = new THREE.DataTexture(data, DEM.cols, DEM.rows, THREE.RGBAFormat);
+    const tex = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat);
     tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearFilter;
     tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -273,7 +281,7 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
       uSeaY: { value: seaY },
       uDemTex: { value: demTexture },
       uFlowTex: { value: flowTexture },
-      uDemBounds: { value: new THREE.Vector4(DEM.minX, DEM.maxX, DEM.minZ, DEM.maxZ) },
+      uDemBounds: { value: new THREE.Vector4(TERRAIN_MIN_X, TERRAIN_MAX_X, TERRAIN_MIN_Z, TERRAIN_MAX_Z) },
       uSunDir: { value: new THREE.Vector3(140, 145, -90).normalize() },
       uSunColor: { value: new THREE.Color('#fff5dc') },
       uDeepColor: { value: new THREE.Color('#09344e') },

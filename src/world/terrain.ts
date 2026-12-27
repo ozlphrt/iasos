@@ -108,7 +108,7 @@ export function sampleTerrainHeight(x: number, z: number): number {
   let h = sampleRawDemHeight(x, z);
   const cl = worldToCivicLocal(x, z);
 
-  // Non-periodic hash fBM cliff displacement ONLY outside architectural pads (zero waffle patterns!)
+  // Non-periodic hash fBM cliff & rocky shoreline micro-relief ONLY outside architectural & quay pads
   const outsidePads =
     smoothstep(56, 74, Math.hypot(cl.x - 18, cl.z + 18)) *
     smoothstep(24, 38, Math.hypot(cl.x - 27, cl.z - 64)) *
@@ -123,6 +123,18 @@ export function sampleTerrainHeight(x: number, z: number): number {
     const cliffMask = smoothstep(0.18, 0.44, rawSlope);
     if (cliffMask > 0.01) {
       h += terrainFbm(x, z) * 0.7 * cliffMask * outsidePads;
+    }
+  }
+  if (h > -2.0 && h < 5.2 && outsidePads > 0.01) {
+    const inWestQuay = x >= -92 && x <= -32 && z >= 62 && z <= 160;
+    const inEastQuay = x >= 340 && x <= 410 && z >= -15 && z <= 70;
+    const inHarbourMoles = z > 580 && x > -165 && x < 105;
+    if (!inWestQuay && !inEastQuay && !inHarbourMoles) {
+      const coastBand = smoothstep(-2.0, -0.3, h) * (1 - smoothstep(2.2, 5.2, h));
+      const coastNoise =
+        noise2Terrain(x * 0.075, z * 0.075) * 0.6 +
+        noise2Terrain(x * 0.18 + 11.7, z * 0.18 - 6.3) * 0.4;
+      h += coastNoise * 0.72 * coastBand * outsidePads;
     }
   }
 
@@ -300,8 +312,8 @@ function colorForElevation(y: number, x: number, z: number, target: THREE.Color)
 }
 
 export function buildPeninsulaTerrainGeometry(
-  segX = 210,
-  segZ = 255
+  segX = 320,
+  segZ = 380
 ): THREE.BufferGeometry {
   const width = TERRAIN_MAX_X - TERRAIN_MIN_X;
   const depth = TERRAIN_MAX_Z - TERRAIN_MIN_Z;
@@ -338,27 +350,39 @@ export function buildDistantTerrainGeometry(): THREE.BufferGeometry {
 
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
+  const isInner = new Uint8Array(pos.count);
   const c = new THREE.Color();
+
+  const sampleNearBorderClamped = (x: number, z: number) => {
+    const cx = Math.max(NEAR_GRID.minX, Math.min(NEAR_GRID.maxX, x));
+    const cz = Math.max(NEAR_GRID.minZ, Math.min(NEAR_GRID.maxZ, z));
+    return sampleTerrainHeight(cx, cz);
+  };
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
     let y = bilinearSample(DISTANT_GRID, x, z);
 
-    const insideNear =
-      x > NEAR_GRID.minX + 18 &&
-      x < NEAR_GRID.maxX - 18 &&
-      z > NEAR_GRID.minZ + 18 &&
-      z < NEAR_GRID.maxZ - 18;
-    if (insideNear) {
-      y -= 14;
-    } else if (
-      x > NEAR_GRID.minX - 60 &&
-      x < NEAR_GRID.maxX + 60 &&
-      z > NEAR_GRID.minZ - 60 &&
-      z < NEAR_GRID.maxZ + 60
-    ) {
-      y -= 1.2;
+    const insideNearExtended =
+      x >= NEAR_GRID.minX - 2 &&
+      x <= NEAR_GRID.maxX + 2 &&
+      z >= NEAR_GRID.minZ - 2 &&
+      z <= NEAR_GRID.maxZ + 2;
+
+    if (insideNearExtended) {
+      isInner[i] = 1;
+      // Drop far below both the near mesh & sea level so seam-bridging edges never poke through
+      y = Math.min(sampleNearBorderClamped(x, z) - 20.0, -24.0);
+    } else {
+      const dxOut = Math.max(NEAR_GRID.minX - x, 0, x - NEAR_GRID.maxX);
+      const dzOut = Math.max(NEAR_GRID.minZ - z, 0, z - NEAR_GRID.maxZ);
+      const dOut = Math.hypot(dxOut, dzOut);
+      if (dOut < 105) {
+        const borderCap = sampleNearBorderClamped(x, z) - 1.2;
+        const seamFade = smoothstep(0, 105, dOut);
+        y = Math.min(y, borderCap) * (1 - seamFade) + (y - 1.2 * (1 - seamFade)) * seamFade;
+      }
     }
 
     pos.setXYZ(i, x, y, z);
@@ -368,8 +392,24 @@ export function buildDistantTerrainGeometry(): THREE.BufferGeometry {
     colors[i * 3 + 2] = c.b;
   }
 
+  // Drop every triangle strictly inside the near-grid footprint so coarse background
+  // polygons never cut through the 6 m OSM coastline or Western Harbour bay.
+  const srcIdx = geo.index;
+  if (srcIdx) {
+    const filtered: number[] = [];
+    for (let i = 0; i < srcIdx.count; i += 3) {
+      const a = srcIdx.getX(i);
+      const b = srcIdx.getX(i + 1);
+      const d = srcIdx.getX(i + 2);
+      if (isInner[a] && isInner[b] && isInner[d]) continue;
+      filtered.push(a, b, d);
+    }
+    geo.setIndex(filtered);
+  }
+
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
+  geo.computeBoundingSphere();
   return geo;
 }
 

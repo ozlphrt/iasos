@@ -6,6 +6,7 @@ import { inferDistrictAt, sampleWalkFloorHeight } from '../world/terrain.ts';
 import { normalizeHeadingDeg } from '../world/coordinates.ts';
 import { DEFAULT_PROCEDURAL_RULES, normalizeProceduralRules, type ProceduralRules } from '../world/cityBlockouts.ts';
 import { DEFAULT_TEXTURE_PARAMS, type ProceduralTextureParams } from '../world/proceduralMaterials.ts';
+import { DEFAULT_GEO_PARAMS, normalizeGeoParams, type GeoParams } from '../world/geoParams.ts';
 
 export type CameraMode = 'walk' | 'overview' | 'harbour';
 export type EvidenceOverlay = 'off' | 'confidence' | 'strict';
@@ -109,6 +110,8 @@ export interface IasosState {
   settings: UserSettings;
   proceduralRules: ProceduralRules;
   textureParams: ProceduralTextureParams;
+  geoParams: GeoParams;
+  procGeometry: boolean;
   perfStats: PerfStats;
   benchmark: {
     running: boolean;
@@ -150,6 +153,9 @@ export interface IasosState {
   resetProceduralRules: () => void;
   updateTextureParams: (patch: Partial<ProceduralTextureParams>) => void;
   resetTextureParams: () => void;
+  updateGeoParams: (patch: Partial<GeoParams>) => void;
+  resetGeoParams: () => void;
+  setProcGeometry: (on: boolean) => void;
   setPerfStats: (stats: PerfStats) => void;
 }
 
@@ -185,6 +191,9 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   settings: defaultSettings,
   proceduralRules: DEFAULT_PROCEDURAL_RULES,
   textureParams: DEFAULT_TEXTURE_PARAMS,
+  geoParams: DEFAULT_GEO_PARAMS,
+  procGeometry:
+    typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('geo') !== 'legacy',
   perfStats: { fps: 60, frameMs: 16.6, drawCalls: 0, triangles: 0 },
   benchmark: { running: false, targetSec: 60, progressPct: 0, lastResult: null },
 
@@ -384,6 +393,12 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     })),
 
   resetTextureParams: () => set({ textureParams: DEFAULT_TEXTURE_PARAMS }),
+
+  updateGeoParams: (patch) => set((s) => ({ geoParams: normalizeGeoParams({ ...s.geoParams, ...patch }) })),
+
+  resetGeoParams: () => set({ geoParams: DEFAULT_GEO_PARAMS }),
+
+  setProcGeometry: (on) => set({ procGeometry: on }),
 
   setPerfStats: (stats) => set({ perfStats: stats }),
 }));

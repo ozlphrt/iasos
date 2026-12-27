@@ -135,26 +135,34 @@ export function createTrapezoidalMoleGeometry(
   topWidthZ: number,
   height: number
 ): THREE.BufferGeometry {
-  const hx = lengthX * 0.5;
   const hb = baseWidthZ * 0.5;
   const ht = topWidthZ * 0.5;
+  const b = 0.08;
   const shape = new THREE.Shape();
-  shape.moveTo(-hb, 0);
-  shape.lineTo(hb, 0);
-  shape.lineTo(ht, height);
-  shape.lineTo(-ht, height);
+  shape.moveTo(-hb + b, b);
+  shape.lineTo(hb - b, b);
+  shape.lineTo(ht - b, Math.max(b + 0.2, height - b));
+  shape.lineTo(-ht + b, Math.max(b + 0.2, height - b));
   shape.closePath();
 
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: lengthX, bevelEnabled: false });
-  geo.translate(0, 0, -hx);
+  const innerLen = Math.max(0.5, lengthX - 2 * b);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: innerLen,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
+  });
+  geo.translate(0, 0, -innerLen * 0.5);
   geo.rotateY(Math.PI / 2);
+  geo.clearGroups();
   geo.computeVertexNormals();
   return geo;
 }
 
 /**
  * True two-slope pitched gable roof extruded along X axis (centered at X=0, Y=0 base, Z=0 ridge).
- * Used for domestic terrace houses and temple/council roofs (zero flat boxes or cones!).
+ * Features chamfered eave fascias, flat ridge cap & edge bevels so no razor-sharp edges catch sky.
  */
 export function createPitchedGableRoofGeometry(
   widthX: number,
@@ -164,26 +172,38 @@ export function createPitchedGableRoofGeometry(
 ): THREE.BufferGeometry {
   const hz = depthZ / 2 + overhang;
   const wx = widthX + overhang * 2;
+  const eaveT = Math.min(0.14, Math.max(0.05, ridgeHeight * 0.12));
+  const ridgeB = Math.min(0.06, ridgeHeight * 0.06, hz * 0.04);
+  const b = Math.min(0.045, eaveT * 0.45, wx * 0.02);
+  const hzIn = Math.max(0.1, hz - b);
   const shape = new THREE.Shape();
-  shape.moveTo(-hz, 0);
-  shape.lineTo(hz, 0);
-  shape.lineTo(0, ridgeHeight);
+  shape.moveTo(-hzIn, b);
+  shape.lineTo(hzIn, b);
+  shape.lineTo(hzIn, Math.max(b + 0.01, eaveT));
+  shape.lineTo(ridgeB, Math.max(eaveT + 0.02, ridgeHeight - b));
+  shape.lineTo(-ridgeB, Math.max(eaveT + 0.02, ridgeHeight - b));
+  shape.lineTo(-hzIn, Math.max(b + 0.01, eaveT));
   shape.closePath();
 
+  const innerLen = Math.max(0.1, wx - 2 * b);
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: wx,
-    bevelEnabled: false,
+    depth: innerLen,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
   });
   // Extrude runs along +Z; rotate so ridge runs along X axis
-  geo.translate(0, 0, -wx / 2);
+  geo.translate(0, 0, -innerLen * 0.5);
   geo.rotateY(Math.PI / 2);
+  geo.clearGroups();
   geo.computeVertexNormals();
   return geo;
 }
 
 /**
  * Sloped portico shed roof pitching downward along +Z (courtyard side) from backHeight to frontHeight.
- * Extruded along X axis, centered at (0, 0, 0) in X/Z with bottom at y = 0.
+ * Extruded along X axis, centered at (0, 0, 0) in X/Z with bottom at y = 0, beveled on all edges.
  */
 export function createShedRoofGeometry(
   lengthX: number,
@@ -193,44 +213,59 @@ export function createShedRoofGeometry(
 ): THREE.BufferGeometry {
   const hz = depthZ / 2;
   const thickness = 0.24;
+  const b = Math.min(0.038, thickness * 0.16, depthZ * 0.03);
+  const hzIn = Math.max(0.1, hz - b);
   const shape = new THREE.Shape();
-  shape.moveTo(-hz, 0);
-  shape.lineTo(hz, 0);
-  shape.lineTo(hz, frontHeight + thickness);
-  shape.lineTo(-hz, backHeight + thickness);
+  shape.moveTo(-hzIn, b);
+  shape.lineTo(hzIn, b);
+  shape.lineTo(hzIn, Math.max(b + 0.02, frontHeight + thickness - b));
+  shape.lineTo(-hzIn, Math.max(b + 0.02, backHeight + thickness - b));
   shape.closePath();
 
+  const innerLen = Math.max(0.1, lengthX - 2 * b);
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: lengthX,
-    bevelEnabled: false,
+    depth: innerLen,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
   });
-  geo.translate(0, 0, -lengthX / 2);
+  geo.translate(0, 0, -innerLen * 0.5);
   geo.rotateY(Math.PI / 2);
+  geo.clearGroups();
   geo.computeVertexNormals();
   return geo;
 }
 
-/** Classical triangular pediment tympanum facing +/-Z. */
+/** Classical triangular pediment tympanum facing +/-Z with chamfered eave corners & apex. */
 export function createPedimentTriangleGeometry(
   widthX: number,
   heightY: number,
   depthZ = 0.72
 ): THREE.BufferGeometry {
   const hx = widthX / 2;
+  const b = Math.min(0.055, depthZ * 0.12, heightY * 0.06);
+  const eaveH = Math.min(0.09, heightY * 0.08);
+  const apexB = Math.min(0.08, widthX * 0.012);
   const shape = new THREE.Shape();
-  shape.moveTo(-hx, 0);
-  shape.lineTo(hx, 0);
-  shape.lineTo(0, heightY);
+  shape.moveTo(-hx + b, b);
+  shape.lineTo(hx - b, b);
+  shape.lineTo(hx - b, Math.max(b + 0.01, eaveH));
+  shape.lineTo(apexB, Math.max(eaveH + 0.02, heightY - b));
+  shape.lineTo(-apexB, Math.max(eaveH + 0.02, heightY - b));
+  shape.lineTo(-hx + b, Math.max(b + 0.01, eaveH));
   shape.closePath();
 
+  const innerDepth = Math.max(0.06, depthZ - 2 * b);
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: depthZ,
+    depth: innerDepth,
     bevelEnabled: true,
-    bevelThickness: 0.04,
-    bevelSize: 0.04,
+    bevelThickness: b,
+    bevelSize: b,
     bevelSegments: 2,
   });
-  geo.translate(0, 0, -depthZ / 2);
+  geo.translate(0, 0, -innerDepth * 0.5);
+  geo.clearGroups();
   geo.computeVertexNormals();
   return geo;
 }
@@ -266,12 +301,18 @@ export function createRomanArchBayGeometry(
   hole.closePath();
   shape.holes.push(hole);
 
+  const b = Math.min(0.035, pierWidth * 0.06, depth * 0.06);
+  const innerDepth = Math.max(0.08, depth - 2 * b);
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    bevelEnabled: false,
+    depth: innerDepth,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
     curveSegments: 32,
   });
-  geo.translate(0, 0, -depth * 0.5);
+  geo.translate(0, 0, -innerDepth * 0.5);
+  geo.clearGroups();
   geo.computeVertexNormals();
   return geo;
 }
@@ -302,6 +343,12 @@ export function createAmphoraGeometry(): THREE.LatheGeometry {
  * (terrainY - 4.5 m) and top wall-walk at terrainY + wallHeight plus a raised outer parapet lip
  * (+0.65 m high, 0.55 m thick). Never floats, never sinks below terrain!
  */
+export interface WallRibbonOptions {
+  baseOffsetY?: number;
+  hasParapet?: boolean;
+  outwardSign?: 1 | -1;
+}
+
 export function createTerrainConformingWallGeometry(
   x1: number,
   z1: number,
@@ -310,20 +357,24 @@ export function createTerrainConformingWallGeometry(
   wallHeight: number,
   thickness: number,
   sampleHeight: (x: number, z: number) => number,
-  stepMeters = 6
+  stepMeters = 6,
+  options?: WallRibbonOptions
 ): THREE.BufferGeometry {
+  const baseOffsetY = options?.baseOffsetY;
+  const hasParapet = options?.hasParapet ?? true;
+  const outwardSign = options?.outwardSign ?? 1;
   const dx = x2 - x1;
   const dz = z2 - z1;
   const totalLen = Math.hypot(dx, dz);
   const segs = Math.max(4, Math.ceil(totalLen / stepMeters));
   const dirX = dx / totalLen;
   const dirZ = dz / totalLen;
-  // Perpendicular normal pointing to left/right side of segment
-  const nx = -dirZ;
-  const nz = dirX;
+  // Perpendicular normal oriented outward when outwardSign = -1 on clockwise loops
+  const nx = -dirZ * outwardSign;
+  const nz = dirX * outwardSign;
   const ht = thickness * 0.5;
   const parapetT = 0.55;
-  const parapetH = 0.65;
+  const parapetH = hasParapet ? 0.65 : 0.0;
 
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -339,7 +390,12 @@ export function createTerrainConformingWallGeometry(
     const base = positions.length / 3;
     positions.push(...a, ...b, ...c, ...d);
     uvs.push(ua, va, ub, va, ub, vb, ua, vb);
-    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    // Flip winding when outwardSign = -1 so face normals always point outward!
+    if (outwardSign === 1) {
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    } else {
+      indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    }
   };
 
   for (let i = 0; i < segs; i++) {
@@ -354,12 +410,38 @@ export function createTerrainConformingWallGeometry(
     const u0 = (t0 * totalLen) / 6;
     const u1 = (t1 * totalLen) / 6;
 
-    const aBot = ya - 4.5;
-    const bBot = yb - 4.5;
+    const aBot = baseOffsetY !== undefined ? ya + baseOffsetY : ya - 4.5;
+    const bBot = baseOffsetY !== undefined ? yb + baseOffsetY : yb - 4.5;
     const aWalk = ya + wallHeight;
     const bWalk = yb + wallHeight;
     const aPar = aWalk + parapetH;
     const bPar = bWalk + parapetH;
+
+    if (!hasParapet) {
+      // Clean flat-topped chamfered lower surviving courses (no parapet or merlons!)
+      const ch = Math.min(0.05, thickness * 0.12);
+      const aOL: [number, number, number] = [ax + nx * ht, aBot, az + nz * ht];
+      const bOL: [number, number, number] = [bx + nx * ht, bBot, bz + nz * ht];
+      const bOH: [number, number, number] = [bx + nx * ht, bWalk - ch, bz + nz * ht];
+      const aOH: [number, number, number] = [ax + nx * ht, aWalk - ch, az + nz * ht];
+      const bIL: [number, number, number] = [bx - nx * ht, bBot, bz - nz * ht];
+      const aIL: [number, number, number] = [ax - nx * ht, aBot, az - nz * ht];
+      const aIH: [number, number, number] = [ax - nx * ht, aWalk - ch, az - nz * ht];
+      const bIH: [number, number, number] = [bx - nx * ht, bWalk - ch, bz - nz * ht];
+      const aOT: [number, number, number] = [ax + nx * (ht - ch), aWalk, az + nz * (ht - ch)];
+      const bOT: [number, number, number] = [bx + nx * (ht - ch), bWalk, bz + nz * (ht - ch)];
+      const aIT: [number, number, number] = [ax - nx * (ht - ch), aWalk, az - nz * (ht - ch)];
+      const bIT: [number, number, number] = [bx - nx * (ht - ch), bWalk, bz - nz * (ht - ch)];
+
+      pushQuad(aOL, bOL, bOH, aOH, u0, u1, 0, 1.4);
+      pushQuad(bIL, aIL, aIH, bIH, u1, u0, 0, 1.4);
+      pushQuad(aOH, bOH, bOT, aOT, u0, u1, 0, 0.05);
+      pushQuad(aIT, aOT, bOT, bIT, u0, u1, 0, 0.5);
+      pushQuad(bIH, aIH, aIT, bIT, u1, u0, 0, 0.05);
+      if (i === 0) pushQuad(aIL, aOL, aOT, aIT, 0, 0.5, 0, 1.4);
+      if (i === segs - 1) pushQuad(bOL, bIL, bIT, bOT, 0, 0.5, 0, 1.4);
+      continue;
+    }
 
     // Outer face (+n side) rises to parapet chamfer base (exact top envelope preserved by chamfer)
     const b = Math.min(0.06, parapetT * 0.16, parapetH * 0.16);
@@ -811,20 +893,30 @@ interface RawMeshBuf {
 }
 
 function appendBox(buf: RawMeshBuf, cx: number, cy: number, cz: number, sx: number, sy: number, sz: number) {
-  const tmp = new THREE.BoxGeometry(sx, sy, sz);
+  const minD = Math.min(sx, sy, sz);
+  const tmp =
+    minD >= 0.025
+      ? createBeveledBoxGeometry(sx, sy, sz, Math.min(0.014, minD * 0.18), 1)
+      : new THREE.BoxGeometry(sx, sy, sz);
   tmp.translate(cx, cy, cz);
   const pos = tmp.attributes.position as THREE.BufferAttribute;
   const nrm = tmp.attributes.normal as THREE.BufferAttribute;
   const uv = tmp.attributes.uv as THREE.BufferAttribute;
-  const idx = tmp.index!;
+  const idx = tmp.index;
   const offset = buf.positions.length / 3;
   for (let i = 0; i < pos.count; i++) {
     buf.positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
     buf.normals.push(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
     buf.uvs.push(uv.getX(i), uv.getY(i));
   }
-  for (let i = 0; i < idx.count; i++) {
-    buf.indices.push(offset + idx.getX(i));
+  if (idx) {
+    for (let i = 0; i < idx.count; i++) {
+      buf.indices.push(offset + idx.getX(i));
+    }
+  } else {
+    for (let i = 0; i < pos.count; i++) {
+      buf.indices.push(offset + i);
+    }
   }
   tmp.dispose();
 }
@@ -913,15 +1005,25 @@ export function createSculptedRomanHouseKit(): SculptedHouseKit {
     appendBox(timber, rx, 0.99, -0.54, 0.032, 0.038, 0.10);
   }
 
-  // Pitched terracotta gable roof + raised central ridge beam cap (base y = 0, peak ~0.95)
+  // Pitched terracotta gable roof + raised central ridge beam cap (chamfered eaves & ridge, base y = 0, peak ~0.95)
   const roofShape = new THREE.Shape();
-  roofShape.moveTo(-0.58, 0);
-  roofShape.lineTo(0.58, 0);
-  roofShape.lineTo(0, 0.95);
+  roofShape.moveTo(-0.564, 0.016);
+  roofShape.lineTo(0.564, 0.016);
+  roofShape.lineTo(0.564, 0.056);
+  roofShape.lineTo(0.03, 0.934);
+  roofShape.lineTo(-0.03, 0.934);
+  roofShape.lineTo(-0.564, 0.056);
   roofShape.closePath();
-  const gRoof = new THREE.ExtrudeGeometry(roofShape, { depth: 1.16, bevelEnabled: false });
-  gRoof.translate(0, 0, -0.58);
+  const gRoof = new THREE.ExtrudeGeometry(roofShape, {
+    depth: 1.128,
+    bevelEnabled: true,
+    bevelThickness: 0.016,
+    bevelSize: 0.016,
+    bevelSegments: 1,
+  });
+  gRoof.translate(0, 0, -0.564);
   gRoof.rotateY(Math.PI / 2);
+  gRoof.clearGroups();
   const roofBuf: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
   {
     const pos = gRoof.attributes.position as THREE.BufferAttribute;
@@ -1040,17 +1142,27 @@ export function createGenericRomanHouseKit(storeys: 1 | 2): SculptedHouseKit {
     appendBox(timber, rx, 1.0, BZ0 - 0.075, 0.03, 0.03, 0.09);
   }
 
-  // Low-pitched terracotta gable roof over the body only (ridge along X)
-  const halfSpan = bodyD / 2 + 0.08;
+  // Low-pitched terracotta gable roof over the body only (chamfered eaves & ridge, ridge along X)
+  const halfSpan = bodyD / 2 + 0.08 - 0.016;
   const roofShape = new THREE.Shape();
-  roofShape.moveTo(-halfSpan, 0);
-  roofShape.lineTo(halfSpan, 0);
-  roofShape.lineTo(0, 0.95);
+  roofShape.moveTo(-halfSpan, 0.016);
+  roofShape.lineTo(halfSpan, 0.016);
+  roofShape.lineTo(halfSpan, 0.056);
+  roofShape.lineTo(0.03, 0.934);
+  roofShape.lineTo(-0.03, 0.934);
+  roofShape.lineTo(-halfSpan, 0.056);
   roofShape.closePath();
-  const gRoof = new THREE.ExtrudeGeometry(roofShape, { depth: 1.14, bevelEnabled: false });
-  gRoof.translate(0, 0, -0.57);
+  const gRoof = new THREE.ExtrudeGeometry(roofShape, {
+    depth: 1.108,
+    bevelEnabled: true,
+    bevelThickness: 0.016,
+    bevelSize: 0.016,
+    bevelSegments: 1,
+  });
+  gRoof.translate(0, 0, -0.554);
   gRoof.rotateY(Math.PI / 2); // ridge along X, span along Z
   gRoof.translate(0, 0, bodyCz);
+  gRoof.clearGroups();
   const roofBuf: RawMeshBuf = { positions: [], normals: [], uvs: [], indices: [] };
   {
     const pos = gRoof.attributes.position as THREE.BufferAttribute;

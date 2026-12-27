@@ -222,7 +222,7 @@ export function MosaicsHouseComplex({
 
       {/* Main early-Roman lime/stone floor slab across Rooms 1–5 + peristyle (top +0.16) */}
       <mesh position={[midX, 0.04, midZ]} receiveShadow material={mat(kit.stoneRoad, 'B')}>
-        <boxGeometry args={[totalW, 0.24, totalD]} />
+        <BeveledBox args={[totalW, 0.24, totalD]} />
       </mesh>
 
       {/* Peristyle courtyard marble opus sectile center (+0.185) — NOT late 2nd–3rd c. CE mosaics in 150 CE mode! */}
@@ -415,12 +415,12 @@ export function MosaicsHouseComplex({
       {!isRoman && (
         <group name="villa-i-later-south-corridor" position={[0, 0.22, m.southZLocal + v.southCorridorLen / 2]}>
           <mesh receiveShadow>
-            <boxGeometry args={[4.4, 0.08, v.southCorridorLen]} />
+            <BeveledBox args={[4.4, 0.08, v.southCorridorLen]} />
             <meshStandardMaterial color="#f59e0b" transparent opacity={0.35} roughness={0.9} />
           </mesh>
           {[0, 1, 2, 3, 4].map((si) => (
             <mesh key={`vi-step-${si}`} position={[0, -0.08 - si * 0.14, v.southCorridorLen / 2 + si * 0.36]}>
-              <boxGeometry args={[4.4, 0.14, 0.34]} />
+              <BeveledBox args={[4.4, 0.14, 0.34]} />
               <meshStandardMaterial color="#fbbf24" transparent opacity={0.55} roughness={0.8} />
             </mesh>
           ))}

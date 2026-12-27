@@ -170,15 +170,18 @@ const SKY_FRAG = /* glsl */ `
  *   - #28 Fast 2-octave volumetric 3D clouds (8 steps Balanced / 12 High / 2D cirrus Low)
  *   - #27 Visible sun disc emitter driving screen-space <GodRays>
  */
-const OCCLUDER_GROUP_NAMES = [
+export const OCCLUDER_GROUP_NAMES = [
   'feature-agora',
   'feature-bouleuterion',
   'feature-mosaics-house',
   'feature-south-agora',
   'feature-theatre',
-  'feature-fortifications',
+  'fortifications-and-harbours',
+  'feature-housing-terraces',
+  'feature-zeus-precinct',
   'terrain-peninsula-glo30',
-];
+  'terrain-distant-glo30',
+] as const;
 
 function isMaterialOpaque(mat: THREE.Material | THREE.Material[] | undefined): boolean {
   if (!mat) return false;
@@ -218,10 +221,13 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   );
   const scratchFwd = useMemo(() => new THREE.Vector3(), []);
   const scratchSunWorld = useMemo(() => new THREE.Vector3(), []);
+  const scratchSunRight = useMemo(() => new THREE.Vector3(), []);
+  const scratchSunUp = useMemo(() => new THREE.Vector3(), []);
+  const scratchRayDir = useMemo(() => new THREE.Vector3(), []);
+  const scratchWorldUp = useMemo(() => new THREE.Vector3(0, 1, 0), []);
   const raycasterRef = useRef<THREE.Raycaster | null>(null);
   const occTargetRef = useRef(1);
   const occSmoothRef = useRef(1);
-  const frameCountRef = useRef(0);
   const lastCamPosRef = useRef(new THREE.Vector3(Infinity, Infinity, Infinity));
 
   useEffect(() => {
@@ -265,7 +271,8 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     }
 
     // Fade the additive HDR sun emitter smoothly as the sun approaches/exits the viewport
-    // AND geometrically occlude it whenever an opaque roof, wall, or hillside sits along sunDir
+    // AND geometrically occlude it with a 5-ray sun-disc bundle whenever any opaque roof,
+    // house, wall, or hillside sits along sunDir (even through instanced houses).
     const sunMat = sunMatRef.current;
     if (sunMat) {
       camera.getWorldDirection(scratchFwd);
@@ -279,14 +286,12 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         scratchSunWorld.z
       );
 
-      frameCountRef.current += 1;
       const movedDistSq = camera.position.distanceToSquared(lastCamPosRef.current);
-      if (fade > 0.01 && (frameCountRef.current % 3 === 0 || movedDistSq > 0.04)) {
-        lastCamPosRef.current.copy(camera.position);
+      if (fade > 0.01) {
         if (!raycasterRef.current) {
           raycasterRef.current = new THREE.Raycaster();
           raycasterRef.current.near = 0.45;
-          raycasterRef.current.far = 350;
+          raycasterRef.current.far = 4500;
         }
         const occluders: THREE.Object3D[] = [];
         for (const name of OCCLUDER_GROUP_NAMES) {
@@ -294,29 +299,64 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
           if (obj && obj.visible) occluders.push(obj);
         }
         if (occluders.length > 0) {
-          raycasterRef.current.set(camera.position, sunDir);
-          const hits = raycasterRef.current.intersectObjects(occluders, true);
-          let blocked = false;
-          for (let i = 0; i < hits.length; i++) {
-            const hObj = hits[i].object;
-            if (!hObj.visible) continue;
-            if (hObj instanceof THREE.Mesh && isMaterialOpaque(hObj.material)) {
-              blocked = true;
-              break;
+          scratchSunRight.crossVectors(sunDir, scratchWorldUp);
+          if (scratchSunRight.lengthSq() < 1e-6) scratchSunRight.set(1, 0, 0);
+          scratchSunRight.normalize();
+          scratchSunUp.crossVectors(scratchSunRight, sunDir).normalize();
+
+          const sunRad = 0.013; // ~42 / 3200 angular radius of sun emitter sphere
+          const offsets: ReadonlyArray<[number, number]> = [
+            [0, 0],
+            [sunRad, 0],
+            [-sunRad, 0],
+            [0, sunRad],
+            [0, -sunRad],
+          ];
+          let unblockedCount = 0;
+          for (let oi = 0; oi < offsets.length; oi++) {
+            const [ox, oy] = offsets[oi];
+            scratchRayDir
+              .copy(sunDir)
+              .addScaledVector(scratchSunRight, ox)
+              .addScaledVector(scratchSunUp, oy)
+              .normalize();
+            raycasterRef.current.set(camera.position, scratchRayDir);
+            const hits = raycasterRef.current.intersectObjects(occluders, true);
+            let blocked = false;
+            for (let i = 0; i < hits.length; i++) {
+              const hObj = hits[i].object;
+              if (!hObj.visible) continue;
+              if (hObj instanceof THREE.Mesh && isMaterialOpaque(hObj.material)) {
+                blocked = true;
+                break;
+              }
             }
+            if (!blocked) unblockedCount += 1;
           }
-          occTargetRef.current = blocked ? 0 : 1;
+          occTargetRef.current = unblockedCount / offsets.length;
         } else {
           occTargetRef.current = 1;
         }
+      } else {
+        occTargetRef.current = 0;
       }
 
-      occSmoothRef.current += (occTargetRef.current - occSmoothRef.current) * Math.min(1, delta * 14);
+      if (movedDistSq > 1.0) {
+        occSmoothRef.current = occTargetRef.current;
+      } else {
+        const rate = occTargetRef.current < occSmoothRef.current ? 32 : 14;
+        occSmoothRef.current += (occTargetRef.current - occSmoothRef.current) * Math.min(1, delta * rate);
+      }
+      lastCamPosRef.current.copy(camera.position);
+
       const effectiveFade = fade * occSmoothRef.current;
-      sunMat.opacity = effectiveFade;
       sunMat.color.copy(sunCoreColor);
-      if (sunMeshRef.current) {
-        sunMeshRef.current.visible = effectiveFade > 0.015;
+      if (effectiveFade <= 0.015) {
+        sunMat.opacity = 0;
+        if (sunMeshRef.current) sunMeshRef.current.visible = false;
+      } else {
+        sunMat.opacity = effectiveFade;
+        if (sunMeshRef.current) sunMeshRef.current.visible = true;
       }
     }
   });

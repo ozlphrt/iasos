@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useIasosStore } from '../state/useIasosStore.ts';
@@ -17,6 +17,22 @@ export function CameraRig() {
   const { camera } = useThree();
   const angleRef = useRef(2.4);
   const heightRef = useRef(5.5);
+
+  const rawCam = new URLSearchParams(window.location.search).get('cam');
+  const parsedCam = rawCam ? rawCam.split(',').map(Number) : null;
+  const hasCustomCam =
+    parsedCam !== null && parsedCam.length === 6 && parsedCam.every((n) => Number.isFinite(n));
+  const customTarget: [number, number, number] = hasCustomCam
+    ? [parsedCam![3], parsedCam![4], parsedCam![5]]
+    : [40, 12, 180];
+
+  // Dev/QA helper: ?cam=x,y,z,tx,ty,tz switches to overview aimed at exact world coordinates
+  useEffect(() => {
+    if (!hasCustomCam || !parsedCam) return;
+    useIasosStore.setState({ started: true, cameraMode: 'overview', showMap: false });
+    camera.position.set(parsedCam[0], parsedCam[1], parsedCam[2]);
+    camera.lookAt(parsedCam[3], parsedCam[4], parsedCam[5]);
+  }, [camera, hasCustomCam]);
 
   useFrame((_state, delta) => {
     if (cameraMode === 'harbour') {
@@ -43,10 +59,10 @@ export function CameraRig() {
     return (
       <OrbitControls
         makeDefault
-        target={[40, 12, 180]}
-        minDistance={45}
+        target={customTarget}
+        minDistance={8}
         maxDistance={1200}
-        maxPolarAngle={Math.PI * 0.46}
+        maxPolarAngle={Math.PI * 0.49}
         enableDamping
         dampingFactor={0.07}
       />

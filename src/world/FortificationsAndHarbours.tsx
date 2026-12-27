@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
@@ -18,7 +19,8 @@ import {
 } from './architecturalGeometries.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
 import { BeveledBox } from './BeveledBox.tsx';
-import { PENINSULA_WALL_SEGMENTS } from './cityBlockouts.ts';
+import { PENINSULA_WALL_SEGMENTS, distancePointToSegment } from './cityBlockouts.ts';
+import { getAshlarWallGeometry, type WallPart } from './proceduralWall.ts';
 import { sampleTerrainHeight } from './terrain.ts';
 import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 
@@ -152,6 +154,63 @@ const UNCERTAIN_HEADLAND_WATCHTOWERS: Array<[number, number]> = [
 ];
 
 /**
+ * One wall segment/part with distance LOD: the cheap terrain-conforming ribbon at range, the full
+ * rule-based ashlar masonry (real blocks, stepped courses, merlons) within `nearDist`. The ashlar
+ * geometry is generated lazily on first approach and cached per parameter set.
+ */
+function AshlarWallLod({
+  index,
+  part,
+  ribbon,
+  farMaterial,
+  nearMaterial,
+  nearDist,
+}: {
+  index: number;
+  part: WallPart;
+  ribbon: THREE.BufferGeometry;
+  farMaterial: THREE.Material;
+  nearMaterial: THREE.Material;
+  nearDist: number;
+}) {
+  const geoParams = useIasosStore((s) => s.geoParams);
+  const procGeometry = useIasosStore((s) => s.procGeometry);
+  const seed = useIasosStore((s) => s.proceduralRules.seed);
+  const seg = PENINSULA_WALL_SEGMENTS[index];
+  const farRef = useRef<THREE.Mesh>(null);
+  const nearRef = useRef<THREE.Mesh>(null);
+  const nearOn = useRef(false);
+  const [nearGeo, setNearGeo] = useState<THREE.BufferGeometry | null>(null);
+
+  useEffect(() => {
+    setNearGeo(null);
+    nearOn.current = false;
+  }, [geoParams, seed, procGeometry]);
+
+  useFrame(({ camera }) => {
+    let on = false;
+    if (procGeometry) {
+      const dxz = distancePointToSegment(camera.position.x, camera.position.z, seg.x1, seg.z1, seg.x2, seg.z2);
+      // include camera altitude so aerial views fall back to the cheap ribbon
+      const d = Math.hypot(dxz, Math.max(0, camera.position.y - 14));
+      on = d < (nearOn.current ? nearDist * 1.1 : nearDist);
+    }
+    nearOn.current = on;
+    if (on && !nearGeo) setNearGeo(getAshlarWallGeometry(index, part, geoParams, seed));
+    const ready = on && nearGeo !== null;
+    if (nearRef.current) nearRef.current.visible = ready;
+    if (farRef.current) farRef.current.visible = !ready;
+  });
+
+  return (
+    <>
+      <mesh ref={farRef} geometry={ribbon} castShadow receiveShadow material={farMaterial} />
+      {nearGeo && <mesh ref={nearRef} geometry={nearGeo} castShadow receiveShadow material={nearMaterial} visible={false} />}
+    </>
+  );
+}
+
+/**
  * Terrain-conforming pale Carian limestone city walls with parapet & 8 pitched-roof bastion towers,
  * East Gate flanking towers, waterfront harbour quays seated directly on the smoothed 0.0 m waterline,
  * sculpted Roman oneraria merchant ships, pitched-roof Mainland Mausoleum, and northern aqueduct fragment.
@@ -166,6 +225,7 @@ export function FortificationsAndHarbours({
   onSelectFeature,
 }: Props) {
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
+  const geoLodScale = useIasosStore((s) => s.geoParams.lodScale);
   const mat = (normal: THREE.Material, conf: Confidence) =>
     evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
   const showD = !isStrict && isRoman;
@@ -175,7 +235,7 @@ export function FortificationsAndHarbours({
   };
 
   // Terrain-conforming ashlar fortification wall ribbons: 2.0 m wide (WAL-01) separating
-  // 2.80 m measured lower surviving courses (B) from conjectural upper parapet courses (D).
+  // flat-topped 2.80 m measured lower courses (B) from upper parapet courses stacked cleanly ABOVE 2.76 m (D).
   const wallLowerGeos = useMemo(
     () =>
       PENINSULA_WALL_SEGMENTS.map((seg) => ({
@@ -188,7 +248,8 @@ export function FortificationsAndHarbours({
           FORTIFICATION_METRICS.curtainSurvivingH,
           FORTIFICATION_METRICS.curtainThickness,
           sampleTerrainHeight,
-          6
+          6,
+          { hasParapet: false, outwardSign: -1 }
         ),
       })),
     []
@@ -203,9 +264,10 @@ export function FortificationsAndHarbours({
           seg.x2,
           seg.z2,
           seg.height,
-          FORTIFICATION_METRICS.curtainThickness - 0.14,
+          FORTIFICATION_METRICS.curtainThickness - 0.08,
           sampleTerrainHeight,
-          6
+          6,
+          { baseOffsetY: FORTIFICATION_METRICS.curtainSurvivingH - 0.04, hasParapet: true, outwardSign: -1 }
         ),
       })),
     []
@@ -284,25 +346,29 @@ export function FortificationsAndHarbours({
       {/* Peninsula City Walls (WAL-01..10, E35): 2.0 m wide curtains, piece-specific East Gate / T.01 / T.02 / T.03 & Isthmus Gate */}
       {isRoman && (
         <group name="feature-walls" onClick={select('walls-peninsula')}>
-          {/* Lower surviving 2.80 m masonry courses (B) */}
-          {wallLowerGeos.map((w) => (
-            <mesh
+          {/* Lower surviving 2.80 m masonry courses (B): ribbon at range, rule-based ashlar within 150 m */}
+          {wallLowerGeos.map((w, i) => (
+            <AshlarWallLod
               key={w.id}
-              geometry={w.geo}
-              castShadow
-              receiveShadow
-              material={mat(kit.limestoneWall, 'B')}
+              index={i}
+              part="lower"
+              ribbon={w.geo}
+              farMaterial={mat(kit.limestoneWall, 'B')}
+              nearMaterial={mat(kit.masonryLimestone, 'B')}
+              nearDist={150 * geoLodScale}
             />
           ))}
           {/* Conjectural upper parapet courses above 2.80 m (D — hidden in Strict Evidence mode!) */}
           {showD &&
-            wallUpperGeos.map((w) => (
-              <mesh
+            wallUpperGeos.map((w, i) => (
+              <AshlarWallLod
                 key={w.id}
-                geometry={w.geo}
-                castShadow
-                receiveShadow
-                material={mat(kit.limestoneWall, 'D')}
+                index={i}
+                part="upper"
+                ribbon={w.geo}
+                farMaterial={mat(kit.limestoneWall, 'D')}
+                nearMaterial={mat(kit.masonryLimestone, 'D')}
+                nearDist={150 * geoLodScale}
               />
             ))}
 

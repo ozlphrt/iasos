@@ -1,0 +1,313 @@
+import * as THREE from 'three';
+import {
+  MeshBuilder,
+  clamp,
+  hash01,
+  rngFrom,
+  smoothstep,
+  tint,
+  valueNoise3,
+  vadd,
+  vscale,
+  vsub,
+  type V3,
+} from './proceduralKit.ts';
+import { geoParamsKey, type GeoParams } from './geoParams.ts';
+import { PENINSULA_WALL_SEGMENTS, type WallSegmentSpec } from './cityBlockouts.ts';
+import { sampleTerrainHeight } from './terrain.ts';
+
+/**
+ * Rule-based ashlar curtain-wall generator for the peninsula circuit (WAL-01: 2.0 m thick,
+ * 2.80 m measured surviving lower courses = confidence B, conjectural upper courses = D).
+ *
+ *   - A global course grid (absolute world Y) stepped by terrain: tops follow the slope in whole-course
+ *     increments like real stepped masonry instead of a smooth ribbon.
+ *   - Every course gets its own seeded block layout (staggered joints, occasional short headers) for the
+ *     outer and the inner face independently.
+ *   - Each block is real geometry: a pillowed face with chamfered V-joints, per-corner hand-cut jitter,
+ *     per-block tone, damp-staining near the ground, missing blocks near the surviving top.
+ *   - Foundations are generated down to the lowest of the local ground / the ground at each face so
+ *     cliffs are never left floating.
+ *   - Chained segment joints get dressed corner piers; free ends (gates) get end faces.
+ *   - Conjectural upper part carries alternating merlons.
+ *
+ * Collision / footprint: the centre-line, 2.0 m thickness and top envelope (ground + 2.80 / + height)
+ * are preserved to within one course (≈ 0.4 m).
+ */
+
+export const WALL_DIMS = { thickness: 2.0, lowerH: 2.8 } as const;
+export type WallPart = 'lower' | 'upper';
+
+export interface WallJoins {
+  joinStart: boolean;
+  joinEnd: boolean;
+}
+
+export function wallJoins(segs: WallSegmentSpec[], i: number): WallJoins {
+  const s = segs[i];
+  const prev = segs[(i - 1 + segs.length) % segs.length];
+  const next = segs[(i + 1) % segs.length];
+  return {
+    joinStart: Math.hypot(prev.x2 - s.x1, prev.z2 - s.z1) < 0.5,
+    joinEnd: Math.hypot(next.x1 - s.x2, next.z1 - s.z2) < 0.5,
+  };
+}
+
+const UP: V3 = [0, 1, 0];
+
+interface FaceArgs {
+  O: V3;
+  t: V3;
+  no: V3;
+  s0: number;
+  s1: number;
+  yb: number;
+  yt: number;
+  df: number;
+  top: boolean;
+  startCap: boolean;
+  endCap: boolean;
+}
+
+/** One pillowed ashlar block face with chamfered joints (flat shaded, watertight joint lines). */
+function ashlarBlock(b: MeshBuilder, a: FaceArgs, rng: () => number, irr: number): void {
+  const { O, t, no, s0, s1, yb, yt, df } = a;
+  const Wp = (s: number, y: number, d: number): V3 => [O[0] + t[0] * s + no[0] * d, O[1] + y, O[2] + t[2] * s + no[2] * d];
+  const hw = (s1 - s0) / 2;
+  const hh = (yt - yb) / 2;
+  const es = Math.min(0.06 + rng() * 0.07, hw * 0.25);
+  const ey = Math.min(0.04 + rng() * 0.05, hh * 0.28);
+  const pp = 0.014 + (0.02 + rng() * 0.045) * irr;
+  const j = 0.012 * irr;
+  const jit = () => (rng() - 0.5) * 2 * j;
+  const base: V3[] = [Wp(s0, yb, df), Wp(s1, yb, df), Wp(s1, yt, df), Wp(s0, yt, df)];
+  const front: V3[] = [
+    Wp(s0 + es, yb + ey, df + pp + jit()),
+    Wp(s1 - es, yb + ey, df + pp + jit()),
+    Wp(s1 - es, yt - ey, df + pp + jit()),
+    Wp(s0 + es, yt - ey, df + pp + jit()),
+  ];
+  const centre = Wp((s0 + s1) / 2, (yb + yt) / 2, df);
+  b.quad(front[0], front[1], front[2], front[3], no);
+  for (let i = 0; i < 4; i++) {
+    const k = (i + 1) % 4;
+    const mid: V3 = [(base[i][0] + base[k][0]) / 2, (base[i][1] + base[k][1]) / 2, (base[i][2] + base[k][2]) / 2];
+    b.quad(base[i], base[k], front[k], front[i], vadd(vsub(mid, centre), vscale(no, 0.12)));
+  }
+  b.quad(Wp(s0, yb, 0), Wp(s1, yb, 0), Wp(s1, yt, 0), Wp(s0, yt, 0), vscale(no, -1));
+  if (a.top) b.quad(Wp(s0, yt, df), Wp(s1, yt, df), Wp(s1, yt, 0), Wp(s0, yt, 0), UP);
+  if (a.startCap) b.quad(Wp(s0, yb, 0), Wp(s0, yb, df), Wp(s0, yt, df), Wp(s0, yt, 0), vscale(t, -1));
+  if (a.endCap) b.quad(Wp(s1, yb, 0), Wp(s1, yb, df), Wp(s1, yt, df), Wp(s1, yt, 0), t);
+}
+
+export function buildAshlarWallGeometry(
+  seg: WallSegmentSpec,
+  segIndex: number,
+  part: WallPart,
+  params: GeoParams,
+  seed: number,
+  joins: WallJoins,
+  sample: (x: number, z: number) => number = sampleTerrainHeight
+): THREE.BufferGeometry {
+  const irr = params.irregularity;
+  const detail = clamp(params.detail, 0.6, 1.6);
+  const T = WALL_DIMS.thickness;
+  const lowerH = WALL_DIMS.lowerH;
+  const H = seg.height;
+  const dx = seg.x2 - seg.x1;
+  const dz = seg.z2 - seg.z1;
+  const L = Math.hypot(dx, dz);
+  const t: V3 = [dx / L, 0, dz / L];
+  const n: V3 = [dz / L, 0, -dx / L]; // outward (sea side) for the clockwise circuit
+  const P0: V3 = [seg.x1, 0, seg.z1];
+  const b = new MeshBuilder();
+
+  const at = (s: number, d: number): [number, number] => [seg.x1 + t[0] * s + n[0] * d, seg.z1 + t[2] * s + n[2] * d];
+  const BIN = 0.5;
+  const sMin = joins.joinStart ? -0.55 : 0;
+  const sMax = joins.joinEnd ? L + 0.55 : L;
+  const nb = Math.ceil((sMax - sMin) / BIN) + 2;
+  const gC = new Float32Array(nb);
+  const gO = new Float32Array(nb);
+  const gI = new Float32Array(nb);
+  let gMin = Infinity;
+  let gMax = -Infinity;
+  for (let i = 0; i < nb; i++) {
+    const s = sMin + i * BIN;
+    const [cx, cz] = at(s, 0);
+    const [ox, oz] = at(s, T / 2 + 1.2);
+    const [ix, iz] = at(s, -T / 2 - 1.2);
+    gC[i] = sample(cx, cz);
+    gO[i] = sample(ox, oz);
+    gI[i] = sample(ix, iz);
+    gMin = Math.min(gMin, gC[i], gO[i], gI[i]);
+    gMax = Math.max(gMax, gC[i]);
+  }
+  const bin = (s: number) => clamp(Math.round((s - sMin) / BIN), 0, nb - 1);
+
+  const courseH = 0.38 + 0.08 * hash01(seed, segIndex, 11);
+  const B = (k: number) => k * courseH + (hash01(seed, segIndex, k, 5) - 0.5) * 0.04 * irr;
+  const topK = (y: number): number => {
+    let k = Math.floor(y / courseH) - 1;
+    while (B(k + 2) <= y) k++;
+    while (B(k + 1) > y) k--;
+    return k;
+  };
+
+  const kMin = Math.floor((gMin - 6.5) / courseH);
+  const kMax = topK(gMax + H) + 1;
+  const crenellate = part === 'upper';
+
+  const wallTone = (yb: number, g: number, sc: number, k: number, h: number, rng: () => number): V3 => {
+    const damp = 1 - smoothstep(0, 1.3, yb - g);
+    const nz = valueNoise3(sc * 0.28, yb * 0.9, h * 3.1, seed & 0xffff);
+    const courseTone = 0.88 + 0.22 * hash01(seed, segIndex, k, 9);
+    const c = tint([0.98, 0.94, 0.86], rng, 0.17, 0.07);
+    let kk = courseTone * (0.88 + 0.22 * nz) * (1 - 0.24 * damp);
+    let gr = 1;
+    if (nz > 0.8) gr = 0.93;
+    kk = Math.max(0.4, kk);
+    return [c[0] * kk, c[1] * kk * gr, c[2] * kk * (gr * 0.99 - damp * 0.04)];
+  };
+
+  for (const h of [1, -1]) {
+    const no: V3 = h > 0 ? n : vscale(n, -1);
+    for (let k = kMin; k <= kMax; k++) {
+      const rng = rngFrom((Math.imul(seed | 0, 2654435761) ^ Math.imul(segIndex + 1, 40503) ^ Math.imul(k + 1000, 69069) ^ (h > 0 ? 0x1234567 : 0x7654321)) >>> 0);
+      let s = sMin - rng() * 0.9;
+      const yb = B(k);
+      const yt = B(k + 1);
+      while (s < sMax) {
+        let len = 0.62 + rng() * 0.95;
+        if (rng() < 0.1) len *= 0.55;
+        len /= Math.sqrt(detail);
+        const s0 = Math.max(s, sMin);
+        const s1 = Math.min(s + len, sMax);
+        s += len;
+        if (s1 - s0 < 0.18) continue;
+        const sc = (s0 + s1) / 2;
+        const bi = bin(sc);
+        const gc = gC[bi];
+        const gs = h > 0 ? gO[bi] : gI[bi];
+        const topL = topK(gc + lowerH);
+        const topU = topK(gc + H);
+        const isLower = yt > Math.min(gc, gs) - 0.55 && k <= topL;
+        const isUpper = k > topL && k <= topU;
+        if (part === 'lower' ? !isLower : !isUpper) continue;
+        const isTop = part === 'lower' ? k === topL : k === topU;
+        if (part === 'lower') {
+          const pm = k === topL ? 0.06 : k === topL - 1 ? 0.014 : 0;
+          if (pm > 0 && rng() < pm * irr) continue;
+        }
+        b.setColor(...wallTone(yb, gc, sc, k, h, rng));
+        ashlarBlock(
+          b,
+          {
+            O: P0,
+            t,
+            no,
+            s0,
+            s1,
+            yb,
+            yt,
+            df: T / 2,
+            top: isTop,
+            startCap: !joins.joinStart && s0 <= 1e-6,
+            endCap: !joins.joinEnd && s1 >= L - 1e-6,
+          },
+          rng,
+          irr
+        );
+      }
+    }
+  }
+
+  // Dressed corner pier at chained joints
+  if (joins.joinStart) {
+    const P = T / 2 + 0.4;
+    const gc = sample(seg.x1, seg.z1);
+    let gm = gc;
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const [px, pz] = [seg.x1 + t[0] * P * sx + n[0] * P * sz, seg.z1 + t[2] * P * sx + n[2] * P * sz];
+      gm = Math.min(gm, sample(px, pz));
+    }
+    const topL = topK(gc + lowerH);
+    const topU = topK(gc + H);
+    const kLo = topK(gm - 0.55);
+    const faces: Array<{ no: V3; tf: V3 }> = [
+      { no: n, tf: t },
+      { no: vscale(n, -1), tf: vscale(t, -1) },
+      { no: t, tf: [-t[2], 0, t[0]] },
+      { no: vscale(t, -1), tf: [t[2], 0, -t[0]] },
+    ];
+    const prng = rngFrom((Math.imul(seed | 0, 2246822519) ^ Math.imul(segIndex + 3, 3266489917) ^ 0x51ed) >>> 0);
+    for (let k = kLo; k <= (part === 'lower' ? topL : topU); k++) {
+      if (part === 'upper' && k <= topL) continue;
+      const yb = B(k);
+      const yt = B(k + 1);
+      for (const f of faces) {
+        let s = -P - prng() * 0.7;
+        while (s < P) {
+          const len = 1.15 + prng() * 0.7;
+          const s0 = Math.max(-P, s);
+          const s1 = Math.min(P, s + len);
+          s += len;
+          if (s1 - s0 < 0.25) continue;
+          b.setColor(...wallTone(yb, gc, (s0 + s1) / 2, k, 1, prng));
+          ashlarBlock(
+            b,
+            { O: P0, t: f.tf, no: f.no, s0, s1, yb, yt, df: P, top: false, startCap: false, endCap: false },
+            prng,
+            irr
+          );
+        }
+      }
+    }
+    const kTop = part === 'lower' ? topL : topU;
+    const yTop = B(kTop + 1);
+    b.setColor(0.96, 0.92, 0.84);
+    const c = (sx: number, sz: number): V3 => [seg.x1 + t[0] * P * sx + n[0] * P * sz, yTop, seg.z1 + t[2] * P * sx + n[2] * P * sz];
+    b.quad(c(-1, -1), c(1, -1), c(1, 1), c(-1, 1), UP);
+  }
+
+  // Conjectural parapet: alternating merlons on the outer half
+  if (crenellate) {
+    const mrng = rngFrom((Math.imul(seed | 0, 374761393) ^ Math.imul(segIndex + 5, 668265263)) >>> 0);
+    const pitch = 2.3;
+    for (let i = 0; i * pitch < L - 0.5; i++) {
+      const ms = i * pitch + 0.3 + (mrng() - 0.5) * 0.12 * irr;
+      const ml = 0.95 + mrng() * 0.45 * irr + 0.1;
+      if (ms + ml > L) break;
+      if (mrng() < 0.1 * irr) continue; // collapsed merlon
+      const bi = bin(ms + ml / 2);
+      const yTop = B(topK(gC[bi] + H) + 1);
+      const my = 0.7 + (mrng() - 0.5) * 0.24 * irr;
+      b.setColor(...tint([0.98, 0.95, 0.88], mrng, 0.14, 0.05));
+      const cen = vadd(vadd(P0, vscale(t, ms + ml / 2)), vadd(vscale(n, T / 2 - 0.3), [0, yTop + my / 2, 0]));
+      b.obox(cen, t, UP, n, ml / 2, my / 2, 0.3, { rng: mrng, jitter: 0.02 * irr, skip: '-y' });
+    }
+  }
+  return b.build();
+}
+
+const wallCache = new Map<string, THREE.BufferGeometry>();
+export const wallGenStats = { builds: 0 };
+
+/** Cached per (seed, irregularity, detail, segment, part); old parameter sets are disposed. */
+export function getAshlarWallGeometry(segIndex: number, part: WallPart, params: GeoParams, seed: number): THREE.BufferGeometry {
+  const pkey = geoParamsKey(seed, params);
+  const key = `${pkey}#${segIndex}#${part}`;
+  const hit = wallCache.get(key);
+  if (hit) return hit;
+  for (const [k, g] of wallCache) {
+    if (!k.startsWith(`${pkey}#`)) {
+      g.dispose();
+      wallCache.delete(k);
+    }
+  }
+  wallGenStats.builds += 1;
+  const seg = PENINSULA_WALL_SEGMENTS[segIndex];
+  const geo = buildAshlarWallGeometry(seg, segIndex, part, params, seed, wallJoins(PENINSULA_WALL_SEGMENTS, segIndex));
+  wallCache.set(key, geo);
+  return geo;
+}

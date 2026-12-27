@@ -6,13 +6,25 @@ import {
   localToProjected,
   projectedToLocal,
 } from '../src/world/coordinates.ts';
-import { sampleTerrainHeight, SEA_LEVEL_Y } from '../src/world/terrain.ts';
+import {
+  buildDistantTerrainGeometry,
+  sampleTerrainHeight,
+  SEA_LEVEL_Y,
+  TERRAIN_MAX_X,
+  TERRAIN_MAX_Z,
+  TERRAIN_MIN_X,
+  TERRAIN_MIN_Z,
+} from '../src/world/terrain.ts';
 import {
   BOULEUTERION_METRICS,
   getBouleuterionMeasurementEndpoints,
 } from '../src/world/bouleuterionGeometry.ts';
 import { AGORA_METRICS, getAgoraColliders, NORTH_STOA_METRICS } from '../src/world/agoraGeometry.ts';
-import { AGORA_BRAZIER_WORLD_POSITIONS } from '../src/world/AgoraComplex.tsx';
+import {
+  AGORA_BRAZIER_WORLD_POSITIONS,
+  AGORA_ENTABLATURE_INWARD_EXT,
+} from '../src/world/AgoraComplex.tsx';
+import { OCCLUDER_GROUP_NAMES } from '../src/world/SceneLighting.tsx';
 import {
   CIVIC_PIVOT_X,
   CIVIC_PIVOT_Z,
@@ -247,5 +259,53 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
         expect(dist, `brazier (${bx.toFixed(1)},${bz.toFixed(1)}) too close to ${w.id}`).toBeGreaterThanOrEqual(0.5);
       }
     }
+  });
+
+  it('GEO-08: distant terrain mesh never pokes through the entire near peninsula grid (N/E/S/W & both harbours)', () => {
+    const geo = buildDistantTerrainGeometry();
+    const pos = geo.attributes.position as { getX: (i: number) => number; getY: (i: number) => number; getZ: (i: number) => number };
+    const idx = geo.index!;
+    for (let i = 0; i < idx.count; i += 3) {
+      const pts = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)].map((k) => [
+        pos.getX(k),
+        pos.getY(k),
+        pos.getZ(k),
+      ]);
+      for (let u = 0; u <= 4; u++) {
+        for (let v = 0; v <= 4 - u; v++) {
+          const w = 4 - u - v;
+          const x = (pts[0][0] * u + pts[1][0] * v + pts[2][0] * w) / 4;
+          const y = (pts[0][1] * u + pts[1][1] * v + pts[2][1] * w) / 4;
+          const z = (pts[0][2] * u + pts[1][2] * v + pts[2][2] * w) / 4;
+          if (
+            x >= TERRAIN_MIN_X + 2 &&
+            x <= TERRAIN_MAX_X - 2 &&
+            z >= TERRAIN_MIN_Z + 2 &&
+            z <= TERRAIN_MAX_Z - 2
+          ) {
+            expect(
+              y,
+              `distant triangle at (${x.toFixed(1)},${z.toFixed(1)}) pokes above near terrain`
+            ).toBeLessThan(sampleTerrainHeight(x, z) - 0.02);
+          }
+          if (x >= -220 && x <= -40 && z >= 40 && z <= 480) {
+            expect(
+              y,
+              `distant triangle intrudes into Western Harbour at (${x.toFixed(1)},${z.toFixed(1)})`
+            ).toBeLessThan(-1.0);
+          }
+        }
+      }
+    }
+    geo.dispose();
+  });
+
+  it('GEO-09: Agora entablatures cover every 0.88 m abacus and sun occluder list includes houses & walls', () => {
+    // Every outer Agora column sits on court boundary with abacus half-width 0.44 m
+    expect(AGORA_ENTABLATURE_INWARD_EXT).toBeGreaterThanOrEqual(0.44);
+    expect(OCCLUDER_GROUP_NAMES).toContain('feature-housing-terraces');
+    expect(OCCLUDER_GROUP_NAMES).toContain('fortifications-and-harbours');
+    expect(OCCLUDER_GROUP_NAMES).toContain('terrain-distant-glo30');
+    expect(OCCLUDER_GROUP_NAMES).not.toContain('feature-fortifications');
   });
 });

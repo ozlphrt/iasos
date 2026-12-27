@@ -27,6 +27,7 @@ import { BeveledBox } from './BeveledBox.tsx';
 import { createFractalCypressGeometry, createFractalOliveTreeGeometries, createMaquisBushGeometry } from './fractalTrees.ts';
 import { useTriplanarTerrainMaterial } from './TerrainSurface.tsx';
 import { HouseInstances } from './HouseInstances.tsx';
+import { ProceduralHouses, ProceduralRocks } from './ProceduralGeometry.tsx';
 import { TiledVegetation } from './TiledVegetation.tsx';
 import { SceneLighting } from './SceneLighting.tsx';
 import { AtmosphericEffects } from './AtmosphericEffects.tsx';
@@ -83,6 +84,8 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const proceduralRules = useIasosStore((s) => s.proceduralRules);
   const textureParams = useIasosStore((s) => s.textureParams);
+  const geoParams = useIasosStore((s) => s.geoParams);
+  const procGeometry = useIasosStore((s) => s.procGeometry);
   const selectFeature = useIasosStore((s) => s.selectFeature);
   const setPerfStats = useIasosStore((s) => s.setPerfStats);
   const { gl } = useThree();
@@ -130,7 +133,7 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
     };
   }, [houseKit1, houseKit2, terraceBaseGeo, displacedBoulderGeo, grassTuftGeo, maquisGeo, fractalOlive, fractalCypress]);
 
-  const nearTerrainGeo = useMemo(() => buildPeninsulaTerrainGeometry(210, 255), []);
+  const nearTerrainGeo = useMemo(() => buildPeninsulaTerrainGeometry(320, 380), []);
   const distantTerrainGeo = useMemo(() => buildDistantTerrainGeometry(), []);
   useEffect(() => {
     return () => {
@@ -355,9 +358,21 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
       {/* Generic unattested courtyard houses (confidence D, hidden in Strict Evidence mode) */}
       {showD && (
         <group name="feature-housing-terraces" onClick={clickFeature('housing-se')}>
-          <instancedMesh ref={terraceBaseRef} args={[terraceBaseGeo, undefined, houses.length]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')} />
-          <HouseInstances houses={oneStoreyHouses} geo={houseKit1} kit={kit} mat={mat} noiseSeed={proceduralRules.seed} />
-          <HouseInstances houses={twoStoreyHouses} geo={houseKit2} kit={kit} mat={mat} noiseSeed={proceduralRules.seed} />
+          {procGeometry ? (
+            <ProceduralHouses
+              kit={kit}
+              overlay={evidenceOverlay}
+              houses={houses}
+              seed={proceduralRules.seed}
+              geo={geoParams}
+            />
+          ) : (
+            <>
+              <instancedMesh ref={terraceBaseRef} args={[terraceBaseGeo, undefined, houses.length]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')} />
+              <HouseInstances houses={oneStoreyHouses} geo={houseKit1} kit={kit} mat={mat} noiseSeed={proceduralRules.seed} />
+              <HouseInstances houses={twoStoreyHouses} geo={houseKit2} kit={kit} mat={mat} noiseSeed={proceduralRules.seed} />
+            </>
+          )}
         </group>
       )}
 
@@ -417,7 +432,17 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
           qualityPreset={qualityPreset}
           noiseSeed={proceduralRules.seed}
         />
-        <instancedMesh ref={boulderRef} args={[displacedBoulderGeo, undefined, boulderCount]} castShadow={qualityPreset === 'high'} receiveShadow material={kit.boulderRock} />
+        {procGeometry ? (
+          <ProceduralRocks
+            kit={kit}
+            boulders={boulders.slice(0, boulderCount)}
+            seed={proceduralRules.seed}
+            geo={geoParams}
+            castShadow={qualityPreset === 'high'}
+          />
+        ) : (
+          <instancedMesh ref={boulderRef} args={[displacedBoulderGeo, undefined, boulderCount]} castShadow={qualityPreset === 'high'} receiveShadow material={kit.boulderRock} />
+        )}
       </group>
     </group>
   );
