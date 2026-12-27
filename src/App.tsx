@@ -31,9 +31,12 @@ export function App() {
     }
   }, []);
 
-  const useComposer = qualityPreset !== 'low';
+  const rawGeo =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('rawGeo') === '1';
+  const useComposer = qualityPreset !== 'low' && !rawGeo;
   const maxDpr: [number, number] =
-    qualityPreset === 'low' ? [1, 1.15] : qualityPreset === 'balanced' ? [1, 1.35] : [1, 1.75];
+    qualityPreset === 'low' ? [1, 1.15] : qualityPreset === 'balanced' ? [1, 1.2] : [1, 1.75];
 
   return (
     <div className="app-shell">
@@ -71,12 +74,12 @@ export function App() {
             <EffectComposer
               multisampling={qualityPreset === 'high' ? 4 : 0}
             >
-              {/* #16 Ground-Truth Ambient Occlusion tuned to architectural scale (no dark edge halos) */}
+              {/* #16 Ground-Truth Ambient Occlusion tuned alongside multi-bounce GI (no dark contact halos) */}
               <N8AO
-                aoRadius={qualityPreset === 'high' ? 0.95 : 0.78}
-                distanceFalloff={qualityPreset === 'high' ? 0.55 : 0.48}
-                intensity={qualityPreset === 'high' ? 1.45 : 1.25}
-                aoSamples={qualityPreset === 'high' ? 16 : 8}
+                aoRadius={qualityPreset === 'high' ? 0.88 : 0.72}
+                distanceFalloff={qualityPreset === 'high' ? 0.62 : 0.55}
+                intensity={qualityPreset === 'high' ? 1.15 : 0.95}
+                aoSamples={qualityPreset === 'high' ? 14 : 6}
                 denoiseSamples={qualityPreset === 'high' ? 6 : 4}
                 denoiseRadius={qualityPreset === 'high' ? 8 : 6}
                 halfRes={qualityPreset !== 'high'}
@@ -97,8 +100,8 @@ export function App() {
               {sunMesh ? (
                 <GodRays
                   sun={sunMesh}
-                  samples={qualityPreset === 'high' ? 28 : 18}
-                  resolutionScale={qualityPreset === 'high' ? 0.65 : 0.5}
+                  samples={qualityPreset === 'high' ? 24 : 12}
+                  resolutionScale={qualityPreset === 'high' ? 0.6 : 0.4}
                   density={0.88}
                   decay={0.93}
                   weight={0.20}

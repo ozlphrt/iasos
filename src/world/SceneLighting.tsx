@@ -3,7 +3,22 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, SoftShadows } from '@react-three/drei';
 import * as THREE from 'three';
 import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
-import { enhSunDir } from './proceduralMaterials.ts';
+import {
+  enhSunDir,
+  giBrazierStrength,
+  giBrazierWorldPos,
+  giCivicSideTex,
+  giCivicUpTex,
+  giSeaBounceCol,
+  giSkyBounceCol,
+  giSunBounceCol,
+  giUseVolume,
+  giVillaSideTex,
+  giVillaUpTex,
+  resetGiFallbackTextures,
+} from './proceduralMaterials.ts';
+import { bakeGiVolumes } from './globalIllumination.ts';
+import { AGORA_BRAZIER_WORLD_POSITIONS } from './AgoraComplex.tsx';
 import { computeSunScreenFade } from './godRaysMath.ts';
 
 interface SceneLightingProps {
@@ -204,11 +219,43 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     [sunDir]
   );
 
+  // Bake static 2-bounce irradiance volumes + dynamic SH light probe per lighting/quality preset
+  const giResult = useMemo(
+    () => bakeGiVolumes(lightingPreset, qualityPreset),
+    [lightingPreset, qualityPreset]
+  );
+
+  useEffect(() => {
+    if (giResult.civic && giResult.villa) {
+      giCivicUpTex.value = giResult.civic.upTex;
+      giCivicSideTex.value = giResult.civic.sideTex;
+      giVillaUpTex.value = giResult.villa.upTex;
+      giVillaSideTex.value = giResult.villa.sideTex;
+      giUseVolume.value = 1.0;
+    } else {
+      resetGiFallbackTextures();
+      giUseVolume.value = 0.0;
+    }
+    giSunBounceCol.value.copy(giResult.sunBounceColor);
+    giSkyBounceCol.value.copy(giResult.skyBounceColor);
+    giSeaBounceCol.value.copy(giResult.seaBounceColor);
+    giBrazierStrength.value = isAfternoon && qualityPreset !== 'low' ? 1.0 : 0.0;
+    for (let i = 0; i < 4; i++) {
+      const bp = AGORA_BRAZIER_WORLD_POSITIONS[i];
+      if (bp) giBrazierWorldPos.value[i].set(bp[0], bp[1] + 0.85, bp[2]);
+    }
+    return () => {
+      resetGiFallbackTextures();
+      giUseVolume.value = 0.0;
+      giResult.dispose();
+    };
+  }, [giResult, isAfternoon, qualityPreset]);
+
   // Dynamic single-pass ACES & calibrated exposure sync (EffectComposer owns ACES on Balanced/High)
   useEffect(() => {
     const useComposer = qualityPreset !== 'low';
     gl.toneMapping = useComposer ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = isAfternoon ? 0.92 : 0.86;
+    gl.toneMappingExposure = isAfternoon ? 0.94 : 0.88;
   }, [gl, qualityPreset, isAfternoon]);
 
   const shadowMapSize = qualityPreset === 'low' ? 1024 : 2048;
@@ -363,9 +410,8 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
 
   return (
     <>
-      {/* #17 PCSS Soft Shadows on Balanced (8 samples) & High (14 samples); native 1024 PCF fallback on Low */}
-      {qualityPreset === 'high' && <SoftShadows size={12} samples={14} focus={0.18} />}
-      {qualityPreset === 'balanced' && <SoftShadows size={11} samples={8} focus={0.18} />}
+      {/* #17 PCSS Soft Shadows on High only; native crisp 2048 PCFSoftShadowMap on Balanced */}
+      {qualityPreset === 'high' && <SoftShadows size={12} samples={10} focus={0.18} />}
 
       <color attach="background" args={[isAfternoon ? '#dbb592' : '#bad2e4']} />
 
@@ -399,9 +445,12 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
 
       <fog attach="fog" args={[isAfternoon ? '#dbb592' : '#bad2e4', 440, 2650]} />
 
-      {/* Scene-matched IBL: Poly Haven sky HDRI aligned to Aegean sun by day; warm sky-dome rig for late afternoon */}
+      {/* Dynamic L2 SH light probe so moving boats, statues, braziers & foliage share bounced light */}
+      <lightProbe args={[giResult.probeSh, isAfternoon ? 0.42 : 0.46]} />
+
+      {/* Scene-matched IBL rebalanced to avoid double-counting energy with multi-bounce GI */}
       {isAfternoon ? (
-        <Environment resolution={qualityPreset === 'high' ? 256 : 128} frames={1} environmentIntensity={0.76}>
+        <Environment resolution={qualityPreset === 'high' ? 256 : 128} frames={1} environmentIntensity={0.68}>
           <Lightformer
             form="ring"
             intensity={1.25}
@@ -453,13 +502,13 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         <Environment
           files={`${import.meta.env.BASE_URL}textures/sky_kloofendal_1k.hdr`}
           environmentRotation={[0, 1.15, 0]}
-          environmentIntensity={0.72}
+          environmentIntensity={0.66}
         />
       )}
 
-      {/* High-contrast Aegean daylight: cool deep sky-blue shadows vs blazing warm sunlight */}
+      {/* High-contrast Aegean daylight: rebalanced sky fill preventing GI double-counting */}
       <hemisphereLight
-        args={[isAfternoon ? '#ffd6ad' : '#7db6eb', isAfternoon ? '#614933' : '#594632', isAfternoon ? 0.28 : 0.32]}
+        args={[isAfternoon ? '#ffd6ad' : '#7db6eb', isAfternoon ? '#614933' : '#594632', isAfternoon ? 0.20 : 0.24]}
       />
       <directionalLight
         position={[sunPos[0] + 18, sunPos[1], sunPos[2] - 18]}

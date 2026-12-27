@@ -25,9 +25,13 @@ export function SettingsModal() {
   const resetTextureParams = useIasosStore((s) => s.resetTextureParams);
   const geoParams = useIasosStore((s) => s.geoParams);
   const procGeometry = useIasosStore((s) => s.procGeometry);
+  const giEnabled = useIasosStore((s) => s.giEnabled);
+  const giIntensity = useIasosStore((s) => s.giIntensity);
   const updateGeoParams = useIasosStore((s) => s.updateGeoParams);
   const resetGeoParams = useIasosStore((s) => s.resetGeoParams);
   const setProcGeometry = useIasosStore((s) => s.setProcGeometry);
+  const setGiEnabled = useIasosStore((s) => s.setGiEnabled);
+  const setGiIntensity = useIasosStore((s) => s.setGiIntensity);
   const setQualityPreset = useIasosStore((s) => s.setQualityPreset);
   const setLightingPreset = useIasosStore((s) => s.setLightingPreset);
   const setShorelineMode = useIasosStore((s) => s.setShorelineMode);
@@ -158,6 +162,27 @@ export function SettingsModal() {
               onChange={(e) => setShowDevOverlay(e.target.checked)}
             />
             Developer 10 m grid & E02 Bouleuterion rulers
+          </label>
+
+          <label className="setting-check">
+            <input
+              type="checkbox"
+              checked={giEnabled}
+              onChange={(e) => setGiEnabled(e.target.checked)}
+            />
+            Multi-Bounce Global Illumination (2-bounce volumes + SH probe)
+          </label>
+
+          <label className="setting-row">
+            <span>GI Bounce Intensity ({giIntensity.toFixed(2)}×)</span>
+            <input
+              type="range"
+              min={0}
+              max={1.6}
+              step={0.05}
+              value={giIntensity}
+              onChange={(e) => setGiIntensity(Number(e.target.value))}
+            />
           </label>
 
           <div className="perf-readout">

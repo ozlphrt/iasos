@@ -18,6 +18,8 @@ import {
   enhPatternVariation,
   enhSurfaceDetail,
   enhWeathering,
+  giEnabled as giEnabledUniform,
+  giIntensity as giIntensityUniform,
   normalizeTextureParams,
   pickConfidenceMaterial,
 } from './proceduralMaterials.ts';
@@ -90,9 +92,16 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   const textureParams = useIasosStore((s) => s.textureParams);
   const geoParams = useIasosStore((s) => s.geoParams);
   const procGeometry = useIasosStore((s) => s.procGeometry);
+  const giEnabled = useIasosStore((s) => s.giEnabled);
+  const giIntensity = useIasosStore((s) => s.giIntensity);
   const selectFeature = useIasosStore((s) => s.selectFeature);
   const setPerfStats = useIasosStore((s) => s.setPerfStats);
   const { gl } = useThree();
+
+  useEffect(() => {
+    giEnabledUniform.value = giEnabled ? 1.0 : 0.0;
+    giIntensityUniform.value = giIntensity;
+  }, [giEnabled, giIntensity]);
 
   // Sync shared multilayer procedural shader uniforms without rebuilding shaders per frame
   useEffect(() => {

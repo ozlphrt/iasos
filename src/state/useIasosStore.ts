@@ -116,6 +116,8 @@ export interface IasosState {
   textureParams: ProceduralTextureParams;
   geoParams: GeoParams;
   procGeometry: boolean;
+  giEnabled: boolean;
+  giIntensity: number;
   perfStats: PerfStats;
   benchmark: {
     running: boolean;
@@ -160,6 +162,8 @@ export interface IasosState {
   updateGeoParams: (patch: Partial<GeoParams>) => void;
   resetGeoParams: () => void;
   setProcGeometry: (on: boolean) => void;
+  setGiEnabled: (on: boolean) => void;
+  setGiIntensity: (val: number) => void;
   setPerfStats: (stats: PerfStats) => void;
 }
 
@@ -198,6 +202,9 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   geoParams: DEFAULT_GEO_PARAMS,
   procGeometry:
     typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('geo') !== 'legacy',
+  giEnabled:
+    typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('gi') !== 'off',
+  giIntensity: 1.0,
   perfStats: { fps: 60, frameMs: 16.6, drawCalls: 0, triangles: 0 },
   benchmark: { running: false, targetSec: 60, progressPct: 0, lastResult: null },
 
@@ -399,6 +406,9 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   resetGeoParams: () => set({ geoParams: DEFAULT_GEO_PARAMS }),
 
   setProcGeometry: (on) => set({ procGeometry: on }),
+  setGiEnabled: (on) => set({ giEnabled: on }),
+  setGiIntensity: (val) =>
+    set({ giIntensity: Math.max(0, Math.min(1.6, Number.isFinite(val) ? val : 1.0)) }),
 
   setPerfStats: (stats) => set({ perfStats: stats }),
 }));
