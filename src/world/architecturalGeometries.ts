@@ -668,8 +668,13 @@ export function createCaveaTierArcGeometry(
     const o0t: [number, number, number] = [outerRadius * s0, height, outerRadius * c0];
     const o1t: [number, number, number] = [outerRadius * s1, height, outerRadius * c1];
 
-    // Inner vertical riser (normal pointing inward toward r = 0)
-    pushQuad(i0b, i0t, i1t, i1b, u0, u1, 0, vH);
+    // Inner vertical riser (normal pointing inward toward r = 0; explicit UVs so horizontal courses stay horizontal!)
+    {
+      const base = positions.length / 3;
+      positions.push(...i0b, ...i0t, ...i1t, ...i1b);
+      uvs.push(u0, 0, u0, vH, u1, vH, u1, 0);
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
     // Outer vertical wall (normal pointing outward away from r = 0)
     pushQuad(o0b, o1b, o1t, o0t, u0, u1, 0, vH);
     // Top flat horizontal bench tread (normal pointing +Y)

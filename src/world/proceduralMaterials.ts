@@ -6,6 +6,7 @@ import { GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
 import {
   bakeAgedCedarTimber,
   bakeCarianAshlarLimestone,
+  bakeCarianTheatreLimestone,
   bakeCarvedMarbleTrim,
   bakeCastOxidizedBronze,
   bakeDomesticLimePlaster,
@@ -121,6 +122,8 @@ export interface MaterialKit {
   interpretivePath: THREE.MeshStandardMaterial;
   mosaicFloor: THREE.MeshStandardMaterial;
   theatreStone: THREE.MeshStandardMaterial;
+  theatreSeatStone: THREE.MeshStandardMaterial;
+  theatreAshlarStone: THREE.MeshStandardMaterial;
   theatreCurvedWall: THREE.MeshStandardMaterial;
   quayStone: THREE.MeshStandardMaterial;
   foliageCanopy: THREE.MeshStandardMaterial;
@@ -2044,6 +2047,8 @@ export function createMaterialKit(
 
   const fluted = bakeFlutedMarbleColumn(bakeMid(99 + seedOff));
   const colTrim = bakeCarvedMarbleTrim(bakeMid(99 + seedOff));
+  const theatreDressed = bakeCarianTheatreLimestone(bakeMid(341 + seedOff), 'dressed');
+  const theatreCoursed = bakeCarianTheatreLimestone(bakeMid(373 + seedOff), 'coursed');
   const opusSectile = createOpusSectileVestibuleKit(midSize, aniso);
   const domWarm = bakeDomesticLimePlaster(bakeProp(611 + seedOff), '#e4d8c0');
   const domOchre = bakeDomesticLimePlaster(bakeProp(622 + seedOff), '#cfa778');
@@ -2064,6 +2069,8 @@ export function createMaterialKit(
   [
     fluted.map, fluted.roughnessMap, fluted.normalMap,
     colTrim.map, colTrim.roughnessMap, colTrim.normalMap,
+    theatreDressed.map, theatreDressed.roughnessMap, theatreDressed.normalMap,
+    theatreCoursed.map, theatreCoursed.roughnessMap, theatreCoursed.normalMap,
     opusSectile.map, opusSectile.roughnessMap, opusSectile.normalMap,
     domWarm.map, domWarm.roughnessMap, domWarm.normalMap,
     domOchre.map, domOchre.roughnessMap, domOchre.normalMap,
@@ -2106,24 +2113,23 @@ export function createMaterialKit(
       giVolume: true,
     })),
     theatreCurvedWall: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, roughnessMap: travertine.roughnessMap,
-      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.58,
+      map: theatreCoursed.map, roughnessMap: theatreCoursed.roughnessMap,
+      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.50,
     }), {
-      key: 'theatre-curved-ashlar-proc-v1',
+      key: 'theatre-curved-ashlar-proc-v2',
       proceduralAshlar: {
         useMeshUv: true,
-        baseColor: [0.82, 0.77, 0.68],
-        jointColor: [0.65, 0.60, 0.51],
-        courseHeightM: 0.66,
-        blockWidthM: 1.38,
-        stoneNormalStrength: 0.82,
-        normalMap: travertine.normalMap,
+        baseColor: [0.89, 0.87, 0.83],
+        jointColor: [0.68, 0.65, 0.58],
+        courseHeightM: 0.56,
+        blockWidthM: 1.32,
+        stoneNormalStrength: 0.80,
+        normalMap: theatreCoursed.normalMap,
         normalFadeRange,
-        minRoughness: 0.64,
+        minRoughness: 0.80,
       },
-      basalDamp: { strength: 0.16 },
-      fresnelRim: { color: [0.96, 0.91, 0.80], strength: 0.04, power: 4.4 },
-      bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.13 },
+      basalDamp: { strength: 0.10 },
+      bakedGI: { bounceColor: [0.94, 0.84, 0.64], strength: 0.12 },
       giVolume: true,
     })),
     limestoneDark: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
@@ -2347,11 +2353,30 @@ export function createMaterialKit(
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     })),
     theatreStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, roughnessMap: travertine.roughnessMap, color: '#dcd4c4', roughness: 0.92, metalness: 0.0, envMapIntensity: 0.64,
+      map: theatreDressed.map, roughnessMap: theatreDressed.roughnessMap,
+      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.52,
     }), {
-      key: 'theatre-stone-v6',
-      worldBox: { tileMeters: 2.2, normalMap: travertine.normalMap, normalStrength: 0.9, patinaStrength: 0.14, minRoughness: 0.56, normalFadeRange },
+      key: 'theatre-stone-v7',
+      worldBox: { tileMeters: 1.9, normalMap: theatreDressed.normalMap, normalStrength: 0.65, patinaStrength: 0.08, minRoughness: 0.78, normalFadeRange },
       bakedGI: { bounceColor: [0.94, 0.84, 0.66], strength: 0.12 },
+      giVolume: true,
+    })),
+    theatreSeatStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: theatreDressed.map, roughnessMap: theatreDressed.roughnessMap, vertexColors: true,
+      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.52,
+    }), {
+      key: 'theatre-seat-stone-v1',
+      worldBox: { tileMeters: 1.9, normalMap: theatreDressed.normalMap, normalStrength: 0.65, patinaStrength: 0.08, minRoughness: 0.78, normalFadeRange },
+      bakedGI: { bounceColor: [0.94, 0.84, 0.66], strength: 0.12 },
+      giVolume: true,
+    })),
+    theatreAshlarStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: theatreCoursed.map, roughnessMap: theatreCoursed.roughnessMap, vertexColors: true,
+      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.50,
+    }), {
+      key: 'theatre-ashlar-stone-v1',
+      worldBox: { tileMeters: 2.2, normalMap: theatreCoursed.normalMap, normalStrength: 0.80, patinaStrength: 0.08, minRoughness: 0.82, normalFadeRange },
+      bakedGI: { bounceColor: [0.92, 0.82, 0.62], strength: 0.11 },
       giVolume: true,
     })),
     quayStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({

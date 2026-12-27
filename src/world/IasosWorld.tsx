@@ -366,6 +366,7 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
         isRoman={isRoman}
         isStrict={isStrict}
         evidenceOverlay={evidenceOverlay}
+        colorSeed={textureParams.seed}
         onSelect={() => selectFromChild('theatre')}
       />
       <MosaicsHouseComplex

@@ -1470,3 +1470,110 @@ export function bakeDomesticLimePlaster(opts: MultilayerBakeOpts, plasterHex: st
   ctxH.putImageData(imgH, 0, 0);
   return finalizePbrSet(cAlb, cRough, cH, 2.0 * surfaceDetail, aniso);
 }
+
+/**
+ * 10. Reference-matched matte Carian theatre limestone (functioning 150 CE architecture).
+ * - 'dressed': seats, radial klimax stairs, diazoma & orchestra paving (#d8d1c2, roughness 0.78–0.92).
+ * - 'coursed': analemma & peribolos retaining walls / substructure (#c8c0b0, roughness 0.82–0.95).
+ * Macro: gentle isotropic mineral quarry clouds (ZERO wood-like parallel bands!).
+ * Meso:  subtle claw-chisel / bush-hammered dressing marks & pale calcite/grey mineral flecks.
+ * Micro: fine crystalline limestone pores & matte grit driving coordinated normal + roughness maps.
+ */
+export function bakeCarianTheatreLimestone(
+  opts: MultilayerBakeOpts,
+  variant: 'dressed' | 'coursed'
+): MultilayerPbrMaps {
+  const { size, seed, aniso, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const [cAlb, ctxA] = makeCanvas(size);
+  const [cRough, ctxR] = makeCanvas(size);
+  const [cH, ctxH] = makeCanvas(size);
+  const imgA = ctxA.createImageData(size, size);
+  const imgR = ctxR.createImageData(size, size);
+  const imgH = ctxH.createImageData(size, size);
+
+  const isDressed = variant === 'dressed';
+  const baseR = isDressed ? 216 : 200; // #d8d1c2 vs #c8c0b0
+  const baseG = isDressed ? 209 : 192;
+  const baseB = isDressed ? 194 : 176;
+  const rMin = isDressed ? 199 : 209; // 0.78 vs 0.82
+  const rMax = isDressed ? 235 : 242; // 0.92 vs 0.95
+  const sD = clamp(surfaceDetail, 0.3, 1.8);
+  const cAmt = clamp(contrast, 0.5, 1.6);
+  const vAmt = clamp(colorVariation, 0.0, 1.5);
+  const wAmt = clamp(weathering, 0.0, 1.6);
+
+  const aData = imgA.data;
+  const rData = imgR.data;
+  const hData = imgH.data;
+  const invSize = 1 / size;
+
+  for (let y = 0; y < size; y++) {
+    const v = y * invSize;
+    for (let x = 0; x < size; x++) {
+      const u = x * invSize;
+      // Macro: isotropic quarry mineral clouds + faint warm-cool limestone drift (no directional stripes)
+      const cloud = fastFbm2(u, v, 4, seed);
+      const drift = fastPow2Noise(u * 2, v * 2, 1, seed + 17);
+      // Meso: subtle diagonal claw-chisel dressing texture + tiny calcite & grey inclusions
+      const dU = u * 0.866 + v * 0.5;
+      const dV = -u * 0.5 + v * 0.866;
+      const chisel = fastPow2Noise(dU * 16, dV * 64, 63, seed + 53) - 0.5;
+      const mineral = fastRidged2(u, v, 8, seed + 97);
+      const fleck = fastPow2Noise(u * 32, v * 32, 31, seed + 131);
+      // Micro: crystalline limestone pores & fine matte mineral grit
+      const poreN = fastPow2Noise(u * 64, v * 64, 63, seed + 181);
+      const grit = fastPow2Noise(u * 128, v * 128, 127, seed + 229) - 0.5;
+      const poreMask = poreN < (isDressed ? 0.085 : 0.125) ? 1.0 - poreN / (isDressed ? 0.085 : 0.125) : 0.0;
+
+      const brightCalcite = fleck > 0.90 ? 0.045 : fleck < 0.08 ? -0.055 : 0.0;
+      const lum =
+        1.0 +
+        (cloud - 0.5) * 0.095 * cAmt * Math.max(0.35, vAmt) +
+        (mineral - 0.5) * 0.032 * sD +
+        chisel * (isDressed ? 0.022 : 0.036) * sD +
+        grit * 0.032 * sD +
+        brightCalcite -
+        poreMask * (0.055 + 0.025 * wAmt);
+
+      const warmShift = (drift - 0.5) * 7.0 * Math.max(0.3, vAmt);
+      const idx = (y * size + x) * 4;
+      aData[idx] = clampByte(baseR * lum + warmShift);
+      aData[idx + 1] = clampByte(baseG * lum + warmShift * 0.35);
+      aData[idx + 2] = clampByte(baseB * lum - warmShift * 0.65);
+      aData[idx + 3] = 255;
+
+      // Physically realistic matte stone roughness (zero glossy plastic!)
+      const rT = clamp01(
+        0.48 +
+          (0.5 - cloud) * 0.24 +
+          poreMask * 0.34 +
+          (grit + 0.05) * 0.28 * sD -
+          (fleck > 0.90 ? 0.08 : 0.0)
+      );
+      const rv = clampByte(rMin + rT * (rMax - rMin));
+      rData[idx] = rv;
+      rData[idx + 1] = rv;
+      rData[idx + 2] = rv;
+      rData[idx + 3] = 255;
+
+      // Coordinated shallow height map (pores, chisel tooth, mineral grain — zero ruin cracks)
+      const hv =
+        172 +
+        (cloud - 0.5) * 20 +
+        chisel * (isDressed ? 22 : 34) * sD +
+        grit * 24 * sD -
+        poreMask * (isDressed ? 46 : 62) * Math.max(0.5, sD);
+      const hb = clampByte(hv);
+      hData[idx] = hb;
+      hData[idx + 1] = hb;
+      hData[idx + 2] = hb;
+      hData[idx + 3] = 255;
+    }
+  }
+
+  ctxA.putImageData(imgA, 0, 0);
+  ctxR.putImageData(imgR, 0, 0);
+  ctxH.putImageData(imgH, 0, 0);
+  const nStrength = (isDressed ? 1.35 : 1.75) * sD;
+  return finalizePbrSet(cAlb, cRough, cH, nStrength, aniso);
+}
