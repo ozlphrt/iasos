@@ -12,9 +12,13 @@ import {
 import { createSeededRandom } from './coordinates.ts';
 import {
   createMaterialKit,
+  enhContrast,
   enhNoiseSeed,
   enhPatternScale,
   enhPatternVariation,
+  enhSurfaceDetail,
+  enhWeathering,
+  normalizeTextureParams,
   pickConfidenceMaterial,
 } from './proceduralMaterials.ts';
 import {
@@ -90,24 +94,40 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   const setPerfStats = useIasosStore((s) => s.setPerfStats);
   const { gl } = useThree();
 
-  // Sync shared two-scale procedural shader uniforms without rebuilding shaders per frame
+  // Sync shared multilayer procedural shader uniforms without rebuilding shaders per frame
   useEffect(() => {
-    enhPatternScale.value = textureParams.patternScale;
-    enhPatternVariation.value = textureParams.variation;
-    enhNoiseSeed.value = textureParams.seed;
-  }, [textureParams.patternScale, textureParams.variation, textureParams.seed]);
+    const p = normalizeTextureParams(textureParams);
+    enhPatternScale.value = p.patternScale;
+    enhPatternVariation.value = p.variation;
+    enhNoiseSeed.value = p.seed;
+    enhContrast.value = p.contrast;
+    enhSurfaceDetail.value = p.surfaceDetail;
+    enhWeathering.value = p.weathering;
+  }, [
+    textureParams.patternScale,
+    textureParams.variation,
+    textureParams.seed,
+    textureParams.contrast,
+    textureParams.surfaceDetail,
+    textureParams.weathering,
+  ]);
 
   const kit = useMemo(
     () =>
       createMaterialKit(
-        {
-          patternScale: textureParams.patternScale,
-          variation: textureParams.variation,
-          seed: textureParams.seed,
-        },
+        normalizeTextureParams(textureParams),
         qualityPreset
       ),
-    [textureParams.patternScale, textureParams.variation, textureParams.seed, qualityPreset]
+    [
+      textureParams.patternScale,
+      textureParams.patternDensity,
+      textureParams.contrast,
+      textureParams.variation,
+      textureParams.surfaceDetail,
+      textureParams.weathering,
+      textureParams.seed,
+      qualityPreset,
+    ]
   );
   useEffect(() => () => kit.dispose(), [kit]);
 

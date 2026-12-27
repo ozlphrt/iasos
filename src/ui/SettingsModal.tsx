@@ -270,7 +270,29 @@ export function SettingsModal() {
                 />
               </label>
               <label className="setting-row">
-                <span>Texture Variation ({Math.round(textureParams.variation * 100)}%)</span>
+                <span>Pattern Density ({(textureParams.patternDensity ?? 1).toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={1.8}
+                  step={0.05}
+                  value={textureParams.patternDensity ?? 1}
+                  onChange={(e) => updateTextureParams({ patternDensity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Texture Contrast ({(textureParams.contrast ?? 1).toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={1.6}
+                  step={0.05}
+                  value={textureParams.contrast ?? 1}
+                  onChange={(e) => updateTextureParams({ contrast: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Color Variation ({Math.round(textureParams.variation * 100)}%)</span>
                 <input
                   type="range"
                   min={0}
@@ -278,6 +300,28 @@ export function SettingsModal() {
                   step={0.05}
                   value={textureParams.variation}
                   onChange={(e) => updateTextureParams({ variation: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Surface Detail ({Math.round((textureParams.surfaceDetail ?? 1) * 100)}%)</span>
+                <input
+                  type="range"
+                  min={0.3}
+                  max={1.8}
+                  step={0.05}
+                  value={textureParams.surfaceDetail ?? 1}
+                  onChange={(e) => updateTextureParams({ surfaceDetail: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Weathering ({Math.round((textureParams.weathering ?? 1) * 100)}%)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.6}
+                  step={0.05}
+                  value={textureParams.weathering ?? 1}
+                  onChange={(e) => updateTextureParams({ weathering: Number(e.target.value) })}
                 />
               </label>
               <label className="setting-check">

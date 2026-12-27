@@ -242,9 +242,9 @@ export function TheatreComplex({
       {/* 5 radial stepped stone klimax stairways batched into a single InstancedMesh */}
       <instancedMesh ref={klimaxRef} args={[klimaxGeo, undefined, klimaxCount]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')} />
 
-      {/* Outer ashlar peribolos retaining wall split around 5.230 m rear entrance (TH-03) */}
-      <mesh position={[0, -4.0, 0]} geometry={periLeftGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
-      <mesh position={[0, -4.0, 0]} geometry={periRightGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+      {/* Outer ashlar peribolos retaining wall split around 5.230 m rear entrance (TH-03) — seamless arc-length procedural masonry */}
+      <mesh position={[0, -4.0, 0]} geometry={periLeftGeo} castShadow receiveShadow material={mat(kit.theatreCurvedWall, 'C')} />
+      <mesh position={[0, -4.0, 0]} geometry={periRightGeo} castShadow receiveShadow material={mat(kit.theatreCurvedWall, 'C')} />
 
       {/* 4 ascending stepped light-limestone analemma retaining walls on BOTH uphill flanks */}
       {[-1, 1].map((side) => (

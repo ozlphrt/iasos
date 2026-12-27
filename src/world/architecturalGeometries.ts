@@ -644,17 +644,18 @@ export function createCaveaTierArcGeometry(
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
 
-  const midR = (innerRadius + outerRadius) * 0.5;
   const vH = height / 2.0;
   const radialLen = Math.max(0.1, outerRadius - innerRadius);
+  let arcAccum = 0;
 
   for (let i = 0; i < segments; i++) {
     const t0 = thetaStart + (i / segments) * thetaLength;
     const t1 = thetaStart + ((i + 1) / segments) * thetaLength;
     const s0 = Math.sin(t0), c0 = Math.cos(t0) * ellipseRatioZ;
     const s1 = Math.sin(t1), c1 = Math.cos(t1) * ellipseRatioZ;
-    const u0 = ((i / segments) * thetaLength * midR) / 3.0;
-    const u1 = (((i + 1) / segments) * thetaLength * midR) / 3.0;
+    const u0 = arcAccum / 3.0;
+    arcAccum += Math.hypot(outerRadius * (s1 - s0), outerRadius * (c1 - c0));
+    const u1 = arcAccum / 3.0;
 
     // 8 corners of this wedge slice
     const i0b: [number, number, number] = [innerRadius * s0, 0, innerRadius * c0];

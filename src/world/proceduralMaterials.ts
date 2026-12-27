@@ -3,21 +3,61 @@ import type { Confidence } from '../data/schemas.ts';
 import { getConfidenceMeta } from '../data/schemas.ts';
 import { createSeededRandom } from './coordinates.ts';
 import { GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
+import {
+  bakeAgedCedarTimber,
+  bakeCarianAshlarLimestone,
+  bakeCarvedMarbleTrim,
+  bakeCastOxidizedBronze,
+  bakeDomesticLimePlaster,
+  bakeFiredTerracottaClay,
+  bakeFlutedMarbleColumn,
+  bakeProconnesosMarblePaving,
+  bakeWovenFlaxLinen,
+  type MultilayerBakeOpts,
+} from './multilayerTextures.ts';
 
 export interface ProceduralTextureParams {
   patternScale: number;
+  patternDensity?: number;
+  contrast?: number;
   variation: number;
+  surfaceDetail?: number;
+  weathering?: number;
   seed: number;
 }
 
-export const DEFAULT_TEXTURE_PARAMS: ProceduralTextureParams = {
+export const DEFAULT_TEXTURE_PARAMS: Required<ProceduralTextureParams> = {
   patternScale: 1.0,
+  patternDensity: 1.0,
+  contrast: 1.0,
   variation: 1.0,
+  surfaceDetail: 1.0,
+  weathering: 1.0,
   seed: 1500,
 };
 
+function clampRange(v: number | undefined, lo: number, hi: number, fallback: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.max(lo, Math.min(hi, v));
+}
+
+export function normalizeTextureParams(
+  params: Partial<ProceduralTextureParams> = DEFAULT_TEXTURE_PARAMS
+): Required<ProceduralTextureParams> {
+  return {
+    patternScale: clampRange(params.patternScale, 0.5, 2.0, DEFAULT_TEXTURE_PARAMS.patternScale),
+    patternDensity: clampRange(params.patternDensity, 0.5, 2.0, DEFAULT_TEXTURE_PARAMS.patternDensity),
+    contrast: clampRange(params.contrast, 0.5, 1.6, DEFAULT_TEXTURE_PARAMS.contrast),
+    variation: clampRange(params.variation, 0.0, 1.5, DEFAULT_TEXTURE_PARAMS.variation),
+    surfaceDetail: clampRange(params.surfaceDetail, 0.3, 1.8, DEFAULT_TEXTURE_PARAMS.surfaceDetail),
+    weathering: clampRange(params.weathering, 0.0, 1.6, DEFAULT_TEXTURE_PARAMS.weathering),
+    seed: typeof params.seed === 'number' && Number.isFinite(params.seed) ? Math.round(params.seed) : DEFAULT_TEXTURE_PARAMS.seed,
+  };
+}
+
 export function getBakedTextureCacheKey(params: ProceduralTextureParams = DEFAULT_TEXTURE_PARAMS): string {
-  return `${Math.round(params.seed)}|${params.patternScale.toFixed(2)}|${params.variation.toFixed(2)}`;
+  const p = normalizeTextureParams(params);
+  return `${p.seed}|${p.patternScale.toFixed(2)}|${p.patternDensity.toFixed(2)}|${p.contrast.toFixed(2)}|${p.variation.toFixed(2)}|${p.surfaceDetail.toFixed(2)}|${p.weathering.toFixed(2)}`;
 }
 
 const staticBakeCache = new Map<string, unknown>();
@@ -81,6 +121,7 @@ export interface MaterialKit {
   interpretivePath: THREE.MeshStandardMaterial;
   mosaicFloor: THREE.MeshStandardMaterial;
   theatreStone: THREE.MeshStandardMaterial;
+  theatreCurvedWall: THREE.MeshStandardMaterial;
   quayStone: THREE.MeshStandardMaterial;
   foliageCanopy: THREE.MeshStandardMaterial;
   foliageOliveSprite: THREE.MeshStandardMaterial;
@@ -251,6 +292,35 @@ interface ArchitecturalEnhanceOpts {
     patinaStrength?: number;
     minRoughness?: number;
     normalFadeRange?: [number, number];
+    perSlabMacro?: boolean;
+  };
+  proceduralAshlar?: {
+    useMeshUv?: boolean;
+    baseColor: [number, number, number];
+    jointColor: [number, number, number];
+    courseHeightM?: number;
+    blockWidthM?: number;
+    stoneNormalStrength?: number;
+    normalMap?: THREE.Texture;
+    normalFadeRange?: [number, number];
+    minRoughness?: number;
+  };
+  proceduralFlagstone?: {
+    rowHeightM?: number;
+    slabMinW?: number;
+    slabMaxW?: number;
+    stoneNormalStrength?: number;
+    normalMap?: THREE.Texture;
+    normalFadeRange?: [number, number];
+    minRoughness?: number;
+  };
+  proceduralPolychrome?: {
+    slabW?: number;
+    slabH?: number;
+    stoneNormalStrength?: number;
+    normalMap?: THREE.Texture;
+    normalFadeRange?: [number, number];
+    minRoughness?: number;
   };
   triplanarRock?: boolean;
   columnDrums?: boolean;
@@ -274,6 +344,9 @@ export const enhSunDir = { value: new THREE.Vector3(-190, 62, 120).normalize() }
 export const enhPatternScale = { value: DEFAULT_TEXTURE_PARAMS.patternScale };
 export const enhPatternVariation = { value: DEFAULT_TEXTURE_PARAMS.variation };
 export const enhNoiseSeed = { value: DEFAULT_TEXTURE_PARAMS.seed };
+export const enhContrast = { value: DEFAULT_TEXTURE_PARAMS.contrast };
+export const enhSurfaceDetail = { value: DEFAULT_TEXTURE_PARAMS.surfaceDetail };
+export const enhWeathering = { value: DEFAULT_TEXTURE_PARAMS.weathering };
 
 function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   mat: T,
@@ -281,11 +354,16 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
 ): T {
   const tileM = opts.worldBox?.tileMeters ?? 3.2;
   const patinaS = opts.worldBox?.patinaStrength ?? 0.22;
-  const minR = opts.worldBox?.minRoughness ?? 0.78;
-  const normalMap = opts.worldBox?.normalMap ?? null;
-  const normalStrength = opts.worldBox?.normalStrength ?? 1.1;
-  const [nFadeStart, nFadeEnd] = opts.worldBox?.normalFadeRange ?? [45, 165];
-  const useWBox = Boolean(opts.worldBox);
+  const pAshlar = opts.proceduralAshlar;
+  const pFlag = opts.proceduralFlagstone;
+  const pPoly = opts.proceduralPolychrome;
+  const hasProcSurface = Boolean(pAshlar || pFlag || pPoly);
+  const normalMap = pAshlar?.normalMap ?? pFlag?.normalMap ?? pPoly?.normalMap ?? opts.worldBox?.normalMap ?? null;
+  const normalStrength = pAshlar?.stoneNormalStrength ?? pFlag?.stoneNormalStrength ?? pPoly?.stoneNormalStrength ?? opts.worldBox?.normalStrength ?? 1.1;
+  const [nFadeStart, nFadeEnd] = pAshlar?.normalFadeRange ?? pFlag?.normalFadeRange ?? pPoly?.normalFadeRange ?? opts.worldBox?.normalFadeRange ?? [45, 165];
+  const minR = pAshlar?.minRoughness ?? pFlag?.minRoughness ?? pPoly?.minRoughness ?? opts.worldBox?.minRoughness ?? 0.78;
+  const useWBox = Boolean(opts.worldBox) && !hasProcSurface;
+  const usePerSlabMacro = Boolean(opts.worldBox?.perSlabMacro);
   const useTri = Boolean(opts.triplanarRock);
   const useColDrums = Boolean(opts.columnDrums);
   const wet = opts.waterlineWetness;
@@ -301,6 +379,9 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     shader.uniforms.uPatternScale = enhPatternScale;
     shader.uniforms.uPatternVariation = enhPatternVariation;
     shader.uniforms.uNoiseSeed = enhNoiseSeed;
+    shader.uniforms.uContrast = enhContrast;
+    shader.uniforms.uSurfaceDetail = enhSurfaceDetail;
+    shader.uniforms.uWeathering = enhWeathering;
     if (normalMap) {
       shader.uniforms.uWorldNormalMap = { value: normalMap };
       shader.uniforms.uWorldNormalStrength = { value: normalStrength };
@@ -312,6 +393,8 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
         `#include <common>
          varying vec3 vBoxWPos;
          varying vec3 vBoxWNorm;
+         ${pAshlar?.useMeshUv ? 'varying vec2 vAshlarUv;' : ''}
+         ${pFlag || pPoly ? 'varying vec2 vAlignedXZ;\nvarying vec2 vModelRightXZ;' : ''}
          ${useColDrums ? 'varying float vColSeed;\nvarying float vColLocalV;' : ''}`
       )
       .replace(
@@ -328,6 +411,14 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
            boxN = mat3( instanceMatrix ) * boxN;
          #endif
          vBoxWNorm = normalize( mat3( modelMatrix ) * boxN );
+         ${pAshlar?.useMeshUv ? 'vAshlarUv = uv;' : ''}
+         ${pFlag || pPoly ? `
+         vec3 _mRight = vec3(modelMatrix[0].x, 0.0, modelMatrix[0].z);
+         float _mrLen = length(_mRight);
+         _mRight = _mrLen > 1e-4 ? _mRight / _mrLen : vec3(1.0, 0.0, 0.0);
+         vec3 _mFwd = vec3(-_mRight.z, 0.0, _mRight.x);
+         vAlignedXZ = vec2(dot(boxWp.xz, _mRight.xz), dot(boxWp.xz, _mFwd.xz));
+         vModelRightXZ = _mRight.xz;` : ''}
          ${useColDrums ? `
          vec4 colOrig = vec4( 0.0, 0.0, 0.0, 1.0 );
          #ifdef USE_INSTANCING
@@ -335,11 +426,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
          #endif
          colOrig = modelMatrix * colOrig;
          vColSeed = fract( sin( dot( floor( colOrig.xz * 2.0 + 0.5 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
-         #ifdef USE_UV
-           vColLocalV = uv.y;
-         #else
-           vColLocalV = 0.0;
-         #endif` : ''}`
+         vColLocalV = uv.y;` : ''}`
       );
 
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -347,16 +434,25 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
       `#include <common>
        varying vec3 vBoxWPos;
        varying vec3 vBoxWNorm;
+       ${pAshlar?.useMeshUv ? 'varying vec2 vAshlarUv;' : ''}
+       ${pFlag || pPoly ? 'varying vec2 vAlignedXZ;\nvarying vec2 vModelRightXZ;' : ''}
        ${useColDrums ? 'varying float vColSeed;\nvarying float vColLocalV;' : ''}
        uniform vec3 uEnhSunDir;
        uniform float uPatternScale;
        uniform float uPatternVariation;
        uniform float uNoiseSeed;
+       uniform float uContrast;
+       uniform float uSurfaceDetail;
+       uniform float uWeathering;
        ${normalMap ? 'uniform sampler2D uWorldNormalMap;\nuniform float uWorldNormalStrength;' : ''}
        ${GLSL_SEEDED_TWO_SCALE_NOISE}
 
        float wbHash(vec2 p) {
          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+       }
+       vec2 wbHash22(vec2 p) {
+         p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+         return fract(sin(p) * 43758.5453123);
        }
        float wbNoise(vec2 p) {
          vec2 i = floor(p);
@@ -378,12 +474,460 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
          }
          return v;
        }
+       float wbRidged2(vec2 p) {
+         float r0 = 1.0 - abs(wbNoise(p) * 2.0 - 1.0);
+         float r1 = 1.0 - abs(wbNoise(p * 2.13 + vec2(4.7, 1.9)) * 2.0 - 1.0);
+         return r0 * r0 * 0.65 + r1 * r1 * 0.35;
+       }
        vec2 wbCalcUv(vec3 wp, vec3 wn) {
          vec3 an = abs(wn);
          vec2 uv = (an.y > 0.65) ? wp.xz : ((an.x > an.z) ? wp.zy : wp.xy);
          return (uv / ${tileM.toFixed(2)}) * max(0.35, uPatternScale);
-       }`
+       }
+       // Randomizes grain texture offset + 90-deg flip per individual stone block or marble slab
+       vec2 wbBlockGrainUv(vec2 mCoord, vec2 cellId, float seed, float grainScale) {
+         vec2 rnd = wbHash22(cellId + vec2(seed * 0.137, seed * 0.293));
+         vec2 g = mCoord * grainScale;
+         if (rnd.x > 0.5) g = g.yx;
+         if (rnd.y > 0.5) g.x = -g.x;
+         return g + rnd * 13.7;
+       }
+       // __PROC_SHADER_EVAL_SLOT__`
     );
+
+    // === INFINITE ZERO-REPETITION PROCEDURAL ASHLAR MASONRY (flat, rotated & curved walls) ===
+    if (pAshlar) {
+      const [br, bg, bb] = pAshlar.baseColor;
+      const [jr, jg, jb] = pAshlar.jointColor;
+      const ch = (pAshlar.courseHeightM ?? 0.62).toFixed(3);
+      const bw = (pAshlar.blockWidthM ?? 1.28).toFixed(3);
+      const useMeshUv = Boolean(pAshlar.useMeshUv);
+      const ashEval = /* glsl */ `
+        vec2 ashMetric(vec3 wp, vec3 wn) {
+          ${useMeshUv
+            ? 'return vAshlarUv * vec2(3.0, 2.0);'
+            : `if (abs(wn.y) > 0.65) return wp.xz;
+               vec2 wTan = normalize(vec2(-wn.z, wn.x));
+               return vec2(dot(wp.xz, wTan), wp.y);`}
+        }
+        // Returns (isJoint, edgeDistM, rowId, colId, blockHash, bevelFactor, localXNorm, localYNorm)
+        void evalAshlar(vec2 rawM, float scl, float seed, out float isJoint, out float edgeDist, out vec2 cellId, out float bHash, out float bev, out vec2 gradEdge) {
+          vec2 warp = (vec2(wbNoise(rawM * 1.15 + seed * 0.13), wbNoise(rawM * 1.15 + vec2(9.2, 4.7) + seed * 0.17)) - 0.5) * 0.044;
+          vec2 m = (rawM + warp) * scl;
+          float rowH = ${ch};
+          float yScaled = m.y / rowH;
+          float rIdx = floor(yScaled);
+          float fy = yScaled - rIdx;
+          // Pseudo-isodomic variable course heights via deterministic adjacent-row shift
+          float rhLo = wbHash(vec2(rIdx, seed * 0.071 + 1.3));
+          float rhHi = wbHash(vec2(rIdx + 1.0, seed * 0.071 + 1.3));
+          float jLo = (rhLo - 0.5) * 0.24;
+          float jHi = 1.0 + (rhHi - 0.5) * 0.24;
+          float rowMin = jLo;
+          float rowMax = jHi;
+          if (fy < jLo) {
+            rIdx -= 1.0;
+            rowMax = jLo + 1.0;
+            rowMin = (wbHash(vec2(rIdx, seed * 0.071 + 1.3)) - 0.5) * 0.24;
+            fy += 1.0;
+          } else if (fy > jHi) {
+            rIdx += 1.0;
+            rowMin = jHi - 1.0;
+            rowMax = 1.0 + (wbHash(vec2(rIdx + 1.0, seed * 0.071 + 1.3)) - 0.5) * 0.24;
+            fy -= 1.0;
+          }
+          float dyLo = (fy - rowMin) * rowH;
+          float dyHi = (rowMax - fy) * rowH;
+          float ly = min(dyLo, dyHi);
+          float gradY = dyLo < dyHi ? -1.0 : 1.0;
+
+          // Non-repeating staggered irregular block widths per row
+          float rowStagger = wbHash(vec2(rIdx * 3.17, seed * 0.193 + 5.7)) * 4.3;
+          float blockW = ${bw} * (0.76 + 0.44 * wbHash(vec2(rIdx * 1.71, seed * 0.113 + 2.1)));
+          float xScaled = (m.x + rowStagger) / blockW;
+          float cIdx = floor(xScaled);
+          float fx = xScaled - cIdx;
+          float xLo = (wbHash(vec2(cIdx, rIdx * 7.13 + seed * 0.053)) - 0.5) * 0.34;
+          float xHi = 1.0 + (wbHash(vec2(cIdx + 1.0, rIdx * 7.13 + seed * 0.053)) - 0.5) * 0.34;
+          if (fx < xLo) {
+            cIdx -= 1.0;
+            xHi = xLo + 1.0;
+            xLo = (wbHash(vec2(cIdx, rIdx * 7.13 + seed * 0.053)) - 0.5) * 0.34;
+            fx += 1.0;
+          } else if (fx > xHi) {
+            cIdx += 1.0;
+            xLo = xHi - 1.0;
+            xHi = 1.0 + (wbHash(vec2(cIdx + 1.0, rIdx * 7.13 + seed * 0.053)) - 0.5) * 0.34;
+            fx -= 1.0;
+          }
+          float dxLo = (fx - xLo) * blockW;
+          float dxHi = (xHi - fx) * blockW;
+          float lx = min(dxLo, dxHi);
+          float gradX = dxLo < dxHi ? -1.0 : 1.0;
+
+          edgeDist = min(lx, ly);
+          gradEdge = lx < ly ? vec2(gradX, 0.0) : vec2(0.0, gradY);
+          cellId = vec2(cIdx, rIdx);
+          bHash = wbHash(cellId + vec2(seed * 0.037, seed * 0.091));
+          float jointW = 0.019 + (wbNoise(rawM * 6.5 + seed * 0.23) - 0.5) * 0.010;
+          isJoint = 1.0 - smoothstep(jointW * 0.65, jointW * 1.25, edgeDist);
+          bev = clamp((edgeDist - jointW) / 0.052, 0.0, 1.0);
+        }
+      `;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('// __PROC_SHADER_EVAL_SLOT__', ashEval)
+        .replace(
+          '#include <map_fragment>',
+          `#ifdef USE_MAP
+             vec3 _aN = normalize(vBoxWNorm);
+             vec2 _aM = ashMetric(vBoxWPos, _aN);
+             float _aScl = max(0.35, uPatternScale);
+             float _aJ, _aE, _aBH, _aBev;
+             vec2 _aCid, _aG;
+             evalAshlar(_aM, _aScl, uNoiseSeed, _aJ, _aE, _aCid, _aBH, _aBev, _aG);
+             vec2 _aGuv = wbBlockGrainUv(_aM, _aCid, uNoiseSeed, 0.55);
+             vec3 _aTex = texture2D(map, _aGuv).rgb;
+             float _aLumTex = dot(_aTex, vec3(0.299, 0.587, 0.114));
+             float _aVar = clamp(uPatternVariation, 0.0, 1.5);
+             float _aW = clamp(uWeathering, 0.0, 1.6);
+             float _aC = clamp(uContrast, 0.5, 1.6);
+             // Per-block unique Carian limestone quarry tone + warm/cool drift
+             vec2 _aR2 = wbHash22(_aCid + vec2(17.1, 31.7));
+             float _aBlockTone = mix(1.0, 0.80 + _aBH * 0.36, clamp(_aVar * 0.95, 0.0, 1.0));
+             vec3 _aHue = mix(vec3(0.95, 0.97, 1.02), vec3(1.06, 1.00, 0.91), _aR2.x);
+             float _aBed = wbFbm(vec2(_aM.x * 0.35 + _aR2.y * 5.0, _aM.y * 2.2));
+             float _aRain = smoothstep(0.54, 0.90, wbNoise(vec2(_aM.x * 0.28 + uNoiseSeed * 0.01, _aM.y * 0.09))) * 0.18 * _aW;
+             float _aLichen = smoothstep(0.72, 0.94, wbFbm(_aM * 0.42 + vec2(14.3, -8.1))) * 0.16 * _aW;
+             float _aMacro18 = snValue2(_aM * 0.055 * _aScl, uNoiseSeed + 17.0);
+             float _aMacro44 = snValue2(_aM * 0.023 * _aScl + vec2(31.4, -19.7), uNoiseSeed + 71.0);
+             float _aAnti = mix(0.92, 1.08, mix(_aMacro44, _aMacro18, 0.48));
+             float _aCrack = pow(clamp(wbRidged2(_aM * 0.85 + _aR2 * 3.1) - 0.80, 0.0, 1.0) * 5.0, 2.0) * _aW * step(0.55, _aR2.y);
+
+             vec3 _aBase = vec3(${br.toFixed(3)}, ${bg.toFixed(3)}, ${bb.toFixed(3)});
+             vec3 _aGrain = mix(vec3(1.0), vec3(0.84 + _aLumTex * 0.34), clamp(uSurfaceDetail, 0.3, 1.8) * 0.88);
+             vec3 _aStone = _aBase * _aGrain * _aBlockTone * _aHue * _aAnti;
+             _aStone *= (0.94 + (_aBed - 0.5) * 0.14 * _aC - _aRain - _aCrack * 0.18);
+             _aStone = mix(_aStone, _aStone * vec3(0.86, 0.92, 0.78), _aLichen);
+             // Slight dusty mortar veil along recessed block margins (never black outlines!)
+             vec3 _aJointCol = vec3(${jr.toFixed(3)}, ${jg.toFixed(3)}, ${jb.toFixed(3)}) * (0.88 + wbNoise(_aM * 12.0) * 0.22);
+             float _aEdgeDust = (1.0 - _aBev) * 0.22 * _aW;
+             _aStone = mix(_aStone, _aJointCol, _aEdgeDust);
+             vec3 _aFinal = mix(_aStone, _aJointCol, _aJ);
+             _aFinal = mix(vec3(0.45), _aFinal, mix(0.88, 1.14, clamp((_aC - 0.5) / 1.1, 0.0, 1.0)));
+             diffuseColor.rgb *= max(_aFinal, vec3(0.0));
+           #endif`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `float roughnessFactor = roughness;
+           {
+             vec3 _arN = normalize(vBoxWNorm);
+             vec2 _arM = ashMetric(vBoxWPos, _arN);
+             float _arJ, _arE, _arBH, _arBev;
+             vec2 _arCid, _arG;
+             evalAshlar(_arM, max(0.35, uPatternScale), uNoiseSeed, _arJ, _arE, _arCid, _arBH, _arBev, _arG);
+             #ifdef USE_ROUGHNESSMAP
+               vec2 _arGuv = wbBlockGrainUv(_arM, _arCid, uNoiseSeed, 0.55);
+               float _arTex = texture2D(roughnessMap, _arGuv).g;
+               roughnessFactor = mix(${minR.toFixed(3)}, 0.94, _arTex);
+             #endif
+             roughnessFactor = mix(roughnessFactor, 0.96, max(_arJ, (1.0 - _arBev) * 0.45));
+             roughnessFactor = clamp(roughnessFactor + (_arBH - 0.5) * 0.09 * uPatternVariation, ${minR.toFixed(3)}, 0.98);
+           }`
+        );
+      if (normalMap) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+           {
+             float _anDist = length(cameraPosition - vBoxWPos);
+             float _anFade = 1.0 - smoothstep(${nFadeStart.toFixed(1)}, ${nFadeEnd.toFixed(1)}, _anDist);
+             if (_anFade > 0.01) {
+               vec3 _anWN = normalize(vBoxWNorm);
+               vec2 _anM = ashMetric(vBoxWPos, _anWN);
+               float _anJ, _anE, _anBH, _anBev;
+               vec2 _anCid, _anG;
+               evalAshlar(_anM, max(0.35, uPatternScale), uNoiseSeed, _anJ, _anE, _anCid, _anBH, _anBev, _anG);
+               vec2 _anGuv = wbBlockGrainUv(_anM, _anCid, uNoiseSeed, 0.55);
+               vec3 _anT = texture2D(uWorldNormalMap, _anGuv).xyz * 2.0 - 1.0;
+               _anT.xy *= uWorldNormalStrength * max(0.25, uSurfaceDetail) * (1.0 - _anJ * 0.65);
+               // Analytical stone bevel gradient catches grazing sunlight crisply on every block edge
+               float _anBevSlope = (1.0 - _anBev) * (1.0 - _anJ) * 1.15;
+               _anT.xy += _anG * _anBevSlope;
+               _anT = normalize(_anT);
+               vec3 _anWT;
+               vec3 _anWB;
+               if (abs(_anWN.y) > 0.65) {
+                 _anWT = vec3(1.0, 0.0, 0.0);
+                 _anWB = vec3(0.0, 0.0, 1.0);
+               } else {
+                 _anWT = normalize(vec3(-_anWN.z, 0.0, _anWN.x));
+                 _anWB = vec3(0.0, 1.0, 0.0);
+               }
+               vec3 _anWP = normalize(_anWT * _anT.x + _anWB * _anT.y + _anWN * _anT.z);
+               vec3 _anVP = normalize(mat3(viewMatrix) * _anWP);
+               normal = normalize(mix(normal, _anVP, _anFade));
+             }
+           }`
+        );
+      }
+    }
+
+    // === INFINITE ZERO-REPETITION PROCEDURAL PROCONNESOS MARBLE FLAGSTONES (aligned to Agora/Villa axes!) ===
+    if (pFlag) {
+      const rH = (pFlag.rowHeightM ?? 1.05).toFixed(3);
+      const sMin = (pFlag.slabMinW ?? 1.55).toFixed(3);
+      const sSpan = ((pFlag.slabMaxW ?? 2.45) - (pFlag.slabMinW ?? 1.55)).toFixed(3);
+      const flagEval = /* glsl */ `
+        void evalFlagstone(vec2 rawM, float scl, float seed, out float isJoint, out vec2 cellId, out float sHash, out float bev, out vec2 gradEdge) {
+          vec2 warp = (vec2(wbNoise(rawM * 0.9 + seed * 0.11), wbNoise(rawM * 0.9 + vec2(5.1, 8.3) + seed * 0.19)) - 0.5) * 0.018;
+          vec2 m = (rawM + warp) * scl;
+          float rowH = ${rH};
+          float yS = m.y / rowH;
+          float rIdx = floor(yS);
+          float fy = yS - rIdx;
+          float jLo = (wbHash(vec2(rIdx, seed * 0.083 + 2.7)) - 0.5) * 0.18;
+          float jHi = 1.0 + (wbHash(vec2(rIdx + 1.0, seed * 0.083 + 2.7)) - 0.5) * 0.18;
+          float rMin = jLo;
+          float rMax = jHi;
+          if (fy < jLo) {
+            rIdx -= 1.0;
+            rMax = jLo + 1.0;
+            rMin = (wbHash(vec2(rIdx, seed * 0.083 + 2.7)) - 0.5) * 0.18;
+            fy += 1.0;
+          } else if (fy > jHi) {
+            rIdx += 1.0;
+            rMin = jHi - 1.0;
+            rMax = 1.0 + (wbHash(vec2(rIdx + 1.0, seed * 0.083 + 2.7)) - 0.5) * 0.18;
+            fy -= 1.0;
+          }
+          float dyLo = (fy - rMin) * rowH;
+          float dyHi = (rMax - fy) * rowH;
+          float ly = min(dyLo, dyHi);
+          float gy = dyLo < dyHi ? -1.0 : 1.0;
+
+          float rowStagger = wbHash(vec2(rIdx * 4.13, seed * 0.157 + 1.1)) * 6.7;
+          float slabW = ${sMin} + ${sSpan} * wbHash(vec2(rIdx * 2.31, seed * 0.097 + 3.9));
+          float xS = (m.x + rowStagger) / slabW;
+          float cIdx = floor(xS);
+          float fx = xS - cIdx;
+          float xLo = (wbHash(vec2(cIdx, rIdx * 5.71 + seed * 0.067)) - 0.5) * 0.30;
+          float xHi = 1.0 + (wbHash(vec2(cIdx + 1.0, rIdx * 5.71 + seed * 0.067)) - 0.5) * 0.30;
+          if (fx < xLo) {
+            cIdx -= 1.0;
+            xHi = xLo + 1.0;
+            xLo = (wbHash(vec2(cIdx, rIdx * 5.71 + seed * 0.067)) - 0.5) * 0.30;
+            fx += 1.0;
+          } else if (fx > xHi) {
+            cIdx += 1.0;
+            xLo = xHi - 1.0;
+            xHi = 1.0 + (wbHash(vec2(cIdx + 1.0, rIdx * 5.71 + seed * 0.067)) - 0.5) * 0.30;
+            fx -= 1.0;
+          }
+          float dxLo = (fx - xLo) * slabW;
+          float dxHi = (xHi - fx) * slabW;
+          float lx = min(dxLo, dxHi);
+          float gx = dxLo < dxHi ? -1.0 : 1.0;
+
+          float edge = min(lx, ly);
+          gradEdge = lx < ly ? vec2(gx, 0.0) : vec2(0.0, gy);
+          cellId = vec2(cIdx, rIdx);
+          sHash = wbHash(cellId + vec2(seed * 0.041, seed * 0.113));
+          float jointW = 0.017 + (wbNoise(rawM * 5.5) - 0.5) * 0.006;
+          isJoint = 1.0 - smoothstep(jointW * 0.65, jointW * 1.25, edge);
+          bev = clamp((edge - jointW) / 0.042, 0.0, 1.0);
+        }
+      `;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('// __PROC_SHADER_EVAL_SLOT__', flagEval)
+        .replace(
+          '#include <map_fragment>',
+          `#ifdef USE_MAP
+             vec2 _fM = vAlignedXZ;
+             float _fScl = max(0.35, uPatternScale);
+             float _fJ, _fSH, _fBev;
+             vec2 _fCid, _fG;
+             evalFlagstone(_fM, _fScl, uNoiseSeed + 404.0, _fJ, _fCid, _fSH, _fBev, _fG);
+             vec2 _fR2 = wbHash22(_fCid + vec2(11.3, 41.9));
+             // Independent Proconnesos grey-ivory diagonal strata orientation & phase per slab
+             float _fAng = (_fR2.x - 0.5) * 0.75 + 0.32;
+             vec2 _fDir = vec2(cos(_fAng), sin(_fAng));
+             vec2 _fPerp = vec2(-_fDir.y, _fDir.x);
+             vec2 _fLoc = vec2(dot(_fM, _fDir), dot(_fM, _fPerp)) + _fR2 * 12.0;
+             float _fWarp = wbFbm(_fLoc * 0.95);
+             float _fBand = sin(_fLoc.y * (3.8 + _fR2.y * 2.8) + _fWarp * 4.5) * 0.5 + 0.5;
+             float _fVein = pow(clamp(wbRidged2(_fLoc * 1.25 + _fWarp * 0.35) - 0.68, 0.0, 1.0) * 3.1, 1.8);
+
+             vec2 _fGuv = wbBlockGrainUv(_fM, _fCid, uNoiseSeed + 404.0, 0.42);
+             float _fGrain = dot(texture2D(map, _fGuv).rgb, vec3(0.299, 0.587, 0.114));
+
+             // Broad smooth pedestrian wear corridors (24 m + 60 m — ZERO periodic dark stripes!)
+             float _fWearA = wbNoise(_fM * 0.042 + vec2(2.7, -5.1));
+             float _fWearB = wbNoise(_fM * 0.017 + vec2(-11.3, 8.4));
+             float _fWear = mix(_fWearB, _fWearA, 0.48);
+
+             float _fVar = clamp(uPatternVariation, 0.0, 1.5);
+             float _fW = clamp(uWeathering, 0.0, 1.6);
+             float _fC = clamp(uContrast, 0.5, 1.6);
+             vec3 _fWarm = mix(vec3(0.84, 0.80, 0.73), vec3(0.92, 0.89, 0.83), _fSH);
+             float _fTone = mix(1.0, 0.91 + _fR2.y * 0.16, _fVar * 0.72) * (0.94 + _fWear * 0.12);
+             vec3 _fCol = _fWarm * _fTone * (0.94 + (_fGrain - 0.5) * 0.12 * clamp(uSurfaceDetail, 0.3, 1.8));
+             // Subtle Proconnesos grey-blue banding + bright calcite veins
+             _fCol = mix(_fCol, _fCol * vec3(0.91, 0.92, 0.94), _fBand * 0.28 * _fC * _fVar);
+             _fCol += vec3(0.055, 0.052, 0.046) * _fVein * _fC;
+
+             // Pale dusty lime mortar seam (never dark black grid lines!)
+             vec3 _fJoint = vec3(0.75, 0.71, 0.63) * (0.90 + wbNoise(_fM * 11.0) * 0.18);
+             _fCol = mix(_fCol, _fJoint, (1.0 - _fBev) * 0.18 * _fW);
+             diffuseColor.rgb *= max(mix(_fCol, _fJoint, _fJ), vec3(0.0));
+           #endif`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `float roughnessFactor = roughness;
+           {
+             vec2 _frM = vAlignedXZ;
+             float _frJ, _frSH, _frBev;
+             vec2 _frCid, _frG;
+             evalFlagstone(_frM, max(0.35, uPatternScale), uNoiseSeed + 404.0, _frJ, _frCid, _frSH, _frBev, _frG);
+             float _frWear = wbNoise(_frM * 0.042 + vec2(2.7, -5.1));
+             #ifdef USE_ROUGHNESSMAP
+               vec2 _frGuv = wbBlockGrainUv(_frM, _frCid, uNoiseSeed + 404.0, 0.42);
+               float _frTex = texture2D(roughnessMap, _frGuv).g;
+               roughnessFactor = mix(${minR.toFixed(3)}, 0.74, _frTex);
+             #endif
+             roughnessFactor -= _frWear * 0.08;
+             roughnessFactor = mix(roughnessFactor, 0.92, max(_frJ, (1.0 - _frBev) * 0.55));
+             roughnessFactor = clamp(roughnessFactor, ${minR.toFixed(3)}, 0.96);
+           }`
+        );
+      if (normalMap) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+           {
+             float _fnDist = length(cameraPosition - vBoxWPos);
+             float _fnFade = 1.0 - smoothstep(${nFadeStart.toFixed(1)}, ${nFadeEnd.toFixed(1)}, _fnDist);
+             if (_fnFade > 0.01) {
+               vec2 _fnM = vAlignedXZ;
+               float _fnJ, _fnSH, _fnBev;
+               vec2 _fnCid, _fnG;
+               evalFlagstone(_fnM, max(0.35, uPatternScale), uNoiseSeed + 404.0, _fnJ, _fnCid, _fnSH, _fnBev, _fnG);
+               vec2 _fnGuv = wbBlockGrainUv(_fnM, _fnCid, uNoiseSeed + 404.0, 0.42);
+               vec3 _fnT = texture2D(uWorldNormalMap, _fnGuv).xyz * 2.0 - 1.0;
+               _fnT.xy *= uWorldNormalStrength * max(0.25, uSurfaceDetail) * (1.0 - _fnJ * 0.7);
+               _fnT.xy += _fnG * (1.0 - _fnBev) * (1.0 - _fnJ) * 0.65;
+               _fnT = normalize(_fnT);
+               vec3 _fnWN = normalize(vBoxWNorm);
+               vec3 _fnWT = vec3(vModelRightXZ.x, 0.0, vModelRightXZ.y);
+               vec3 _fnWB = vec3(-vModelRightXZ.y, 0.0, vModelRightXZ.x);
+               vec3 _fnWP = normalize(_fnWT * _fnT.x + _fnWB * _fnT.y + _fnWN * _fnT.z);
+               normal = normalize(mix(normal, normalize(mat3(viewMatrix) * _fnWP), _fnFade));
+             }
+           }`
+        );
+      }
+    }
+
+    // === INFINITE ZERO-REPETITION PROCEDURAL IASOS POLYCHROME MARBLE (friezes, borders & orchestra inlay) ===
+    if (pPoly) {
+      const sw = (pPoly.slabW ?? 1.65).toFixed(3);
+      const sh = (pPoly.slabH ?? 0.72).toFixed(3);
+      const polyEval = /* glsl */ `
+        vec2 polyMetric(vec3 wp, vec3 wn) {
+          if (abs(wn.y) > 0.65) return vAlignedXZ;
+          vec2 wTan = normalize(vec2(-wn.z, wn.x));
+          return vec2(dot(wp.xz, wTan), wp.y);
+        }
+        void evalPoly(vec2 rawM, float scl, float seed, out float isJoint, out vec2 cellId, out float pHash, out float bev) {
+          vec2 m = rawM * scl;
+          float rIdx = floor(m.y / ${sh});
+          float fy = fract(m.y / ${sh});
+          float stag = wbHash(vec2(rIdx * 2.13, seed * 0.11)) * 3.7;
+          float cIdx = floor((m.x + stag) / ${sw});
+          float fx = fract((m.x + stag) / ${sw});
+          float dx = min(fx, 1.0 - fx) * ${sw};
+          float dy = min(fy, 1.0 - fy) * ${sh};
+          float edge = min(dx, dy);
+          cellId = vec2(cIdx, rIdx);
+          pHash = wbHash(cellId + vec2(seed * 0.07, seed * 0.13));
+          isJoint = 1.0 - smoothstep(0.011, 0.022, edge);
+          bev = clamp((edge - 0.015) / 0.036, 0.0, 1.0);
+        }
+      `;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('// __PROC_SHADER_EVAL_SLOT__', polyEval)
+        .replace(
+          '#include <map_fragment>',
+          `#ifdef USE_MAP
+             vec2 _pM = polyMetric(vBoxWPos, normalize(vBoxWNorm));
+             float _pJ, _pH, _pBev;
+             vec2 _pCid;
+             evalPoly(_pM, max(0.35, uPatternScale), uNoiseSeed + 333.0, _pJ, _pCid, _pH, _pBev);
+             vec2 _pR2 = wbHash22(_pCid + vec2(23.1, 7.7));
+             vec2 _pLoc = _pM * (0.9 + _pR2.x * 0.5) + _pR2 * 14.0;
+             float _pFold = wbFbm(_pLoc * 0.85);
+             float _pVeinA = pow(clamp(wbRidged2(_pLoc * 1.15 + _pFold * 0.75) - 0.58, 0.0, 1.0) * 2.38, 1.5);
+             float _pVeinB = smoothstep(0.72, 0.90, wbFbm(_pLoc * 1.85 + vec2(4.1, -9.2)));
+             float _pWhite = clamp(_pVeinA * 0.85 + _pVeinB * 0.45, 0.0, 1.0);
+             vec3 _pOxide = mix(vec3(0.42, 0.21, 0.18), vec3(0.58, 0.33, 0.28), _pFold) * (0.88 + _pH * 0.24);
+             vec3 _pCalcite = vec3(0.84, 0.80, 0.74);
+             vec3 _pCol = mix(_pOxide, _pCalcite, _pWhite * clamp(0.6 + 0.4 * uContrast, 0.4, 1.15));
+             vec3 _pJoint = vec3(0.66, 0.60, 0.53);
+             _pCol = mix(_pCol, _pJoint, (1.0 - _pBev) * 0.20 * clamp(uWeathering, 0.0, 1.6));
+             diffuseColor.rgb *= max(mix(_pCol, _pJoint, _pJ), vec3(0.0));
+           #endif`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `float roughnessFactor = roughness;
+           {
+             vec2 _prM = polyMetric(vBoxWPos, normalize(vBoxWNorm));
+             float _prJ, _prH, _prBev;
+             vec2 _prCid;
+             evalPoly(_prM, max(0.35, uPatternScale), uNoiseSeed + 333.0, _prJ, _prCid, _prH, _prBev);
+             vec2 _prR2 = wbHash22(_prCid + vec2(23.1, 7.7));
+             vec2 _prLoc = _prM * (0.9 + _prR2.x * 0.5) + _prR2 * 14.0;
+             float _prFold = wbFbm(_prLoc * 0.85);
+             float _prVein = pow(clamp(wbRidged2(_prLoc * 1.15 + _prFold * 0.75) - 0.58, 0.0, 1.0) * 2.38, 1.5);
+             roughnessFactor = mix(0.68, 0.38, clamp(_prVein, 0.0, 1.0));
+             roughnessFactor = mix(roughnessFactor, 0.90, max(_prJ, (1.0 - _prBev) * 0.4));
+             roughnessFactor = clamp(roughnessFactor, ${minR.toFixed(3)}, 0.96);
+           }`
+        );
+      if (normalMap) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+           {
+             float _pnDist = length(cameraPosition - vBoxWPos);
+             float _pnFade = 1.0 - smoothstep(${nFadeStart.toFixed(1)}, ${nFadeEnd.toFixed(1)}, _pnDist);
+             if (_pnFade > 0.01) {
+               vec3 _pnWN = normalize(vBoxWNorm);
+               vec2 _pnM = polyMetric(vBoxWPos, _pnWN);
+               float _pnJ, _pnH, _pnBev;
+               vec2 _pnCid;
+               evalPoly(_pnM, max(0.35, uPatternScale), uNoiseSeed + 333.0, _pnJ, _pnCid, _pnH, _pnBev);
+               vec2 _pnGuv = wbBlockGrainUv(_pnM, _pnCid, uNoiseSeed + 333.0, 0.52);
+               vec3 _pnT = texture2D(uWorldNormalMap, _pnGuv).xyz * 2.0 - 1.0;
+               _pnT.xy *= uWorldNormalStrength * max(0.25, uSurfaceDetail) * (1.0 - _pnJ * 0.65);
+               _pnT = normalize(_pnT);
+               vec3 _pnWT;
+               vec3 _pnWB;
+               if (abs(_pnWN.y) > 0.65) {
+                 _pnWT = vec3(vModelRightXZ.x, 0.0, vModelRightXZ.y);
+                 _pnWB = vec3(-vModelRightXZ.y, 0.0, vModelRightXZ.x);
+               } else {
+                 _pnWT = normalize(vec3(-_pnWN.z, 0.0, _pnWN.x));
+                 _pnWB = vec3(0.0, 1.0, 0.0);
+               }
+               vec3 _pnWP = normalize(_pnWT * _pnT.x + _pnWB * _pnT.y + _pnWN * _pnT.z);
+               normal = normalize(mix(normal, normalize(mat3(viewMatrix) * _pnWP), _pnFade));
+             }
+           }`
+        );
+      }
+    }
 
     if (useWBox) {
       shader.fragmentShader = shader.fragmentShader
@@ -393,10 +937,24 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              vec2 wbUv = wbCalcUv(vBoxWPos, normalize(vBoxWNorm));
              vec4 sampledDiffuseColor = texture2D(map, wbUv);
              vec2 wbNCoord = vBoxWPos.xz + vec2(vBoxWPos.y * 0.45, -vBoxWPos.y * 0.35);
-             float wbPatina = snTwoScale(wbNCoord, uNoiseSeed, 0.055 * uPatternScale, 0.32 * uPatternScale, 0.36);
-             float wbAmp = ${patinaS.toFixed(3)} * uPatternVariation;
+             float wbScl = max(0.35, uPatternScale);
+             float wbPatina = snTwoScale(wbNCoord, uNoiseSeed, 0.055 * wbScl, 0.32 * wbScl, 0.36);
+             // Two-octave world-space anti-tiling macro modulation (18 m + 44 m)
+             float wbMacro18 = snValue2(wbNCoord * 0.055 * wbScl, uNoiseSeed + 17.0);
+             float wbMacro44 = snValue2(wbNCoord * 0.023 * wbScl + vec2(31.4, -19.7), uNoiseSeed + 71.0);
+             float wbAntiTile = mix(wbMacro44, wbMacro18, 0.48);
+             float wbW = clamp(uWeathering, 0.0, 1.6);
+             float wbAmp = ${patinaS.toFixed(3)} * uPatternVariation * mix(0.65, 1.25, wbW * 0.625);
              float wbMul = 1.0 + (wbPatina - 0.5) * wbAmp;
-             diffuseColor.rgb *= sampledDiffuseColor.rgb * wbMul;
+             vec3 wbExposureDrift = mix(vec3(0.955, 0.962, 0.978), vec3(1.040, 1.018, 0.980), wbAntiTile);
+             wbMul *= mix(1.0, 0.94 + wbAntiTile * 0.12, clamp(uPatternVariation, 0.0, 1.5) * 0.72);
+             ${usePerSlabMacro ? `
+             float _slabTileId = snHash2(floor(vBoxWPos.xz / 1.85), uNoiseSeed + 233.0);
+             float _slabRowId = snHash2(floor(vBoxWPos.xz / vec2(5.8, 5.8)), uNoiseSeed + 419.0);
+             wbMul *= mix(0.955, 1.045, (_slabTileId * 0.65 + _slabRowId * 0.35));` : ''}
+             vec3 wbCol = sampledDiffuseColor.rgb * wbMul * mix(vec3(1.0), wbExposureDrift, clamp(uPatternVariation, 0.0, 1.5) * 0.65);
+             wbCol = mix(vec3(0.5), wbCol, mix(0.88, 1.12, clamp((uContrast - 0.5) / 1.1, 0.0, 1.0)));
+             diffuseColor.rgb *= max(wbCol, vec3(0.0));
              diffuseColor.a *= sampledDiffuseColor.a;
            #endif`
         )
@@ -424,7 +982,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              vec3 an = abs(wn);
              vec2 wbNuv = wbCalcUv(vBoxWPos, wn);
              vec3 tN = texture2D(uWorldNormalMap, wbNuv).xyz * 2.0 - 1.0;
-             tN.xy *= uWorldNormalStrength;
+             tN.xy *= uWorldNormalStrength * max(0.25, uSurfaceDetail);
              tN = normalize(tN);
              // Tangent axes follow the box-projected UV directions exactly (u,v = x,z | z,y | x,y)
              vec3 wT;
@@ -606,133 +1164,26 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
       shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', lightingBlock);
     }
   };
-  mat.customProgramCacheKey = () => `iasos-enh-v4-${opts.key}`;
+  mat.customProgramCacheKey = () => `iasos-enh-v5d-${opts.key}`;
   return mat;
 }
 
-/** 1024×1024 hand-chiseled irregular Carian ashlar limestone (varied course heights, warped joints, chipped bevels & crevice AO). */
-export function createAshlarKit(seed: number, baseHex: string, jointHex: string, courses = 6, size = 1024) {
-  const rand = createSeededRandom(seed);
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cRough, ctxR] = makeCanvas(size);
-  const [cH, ctxH] = makeCanvas(size);
-  const imgA = ctxA.createImageData(size, size);
-  const imgR = ctxR.createImageData(size, size);
-  const imgH = ctxH.createImageData(size, size);
-
-  const baseCol = new THREE.Color(baseHex);
-  const jointCol = new THREE.Color(jointHex);
-  const scale = size / 512;
-
-  // Non-uniform course heights summing to 1.0 so horizontal beds never look machine-stamped
-  const rawWeights =
-    courses === 4
-      ? [0.28, 0.21, 0.27, 0.24]
-      : [0.19, 0.13, 0.21, 0.14, 0.18, 0.15];
-  const courseYBounds: number[] = [0];
-  let accY = 0;
-  for (let r = 0; r < courses; r++) {
-    accY += rawWeights[r % rawWeights.length];
-    courseYBounds.push(r === courses - 1 ? size : Math.round((accY / rawWeights.slice(0, courses).reduce((a, b) => a + b, 0)) * size));
-  }
-
-  const courseSplits: number[][] = [];
-  const courseTints: number[][] = [];
-  const courseHueShift: number[][] = [];
-  for (let r = 0; r < courses; r++) {
-    const splits: number[] = [0];
-    const tints: number[] = [];
-    const hueS: number[] = [];
-    let x = Math.round(rand() * 44 * scale);
-    if (x > 24 * scale) splits.push(x);
-    tints.push((rand() - 0.5) * 0.20);
-    hueS.push((rand() - 0.5) * 0.08);
-    const isNarrowCourse = r % 3 === 1;
-    while (x < size - 52 * scale) {
-      x += (isNarrowCourse ? 68 + rand() * 76 : 96 + rand() * 116) * scale;
-      if (x < size - 36 * scale) splits.push(Math.round(x));
-      tints.push((rand() - 0.5) * 0.20);
-      hueS.push((rand() - 0.5) * 0.08);
-    }
-    splits.push(size);
-    courseSplits.push(splits);
-    courseTints.push(tints);
-    courseHueShift.push(hueS);
-  }
-
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      // Domain-warp both X and Y so hand-cut joints have subtle organic chisel undulation
-      const wx = ((x + (fbmTile(u, v, 8, seed + 17, 3) - 0.5) * 11.0 * scale) % size + size) % size;
-      const wy = ((y + (fbmTile(u, v, 8, seed + 43, 3) - 0.5) * 8.0 * scale) % size + size) % size;
-
-      let rIdx = 0;
-      while (rIdx < courses - 1 && wy >= courseYBounds[rIdx + 1]) rIdx++;
-      const by0 = courseYBounds[rIdx];
-      const by1 = courseYBounds[rIdx + 1];
-      const ly = Math.min(wy - by0, by1 - wy);
-
-      const splits = courseSplits[rIdx];
-      const tints = courseTints[rIdx];
-      const hueS = courseHueShift[rIdx];
-      let bIdx = 0;
-      while (bIdx < splits.length - 2 && wx >= splits[bIdx + 1]) bIdx++;
-      const lx = Math.min(wx - splits[bIdx], splits[bIdx + 1] - wx);
-      const edgeDist = Math.min(lx, ly);
-
-      const fine = fbmTile(u, v, 16, seed + 5, 4);
-      const streak = fbmTile(u * 2, v * 0.5, 6, seed + 29, 3);
-      const pit = tileNoise(u * 64, v * 64, 64, seed + 71);
-      const jointW = (2.4 + (fine - 0.5) * 1.8) * scale;
-      const isJoint = edgeDist < jointW;
-      const bevel = Math.min(1, Math.max(0, (edgeDist - jointW) / (7.5 * scale)));
-
-      const idx = (y * size + x) * 4;
-      if (isJoint) {
-        const m = 0.78 + fine * 0.24;
-        imgA.data[idx] = Math.min(255, Math.round(jointCol.r * 255 * m));
-        imgA.data[idx + 1] = Math.min(255, Math.round(jointCol.g * 255 * m));
-        imgA.data[idx + 2] = Math.min(255, Math.round(jointCol.b * 255 * m));
-        imgA.data[idx + 3] = 255;
-        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = 248;
-        imgR.data[idx + 3] = 255;
-        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = 22;
-        imgH.data[idx + 3] = 255;
-      } else {
-        const tint = tints[bIdx] ?? 0;
-        const hs = hueS[bIdx] ?? 0;
-        const rain = streak > 0.62 ? (streak - 0.62) * 0.30 : 0;
-        const pitDark = pit < 0.09 ? 0.85 : 1.0;
-        const ao = 0.86 + 0.14 * bevel;
-        const lum = (0.91 + (fine - 0.5) * 0.22 + tint - rain) * ao * pitDark;
-
-        imgA.data[idx] = Math.min(255, Math.max(0, Math.round(baseCol.r * 255 * lum * (1 + hs))));
-        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(baseCol.g * 255 * lum * (1 + hs * 0.2))));
-        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(baseCol.b * 255 * lum * (1 - hs * 0.6))));
-        imgA.data[idx + 3] = 255;
-
-        // Physically varied weathered limestone roughness (0.66–0.97)
-        const rv = Math.min(248, Math.max(168, Math.round(202 + (0.5 - fine) * 48 + (1 - bevel) * 34 + (pit < 0.09 ? 18 : 0))));
-        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = rv;
-        imgR.data[idx + 3] = 255;
-
-        const hv = Math.min(255, Math.max(36, Math.round((120 + bevel * 98 + (fine - 0.5) * 38) * (pit < 0.09 ? 0.68 : 1.0))));
-        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = hv;
-        imgH.data[idx + 3] = 255;
-      }
-    }
-  }
-
-  ctxA.putImageData(imgA, 0, 0);
-  ctxR.putImageData(imgR, 0, 0);
-  ctxH.putImageData(imgH, 0, 0);
+function defaultBakeOpts(seed: number, size: number, aniso = 8): MultilayerBakeOpts {
   return {
-    map: finalizeTexture(cAlb, true, 1, 1),
-    roughnessMap: finalizeTexture(cRough, false, 1, 1),
-    normalMap: finalizeTexture(heightToNormalCanvas(cH, 3.0), false, 1, 1),
+    seed,
+    size,
+    aniso,
+    patternDensity: DEFAULT_TEXTURE_PARAMS.patternDensity,
+    contrast: DEFAULT_TEXTURE_PARAMS.contrast,
+    colorVariation: DEFAULT_TEXTURE_PARAMS.variation,
+    surfaceDetail: DEFAULT_TEXTURE_PARAMS.surfaceDetail,
+    weathering: DEFAULT_TEXTURE_PARAMS.weathering,
   };
+}
+
+/** Hand-chiseled irregular Carian ashlar limestone (delegates to 3-scale multilayerTextures.ts). */
+export function createAshlarKit(seed: number, baseHex: string, jointHex: string, courses = 6, size = 1024) {
+  return bakeCarianAshlarLimestone(defaultBakeOpts(seed, size), baseHex, jointHex, courses);
 }
 
 /** 1024×1024 sunlit Roman pale-grey & buff-cream limestone flagstone street paving + normal map. */
@@ -887,338 +1338,14 @@ export function createHonedTravertineKit(seed: number, size = 1024) {
   };
 }
 
-/** 1024×1024 veined marble slab paving with Sobel-baked bevel normal map. */
+/** Staggered Proconnesos marble flagstones (delegates to 3-scale multilayerTextures.ts). */
 export function createMarblePavingKit(seed: number, size = 1024) {
-  const rand = createSeededRandom(seed);
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cRough, ctxR] = makeCanvas(size);
-  const [cH, ctxH] = makeCanvas(size);
-
-  const imgA = ctxA.createImageData(size, size);
-  const imgR = ctxR.createImageData(size, size);
-  const imgH = ctxH.createImageData(size, size);
-
-  const tiles = 4;
-  const s = size / tiles;
-  const scale = size / 512;
-  const palette = [
-    new THREE.Color('#e7e1d5'),
-    new THREE.Color('#ded7c9'),
-    new THREE.Color('#d6cfc1'),
-    new THREE.Color('#e2dbd0'),
-    new THREE.Color('#dad2c4'),
-  ];
-  const cellCol = Array.from({ length: tiles * tiles }, () => palette[Math.floor(rand() * palette.length)]);
-  const cellOff = Array.from({ length: tiles * tiles }, () => rand() * 10);
-
-  for (let y = 0; y < size; y++) {
-    const r = Math.floor(y / s);
-    const ly = y - r * s;
-    for (let x = 0; x < size; x++) {
-      const c = Math.floor(x / s);
-      const lx = x - c * s;
-      const edge = Math.min(lx, s - lx, ly, s - ly);
-      const idx = (y * size + x) * 4;
-
-      if (edge < 2.2 * scale) {
-        // Softer dusty lime-mortar seam (eliminates heavy dark outline grid)
-        imgA.data[idx] = 162; imgA.data[idx + 1] = 152; imgA.data[idx + 2] = 136; imgA.data[idx + 3] = 255;
-        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = 238; imgR.data[idx + 3] = 255;
-        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = 52; imgH.data[idx + 3] = 255;
-      } else {
-        const base = cellCol[r * tiles + c];
-        const u = x / size;
-        const v = y / size;
-        const n = fbmTile(u, v, 6, seed + (r * 4 + c) * 7, 4);
-        const veinWave = Math.sin((u * 8 + v * 5 + cellOff[r * tiles + c]) + n * 4.8);
-        const vein = Math.pow(Math.max(0, 1 - Math.abs(veinWave) * 5.2), 2);
-        const bev = Math.min(1, (edge - 2.2 * scale) / (4.5 * scale));
-        const ao = 0.90 + 0.10 * bev;
-        const centerDist = Math.hypot((lx - s * 0.5) / (s * 0.5), (ly - s * 0.5) / (s * 0.5));
-        const trafficPolish = Math.max(0, 1 - centerDist * 0.9);
-
-        imgA.data[idx] = Math.min(255, Math.max(0, Math.round((base.r * 255 * (0.94 + n * 0.12) - vein * 28) * ao)));
-        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round((base.g * 255 * (0.94 + n * 0.12) - vein * 29) * ao)));
-        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round((base.b * 255 * (0.94 + n * 0.12) - vein * 27) * ao)));
-        imgA.data[idx + 3] = 255;
-
-        // Foot-traffic satin marble polish in slab centers (0.41-0.60) vs dusty matte joints/edges (0.85-0.96)
-        const rv = Math.round(112 + n * 38 - trafficPolish * 16 + (1 - bev) * 102);
-        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = Math.min(246, Math.max(100, rv));
-        imgR.data[idx + 3] = 255;
-
-        const hv = Math.round(145 + bev * 85 + (n - 0.5) * 14);
-        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = Math.min(255, hv);
-        imgH.data[idx + 3] = 255;
-      }
-    }
-  }
-  ctxA.putImageData(imgA, 0, 0);
-  ctxR.putImageData(imgR, 0, 0);
-  ctxH.putImageData(imgH, 0, 0);
-  return {
-    map: finalizeTexture(cAlb, true, 1, 1),
-    roughnessMap: finalizeTexture(cRough, false, 1, 1),
-    normalMap: finalizeTexture(heightToNormalCanvas(cH, 2.2), false, 1, 1),
-  };
+  return bakeProconnesosMarblePaving(defaultBakeOpts(seed, size));
 }
 
-/** 512×512 aged red-and-white Carian marble slabs (muted oxide-red, dusty cream, fine pitting & hand-cut joints). */
-function createPolychromeMarbleKit(seed: number) {
-  const size = 512;
-  const rand = createSeededRandom(seed);
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cRough, ctxR] = makeCanvas(size);
-  const [cH, ctxH] = makeCanvas(size);
-  const imgA = ctxA.createImageData(size, size);
-  const imgR = ctxR.createImageData(size, size);
-  const imgH = ctxH.createImageData(size, size);
-
-  const tiles = 4;
-  const step = size / tiles;
-  const cellTint = Array.from({ length: tiles * tiles }, () => 0.88 + rand() * 0.22);
-  const cellOff = Array.from({ length: tiles * tiles }, () => rand() * 8);
-
-  for (let y = 0; y < size; y++) {
-    const r = Math.min(tiles - 1, Math.floor(y / step));
-    const ly = y - r * step;
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const c = Math.min(tiles - 1, Math.floor(x / step));
-      const lx = x - c * step;
-      const u = x / size;
-      const edge = Math.min(lx, step - lx, ly, step - ly);
-      const cellIdx = r * tiles + c;
-      const grain = fbmTile(u, v, 8, seed + cellIdx * 11, 4);
-      const micro = fbmTile(u, v, 24, seed + 53, 3);
-      const pit = tileNoise(u * 48, v * 48, 48, seed + 97);
-      const idx = (y * size + x) * 4;
-
-      if (edge < 2.2) {
-        // Recessed dusty mortar seam
-        const m = 0.78 + grain * 0.2;
-        imgA.data[idx] = Math.round(112 * m);
-        imgA.data[idx + 1] = Math.round(100 * m);
-        imgA.data[idx + 2] = Math.round(88 * m);
-        imgA.data[idx + 3] = 255;
-        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = 244;
-        imgR.data[idx + 3] = 255;
-        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = 28;
-        imgH.data[idx + 3] = 255;
-      } else {
-        const wave = Math.sin((u * 5 + v * 3.5 + cellOff[cellIdx]) * Math.PI + grain * 5.6);
-        const vein = Math.pow(Math.max(0, 1 - Math.abs(wave) * 3.4), 2.1);
-        const bevel = Math.min(1, (edge - 2.2) / 5.0);
-        const ao = 0.86 + 0.14 * bevel;
-        const pitDark = pit < 0.08 ? 0.86 : 1.0;
-        const wear = (0.9 + (micro - 0.5) * 0.18) * cellTint[cellIdx] * ao * pitDark;
-
-        // Muted weathered rose-oxide (142, 86, 76) blending into dusty cream veins (214, 204, 188)
-        const baseR = 142 + (grain - 0.5) * 26;
-        const baseG = 86 + (grain - 0.5) * 18;
-        const baseB = 76 + (grain - 0.5) * 16;
-        const rr = baseR * (1 - vein * 0.72) + 214 * (vein * 0.72);
-        const gg = baseG * (1 - vein * 0.72) + 204 * (vein * 0.72);
-        const bb = baseB * (1 - vein * 0.72) + 188 * (vein * 0.72);
-
-        imgA.data[idx] = Math.min(255, Math.max(0, Math.round(rr * wear)));
-        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gg * wear)));
-        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bb * wear)));
-        imgA.data[idx + 3] = 255;
-
-        // Honed calcite veins (0.36-0.58) vs rough dusty mortar seams & pits (0.86-0.97)
-        const rv = Math.round(108 + (0.5 - micro) * 38 - vein * 18 + (1 - bevel) * 96 + (pit < 0.08 ? 42 : 0));
-        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = Math.min(248, Math.max(92, rv));
-        imgR.data[idx + 3] = 255;
-
-        const hv = Math.round((130 + bevel * 88 + (micro - 0.5) * 28) * (pit < 0.08 ? 0.7 : 1.0));
-        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = Math.min(255, Math.max(32, hv));
-        imgH.data[idx + 3] = 255;
-      }
-    }
-  }
-  ctxA.putImageData(imgA, 0, 0);
-  ctxR.putImageData(imgR, 0, 0);
-  ctxH.putImageData(imgH, 0, 0);
-  return {
-    map: finalizeTexture(cAlb, true, 1, 1),
-    roughnessMap: finalizeTexture(cRough, false, 1, 1),
-    normalMap: finalizeTexture(heightToNormalCanvas(cH, 2.4), false, 1, 1),
-  };
-}
-
-function createFlutedColumnKit(size = 512, aniso = 8) {
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cRough, ctxR] = makeCanvas(size);
-  const [cHeight, ctxH] = makeCanvas(size);
-  const imgA = ctxA.createImageData(size, size);
-  const imgR = ctxR.createImageData(size, size);
-  const imgH = ctxH.createImageData(size, size);
-
-  const flutes = 20;
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const fPhase = (u * flutes) % 1;
-      const arris = Math.abs(fPhase - 0.5) * 2;
-      const fluteH = Math.pow(arris, 1.45);
-      const grain = fbmTile(u, v, 8, 99, 3);
-      const idx = (y * size + x) * 4;
-
-      // Centered around 1.0 so shaft luminance & hue match carved bases/capitals 1:1
-      // (irregular drum joints are applied per-column in the shader!)
-      const shade = 0.93 + fluteH * 0.12 + (grain - 0.5) * 0.05;
-      imgA.data[idx] = Math.min(255, Math.round(234 * shade));
-      imgA.data[idx + 1] = Math.min(255, Math.round(226 * shade));
-      imgA.data[idx + 2] = Math.min(255, Math.round(210 * shade));
-      imgA.data[idx + 3] = 255;
-
-      // Concave flute channels trap dusty matte patina (0.78-0.92); convex arrises show satin polish (0.42-0.58)
-      const rv = Math.min(238, Math.max(106, Math.round(212 - fluteH * 94 + (0.5 - grain) * 26)));
-      imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = rv;
-      imgR.data[idx + 3] = 255;
-
-      const hv = Math.round(45 + fluteH * 195);
-      imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = hv;
-      imgH.data[idx + 3] = 255;
-    }
-  }
-  ctxA.putImageData(imgA, 0, 0);
-  ctxR.putImageData(imgR, 0, 0);
-  ctxH.putImageData(imgH, 0, 0);
-  return {
-    map: finalizeTexture(cAlb, true, 1, 1, aniso),
-    roughnessMap: finalizeTexture(cRough, false, 1, 1, aniso),
-    normalMap: finalizeTexture(heightToNormalCanvas(cHeight, 3.4), false, 1, 1, aniso),
-  };
-}
-
-/** Carved Carian ivory marble matching fluted column shafts 1:1 (bases, plinths, capitals & abaci). */
-function createColumnMarbleTrimKit(seed: number, size = 512, aniso = 8) {
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cRough, ctxR] = makeCanvas(size);
-  const [cHeight, ctxH] = makeCanvas(size);
-  const imgA = ctxA.createImageData(size, size);
-  const imgR = ctxR.createImageData(size, size);
-  const imgH = ctxH.createImageData(size, size);
-
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const grain = fbmTile(u, v, 8, seed, 3);
-      const vein = fbmTile(u * 2.0 + grain * 0.35, v * 1.5, 6, seed + 29, 3);
-      const veinMask = Math.max(0, 1 - Math.abs(vein - 0.5) * 14.0);
-      const shade = 0.985 + (grain - 0.5) * 0.06 - veinMask * 0.045;
-      const idx = (y * size + x) * 4;
-      imgA.data[idx] = Math.min(255, Math.max(0, Math.round(234 * shade)));
-      imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(226 * shade)));
-      imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(210 * shade)));
-      imgA.data[idx + 3] = 255;
-
-      // Hand-rubbed honed calcite roughness (0.44-0.68)
-      const rv = Math.min(182, Math.max(108, Math.round(138 + (0.5 - grain) * 42 + veinMask * 24)));
-      imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = rv;
-      imgR.data[idx + 3] = 255;
-
-      const hv = Math.min(255, Math.max(40, Math.round(165 + (grain - 0.5) * 36 - veinMask * 16)));
-      imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = hv;
-      imgH.data[idx + 3] = 255;
-    }
-  }
-  ctxA.putImageData(imgA, 0, 0);
-  ctxR.putImageData(imgR, 0, 0);
-  ctxH.putImageData(imgH, 0, 0);
-  return {
-    map: finalizeTexture(cAlb, true, 1, 1, aniso),
-    roughnessMap: finalizeTexture(cRough, false, 1, 1, aniso),
-    normalMap: finalizeTexture(heightToNormalCanvas(cHeight, 1.4), false, 1, 1, aniso),
-  };
-}
-
-/** 1024×1024 sun-baked Mediterranean imbrex & tegula terracotta roof tiles with deep overlap AO. */
+/** Kiln-fired imbrex & tegula terracotta roof tiles with ZERO dark shadows painted in albedo. */
 export function createTerracottaKit(seed: number, repeatX = 6, repeatY = 2, size = 1024) {
-  const rand = createSeededRandom(seed);
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cHeight, ctxH] = makeCanvas(size);
-  const cols = 12;
-  const rows = 8;
-  const w = size / cols;
-  const h = size / rows;
-
-  for (let r = 0; r < rows; r++) {
-    for (let i = 0; i < cols; i++) {
-      const shade = (rand() - 0.5) * 34;
-      const moss = rand() > 0.85 ? 10 : 0;
-      const cr = Math.min(255, Math.max(0, 158 + shade - moss));
-      const cg = Math.min(255, Math.max(0, 84 + shade * 0.56 + moss * 0.45));
-      const cb = Math.min(255, Math.max(0, 54 + shade * 0.4));
-      ctxA.fillStyle = `rgb(${Math.round(cr)},${Math.round(cg)},${Math.round(cb)})`;
-      ctxA.fillRect(i * w, r * h, w, h);
-
-      const hg = ctxH.createLinearGradient(i * w, 0, (i + 1) * w, 0);
-      hg.addColorStop(0.0, '#282828');
-      hg.addColorStop(0.28, '#f5f5f5');
-      hg.addColorStop(0.56, '#282828');
-      hg.addColorStop(1.0, '#969696');
-      ctxH.fillStyle = hg;
-      ctxH.fillRect(i * w, r * h, w, h);
-
-      // Deep baked tile overlap shadow
-      ctxA.fillStyle = 'rgba(28, 14, 10, 0.36)';
-      ctxA.fillRect(i * w, r * h, w, 7);
-      ctxH.fillStyle = '#181818';
-      ctxH.fillRect(i * w, r * h, w, 7);
-
-      ctxA.fillStyle = 'rgba(28, 14, 10, 0.22)';
-      ctxA.fillRect(i * w, r * h, 4, h);
-    }
-  }
-  return {
-    map: finalizeTexture(cAlb, true, repeatX, repeatY),
-    normalMap: finalizeTexture(heightToNormalCanvas(cHeight, 3.2), false, repeatX, repeatY),
-  };
-}
-
-function createDomesticFacadeKit(seed: number, plasterHex: string) {
-  const size = 512;
-  const rand = createSeededRandom(seed);
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cH, ctxH] = makeCanvas(size);
-
-  ctxA.fillStyle = plasterHex;
-  ctxA.fillRect(0, 0, size, size);
-  ctxH.fillStyle = '#bababa';
-  ctxH.fillRect(0, 0, size, size);
-
-  for (let i = 0; i < 1600; i++) {
-    ctxA.fillStyle = rand() > 0.5 ? 'rgba(255,250,236,0.06)' : 'rgba(92,74,54,0.06)';
-    ctxA.fillRect(rand() * size, rand() * size, 10 + rand() * 34, 8 + rand() * 24);
-  }
-  // Subtle plaster base plinth
-  ctxA.fillStyle = '#b4a892';
-  ctxA.fillRect(0, size - 72, size, 72);
-  ctxA.fillStyle = '#978b76';
-  ctxA.fillRect(0, size - 76, size, 6);
-  ctxH.fillStyle = '#dcdcdc';
-  ctxH.fillRect(0, size - 72, size, 72);
-
-  // Subtle corner stone quoins
-  for (let qy = 0; qy < size - 76; qy += 46) {
-    const qLen = Math.floor(qy / 46) % 2 === 0 ? 28 : 18;
-    ctxA.fillStyle = rand() > 0.5 ? '#c4b8a2' : '#bbb09a';
-    ctxA.fillRect(0, qy, qLen, 42);
-    ctxA.fillRect(size - qLen, qy, qLen, 42);
-    ctxH.fillStyle = '#d4d4d4';
-    ctxH.fillRect(0, qy, qLen, 42);
-    ctxH.fillRect(size - qLen, qy, qLen, 42);
-  }
-
-  return {
-    map: finalizeTexture(cAlb, true, 1, 1),
-    normalMap: finalizeTexture(heightToNormalCanvas(cH, 2.0), false, 1, 1),
-  };
+  return bakeFiredTerracottaClay(defaultBakeOpts(seed, size), true, repeatX, repeatY);
 }
 
 function createOliveSprigTexture(params: ProceduralTextureParams = DEFAULT_TEXTURE_PARAMS): THREE.CanvasTexture {
@@ -1513,166 +1640,6 @@ function createWearRoughnessTexture(seed: number, minV = 155, maxV = 242): THREE
   return finalizeTexture(c, false, 2, 2);
 }
 
-/** 1024×1024 natural weathered ancient Anatolian cedar ceiling planks (14 irregular widths, straight subtle grain, muted dusty seams). */
-function createTimberPlankKit(seed: number, rBase = 118, gBase = 98, bBase = 78, size = 1024) {
-  const rand = createSeededRandom(seed);
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cH, ctxH] = makeCanvas(size);
-  const [cR, ctxR] = makeCanvas(size);
-  const imgA = ctxA.createImageData(size, size);
-  const imgH = ctxH.createImageData(size, size);
-  const imgR = ctxR.createImageData(size, size);
-
-  const planks = 14;
-  const rawWeights = Array.from({ length: planks }, () => 0.68 + rand() * 0.64);
-  const weightSum = rawWeights.reduce((a, b) => a + b, 0);
-  const bounds: number[] = [0];
-  let acc = 0;
-  for (let p = 0; p < planks; p++) {
-    acc += rawWeights[p];
-    bounds.push(p === planks - 1 ? size : Math.round((acc / weightSum) * size));
-  }
-
-  const hasButt = Array.from({ length: planks }, () => rand() > 0.48);
-  const buttX = Array.from({ length: planks }, () => Math.round((0.18 + rand() * 0.64) * size));
-  const toneA = Array.from({ length: planks }, () => 0.90 + rand() * 0.20);
-  const toneB = Array.from({ length: planks }, () => 0.90 + rand() * 0.20);
-  const seedOff = Array.from({ length: planks }, (_, p) => seed + p * 23);
-  const scale = size / 512;
-
-  for (let y = 0; y < size; y++) {
-    let pIdx = 0;
-    while (pIdx < planks - 1 && y >= bounds[pIdx + 1]) pIdx++;
-    const y0 = bounds[pIdx];
-    const y1 = bounds[pIdx + 1];
-    const seamY = Math.min(y - y0, y1 - y);
-    const v = y / size;
-    const pSeed = seedOff[pIdx];
-
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const bx = buttX[pIdx];
-      const useButt = hasButt[pIdx];
-      const seamX = useButt ? Math.min(Math.abs(x - bx), size - Math.abs(x - bx)) : size;
-      const tone = useButt && x >= bx ? toneB[pIdx] : toneA[pIdx];
-
-      const isPlankSeam = seamY < 1.8 * scale * 0.5 + 0.9;
-      const isButtSeam = useButt && seamX < 1.5;
-      const edgeFade = Math.min(1, Math.min(seamY, seamX) / (5.5 * scale));
-
-      // Straight subtle anisotropic cedar fiber grain (ZERO wavy cartoon zebra stripes!)
-      const fiberCoarse = fbmTile(u * 1.5, v * 16.0, 8, pSeed, 3);
-      const fiberFine = fbmTile(u * 2.0, v * 32.0, 12, pSeed + 41, 3);
-      const agePatch = fbmTile(u, v, 4, seed + 131, 3);
-      const grain = (fiberCoarse - 0.5) * 0.14 + (fiberFine - 0.5) * 0.08 + (agePatch - 0.5) * 0.10;
-
-      const idx = (y * size + x) * 4;
-      if (isPlankSeam || isButtSeam) {
-        const seamShade = isPlankSeam ? 0.68 : 0.74;
-        const n = 0.92 + fiberFine * 0.14;
-        imgA.data[idx] = Math.min(255, Math.max(0, Math.round(rBase * seamShade * n)));
-        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBase * seamShade * n)));
-        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBase * seamShade * n)));
-        imgA.data[idx + 3] = 255;
-        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = isPlankSeam ? 76 : 94;
-        imgH.data[idx + 3] = 255;
-        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = 248;
-        imgR.data[idx + 3] = 255;
-      } else {
-        const dustBevel = 0.93 + 0.07 * edgeFade;
-        const lum = tone * (1.0 + grain) * dustBevel;
-        imgA.data[idx] = Math.min(255, Math.max(0, Math.round(rBase * lum)));
-        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBase * lum)));
-        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBase * lum)));
-        imgA.data[idx + 3] = 255;
-
-        const hv = Math.min(255, Math.max(82, Math.round(132 + edgeFade * 54 + grain * 60)));
-        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = hv;
-        imgH.data[idx + 3] = 255;
-
-        // Seasoned cedar grain roughness (0.58-0.93): smoother resinous streaks vs matte dusty seams
-        const rv = Math.min(242, Math.max(146, Math.round(188 + (0.5 - fiberCoarse) * 58 + (1 - edgeFade) * 36)));
-        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = rv;
-        imgR.data[idx + 3] = 255;
-      }
-    }
-  }
-  ctxA.putImageData(imgA, 0, 0);
-  ctxH.putImageData(imgH, 0, 0);
-  ctxR.putImageData(imgR, 0, 0);
-  return {
-    map: finalizeTexture(cAlb, true, 1, 1),
-    normalMap: finalizeTexture(heightToNormalCanvas(cH, 1.9), false, 1, 1),
-    roughnessMap: finalizeTexture(cR, false, 1, 1),
-  };
-}
-
-/** 1024×1024 solid adze-hewn cedar beam timber with continuous longitudinal grain (ZERO plank seams or butt-joint grids). */
-function createHewnBeamKit(seed: number, rBase = 92, gBase = 74, bBase = 56, size = 1024) {
-  const rand = createSeededRandom(seed);
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cH, ctxH] = makeCanvas(size);
-  const [cR, ctxR] = makeCanvas(size);
-  const imgA = ctxA.createImageData(size, size);
-  const imgH = ctxH.createImageData(size, size);
-  const imgR = ctxR.createImageData(size, size);
-
-  const knots = Array.from({ length: 4 }, () => ({
-    x: rand() * size,
-    y: rand() * size,
-    rx: (28 + rand() * 30) * (size / 512),
-    ry: (10 + rand() * 11) * (size / 512),
-  }));
-
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const fiberA = fbmTile(u * 1.25, v * 14.0, 8, seed, 4);
-      const fiberB = fbmTile(u * 2.5, v * 28.0, 12, seed + 37, 3);
-      const adze = fbmTile(u * 8.0, v * 2.0, 6, seed + 79, 2);
-      const weather = fbmTile(u, v, 4, seed + 149, 3);
-
-      let knotDark = 1.0;
-      let knotDrop = 0;
-      for (let k = 0; k < knots.length; k++) {
-        const kn = knots[k];
-        const dx = Math.min(Math.abs(x - kn.x), size - Math.abs(x - kn.x)) / kn.rx;
-        const dy = Math.min(Math.abs(y - kn.y), size - Math.abs(y - kn.y)) / kn.ry;
-        const d = Math.hypot(dx, dy);
-        if (d < 1.0) {
-          knotDark = Math.min(knotDark, 0.72 + d * 0.28);
-          knotDrop = Math.max(knotDrop, (1.0 - d) * 34);
-        }
-      }
-
-      const lum = (0.94 + (fiberA - 0.5) * 0.16 + (fiberB - 0.5) * 0.09 + (adze - 0.5) * 0.07 + (weather - 0.5) * 0.12) * knotDark;
-      const idx = (y * size + x) * 4;
-      imgA.data[idx] = Math.min(255, Math.max(0, Math.round(rBase * lum)));
-      imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBase * lum)));
-      imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBase * lum)));
-      imgA.data[idx + 3] = 255;
-
-      const hv = Math.min(255, Math.max(54, Math.round(168 + (fiberA - 0.5) * 42 + (adze - 0.5) * 28 - knotDrop)));
-      imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = hv;
-      imgH.data[idx + 3] = 255;
-
-      // Seasoned cedar grain roughness (0.53-0.91): resinous summerwood bands vs rough adze-split knots/pores
-      const rv = Math.min(234, Math.max(136, Math.round(176 + (0.5 - fiberA) * 52 + (0.5 - fiberB) * 24 + (knotDrop > 0 ? 36 : 0))));
-      imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = rv;
-      imgR.data[idx + 3] = 255;
-    }
-  }
-  ctxA.putImageData(imgA, 0, 0);
-  ctxH.putImageData(imgH, 0, 0);
-  ctxR.putImageData(imgR, 0, 0);
-  return {
-    map: finalizeTexture(cAlb, true, 1, 1),
-    normalMap: finalizeTexture(heightToNormalCanvas(cH, 2.0), false, 1, 1),
-    roughnessMap: finalizeTexture(cR, false, 1, 1),
-  };
-}
-
 function createMosaicFloorKit() {
   const size = 512;
   const rand = createSeededRandom(808);
@@ -1863,116 +1830,6 @@ function createOpusSectileVestibuleKit(size = 512, aniso = 8) {
   };
 }
 
-/** Coordinated oxidized antique bronze PBR set (burnished bare metal vs matte dielectric verdigris patina). */
-function createBronzePatinaKit(seed: number, size = 512, aniso = 8) {
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cMet, ctxM] = makeCanvas(size);
-  const [cRgh, ctxR] = makeCanvas(size);
-  const [cH, ctxH] = makeCanvas(size);
-  const imgA = ctxA.createImageData(size, size);
-  const imgM = ctxM.createImageData(size, size);
-  const imgR = ctxR.createImageData(size, size);
-  const imgH = ctxH.createImageData(size, size);
-
-  const bare = new THREE.Color('#c29456');
-  const cuprite = new THREE.Color('#4c3824');
-  const verdigris = new THREE.Color('#4c6b5c');
-
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const macro = fbmTile(u, v, 6, seed, 4);
-      const pit = fbmTile(u, v, 18, seed + 37, 3);
-      const hammered = fbmTile(u, v, 12, seed + 71, 2);
-      const ox = Math.min(1, Math.max(0, (macro - 0.36) * 2.1 + (0.45 - pit) * 0.55));
-      const verd = Math.min(1, Math.max(0, (ox - 0.56) * 2.4));
-
-      const r = bare.r * (1 - ox) + cuprite.r * ox * (1 - verd) + verdigris.r * verd;
-      const g = bare.g * (1 - ox) + cuprite.g * ox * (1 - verd) + verdigris.g * verd;
-      const b = bare.b * (1 - ox) + cuprite.b * ox * (1 - verd) + verdigris.b * verd;
-      const idx = (y * size + x) * 4;
-      imgA.data[idx] = Math.min(255, Math.max(0, Math.round(r * 255 * (0.9 + hammered * 0.2))));
-      imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(g * 255 * (0.9 + hammered * 0.2))));
-      imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(b * 255 * (0.9 + hammered * 0.2))));
-      imgA.data[idx + 3] = 255;
-
-      // Conductive metal (0.95) on rubbed bronze -> dielectric (0.11) in oxidized patina
-      const mv = Math.round(242 * (1 - ox * 0.72) * (1 - verd * 0.6) + 28 * verd);
-      imgM.data[idx] = imgM.data[idx + 1] = imgM.data[idx + 2] = Math.min(248, Math.max(24, mv));
-      imgM.data[idx + 3] = 255;
-
-      // Roughness: burnished bronze (0.23-0.35) -> chalky verdigris (0.82-0.95)
-      const rv = Math.round(62 + hammered * 26 + ox * 108 + verd * 62);
-      imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = Math.min(242, Math.max(58, rv));
-      imgR.data[idx + 3] = 255;
-
-      const hv = Math.round(148 + (hammered - 0.5) * 48 - (pit < 0.3 ? 44 : 0) + verd * 20);
-      imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = Math.min(255, Math.max(28, hv));
-      imgH.data[idx + 3] = 255;
-    }
-  }
-  ctxA.putImageData(imgA, 0, 0);
-  ctxM.putImageData(imgM, 0, 0);
-  ctxR.putImageData(imgR, 0, 0);
-  ctxH.putImageData(imgH, 0, 0);
-  return {
-    map: finalizeTexture(cAlb, true, 2, 2, aniso),
-    metalnessMap: finalizeTexture(cMet, false, 2, 2, aniso),
-    roughnessMap: finalizeTexture(cRgh, false, 2, 2, aniso),
-    normalMap: finalizeTexture(heightToNormalCanvas(cH, 2.2), false, 2, 2, aniso),
-  };
-}
-
-/** Coordinated unbleached Mediterranean woven flax linen kit (canopies & ship sails). */
-function createWovenLinenKit(seed: number, size = 512, aniso = 8) {
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cRgh, ctxR] = makeCanvas(size);
-  const [cH, ctxH] = makeCanvas(size);
-  const imgA = ctxA.createImageData(size, size);
-  const imgR = ctxR.createImageData(size, size);
-  const imgH = ctxH.createImageData(size, size);
-  const warpFreq = size / 4;
-
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const wA = Math.sin(u * Math.PI * 2 * warpFreq);
-      const wB = Math.sin(v * Math.PI * 2 * warpFreq);
-      const checker = (Math.floor(u * warpFreq) + Math.floor(v * warpFreq)) % 2;
-      const yarn = checker === 0 ? wA * 0.65 - wB * 0.25 : wB * 0.65 - wA * 0.25;
-      const slub = fbmTile(u, v, 8, seed, 3);
-      const sunBleach = 1.0 - 0.14 * Math.hypot(u - 0.5, v - 0.5);
-      const seam = Math.abs((u * 4) % 1 - 0.5) < 0.008 ? 0.84 : 1.0;
-      const shade = (0.94 + yarn * 0.07 + (slub - 0.5) * 0.09) * sunBleach * seam;
-
-      const idx = (y * size + x) * 4;
-      imgA.data[idx] = Math.min(255, Math.max(0, Math.round(233 * shade)));
-      imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(223 * shade)));
-      imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(199 * shade)));
-      imgA.data[idx + 3] = 255;
-
-      // Matte textile fiber roughness (0.85-0.98)
-      const rv = Math.round(226 + (0.5 - yarn) * 18 + (1 - seam) * 18);
-      imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = Math.min(250, Math.max(216, rv));
-      imgR.data[idx + 3] = 255;
-
-      const hv = Math.round(132 + yarn * 56 + (slub - 0.5) * 28 - (1 - seam) * 42);
-      imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = Math.min(255, Math.max(36, hv));
-      imgH.data[idx + 3] = 255;
-    }
-  }
-  ctxA.putImageData(imgA, 0, 0);
-  ctxR.putImageData(imgR, 0, 0);
-  ctxH.putImageData(imgH, 0, 0);
-  return {
-    map: finalizeTexture(cAlb, true, 2, 2, aniso),
-    roughnessMap: finalizeTexture(cRgh, false, 2, 2, aniso),
-    normalMap: finalizeTexture(heightToNormalCanvas(cH, 2.0), false, 2, 2, aniso),
-  };
-}
-
 /** Subtle hand-blown Roman glass ripple normal + salt-haze roughness map. */
 function createBlownGlassKit(seed: number, size = 256, aniso = 8) {
   const [cRgh, ctxR] = makeCanvas(size);
@@ -2003,54 +1860,6 @@ function createBlownGlassKit(seed: number, size = 256, aniso = 8) {
   };
 }
 
-/** Dedicated kiln-fired porous clay bisque PBR set for procedural tegula/imbrex roof tiles (never Plaster007!). */
-function createFiredTerracottaClayKit(seed: number, size = 512, aniso = 8) {
-  const [cAlb, ctxA] = makeCanvas(size);
-  const [cRgh, ctxR] = makeCanvas(size);
-  const [cH, ctxH] = makeCanvas(size);
-  const imgA = ctxA.createImageData(size, size);
-  const imgR = ctxR.createImageData(size, size);
-  const imgH = ctxH.createImageData(size, size);
-
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const clay = fbmTile(u, v, 8, seed, 4);
-      const stria = fbmTile(u * 4.0, v * 0.6, 6, seed + 19, 3);
-      const grog = tileNoise(u * 64, v * 64, 64, seed + 61);
-      const efflor = Math.max(0, (fbmTile(u, v, 5, seed + 97, 3) - 0.68) * 1.6);
-      const lum = 0.88 + (clay - 0.5) * 0.24 + (stria - 0.5) * 0.1 - (grog < 0.08 ? 0.16 : 0);
-
-      const idx = (y * size + x) * 4;
-      const rr = (194 * lum) * (1 - efflor * 0.35) + 216 * (efflor * 0.35);
-      const gg = (118 * lum) * (1 - efflor * 0.35) + 206 * (efflor * 0.35);
-      const bb = (84 * lum) * (1 - efflor * 0.35) + 188 * (efflor * 0.35);
-      imgA.data[idx] = Math.min(255, Math.max(0, Math.round(rr)));
-      imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gg)));
-      imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bb)));
-      imgA.data[idx + 3] = 255;
-
-      // Semi-vitrified kiln sheen (0.66) vs chalky porous clay & efflorescence (0.92)
-      const rv = Math.round(172 + (0.5 - clay) * 40 + efflor * 48 + (grog < 0.08 ? 30 : 0));
-      imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = Math.min(236, Math.max(168, rv));
-      imgR.data[idx + 3] = 255;
-
-      const hv = Math.round(142 + (stria - 0.5) * 48 + (clay - 0.5) * 32 - (grog < 0.08 ? 52 : 0));
-      imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = Math.min(255, Math.max(24, hv));
-      imgH.data[idx + 3] = 255;
-    }
-  }
-  ctxA.putImageData(imgA, 0, 0);
-  ctxR.putImageData(imgR, 0, 0);
-  ctxH.putImageData(imgH, 0, 0);
-  return {
-    map: finalizeTexture(cAlb, true, 1, 1, aniso),
-    roughnessMap: finalizeTexture(cRgh, false, 1, 1, aniso),
-    normalMap: finalizeTexture(heightToNormalCanvas(cH, 2.4), false, 1, 1, aniso),
-  };
-}
-
 export function createMaterialKit(
   params: ProceduralTextureParams = DEFAULT_TEXTURE_PARAMS,
   qualityPreset: MaterialQuality = 'balanced'
@@ -2059,54 +1868,58 @@ export function createMaterialKit(
   const materials: THREE.Material[] = [];
   const track = <T extends THREE.Texture>(t: T): T => { textures.push(t); return t; };
   const trackMat = <T extends THREE.Material>(m: T): T => { materials.push(m); return m; };
-  const seedOff = Math.round(params.seed) % 997;
-  const pVar = Math.max(0, Math.min(1.5, params.variation));
+  const normP = normalizeTextureParams(params);
+  const seedOff = normP.seed % 997;
+  const pVar = normP.variation;
   const heroSize = qualityPreset === 'low' ? 512 : 1024;
   const midSize = qualityPreset === 'low' ? 256 : 512;
   const aniso = qualityPreset === 'low' ? 2 : qualityPreset === 'high' ? 16 : 8;
   const normalFadeRange: [number, number] =
     qualityPreset === 'low' ? [28, 95] : qualityPreset === 'high' ? [65, 220] : [45, 165];
+  const bakeBase: MultilayerBakeOpts = {
+    seed: normP.seed,
+    size: heroSize,
+    aniso,
+    patternDensity: normP.patternDensity,
+    contrast: normP.contrast,
+    colorVariation: normP.variation,
+    surfaceDetail: normP.surfaceDetail,
+    weathering: normP.weathering,
+  };
+  const bakeMid = (seed: number): MultilayerBakeOpts => ({ ...bakeBase, seed, size: midSize });
 
-  // Real scanned CC0 PBR sets (ambientCG) + weathered irregular Carian ashlar masonry
+  // Real scanned CC0 PBR sets (ambientCG) + 3-scale multilayer procedural Carian materials
   const travertine = loadPbr('Travertine009', 1, 1, track, aniso);
   const flagstone = loadPbr('PavingStones138', 1, 1, track, aniso);
   const roof = loadPbr('RoofingTiles012A', 1, 1, track, aniso);
   const plaster = loadPbr('Plaster007', 1, 1, track, aniso);
   const rock = loadPbr('Rock051', 1, 1, track, aniso);
 
-  const ashlarWall = createAshlarKit(101 + seedOff, '#c9bda7', '#8a7e6b', 6, heroSize);
-  const ashlarPale = createAshlarKit(209 + seedOff, '#dfd8c8', '#a49b8a', 4, heroSize);
-  const marblePaving = createMarblePavingKit(404 + seedOff, heroSize);
-  const polyMarble = createPolychromeMarbleKit(333 + seedOff);
-  const fluted = createFlutedColumnKit(midSize, aniso);
-  const colTrim = createColumnMarbleTrimKit(99 + seedOff, midSize, aniso);
+  const fluted = bakeFlutedMarbleColumn(bakeMid(99 + seedOff));
+  const colTrim = bakeCarvedMarbleTrim(bakeMid(99 + seedOff));
   const opusSectile = createOpusSectileVestibuleKit(midSize, aniso);
-  const domWarm = createDomesticFacadeKit(611 + seedOff, '#e4d8c0');
-  const domOchre = createDomesticFacadeKit(622 + seedOff, '#cfa778');
-  const timber = createHewnBeamKit(505 + seedOff, 92, 74, 56, heroSize);
-  const ceiling = createTimberPlankKit(515 + seedOff, 118, 98, 78, heroSize);
+  const domWarm = bakeDomesticLimePlaster(bakeMid(611 + seedOff), '#e4d8c0');
+  const domOchre = bakeDomesticLimePlaster(bakeMid(622 + seedOff), '#cfa778');
+  const timber = bakeAgedCedarTimber(bakeMid(505 + seedOff), [104, 84, 64], false);
+  const ceiling = bakeAgedCedarTimber(bakeMid(515 + seedOff), [124, 102, 82], true);
   const mosaic = createMosaicFloorKit();
-  const bronzePatina = createBronzePatinaKit(701 + seedOff, midSize, aniso);
-  const wovenLinen = createWovenLinenKit(801 + seedOff, midSize, aniso);
+  const bronzePatina = bakeCastOxidizedBronze(bakeMid(701 + seedOff));
+  const wovenLinen = bakeWovenFlaxLinen(bakeMid(801 + seedOff));
   const blownGlass = createBlownGlassKit(851 + seedOff, qualityPreset === 'low' ? 128 : 256, aniso);
-  const firedClay = createFiredTerracottaClayKit(901 + seedOff, midSize, aniso);
-  const oliveSprite = track(createOliveSprigTexture(params));
-  const grassTex = track(createGrassTuftTexture(params));
+  const firedClay = bakeFiredTerracottaClay(bakeMid(901 + seedOff), false);
+  const oliveSprite = track(createOliveSprigTexture(normP));
+  const grassTex = track(createGrassTuftTexture(normP));
   const bronzeGrilleTex = track(createBronzeGrilleTexture());
-  const brazierCoals = createBrazierCoalsKit(params);
+  const brazierCoals = createBrazierCoalsKit(normP);
   const bronzeWearRoughTex = track(createWearRoughnessTexture(733 + seedOff, 128, Math.min(220, Math.round(175 + pVar * 26))));
   const aoTex = track(createContactAoTexture());
 
   [
-    ashlarWall.map, ashlarWall.roughnessMap, ashlarWall.normalMap,
-    ashlarPale.map, ashlarPale.roughnessMap, ashlarPale.normalMap,
-    marblePaving.map, marblePaving.roughnessMap, marblePaving.normalMap,
-    polyMarble.map, polyMarble.roughnessMap, polyMarble.normalMap,
     fluted.map, fluted.roughnessMap, fluted.normalMap,
     colTrim.map, colTrim.roughnessMap, colTrim.normalMap,
     opusSectile.map, opusSectile.roughnessMap, opusSectile.normalMap,
-    domWarm.map, domWarm.normalMap,
-    domOchre.map, domOchre.normalMap,
+    domWarm.map, domWarm.roughnessMap, domWarm.normalMap,
+    domOchre.map, domOchre.roughnessMap, domOchre.normalMap,
     timber.map, timber.normalMap, timber.roughnessMap,
     ceiling.map, ceiling.normalMap, ceiling.roughnessMap,
     mosaic.map, mosaic.roughnessMap, mosaic.normalMap,
@@ -2115,7 +1928,7 @@ export function createMaterialKit(
     blownGlass.roughnessMap, blownGlass.normalMap,
     firedClay.map, firedClay.roughnessMap, firedClay.normalMap,
     brazierCoals.map, brazierCoals.roughnessMap, brazierCoals.emissiveMap,
-  ].forEach(track);
+  ].forEach((t) => { if (t) track(t); });
 
   const confTexA = track(createConfidenceTexture('A'));
   const confTexB = track(createConfidenceTexture('B'));
@@ -2125,12 +1938,42 @@ export function createMaterialKit(
 
   return {
     limestoneWall: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: ashlarWall.map, roughnessMap: ashlarWall.roughnessMap,
+      map: travertine.map, roughnessMap: travertine.roughnessMap,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.58,
     }), {
-      key: 'ashlar-wall-v8',
-      worldBox: { tileMeters: 3.6, normalMap: ashlarWall.normalMap, normalStrength: 1.15, patinaStrength: 0.20, minRoughness: 0.64, normalFadeRange },
+      key: 'ashlar-wall-proc-v1',
+      proceduralAshlar: {
+        useMeshUv: false,
+        baseColor: [0.81, 0.76, 0.67],
+        jointColor: [0.64, 0.59, 0.50],
+        courseHeightM: 0.62,
+        blockWidthM: 1.28,
+        stoneNormalStrength: 0.78,
+        normalMap: travertine.normalMap,
+        normalFadeRange,
+        minRoughness: 0.64,
+      },
       basalDamp: { strength: 0.14 },
+      fresnelRim: { color: [0.96, 0.91, 0.80], strength: 0.04, power: 4.4 },
+      bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.13 },
+    })),
+    theatreCurvedWall: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: travertine.map, roughnessMap: travertine.roughnessMap,
+      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.58,
+    }), {
+      key: 'theatre-curved-ashlar-proc-v1',
+      proceduralAshlar: {
+        useMeshUv: true,
+        baseColor: [0.82, 0.77, 0.68],
+        jointColor: [0.65, 0.60, 0.51],
+        courseHeightM: 0.66,
+        blockWidthM: 1.38,
+        stoneNormalStrength: 0.82,
+        normalMap: travertine.normalMap,
+        normalFadeRange,
+        minRoughness: 0.64,
+      },
+      basalDamp: { strength: 0.16 },
       fresnelRim: { color: [0.96, 0.91, 0.80], strength: 0.04, power: 4.4 },
       bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.13 },
     })),
@@ -2154,19 +1997,37 @@ export function createMaterialKit(
       bakedGI: { bounceColor: [0.96, 0.84, 0.62], strength: 0.12 },
     })),
     dressedPaleStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: ashlarPale.map, roughnessMap: ashlarPale.roughnessMap,
+      map: travertine.map, roughnessMap: travertine.roughnessMap,
       roughness: 0.94, metalness: 0.0, envMapIntensity: 0.58,
     }), {
-      key: 'dressed-pale-stone-v4',
-      worldBox: { tileMeters: 2.4, normalMap: ashlarPale.normalMap, normalStrength: 0.95, patinaStrength: 0.14, minRoughness: 0.64, normalFadeRange },
+      key: 'dressed-pale-stone-proc-v1',
+      proceduralAshlar: {
+        useMeshUv: false,
+        baseColor: [0.89, 0.86, 0.79],
+        jointColor: [0.72, 0.68, 0.60],
+        courseHeightM: 0.58,
+        blockWidthM: 1.35,
+        stoneNormalStrength: 0.65,
+        normalMap: travertine.normalMap,
+        normalFadeRange,
+        minRoughness: 0.64,
+      },
       bakedGI: { bounceColor: [0.94, 0.82, 0.60], strength: 0.11 },
     })),
     agoraMarblePaving: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: marblePaving.map, color: '#f2ece0', roughnessMap: marblePaving.roughnessMap,
+      map: travertine.map, color: '#f4efe4', roughnessMap: travertine.roughnessMap,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.78,
     }), {
-      key: 'marble-paving-v9',
-      worldBox: { tileMeters: 3.6, normalMap: marblePaving.normalMap, normalStrength: 0.85, patinaStrength: 0.14, minRoughness: 0.38, normalFadeRange },
+      key: 'marble-paving-proc-v1',
+      proceduralFlagstone: {
+        rowHeightM: 1.05,
+        slabMinW: 1.55,
+        slabMaxW: 2.45,
+        stoneNormalStrength: 0.42,
+        normalMap: travertine.normalMap,
+        normalFadeRange,
+        minRoughness: 0.40,
+      },
     })),
     agoraMarbleColumn: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: fluted.map, color: '#ede7da', roughnessMap: fluted.roughnessMap,
@@ -2207,11 +2068,18 @@ export function createMaterialKit(
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     })),
     polychromeAccentMarble: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: polyMarble.map, roughnessMap: polyMarble.roughnessMap,
+      map: travertine.map, roughnessMap: travertine.roughnessMap,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.82,
     }), {
-      key: 'poly-marble-v8',
-      worldBox: { tileMeters: 3.2, normalMap: polyMarble.normalMap, normalStrength: 1.0, patinaStrength: 0.16, minRoughness: 0.36, normalFadeRange },
+      key: 'poly-marble-proc-v1',
+      proceduralPolychrome: {
+        slabW: 1.65,
+        slabH: 0.72,
+        stoneNormalStrength: 0.65,
+        normalMap: travertine.normalMap,
+        normalFadeRange,
+        minRoughness: 0.36,
+      },
       sss: { color: [0.95, 0.74, 0.64], strength: 0.04 },
     })),
     plasterWarm: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
@@ -2229,10 +2097,10 @@ export function createMaterialKit(
       basalDamp: { strength: 0.12 },
     })),
     domesticFacadeWarm: trackMat(new THREE.MeshStandardMaterial({
-      map: domWarm.map, normalMap: domWarm.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.92, metalness: 0.0, envMapIntensity: 0.46,
+      map: domWarm.map, roughnessMap: domWarm.roughnessMap, normalMap: domWarm.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 1.0, metalness: 0.0, envMapIntensity: 0.46,
     })),
     domesticFacadeOchre: trackMat(new THREE.MeshStandardMaterial({
-      map: domOchre.map, normalMap: domOchre.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.92, metalness: 0.0, envMapIntensity: 0.46,
+      map: domOchre.map, roughnessMap: domOchre.roughnessMap, normalMap: domOchre.normalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughness: 1.0, metalness: 0.0, envMapIntensity: 0.46,
     })),
     terracottaRoof: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: roof.map, roughnessMap: roof.roughnessMap, color: '#f0dccb',

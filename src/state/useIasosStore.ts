@@ -5,7 +5,11 @@ import { WAYPOINTS, WAYPOINT_BY_ID } from '../data/siteData.ts';
 import { inferDistrictAt, sampleWalkFloorHeight } from '../world/terrain.ts';
 import { normalizeHeadingDeg } from '../world/coordinates.ts';
 import { DEFAULT_PROCEDURAL_RULES, normalizeProceduralRules, type ProceduralRules } from '../world/cityBlockouts.ts';
-import { DEFAULT_TEXTURE_PARAMS, type ProceduralTextureParams } from '../world/proceduralMaterials.ts';
+import {
+  DEFAULT_TEXTURE_PARAMS,
+  normalizeTextureParams,
+  type ProceduralTextureParams,
+} from '../world/proceduralMaterials.ts';
 import { DEFAULT_GEO_PARAMS, normalizeGeoParams, type GeoParams } from '../world/geoParams.ts';
 
 export type CameraMode = 'walk' | 'overview' | 'harbour';
@@ -385,11 +389,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
 
   updateTextureParams: (patch) =>
     set((s) => ({
-      textureParams: {
-        patternScale: Math.max(0.5, Math.min(2.0, patch.patternScale ?? s.textureParams.patternScale)),
-        variation: Math.max(0, Math.min(1.5, patch.variation ?? s.textureParams.variation)),
-        seed: Number.isFinite(patch.seed) ? Math.round(patch.seed!) : s.textureParams.seed,
-      },
+      textureParams: normalizeTextureParams({ ...s.textureParams, ...patch }),
     })),
 
   resetTextureParams: () => set({ textureParams: DEFAULT_TEXTURE_PARAMS }),

@@ -15,10 +15,15 @@ import {
 } from '../src/world/vegetationTiles.ts';
 import { twoScaleNoise2D } from '../src/world/seededNoise.ts';
 import {
+  createAshlarKit,
+  createMarblePavingKit,
   createMaterialKit,
+  createTerracottaKit,
+  DEFAULT_TEXTURE_PARAMS,
   getBakedTextureCacheKey,
   getBakedTextureRebuildCount,
   getOrBakeStaticProceduralSet,
+  normalizeTextureParams,
 } from '../src/world/proceduralMaterials.ts';
 import { computeSunScreenFade } from '../src/world/godRaysMath.ts';
 import { computeScaledBevel, createBeveledBoxGeometry } from '../src/world/architecturalGeometries.ts';
@@ -132,9 +137,31 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
   });
 
   it('bakes static procedural texture data once per cache key without regenerating', () => {
-    const p1 = { patternScale: 1.0, variation: 1.0, seed: 1500 };
-    const p2 = { patternScale: 1.25, variation: 0.8, seed: 1500 };
+    const p1 = { ...DEFAULT_TEXTURE_PARAMS, patternScale: 1.0, variation: 1.0, seed: 1500 };
+    const p2 = { ...DEFAULT_TEXTURE_PARAMS, patternScale: 1.25, variation: 0.8, seed: 1500 };
     expect(getBakedTextureCacheKey(p1)).not.toBe(getBakedTextureCacheKey(p2));
+
+    // All 7 parameters affect normalization bounds and cache keys
+    expect(getBakedTextureCacheKey({ ...p1, patternDensity: 1.4 })).not.toBe(getBakedTextureCacheKey(p1));
+    expect(getBakedTextureCacheKey({ ...p1, contrast: 1.3 })).not.toBe(getBakedTextureCacheKey(p1));
+    expect(getBakedTextureCacheKey({ ...p1, surfaceDetail: 1.5 })).not.toBe(getBakedTextureCacheKey(p1));
+    expect(getBakedTextureCacheKey({ ...p1, weathering: 0.4 })).not.toBe(getBakedTextureCacheKey(p1));
+    const clamped = normalizeTextureParams({
+      patternScale: 99,
+      patternDensity: 0.1,
+      contrast: 5,
+      variation: -2,
+      surfaceDetail: 9,
+      weathering: 4,
+      seed: 1500.6,
+    });
+    expect(clamped.patternScale).toBe(2.0);
+    expect(clamped.patternDensity).toBe(0.5);
+    expect(clamped.contrast).toBe(1.6);
+    expect(clamped.variation).toBe(0.0);
+    expect(clamped.surfaceDetail).toBe(1.8);
+    expect(clamped.weathering).toBe(1.6);
+    expect(clamped.seed).toBe(1501);
 
     const startCount = getBakedTextureRebuildCount();
     const v1 = getOrBakeStaticProceduralSet('unit-test-ns', p1, (p) => ({ k: `${p.seed}:${p.patternScale}` }));
@@ -281,6 +308,7 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       expect(kitHigh.bronzeGrille.metalnessMap).toBeTruthy();
       for (const mat of [
         kitHigh.limestoneWall,
+        kitHigh.theatreCurvedWall,
         kitHigh.agoraMarblePaving,
         kitHigh.agoraMarbleColumn,
         kitHigh.timberDark,
@@ -291,6 +319,10 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       ]) {
         expect(mat.metalness).toBe(0);
       }
+      expect(kitHigh.theatreCurvedWall.map).toBeTruthy();
+      expect(kitHigh.theatreCurvedWall.roughnessMap).toBeTruthy();
+      expect(kitHigh.theatreCurvedWall.map!.colorSpace).toBe(THREE.SRGBColorSpace);
+      expect(kitHigh.theatreCurvedWall.roughnessMap!.colorSpace).toBe(THREE.NoColorSpace);
 
       // Distinct coordinated maps on procedural assets (no more Plaster007 sharing!)
       expect(kitHigh.fracturedRock.map).not.toBe(kitHigh.housePlaster.map);
@@ -325,10 +357,10 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       expect(kitHigh.agoraMarbleColumn.roughnessMap!.colorSpace).toBe(THREE.NoColorSpace);
 
       // Quality-tier procedural texture sizing
-      const lowImg = kitLow.agoraMarblePaving.map!.image as { width: number };
-      const highImg = kitHigh.agoraMarblePaving.map!.image as { width: number };
-      expect(lowImg.width).toBeLessThanOrEqual(512);
-      expect(highImg.width).toBe(1024);
+      const lowImg = kitLow.timberDark.map!.image as { width: number };
+      const highImg = kitHigh.timberDark.map!.image as { width: number };
+      expect(lowImg.width).toBeLessThanOrEqual(256);
+      expect(highImg.width).toBe(512);
 
       kitLow.dispose();
       kitHigh.dispose();
@@ -336,6 +368,115 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       (globalThis as { document?: unknown }).document = prevDoc;
       (globalThis as { ImageData?: unknown }).ImageData = prevImgData;
       THREE.TextureLoader.prototype.load = prevLoad;
+    }
+  });
+
+  it('multilayer procedural generators produce varied coordinated maps with zero dark baked shadows in terracotta', () => {
+    const makePixelMockCanvas = () => {
+      let cw = 64;
+      let ch = 64;
+      let stored: { width: number; height: number; data: Uint8ClampedArray<ArrayBufferLike> } = {
+        width: cw,
+        height: ch,
+        data: new Uint8ClampedArray(cw * ch * 4),
+      };
+      const noop = () => {};
+      const ctx = {
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        fillRect: noop,
+        strokeRect: noop,
+        clearRect: noop,
+        createImageData: (w: number, h: number) => ({
+          width: w,
+          height: h,
+          data: new Uint8ClampedArray(w * h * 4),
+        }),
+        getImageData: (_x: number, _y: number, w: number, h: number) =>
+          stored.width === w && stored.height === h
+            ? stored
+            : { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) },
+        putImageData: (img: { width: number; height: number; data: Uint8ClampedArray }) => {
+          stored = img;
+        },
+      };
+      return {
+        get width() { return cw; },
+        set width(v: number) { cw = v; },
+        get height() { return ch; },
+        set height(v: number) { ch = v; },
+        getContext: () => ctx,
+        get pixels() { return stored.data; },
+      };
+    };
+
+    const statsOf = (tex: THREE.CanvasTexture) => {
+      const data = (tex.image as { pixels: Uint8ClampedArray }).pixels;
+      let min = 255;
+      let max = 0;
+      let sum = 0;
+      let lumSum = 0;
+      const n = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        const lum = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+        if (lum < min) min = lum;
+        if (lum > max) max = lum;
+        sum += data[i];
+        lumSum += lum;
+      }
+      return { min, max, meanR: sum / n, meanLum: lumSum / n, span: max - min };
+    };
+
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const prevImgData = (globalThis as { ImageData?: unknown }).ImageData;
+    (globalThis as { document?: unknown }).document = {
+      createElement: (tag: string) => (tag === 'canvas' ? makePixelMockCanvas() : {}),
+    };
+    (globalThis as { ImageData?: unknown }).ImageData = class MockImageData {
+      width: number;
+      height: number;
+      data: Uint8ClampedArray;
+      constructor(w: number, h: number) {
+        this.width = w;
+        this.height = h;
+        this.data = new Uint8ClampedArray(w * h * 4);
+      }
+    };
+
+    try {
+      const paving = createMarblePavingKit(404, 128);
+      const ashlar = createAshlarKit(101, '#c9bda7', '#9b8f7c', 6, 128);
+      const terra = createTerracottaKit(707, 4, 2, 128);
+      const terraB = createTerracottaKit(999, 4, 2, 128);
+
+      // Coordinated color spaces
+      for (const set of [paving, ashlar, terra]) {
+        expect(set.map.colorSpace).toBe(THREE.SRGBColorSpace);
+        expect(set.roughnessMap.colorSpace).toBe(THREE.NoColorSpace);
+        expect(set.normalMap.colorSpace).toBe(THREE.NoColorSpace);
+        expect(statsOf(set.map).span).toBeGreaterThan(8);
+        expect(statsOf(set.roughnessMap).span).toBeGreaterThan(8);
+        expect(statsOf(set.normalMap).span).toBeGreaterThan(4);
+      }
+
+      // Deterministic seed sensitivity
+      expect(statsOf(terra.map).meanR).not.toBe(statsOf(terraB.map).meanR);
+
+      // Zero dark painted overlap shadow stripes in terracotta albedo (no near-black pixels)
+      const terraStats = statsOf(terra.map);
+      expect(terraStats.min).toBeGreaterThan(68);
+      expect(terraStats.meanLum).toBeGreaterThan(100);
+
+      // Clean disposal
+      [paving, ashlar, terra, terraB].forEach((s) => {
+        s.map.dispose();
+        s.roughnessMap.dispose();
+        s.normalMap.dispose();
+      });
+    } finally {
+      (globalThis as { document?: unknown }).document = prevDoc;
+      (globalThis as { ImageData?: unknown }).ImageData = prevImgData;
     }
   });
 });
