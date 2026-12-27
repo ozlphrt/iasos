@@ -216,9 +216,10 @@ export function useTriplanarTerrainMaterial(
            }
            float _tStrata = sin(_tElev * 0.62 + _tMacro * 3.8 + _tRidge * 2.4) * 0.5 + 0.5;
            float _tCrack = pow(clamp(tRidged2(_tP * 0.17 * _tScale) - 0.60, 0.0, 1.0) * 2.5, 1.9);
-           vec3 _tKarstCool = vec3(0.795, 0.773, 0.710); // ~#ccc5b5
-           vec3 _tKarstWarm = vec3(0.886, 0.855, 0.788); // ~#e2dac9
-           vec3 _tRockMod = mix(vec3(0.90), vec3(1.12), _tRockTex);
+           // Physically calibrated LINEAR weathered Carian grey-ochre limestone (NOT raw sRGB!)
+           vec3 _tKarstCool = vec3(0.24, 0.22, 0.19);
+           vec3 _tKarstWarm = vec3(0.33, 0.29, 0.23);
+           vec3 _tRockMod = mix(vec3(0.82), vec3(1.16), _tRockTex);
            vec3 _tKarstCol = mix(_tKarstCool, _tKarstWarm, _tStrata * 0.65 + _tRidge * 0.35) * _tRockMod;
            _tKarstCol *= mix(0.88, 1.06, _tStrata * 0.55 + _tRidge * 0.45);
            _tKarstCol *= (1.0 - _tCrack * 0.34 * _tContrast);
@@ -242,20 +243,20 @@ export function useTriplanarTerrainMaterial(
            // Biome 3: Karst limestone outcrops, contour ribs & rocky coastal headlands
            float _tShoreNoise = snTwoScale(_tWp.xz, uNoiseSeed + 19.0, 0.022 * _tScale, 0.09 * _tScale, 0.42);
            float _tCoveSand = (1.0 - smoothstep(0.15, 1.35 + (_tShoreNoise - 0.5) * 1.1, _tElev)) * smoothstep(0.46, 0.72, _tShoreNoise);
-           float _tSlopeRock = smoothstep(0.068, 0.20, _tSlope);
-           float _tOutcrop = smoothstep(0.50, 0.72, tFbm3(_tWp.xz * 0.035 * _tScale + vec2(21.0, 5.0))) * smoothstep(2.0, 7.5, _tElev);
-           float _tStrataRib = smoothstep(0.66, 0.90, _tStrata) * smoothstep(0.035, 0.13, _tSlope) * smoothstep(2.5, 9.0, _tElev);
-           float _tSummitKarst = smoothstep(22.0, 48.0, _tElev) * smoothstep(0.42, 0.70, _tMid + 0.18);
-           float _tCoastalRock = (1.0 - smoothstep(0.4, 3.8 + (_tShoreNoise - 0.5) * 2.2, _tElev)) * smoothstep(-0.35, 0.15, _tElev) * (1.0 - _tCoveSand * 0.85);
-           float _tRockMask = clamp(max(max(_tSlopeRock, _tOutcrop * 0.90), max(max(_tStrataRib * 0.78, _tSummitKarst * 0.62), _tCoastalRock * 0.90)), 0.0, 1.0);
+           float _tSlopeRock = smoothstep(0.13, 0.34, _tSlope);
+           float _tOutcrop = smoothstep(0.58, 0.88, tFbm3(_tWp.xz * 0.032 * _tScale + vec2(21.0, 5.0)) * 0.65 + _tRidge * 0.35) * smoothstep(2.5, 9.0, _tElev);
+           float _tStrataRib = smoothstep(0.68, 0.92, _tStrata) * smoothstep(0.06, 0.18, _tSlope) * smoothstep(3.0, 10.0, _tElev);
+           float _tSummitKarst = smoothstep(26.0, 52.0, _tElev) * smoothstep(0.45, 0.78, _tMid + 0.12);
+           float _tCoastalRock = (1.0 - smoothstep(0.3, 2.2 + (_tShoreNoise - 0.5) * 1.2, _tElev)) * smoothstep(-0.35, 0.15, _tElev) * (1.0 - _tCoveSand * 0.85);
+           float _tRockMask = clamp(max(max(_tSlopeRock * 0.92, _tOutcrop * 0.42), max(max(_tStrataRib * 0.40, _tSummitKarst * 0.32), _tCoastalRock * 0.55)), 0.0, 1.0);
 
-           // Fine angular grit variation along scree margins (NO circular polka dots!)
+           // Fine angular grit variation along scree margins in LINEAR space (NO circular polka dots or white halos!)
            float _tScreeBand = smoothstep(0.10, 0.48, _tRockMask) * (1.0 - smoothstep(0.68, 0.96, _tRockMask));
            float _tGrit = tFbmLow(_tP * 1.65 * _tScale);
-           _tLowland = mix(_tLowland, mix(vec3(0.69, 0.64, 0.55), vec3(0.82, 0.78, 0.70), _tGrit), _tScreeBand * 0.45);
+           _tLowland = mix(_tLowland, mix(vec3(0.18, 0.16, 0.13), vec3(0.27, 0.24, 0.19), _tGrit), _tScreeBand * 0.38);
 
            // Sheltered cove sand & seabed
-           _tLowland = mix(_tLowland, _tSandTex * vec3(1.12, 1.08, 0.98), _tCoveSand * 0.88);
+           _tLowland = mix(_tLowland, _tSandTex * vec3(0.78, 0.73, 0.62), _tCoveSand * 0.80);
            _tLowland = mix(vec3(0.07, 0.20, 0.24) * (0.6 + _tSandTex * 0.9), _tLowland, smoothstep(-2.4, 0.05, _tElev));
 
            vec3 _tFinalCol = mix(_tLowland, _tKarstCol, _tRockMask);
@@ -264,7 +265,7 @@ export function useTriplanarTerrainMaterial(
            float _tMicroCol = tNoise(_tP * 2.8 + vec2(4.2, -7.1));
            _tFinalCol *= mix(1.04, 0.90, _tNorthFace * 0.58 * _tWeather) * (1.0 + (_tMicroCol - 0.5) * 0.07 * _tDetail);
            _tFinalCol = mix(_tFinalCol, _tFinalCol * vec3(0.90, 0.97, 0.84), _tNorthFace * 0.18 * _tWeather);
-           _tFinalCol = mix(vec3(0.45), _tFinalCol, mix(0.90, 1.12, clamp((_tContrast - 0.5) / 1.1, 0.0, 1.0)));
+           _tFinalCol = mix(vec3(0.20), _tFinalCol, mix(0.90, 1.12, clamp((_tContrast - 0.5) / 1.1, 0.0, 1.0)));
 
            // Wet-rock waterline darkening
            float _tWetBand = 1.0 - smoothstep(-0.15, 0.95 + (_tShoreNoise - 0.5) * 0.35, _tElev);
@@ -350,7 +351,7 @@ export function useTriplanarTerrainMaterial(
         );
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v10-fast-pbr-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v11-linear-karst-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap, grass.roughnessMap,
       soil.map, soil.normalMap, soil.roughnessMap,
