@@ -9,13 +9,14 @@ import {
   createPitchedGableRoofGeometry,
   createShedRoofGeometry,
 } from './architecturalGeometries.ts';
+import { BeveledBox } from './BeveledBox.tsx';
 
 export const SOUTH_AGORA_METRICS = {
-  cx: 15,
-  cz: 80,
+  cx: 27,
+  cz: 64,
   baseY: 4.9,
-  width: 30,
-  depth: 26,
+  width: 22,
+  depth: 50,
 } as const;
 
 export function getSouthAgoraColliders(layer: HistoricalLayer): BoxCollider[] {
@@ -65,8 +66,8 @@ export function SouthAgoraComplex({
   const m = SOUTH_AGORA_METRICS;
   const showD = !isStrict && isRoman;
 
-  const portNSGeo = useMemo(() => createShedRoofGeometry(30.0, 3.8, 0.85, 0.10), []);
-  const portEWGeo = useMemo(() => createShedRoofGeometry(18.6, 3.8, 0.85, 0.10), []);
+  const portNSGeo = useMemo(() => createShedRoofGeometry(22.0, 3.8, 0.85, 0.10), []);
+  const portEWGeo = useMemo(() => createShedRoofGeometry(42.6, 3.8, 0.85, 0.10), []);
   const templeRoofGeo = useMemo(() => createPitchedGableRoofGeometry(16.8, 8.4, 2.0, 0.4), []);
   const templePedGeo = useMemo(() => createPedimentTriangleGeometry(8.0, 1.85, 0.5), []);
 
@@ -81,14 +82,14 @@ export function SouthAgoraComplex({
 
   const colPositions = useMemo(() => {
     const out: Array<[number, number]> = [];
-    for (let x = -11; x <= 11; x += 3.6) {
+    for (let x = -7.2; x <= 7.21; x += 3.6) {
       if (Math.abs(x) < 2.2) continue;
-      out.push([x, -10.2]);
-      out.push([x, 10.2]);
+      out.push([x, -22.2]);
+      out.push([x, 22.2]);
     }
-    for (let z = -6.4; z <= 6.4; z += 3.6) {
-      out.push([-12.2, z]);
-      out.push([12.2, z]);
+    for (let z = -18.0; z <= 18.01; z += 3.6) {
+      out.push([-8.2, z]);
+      out.push([8.2, z]);
     }
     return out;
   }, []);
@@ -104,21 +105,21 @@ export function SouthAgoraComplex({
     >
       {/* Bright warm veined marble peribolos court floor — top at +0.18 */}
       <mesh position={[0, -0.02, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
-        <boxGeometry args={[m.width, 0.4, m.depth]} />
+        <BeveledBox args={[m.width, 0.4, m.depth]} />
       </mesh>
 
       {/* Stepped perimeter travertine stylobate curbs (top +0.30, proud of floor) */}
-      <mesh position={[0, 0.24, -11.3]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <boxGeometry args={[30.2, 0.12, 3.6]} />
+      <mesh position={[0, 0.24, -23.3]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+        <BeveledBox args={[22.2, 0.12, 3.6]} />
       </mesh>
-      <mesh position={[0, 0.24, 11.3]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <boxGeometry args={[30.2, 0.12, 3.6]} />
+      <mesh position={[0, 0.24, 23.3]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+        <BeveledBox args={[22.2, 0.12, 3.6]} />
       </mesh>
-      <mesh position={[-13.3, 0.24, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <boxGeometry args={[3.6, 0.12, 18.9]} />
+      <mesh position={[-9.3, 0.24, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+        <BeveledBox args={[3.6, 0.12, 42.9]} />
       </mesh>
-      <mesh position={[13.3, 0.24, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <boxGeometry args={[3.6, 0.12, 18.9]} />
+      <mesh position={[9.3, 0.24, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+        <BeveledBox args={[3.6, 0.12, 42.9]} />
       </mesh>
 
       {/* Colonnaded imperial peribolos porticoes (NO post-150 CE Commodus exedrae!) */}
@@ -126,67 +127,67 @@ export function SouthAgoraComplex({
         <>
           {colPositions.map(([px, pz], idx) => (
             <group key={`sa-col-${idx}`} position={[px, 0.30, pz]}>
-              <mesh position={[0, 0.1, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-                <boxGeometry args={[0.68, 0.2, 0.68]} />
+              <mesh position={[0, 0.1, 0]} castShadow material={mat(kit.columnMarbleTrim, 'C')}>
+                <BeveledBox args={[0.68, 0.2, 0.68]} />
               </mesh>
               <mesh position={[0, 1.9, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-                <cylinderGeometry args={[0.21, 0.25, 3.4, 14]} />
+                <cylinderGeometry args={[0.21, 0.25, 3.4, 28]} />
               </mesh>
-              <mesh position={[0, 3.68, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-                <boxGeometry args={[0.64, 0.16, 0.64]} />
+              <mesh position={[0, 3.68, 0]} castShadow material={mat(kit.columnMarbleTrim, 'C')}>
+                <BeveledBox args={[0.64, 0.16, 0.64]} />
               </mesh>
             </group>
           ))}
 
           {/* Travertine architraves */}
-          <mesh position={[0, 4.24, -11.3]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[30.2, 0.36, 3.6]} />
+          <mesh position={[0, 4.24, -23.3]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[22.2, 0.36, 3.6]} />
           </mesh>
-          <mesh position={[0, 4.24, 11.3]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[30.2, 0.36, 3.6]} />
+          <mesh position={[0, 4.24, 23.3]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[22.2, 0.36, 3.6]} />
           </mesh>
-          <mesh position={[-13.3, 4.24, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[3.6, 0.36, 18.9]} />
+          <mesh position={[-9.3, 4.24, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[3.6, 0.36, 42.9]} />
           </mesh>
-          <mesh position={[13.3, 4.24, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[3.6, 0.36, 18.9]} />
+          <mesh position={[9.3, 4.24, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[3.6, 0.36, 42.9]} />
           </mesh>
 
           {/* True inward-sloping terracotta shed portico roofs */}
-          <mesh position={[0, 4.42, -11.3]} geometry={portNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[0, 4.42, 11.3]} rotation={[0, Math.PI, 0]} geometry={portNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[-13.3, 4.42, 0]} rotation={[0, Math.PI / 2, 0]} geometry={portEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[13.3, 4.42, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={portEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[0, 4.42, -23.3]} geometry={portNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[0, 4.42, 23.3]} rotation={[0, Math.PI, 0]} geometry={portNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[-9.3, 4.42, 0]} rotation={[0, Math.PI / 2, 0]} geometry={portEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[9.3, 4.42, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={portEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
         </>
       )}
 
       {/* Hecatomnid distyle-in-antis temple (Source B pp. 86-88: ca. 8 × 17 m!) */}
       <group>
         <mesh position={[0, 0.72, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-          <boxGeometry args={[8.0, 1.08, 17.0]} />
+          <BeveledBox args={[8.0, 1.08, 17.0]} />
         </mesh>
         <mesh position={[0, 0.42, -9.0]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-          <boxGeometry args={[4.4, 0.48, 1.2]} />
+          <BeveledBox args={[4.4, 0.48, 1.2]} />
         </mesh>
 
         <mesh position={[0, 2.72, 2.0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-          <boxGeometry args={[7.2, 2.92, 11.4]} />
+          <BeveledBox args={[7.2, 2.92, 11.4]} />
         </mesh>
         <mesh position={[-3.2, 2.72, -5.52]} castShadow material={mat(kit.limestoneWall, 'C')}>
-          <boxGeometry args={[0.8, 2.92, 3.56]} />
+          <BeveledBox args={[0.8, 2.92, 3.56]} />
         </mesh>
         <mesh position={[3.2, 2.72, -5.52]} castShadow material={mat(kit.limestoneWall, 'C')}>
-          <boxGeometry args={[0.8, 2.92, 3.56]} />
+          <BeveledBox args={[0.8, 2.92, 3.56]} />
         </mesh>
         <mesh position={[-1.25, 2.72, -6.9]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-          <cylinderGeometry args={[0.26, 0.30, 2.92, 14]} />
+          <cylinderGeometry args={[0.26, 0.30, 2.92, 28]} />
         </mesh>
         <mesh position={[1.25, 2.72, -6.9]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-          <cylinderGeometry args={[0.26, 0.30, 2.92, 14]} />
+          <cylinderGeometry args={[0.26, 0.30, 2.92, 28]} />
         </mesh>
 
         <mesh position={[0, 4.34, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-          <boxGeometry args={[8.2, 0.32, 16.8]} />
+          <BeveledBox args={[8.2, 0.32, 16.8]} />
         </mesh>
 
         {showD && (

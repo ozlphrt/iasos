@@ -20,6 +20,7 @@ import {
   getOrBakeStaticProceduralSet,
 } from '../src/world/proceduralMaterials.ts';
 import { computeSunScreenFade } from '../src/world/godRaysMath.ts';
+import { computeScaledBevel, createBeveledBoxGeometry } from '../src/world/architecturalGeometries.ts';
 import {
   DEFAULT_PROCEDURAL_RULES,
   getProceduralCacheStats,
@@ -153,5 +154,43 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
     expect(computeSunScreenFade({ x: 0, y: 0, z: -1 }, sunDir, 1.3, 0, 0.5)).toBe(0);
     expect(computeSunScreenFade({ x: 0, y: 0, z: 1 }, sunDir, 0, 0, 0.5)).toBe(0);
     expect(computeSunScreenFade({ x: 0, y: 0, z: -1 }, sunDir, 0, 0, 1.2)).toBe(0);
+  });
+
+  it('scales 3-axis bevel widths per object while preserving exact outer bounding dimensions', () => {
+    const cases: Array<[number, number, number]> = [
+      [0.3, 0.2, 0.3],
+      [4.83, 3.0, 5.6],
+      [18.5, 0.9, 13.0],
+    ];
+    for (const [w, h, d] of cases) {
+      const b = computeScaledBevel(w, h, d);
+      const minDim = Math.min(w, h, d);
+      expect(b).toBeGreaterThanOrEqual(0.012);
+      expect(b).toBeLessThanOrEqual(0.095);
+      expect(b).toBeLessThanOrEqual(minDim * 0.2 + 1e-9);
+
+      const geo = createBeveledBoxGeometry(w, h, d);
+      geo.computeBoundingBox();
+      const box = geo.boundingBox!;
+      expect(box.max.x - box.min.x).toBeCloseTo(w, 4);
+      expect(box.max.y - box.min.y).toBeCloseTo(h, 4);
+      expect(box.max.z - box.min.z).toBeCloseTo(d, 4);
+
+      // Confirm beveled edge normals exist across all 3 axes (not purely axis-aligned cube normals)
+      const nrm = geo.attributes.normal as THREE.BufferAttribute;
+      let bevelXY = false;
+      let bevelXZ = false;
+      let bevelYZ = false;
+      for (let i = 0; i < nrm.count; i++) {
+        const ax = Math.abs(nrm.getX(i));
+        const ay = Math.abs(nrm.getY(i));
+        const az = Math.abs(nrm.getZ(i));
+        if (ax > 0.2 && ay > 0.2) bevelXY = true;
+        if (ax > 0.2 && az > 0.2) bevelXZ = true;
+        if (ay > 0.2 && az > 0.2) bevelYZ = true;
+      }
+      expect(bevelXY && bevelXZ && bevelYZ).toBe(true);
+      geo.dispose();
+    }
   });
 });

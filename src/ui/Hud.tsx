@@ -179,8 +179,8 @@ export function Hud() {
           <div className="hud-pill hud-hint">
             {cameraMode === 'walk'
               ? pointerLocked
-                ? 'WASD move/turn · Shift sprint · Esc release · E field guide · T mode · M map'
-                : 'WASD move/turn · Shift sprint · Drag look · E field guide · T mode · M map'
+                ? 'WASD move · Shift sprint · Esc release · E field guide · T mode · M map'
+                : 'WASD move · Shift sprint · Drag look · E field guide · T mode · M map'
               : cameraMode === 'overview'
                 ? 'Drag to orbit · Scroll to zoom · Click monument for Field Guide'
                 : 'Boat-level harbour view · Switch to Walk anytime'}

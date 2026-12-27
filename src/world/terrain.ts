@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import nearDemJson from '../../data/site/terrain-near.json';
 import distantDemJson from '../../data/site/terrain-distant.json';
+import { worldToCivicLocal } from './civicTransform.ts';
 
 /**
  * Hybrid satellite coastline + 30 m DEM terrain pipeline for Iasos (~150 CE):
@@ -105,11 +106,12 @@ export function sampleRawDemHeight(x: number, z: number): number {
  */
 export function sampleTerrainHeight(x: number, z: number): number {
   let h = sampleRawDemHeight(x, z);
+  const cl = worldToCivicLocal(x, z);
 
   // Non-periodic hash fBM cliff displacement ONLY outside architectural pads (zero waffle patterns!)
   const outsidePads =
-    smoothstep(56, 74, Math.hypot(x - 18, z + 18)) *
-    smoothstep(24, 38, Math.hypot(x - 15, z - 80)) *
+    smoothstep(56, 74, Math.hypot(cl.x - 18, cl.z + 18)) *
+    smoothstep(24, 38, Math.hypot(cl.x - 27, cl.z - 64)) *
     smoothstep(18, 28, Math.hypot(x - 207, z - 520)) *
     smoothstep(32, 46, Math.hypot(x - 201, z - 150)) *
     smoothstep(14, 24, Math.hypot(x - 148, z - 284));
@@ -126,27 +128,27 @@ export function sampleTerrainHeight(x: number, z: number): number {
 
   // 1. Expanded Agora (62 × 82 m court / 87 × 107 m walled) + SE Tripartite Building pad (y = 4.5 m)
   const agoraFlat =
-    (1 - smoothstep(52, 68, Math.abs(x - 26))) *
-    (1 - smoothstep(56, 70, Math.abs(z + 27)));
+    (1 - smoothstep(52, 68, Math.abs(cl.x - 26))) *
+    (1 - smoothstep(56, 70, Math.abs(cl.z + 27)));
   h = h * (1 - agoraFlat) + AGORA_BASE_Y * agoraFlat;
 
-  // 2. North arrival causeway pad (x in [6,30], z in [-112,-82])
+  // 2. North arrival causeway pad (civic local x in [6,30], z in [-112,-82])
   const northFlat =
-    (1 - smoothstep(12, 24, Math.abs(x - 18))) *
-    smoothstep(-122, -104, z) *
-    (1 - smoothstep(-82, -72, z));
+    (1 - smoothstep(12, 24, Math.abs(cl.x - 18))) *
+    smoothstep(-122, -104, cl.z) *
+    (1 - smoothstep(-82, -72, cl.z));
   h = h * (1 - northFlat) + AGORA_BASE_Y * northFlat;
 
   // 3. Bouleuterion terrace pad immediately behind south stoa (y = 4.65 m)
   const boulFlat =
-    (1 - smoothstep(15, 25, Math.abs(x))) *
-    (1 - smoothstep(12, 22, Math.abs(z - 37.5)));
+    (1 - smoothstep(15, 25, Math.abs(cl.x))) *
+    (1 - smoothstep(12, 22, Math.abs(cl.z - 37.5)));
   h = h * (1 - boulFlat) + BOULEUTERION_BASE_Y * boulFlat;
 
-  // 4. South Agora precinct pad (OSM way 1121374988: 15, 80, y = 4.9 m)
+  // 4. Elongated South Agora precinct pad adjacent to Bouleuterion (civic local 27, 64, 22×50 m, y = 4.9 m)
   const southAgoraFlat =
-    (1 - smoothstep(16, 26, Math.abs(x - 15))) *
-    (1 - smoothstep(14, 24, Math.abs(z - 80)));
+    (1 - smoothstep(12, 20, Math.abs(cl.x - 27))) *
+    (1 - smoothstep(26, 36, Math.abs(cl.z - 64)));
   h = h * (1 - southAgoraFlat) + 4.9 * southAgoraFlat;
 
   // 5. Mainland Mausoleum pad (OSM way 1165379133: -112, -261, y = 2.8 m)
@@ -208,6 +210,43 @@ export function sampleTerrainHeight(x: number, z: number): number {
   return h;
 }
 
+/**
+ * Walkable floor elevation for the player controller & camera.
+ * Keeps `sampleTerrainHeight` untouched so terrain mesh vertices never z-fight
+ * against built stone slabs, stylobates, and harbour quays.
+ */
+export function sampleWalkFloorHeight(x: number, z: number): number {
+  let h = sampleTerrainHeight(x, z);
+  const cl = worldToCivicLocal(x, z);
+
+  // Agora courtyard & porticoes
+  if (cl.x >= -30 && cl.x <= 72 && cl.z >= -80 && cl.z <= 26) {
+    h = Math.max(h, AGORA_BASE_Y + 0.22);
+  }
+  // Bouleuterion interior
+  if (cl.x >= -14 && cl.x <= 14 && cl.z >= 27 && cl.z <= 48) {
+    h = Math.max(h, BOULEUTERION_BASE_Y + 0.21);
+  }
+  // South Agora precinct
+  if (cl.x >= 16 && cl.x <= 38 && cl.z >= 39 && cl.z <= 89) {
+    h = Math.max(h, 4.9 + 0.22);
+  }
+  // Western Harbour stone quay deck
+  if (x >= -77.6 && x <= -64.0 && z >= 76.2 && z <= 143.8) {
+    h = Math.max(h, 1.35);
+  }
+  // Eastern Harbour stone quay deck
+  if (x >= 378.0 && x <= 391.6 && z >= -2.8 && z <= 52.8) {
+    h = Math.max(h, 1.35);
+  }
+  // House of the Mosaics terrace
+  if (x >= 195 && x <= 220 && z >= 504 && z <= 536) {
+    h = Math.max(h, MOSAICS_BASE_Y + 0.20);
+  }
+
+  return h;
+}
+
 export function sampleTerrainNormal(x: number, z: number): THREE.Vector3 {
   const eps = 1.0;
   const hL = sampleTerrainHeight(x - eps, z);
@@ -222,9 +261,10 @@ export function isAboveSeaLevel(x: number, z: number, margin = 0.35): boolean {
 }
 
 export function inferDistrictAt(x: number, z: number): string {
+  const cl = worldToCivicLocal(x, z);
   if (z < -120) return 'Mainland Approach';
-  if (x >= -32 && x <= 82 && z >= -92 && z <= 52) return 'Civic Centre';
-  if (Math.abs(x - 15) <= 26 && z > 49 && z <= 102) return 'Civic Centre';
+  if (cl.x >= -32 && cl.x <= 82 && cl.z >= -105 && cl.z <= 52) return 'Civic Centre';
+  if (cl.x >= 10 && cl.x <= 44 && cl.z > 36 && cl.z <= 96) return 'Civic Centre';
   if (Math.hypot(x - 201, z - 150) < 52) return 'Theatre Slope';
   if (Math.hypot(x - 148, z - 284) < 85) return 'Acropolis';
   if (x < -10 && z >= 40 && z <= 610) return 'Western Harbour';

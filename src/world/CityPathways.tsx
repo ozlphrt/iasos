@@ -3,17 +3,19 @@ import * as THREE from 'three';
 import { ROUTES } from '../data/siteData.ts';
 import { sampleTerrainHeight } from './terrain.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
+import { worldToCivicLocal } from './civicTransform.ts';
 
 interface CityPathwaysProps {
   kit: MaterialKit;
 }
 
 function insidePavedPlaza(x: number, z: number): boolean {
-  // Exclude expanded 62×82 m Agora + North Propylon causeway, Tripartite Building, Bouleuterion & South Agora
-  if (x > -22 && x < 58 && z > -112 && z < 28) return true;
-  if (x > 61 && x < 77 && z > 2 && z < 28) return true;
-  if (x > -14 && x < 14 && z >= 27 && z < 48) return true;
-  if (x > -1 && x < 31 && z > 66 && z < 94) return true;
+  const cl = worldToCivicLocal(x, z);
+  // Exclude rotated 62×82 m Agora + North Propylon causeway, Tripartite Building, Bouleuterion & elongated South Agora
+  if (cl.x > -22 && cl.x < 58 && cl.z > -112 && cl.z < 28) return true;
+  if (cl.x > 61 && cl.x < 77 && cl.z > 2 && cl.z < 28) return true;
+  if (cl.x > -14 && cl.x < 14 && cl.z >= 27 && cl.z < 48) return true;
+  if (cl.x > 15 && cl.x < 39 && cl.z > 38 && cl.z < 90) return true;
   return false;
 }
 

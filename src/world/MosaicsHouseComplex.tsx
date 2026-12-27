@@ -7,7 +7,9 @@ import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import { createAmphoraGeometry, createBrazierCoalBedGeometry, createBronzeBrazierGeometry, createShedRoofGeometry } from './architecturalGeometries.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
+import { BeveledBox } from './BeveledBox.tsx';
 import { MOSAICS_BASE_Y } from './terrain.ts';
+import { rotatePointAround, VILLA_ROT_Y } from './civicTransform.ts';
 import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 
 /**
@@ -207,6 +209,7 @@ export function MosaicsHouseComplex({
     <group
       name="feature-mosaics-house"
       position={[m.cx, m.baseY, m.cz]}
+      rotation={[0, VILLA_ROT_Y, 0]}
       onClick={(e) => {
         e.stopPropagation();
         onSelect();
@@ -214,7 +217,7 @@ export function MosaicsHouseComplex({
     >
       {/* Heavy ashlar downhill terrace retaining base */}
       <mesh position={[midX, -2.18, midZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <boxGeometry args={[totalW + 1.0, 4.2, totalD + 1.0]} />
+        <BeveledBox args={[totalW + 1.0, 4.2, totalD + 1.0]} />
       </mesh>
 
       {/* Main early-Roman lime/stone floor slab across Rooms 1–5 + peristyle (top +0.16) */}
@@ -246,13 +249,16 @@ export function MosaicsHouseComplex({
 
       {/* #18 Proximity-culled planar reflective central stone impluvium basin (0 cost away from Villa I!) */}
       <mesh position={[0, 0.26, m.peristyleCenterZLocal]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <boxGeometry args={[3.4, 0.16, 2.8]} />
+        <BeveledBox args={[3.4, 0.16, 2.8]} />
       </mesh>
       <ProximityReflectorWater
         width={2.8}
         depth={2.2}
         position={[0, 0.355, m.peristyleCenterZLocal]}
-        worldCenter={[m.cx, m.baseY + 0.355, m.cz + m.peristyleCenterZLocal]}
+        worldCenter={(() => {
+          const w = rotatePointAround(m.cx, m.cz + m.peristyleCenterZLocal, m.cx, m.cz, VILLA_ROT_Y);
+          return [w.x, m.baseY + 0.355, w.z] as [number, number, number];
+        })()}
         qualityPreset={qualityPreset}
         color="#2a6e7c"
         threshold={40}
@@ -281,7 +287,7 @@ export function MosaicsHouseComplex({
           <mesh position={[-4.4, 0.18, 2.2]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
           <mesh position={[-4.9, 0.18, 2.6]} geometry={amphoraGeo} scale={[0.92, 0.92, 0.92]} castShadow material={kit.terracottaRoof} />
           <mesh position={[4.3, 0.44, m.peristyleCenterZLocal]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-            <boxGeometry args={[0.62, 0.48, 2.1]} />
+            <BeveledBox args={[0.62, 0.48, 2.1]} />
           </mesh>
         </group>
       )}
@@ -293,13 +299,13 @@ export function MosaicsHouseComplex({
         [-7.8, 0.2],
       ].map(([cx, cz], ci) => (
         <mesh key={`vi-cistern-${ci}`} position={[cx, 0.34, cz]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-          <cylinderGeometry args={[0.52, 0.58, 0.34, 12]} />
+          <cylinderGeometry args={[0.52, 0.58, 0.34, 24]} />
         </mesh>
       ))}
 
       {/* Adjacent small latrina & bath basin south of Room 5 (E27 Fig. 4) */}
       <mesh position={[-8.1, 0.32, -0.25]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-        <boxGeometry args={[2.6, 0.28, 3.1]} />
+        <BeveledBox args={[2.6, 0.28, 3.1]} />
       </mesh>
       <mesh position={[-8.1, 0.48, -0.25]}>
         <boxGeometry args={[1.9, 0.04, 2.2]} />
@@ -308,19 +314,19 @@ export function MosaicsHouseComplex({
 
       {/* Surviving lower exterior plinths matching Baldıran 2026 perimeter (2.0 m north entry at x_local=0) */}
       <mesh position={[(m.minXLocal - 1.0) / 2, 0.86, m.northZLocal]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <boxGeometry args={[-1.0 - m.minXLocal, 1.4, 0.65]} />
+        <BeveledBox args={[-1.0 - m.minXLocal, 1.4, 0.65]} />
       </mesh>
       <mesh position={[(1.0 + m.maxXLocal) / 2, 0.86, m.northZLocal]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <boxGeometry args={[m.maxXLocal - 1.0, 1.4, 0.65]} />
+        <BeveledBox args={[m.maxXLocal - 1.0, 1.4, 0.65]} />
       </mesh>
       <mesh position={[m.minXLocal, 0.86, midZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <boxGeometry args={[0.65, 1.4, totalD - 0.65]} />
+        <BeveledBox args={[0.65, 1.4, totalD - 0.65]} />
       </mesh>
       <mesh position={[m.maxXLocal, 0.86, midZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <boxGeometry args={[0.65, 1.4, totalD - 0.65]} />
+        <BeveledBox args={[0.65, 1.4, totalD - 0.65]} />
       </mesh>
       <mesh position={[midX, 0.86, m.southZLocal]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <boxGeometry args={[totalW + 0.65, 1.4, 0.65]} />
+        <BeveledBox args={[totalW + 0.65, 1.4, 0.65]} />
       </mesh>
 
       {/* Baldıran 2026 Fig. 4 interior dividers between Rooms 5, 4, 3, and 2 (opening south into Room 1 pastas) */}
@@ -336,33 +342,33 @@ export function MosaicsHouseComplex({
           receiveShadow
           material={mat(kit.limestoneWall, 'B')}
         >
-          <boxGeometry args={[0.36, isRoman ? 2.8 : 1.12, div.d]} />
+          <BeveledBox args={[0.36, isRoman ? 2.8 : 1.12, div.d]} />
         </mesh>
       ))}
 
       {/* South room walls facing into pastas, leaving doors open (wider triclinium entry in Room 2; -2 cm top offset avoids Evidence Mode divider z-fighting) */}
       <mesh position={[r5MinX + v.room5W / 2, 0.85, m.northZLocal + v.room5D]} castShadow material={mat(kit.limestoneWall, 'B')}>
-        <boxGeometry args={[v.room5W - 1.4, 1.38, 0.36]} />
+        <BeveledBox args={[v.room5W - 1.4, 1.38, 0.36]} />
       </mesh>
       <mesh position={[r5MaxX + v.room4W / 2, 0.85, m.northZLocal + v.room4D]} castShadow material={mat(kit.limestoneWall, 'B')}>
-        <boxGeometry args={[v.room4W - 1.3, 1.38, 0.36]} />
+        <BeveledBox args={[v.room4W - 1.3, 1.38, 0.36]} />
       </mesh>
       <mesh position={[r3MaxX + v.room2W / 2, 0.85, m.northZLocal + v.room2D]} castShadow material={mat(kit.limestoneWall, 'B')}>
-        <boxGeometry args={[v.room2W - 2.2, 1.38, 0.36]} />
+        <BeveledBox args={[v.room2W - 2.2, 1.38, 0.36]} />
       </mesh>
 
       {/* Peristyle & pastas columns with Attic plinths and capitals */}
       {isRoman &&
         periCols.map(([px, pz], idx) => (
           <group key={`mp-col-${idx}`} position={[px, 0.2, pz]}>
-            <mesh position={[0, 0.09, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <boxGeometry args={[0.56, 0.18, 0.56]} />
+            <mesh position={[0, 0.09, 0]} castShadow material={mat(kit.columnMarbleTrim, 'C')}>
+              <BeveledBox args={[0.56, 0.18, 0.56]} />
             </mesh>
             <mesh position={[0, 1.84, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-              <cylinderGeometry args={[0.18, 0.21, 3.3, 12]} />
+              <cylinderGeometry args={[0.18, 0.21, 3.3, 24]} />
             </mesh>
-            <mesh position={[0, 3.57, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <boxGeometry args={[0.54, 0.16, 0.54]} />
+            <mesh position={[0, 3.57, 0]} castShadow material={mat(kit.columnMarbleTrim, 'C')}>
+              <BeveledBox args={[0.54, 0.16, 0.54]} />
             </mesh>
           </group>
         ))}
@@ -371,22 +377,22 @@ export function MosaicsHouseComplex({
       {showD && (
         <group>
           <mesh position={[(m.minXLocal - 1.0) / 2, 2.76, m.northZLocal]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
-            <boxGeometry args={[-1.0 - m.minXLocal, 2.4, 0.58]} />
+            <BeveledBox args={[-1.0 - m.minXLocal, 2.4, 0.58]} />
           </mesh>
           <mesh position={[(1.0 + m.maxXLocal) / 2, 2.76, m.northZLocal]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
-            <boxGeometry args={[m.maxXLocal - 1.0, 2.4, 0.58]} />
+            <BeveledBox args={[m.maxXLocal - 1.0, 2.4, 0.58]} />
           </mesh>
           <mesh position={[0, 3.22, m.northZLocal]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-            <boxGeometry args={[2.5, 1.48, 0.68]} />
+            <BeveledBox args={[2.5, 1.48, 0.68]} />
           </mesh>
           <mesh position={[m.minXLocal, 2.76, midZ]} castShadow material={mat(kit.domesticFacadeOchre, 'D')}>
-            <boxGeometry args={[0.58, 2.4, totalD - 0.65]} />
+            <BeveledBox args={[0.58, 2.4, totalD - 0.65]} />
           </mesh>
           <mesh position={[m.maxXLocal, 2.76, midZ]} castShadow material={mat(kit.domesticFacadeOchre, 'D')}>
-            <boxGeometry args={[0.58, 2.4, totalD - 0.65]} />
+            <BeveledBox args={[0.58, 2.4, totalD - 0.65]} />
           </mesh>
           <mesh position={[midX, 2.76, m.southZLocal]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
-            <boxGeometry args={[totalW + 0.58, 2.4, 0.58]} />
+            <BeveledBox args={[totalW + 0.58, 2.4, 0.58]} />
           </mesh>
 
           {/* Shed terracotta roof over north Rooms 2–5 + pastas, and 3-sided peristyle portico roofs */}
@@ -397,10 +403,10 @@ export function MosaicsHouseComplex({
 
           {/* Western upper-storey wing (E20 Tomasello) */}
           <mesh position={[m.minXLocal + 1.9, 5.25, -2.0]} castShadow receiveShadow material={mat(kit.domesticFacadeOchre, 'D')}>
-            <boxGeometry args={[3.6, 2.3, 17.5]} />
+            <BeveledBox args={[3.6, 2.3, 17.5]} />
           </mesh>
           <mesh position={[m.minXLocal + 1.9, 6.52, -2.0]} castShadow material={mat(kit.terracottaRoof, 'D')}>
-            <boxGeometry args={[4.0, 0.24, 18.1]} />
+            <BeveledBox args={[4.0, 0.24, 18.1]} />
           </mesh>
         </group>
       )}

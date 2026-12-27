@@ -1,4 +1,5 @@
 import type { BoxCollider } from '../navigation/collisionEngine.ts';
+import { civicLocalToWorld } from './civicTransform.ts';
 
 /**
  * Pure metric specification for the Iasos Bouleuterion (council hall),
@@ -56,32 +57,32 @@ export function getBouleuterionMeasurementEndpoints(): MeasurementEndpointPair[]
     {
       marker: 'k',
       expectedMeters: m.facadeWidthK,
-      start: { x: -halfK, y, z: m.facadeZ },
-      end: { x: halfK, y, z: m.facadeZ },
+      start: { ...civicLocalToWorld(-halfK, m.facadeZ), y },
+      end: { ...civicLocalToWorld(halfK, m.facadeZ), y },
     },
     {
       marker: 'a',
       expectedMeters: m.doorWidthA,
-      start: { x: m.doorCenterX - halfA, y, z: m.facadeZ },
-      end: { x: m.doorCenterX + halfA, y, z: m.facadeZ },
+      start: { ...civicLocalToWorld(m.doorCenterX - halfA, m.facadeZ), y },
+      end: { ...civicLocalToWorld(m.doorCenterX + halfA, m.facadeZ), y },
     },
     {
       marker: 'c',
       expectedMeters: m.nicheWidthC,
-      start: { x: m.nicheCenterX - halfC, y, z: m.facadeZ },
-      end: { x: m.nicheCenterX + halfC, y, z: m.facadeZ },
+      start: { ...civicLocalToWorld(m.nicheCenterX - halfC, m.facadeZ), y },
+      end: { ...civicLocalToWorld(m.nicheCenterX + halfC, m.facadeZ), y },
     },
     {
       marker: 'e',
       expectedMeters: m.orchestraFlatSpanE,
-      start: { x: -halfE, y, z: m.orchestraZ },
-      end: { x: halfE, y, z: m.orchestraZ },
+      start: { ...civicLocalToWorld(-halfE, m.orchestraZ), y },
+      end: { ...civicLocalToWorld(halfE, m.orchestraZ), y },
     },
     {
       marker: 'j',
       expectedMeters: m.nwWallSpanJ,
-      start: { x: -halfK, y, z: m.facadeZ },
-      end: { x: -halfK, y, z: m.facadeZ + m.nwWallSpanJ },
+      start: { ...civicLocalToWorld(-halfK, m.facadeZ), y },
+      end: { ...civicLocalToWorld(-halfK, m.facadeZ + m.nwWallSpanJ), y },
     },
   ];
 }

@@ -64,6 +64,7 @@ export interface MaterialKit {
   agoraMarblePaving: THREE.MeshStandardMaterial;
   agoraMarbleColumn: THREE.MeshStandardMaterial;
   agoraMarbleShaftGray: THREE.MeshStandardMaterial;
+  columnMarbleTrim: THREE.MeshStandardMaterial;
   opusSectileVestibule: THREE.MeshStandardMaterial;
   polychromeAccentMarble: THREE.MeshStandardMaterial;
   plasterWarm: THREE.MeshStandardMaterial;
@@ -241,6 +242,7 @@ interface ArchitecturalEnhanceOpts {
     minRoughness?: number;
   };
   triplanarRock?: boolean;
+  columnDrums?: boolean;
   sss?: { color: [number, number, number]; strength: number };
   fresnelRim?: { color: [number, number, number]; strength: number; power?: number };
   bakedGI?: { bounceColor: [number, number, number]; strength: number };
@@ -269,6 +271,7 @@ function enhanceArchitecturalMaterial(
   const normalStrength = opts.worldBox?.normalStrength ?? 1.1;
   const useWBox = Boolean(opts.worldBox);
   const useTri = Boolean(opts.triplanarRock);
+  const useColDrums = Boolean(opts.columnDrums);
   const sss = opts.sss;
   const rim = opts.fresnelRim;
   const gi = opts.bakedGI;
@@ -288,7 +291,8 @@ function enhanceArchitecturalMaterial(
         '#include <common>',
         `#include <common>
          varying vec3 vBoxWPos;
-         varying vec3 vBoxWNorm;`
+         varying vec3 vBoxWNorm;
+         ${useColDrums ? 'varying float vColSeed;\nvarying float vColLocalV;' : ''}`
       )
       .replace(
         '#include <worldpos_vertex>',
@@ -303,7 +307,19 @@ function enhanceArchitecturalMaterial(
          #ifdef USE_INSTANCING
            boxN = mat3( instanceMatrix ) * boxN;
          #endif
-         vBoxWNorm = normalize( mat3( modelMatrix ) * boxN );`
+         vBoxWNorm = normalize( mat3( modelMatrix ) * boxN );
+         ${useColDrums ? `
+         vec4 colOrig = vec4( 0.0, 0.0, 0.0, 1.0 );
+         #ifdef USE_INSTANCING
+           colOrig = instanceMatrix * colOrig;
+         #endif
+         colOrig = modelMatrix * colOrig;
+         vColSeed = fract( sin( dot( floor( colOrig.xz * 2.0 + 0.5 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
+         #ifdef USE_UV
+           vColLocalV = uv.y;
+         #else
+           vColLocalV = 0.0;
+         #endif` : ''}`
       );
 
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -311,6 +327,7 @@ function enhanceArchitecturalMaterial(
       `#include <common>
        varying vec3 vBoxWPos;
        varying vec3 vBoxWNorm;
+       ${useColDrums ? 'varying float vColSeed;\nvarying float vColLocalV;' : ''}
        uniform vec3 uEnhSunDir;
        uniform float uPatternScale;
        uniform float uPatternVariation;
@@ -409,6 +426,49 @@ function enhanceArchitecturalMaterial(
            }`
         );
       }
+    }
+
+    if (useColDrums) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         {
+           float h1 = fract(sin(vColSeed * 127.1 + 1.3) * 43758.5453);
+           float h2 = fract(sin(vColSeed * 311.7 + 5.7) * 43758.5453);
+           float h3 = fract(sin(vColSeed * 74.7 + 9.1) * 43758.5453);
+           float h4 = fract(sin(vColSeed * 213.3 + 3.9) * 43758.5453);
+           float j1 = -1.0;
+           float j2 = -1.0;
+           float j3 = -1.0;
+           float j4 = -1.0;
+           if (vColSeed >= 0.18 && vColSeed < 0.50) {
+             j1 = 0.28 + h1 * 0.14;
+             j2 = 0.64 + h2 * 0.14;
+           } else if (vColSeed >= 0.50 && vColSeed < 0.84) {
+             j1 = 0.21 + h1 * 0.11;
+             j2 = 0.46 + h2 * 0.13;
+             j3 = 0.72 + h3 * 0.12;
+           } else if (vColSeed >= 0.84) {
+             j1 = 0.16 + h1 * 0.08;
+             j2 = 0.35 + h2 * 0.10;
+             j3 = 0.56 + h3 * 0.10;
+             j4 = 0.76 + h4 * 0.10;
+           }
+           float drumIdx = 0.0;
+           float minDist = 1.0;
+           if (j1 > 0.0) { drumIdx += step(j1, vColLocalV); minDist = min(minDist, abs(vColLocalV - j1)); }
+           if (j2 > 0.0) { drumIdx += step(j2, vColLocalV); minDist = min(minDist, abs(vColLocalV - j2)); }
+           if (j3 > 0.0) { drumIdx += step(j3, vColLocalV); minDist = min(minDist, abs(vColLocalV - j3)); }
+           if (j4 > 0.0) { drumIdx += step(j4, vColLocalV); minDist = min(minDist, abs(vColLocalV - j4)); }
+           float drumHash = fract(sin((vColSeed * 91.7 + drumIdx * 17.3) * 12.9898) * 43758.5453);
+           vec3 drumTint = mix(vec3(0.968, 0.964, 0.955), vec3(1.030, 1.022, 1.010), drumHash);
+           vec2 dNCoord = vBoxWPos.xz + vec2(drumHash * 19.3, vBoxWPos.y * 0.8 + drumIdx * 7.1);
+           float dPat = snTwoScale(dNCoord, uNoiseSeed + 107.0, 0.25 * uPatternScale, 1.15 * uPatternScale, 0.42);
+           diffuseColor.rgb *= drumTint * (0.96 + dPat * 0.08);
+           float jointMask = smoothstep(0.0, 0.0042, minDist);
+           diffuseColor.rgb *= mix(0.76, 1.0, jointMask);
+         }`
+      );
     }
 
     if (useTri) {
@@ -906,7 +966,6 @@ function createFlutedColumnKit() {
   const flutes = 20;
   for (let y = 0; y < size; y++) {
     const v = y / size;
-    const isDrum = y % 128 < 2;
     for (let x = 0; x < size; x++) {
       const u = x / size;
       const fPhase = (u * flutes) % 1;
@@ -915,13 +974,15 @@ function createFlutedColumnKit() {
       const grain = fbmTile(u, v, 8, 99, 3);
       const idx = (y * size + x) * 4;
 
-      const shade = isDrum ? 0.72 : 0.84 + fluteH * 0.16 + (grain - 0.5) * 0.08;
-      imgA.data[idx] = Math.min(255, Math.round(230 * shade));
-      imgA.data[idx + 1] = Math.min(255, Math.round(222 * shade));
-      imgA.data[idx + 2] = Math.min(255, Math.round(206 * shade));
+      // Centered around 1.0 so shaft luminance & hue match carved bases/capitals 1:1
+      // (irregular drum joints are applied per-column in the shader!)
+      const shade = 0.93 + fluteH * 0.12 + (grain - 0.5) * 0.05;
+      imgA.data[idx] = Math.min(255, Math.round(234 * shade));
+      imgA.data[idx + 1] = Math.min(255, Math.round(226 * shade));
+      imgA.data[idx + 2] = Math.min(255, Math.round(210 * shade));
       imgA.data[idx + 3] = 255;
 
-      const hv = isDrum ? 35 : Math.round(45 + fluteH * 195);
+      const hv = Math.round(45 + fluteH * 195);
       imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = hv;
       imgH.data[idx + 3] = 255;
     }
@@ -931,6 +992,41 @@ function createFlutedColumnKit() {
   return {
     map: finalizeTexture(cAlb, true, 1, 1),
     normalMap: finalizeTexture(heightToNormalCanvas(cHeight, 3.4), false, 1, 1),
+  };
+}
+
+/** 512×512 carved Carian ivory marble matching fluted column shafts 1:1 (bases, plinths, capitals & abaci). */
+function createColumnMarbleTrimKit(seed: number) {
+  const size = 512;
+  const [cAlb, ctxA] = makeCanvas(size);
+  const [cHeight, ctxH] = makeCanvas(size);
+  const imgA = ctxA.createImageData(size, size);
+  const imgH = ctxH.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const grain = fbmTile(u, v, 8, seed, 3);
+      const vein = fbmTile(u * 2.0 + grain * 0.35, v * 1.5, 6, seed + 29, 3);
+      const veinMask = Math.max(0, 1 - Math.abs(vein - 0.5) * 14.0);
+      const shade = 0.985 + (grain - 0.5) * 0.06 - veinMask * 0.045;
+      const idx = (y * size + x) * 4;
+      imgA.data[idx] = Math.min(255, Math.max(0, Math.round(234 * shade)));
+      imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(226 * shade)));
+      imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(210 * shade)));
+      imgA.data[idx + 3] = 255;
+
+      const hv = Math.min(255, Math.max(40, Math.round(165 + (grain - 0.5) * 36 - veinMask * 16)));
+      imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = hv;
+      imgH.data[idx + 3] = 255;
+    }
+  }
+  ctxA.putImageData(imgA, 0, 0);
+  ctxH.putImageData(imgH, 0, 0);
+  return {
+    map: finalizeTexture(cAlb, true, 1, 1),
+    normalMap: finalizeTexture(heightToNormalCanvas(cHeight, 1.4), false, 1, 1),
   };
 }
 
@@ -1649,6 +1745,7 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
   const marblePaving = createMarblePavingKit(404 + seedOff, 1024);
   const polyMarble = createPolychromeMarbleKit(333 + seedOff);
   const fluted = createFlutedColumnKit();
+  const colTrim = createColumnMarbleTrimKit(99 + seedOff);
   const opusSectile = createOpusSectileVestibuleKit();
   const domWarm = createDomesticFacadeKit(611 + seedOff, '#e4d8c0');
   const domOchre = createDomesticFacadeKit(622 + seedOff, '#cfa778');
@@ -1668,6 +1765,7 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
     marblePaving.map, marblePaving.roughnessMap, marblePaving.normalMap,
     polyMarble.map, polyMarble.roughnessMap, polyMarble.normalMap,
     fluted.map, fluted.normalMap,
+    colTrim.map, colTrim.normalMap,
     opusSectile.map,
     domWarm.map, domWarm.normalMap,
     domOchre.map, domOchre.normalMap,
@@ -1727,22 +1825,33 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
       worldBox: { tileMeters: 3.6, normalMap: marblePaving.normalMap, normalStrength: 0.88, patinaStrength: 0.16, minRoughness: 0.82 },
     })),
     agoraMarbleColumn: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: fluted.map, color: '#ede7da', normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.75, 0.75),
-      roughness: 0.80, metalness: 0.0, envMapIntensity: 0.38,
+      map: fluted.map, color: '#ede7da', normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.72, 0.72),
+      roughness: 0.84, metalness: 0.0, envMapIntensity: 0.36,
     }), {
-      key: 'marble-col-v7',
+      key: 'marble-col-v8',
+      columnDrums: true,
       sss: { color: [1.0, 0.92, 0.76], strength: 0.14 },
       fresnelRim: { color: [1.0, 0.96, 0.88], strength: 0.05, power: 4.0 },
       bakedGI: { bounceColor: [0.96, 0.84, 0.62], strength: 0.14 },
     })),
     agoraMarbleShaftGray: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: fluted.map, color: '#e5e0d5', normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.75, 0.75),
-      roughness: 0.80, metalness: 0.0, envMapIntensity: 0.38,
+      map: fluted.map, color: '#e8e2d6', normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.72, 0.72),
+      roughness: 0.84, metalness: 0.0, envMapIntensity: 0.36,
     }), {
-      key: 'marble-gray-v7',
+      key: 'marble-gray-v8',
+      columnDrums: true,
       sss: { color: [0.98, 0.94, 0.84], strength: 0.12 },
       fresnelRim: { color: [0.98, 0.96, 0.90], strength: 0.05, power: 4.0 },
       bakedGI: { bounceColor: [0.94, 0.84, 0.64], strength: 0.12 },
+    })),
+    columnMarbleTrim: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: colTrim.map, color: '#ede7da', normalMap: colTrim.normalMap, normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.84, metalness: 0.0, envMapIntensity: 0.36,
+    }), {
+      key: 'col-marble-trim-v1',
+      sss: { color: [1.0, 0.92, 0.76], strength: 0.14 },
+      fresnelRim: { color: [1.0, 0.96, 0.88], strength: 0.05, power: 4.0 },
+      bakedGI: { bounceColor: [0.96, 0.84, 0.62], strength: 0.14 },
     })),
     opusSectileVestibule: trackMat(new THREE.MeshStandardMaterial({
       map: opusSectile.map, roughness: 0.46, metalness: 0.0, envMapIntensity: 0.82,
@@ -1783,11 +1892,12 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
     })),
     timberDark: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: timber.map, roughnessMap: timber.roughnessMap,
-      roughness: 0.94, metalness: 0.0, envMapIntensity: 0.26,
+      roughness: 0.80, metalness: 0.0, envMapIntensity: 0.42,
     }), {
-      key: 'timber-dark-v7',
-      worldBox: { tileMeters: 4.2, normalMap: timber.normalMap, normalStrength: 0.80, patinaStrength: 0.24, minRoughness: 0.88 },
-      bakedGI: { bounceColor: [0.92, 0.78, 0.54], strength: 0.12 },
+      key: 'timber-dark-v8',
+      worldBox: { tileMeters: 4.2, normalMap: timber.normalMap, normalStrength: 0.80, patinaStrength: 0.24, minRoughness: 0.72 },
+      bakedGI: { bounceColor: [0.95, 0.80, 0.56], strength: 0.20 },
+      fresnelRim: { color: [0.96, 0.82, 0.60], strength: 0.14, power: 3.2 },
     })),
     timberCeiling: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: ceiling.map, roughnessMap: ceiling.roughnessMap,

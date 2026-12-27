@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useIasosStore } from '../state/useIasosStore.ts';
+import { CIVIC_PIVOT_X, CIVIC_PIVOT_Z, CIVIC_ROT_Y } from './civicTransform.ts';
 import {
   buildDistantTerrainGeometry,
   buildPeninsulaTerrainGeometry,
@@ -17,10 +18,12 @@ import {
   pickConfidenceMaterial,
 } from './proceduralMaterials.ts';
 import {
+  createBeveledBoxGeometry,
   createCrossGrassTuftGeometry,
   createDisplacedBoulderGeometry,
   createGenericRomanHouseKit,
 } from './architecturalGeometries.ts';
+import { BeveledBox } from './BeveledBox.tsx';
 import { createFractalCypressGeometry, createFractalOliveTreeGeometries, createMaquisBushGeometry } from './fractalTrees.ts';
 import { useTriplanarTerrainMaterial } from './TerrainSurface.tsx';
 import { HouseInstances } from './HouseInstances.tsx';
@@ -105,6 +108,7 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   const triplanarMat = useTriplanarTerrainMaterial();
   const houseKit1 = useMemo(() => createGenericRomanHouseKit(1), []);
   const houseKit2 = useMemo(() => createGenericRomanHouseKit(2), []);
+  const terraceBaseGeo = useMemo(() => createBeveledBoxGeometry(1, 1, 1, 0.035, 1), []);
   const displacedBoulderGeo = useMemo(() => createDisplacedBoulderGeometry(77), []);
   const grassTuftGeo = useMemo(() => createCrossGrassTuftGeometry(), []);
   const maquisGeo = useMemo(() => createMaquisBushGeometry(303), []);
@@ -115,6 +119,7 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
     return () => {
       houseKit1.dispose();
       houseKit2.dispose();
+      terraceBaseGeo.dispose();
       displacedBoulderGeo.dispose();
       grassTuftGeo.dispose();
       maquisGeo.dispose();
@@ -123,7 +128,7 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
       fractalCypress.trunkGeo.dispose();
       fractalCypress.canopyGeo.dispose();
     };
-  }, [houseKit1, houseKit2, displacedBoulderGeo, grassTuftGeo, maquisGeo, fractalOlive, fractalCypress]);
+  }, [houseKit1, houseKit2, terraceBaseGeo, displacedBoulderGeo, grassTuftGeo, maquisGeo, fractalOlive, fractalCypress]);
 
   const nearTerrainGeo = useMemo(() => buildPeninsulaTerrainGeometry(210, 255), []);
   const distantTerrainGeo = useMemo(() => buildDistantTerrainGeometry(), []);
@@ -286,32 +291,41 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
         <gridHelper args={[160, 16, '#38bdf8', '#94a3b8']} position={[18, 4.54, -26]} />
       )}
 
-      <AgoraComplex
-        kit={kit}
-        isRoman={isRoman}
-        isStrict={isStrict}
-        evidenceOverlay={evidenceOverlay}
-        qualityPreset={qualityPreset}
-        lightingPreset={lightingPreset}
-        onSelect={(id) => selectFromChild(id ?? 'agora')}
-      />
-      <BouleuterionComplex
-        kit={kit}
-        isRoman={isRoman}
-        isStrict={isStrict}
-        evidenceOverlay={evidenceOverlay}
-        qualityPreset={qualityPreset}
-        lightingPreset={lightingPreset}
-        showDevOverlay={showDevOverlay}
-        onSelect={() => selectFromChild('bouleuterion')}
-      />
-      <SouthAgoraComplex
-        kit={kit}
-        isRoman={isRoman}
-        isStrict={isStrict}
-        evidenceOverlay={evidenceOverlay}
-        onSelect={() => selectFromChild('south-agora')}
-      />
+      {/* Map-registered 28.9° CW Civic Core (Agora, North Propylon, Tripartite Building, Bouleuterion & elongated South Agora) */}
+      <group
+        name="civic-core-rotated"
+        position={[CIVIC_PIVOT_X, 0, CIVIC_PIVOT_Z]}
+        rotation={[0, CIVIC_ROT_Y, 0]}
+      >
+        <group position={[-CIVIC_PIVOT_X, 0, -CIVIC_PIVOT_Z]}>
+          <AgoraComplex
+            kit={kit}
+            isRoman={isRoman}
+            isStrict={isStrict}
+            evidenceOverlay={evidenceOverlay}
+            qualityPreset={qualityPreset}
+            lightingPreset={lightingPreset}
+            onSelect={(id) => selectFromChild(id ?? 'agora')}
+          />
+          <BouleuterionComplex
+            kit={kit}
+            isRoman={isRoman}
+            isStrict={isStrict}
+            evidenceOverlay={evidenceOverlay}
+            qualityPreset={qualityPreset}
+            lightingPreset={lightingPreset}
+            showDevOverlay={showDevOverlay}
+            onSelect={() => selectFromChild('bouleuterion')}
+          />
+          <SouthAgoraComplex
+            kit={kit}
+            isRoman={isRoman}
+            isStrict={isStrict}
+            evidenceOverlay={evidenceOverlay}
+            onSelect={() => selectFromChild('south-agora')}
+          />
+        </group>
+      </group>
       <TheatreComplex
         kit={kit}
         isRoman={isRoman}
@@ -341,9 +355,7 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
       {/* Generic unattested courtyard houses (confidence D, hidden in Strict Evidence mode) */}
       {showD && (
         <group name="feature-housing-terraces" onClick={clickFeature('housing-se')}>
-          <instancedMesh ref={terraceBaseRef} args={[undefined, undefined, houses.length]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')}>
-            <boxGeometry args={[1, 1, 1]} />
-          </instancedMesh>
+          <instancedMesh ref={terraceBaseRef} args={[terraceBaseGeo, undefined, houses.length]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')} />
           <HouseInstances houses={oneStoreyHouses} geo={houseKit1} kit={kit} mat={mat} noiseSeed={proceduralRules.seed} />
           <HouseInstances houses={twoStoreyHouses} geo={houseKit2} kit={kit} mat={mat} noiseSeed={proceduralRules.seed} />
         </group>
@@ -353,31 +365,31 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
         <>
           <group
             name="feature-zeus-precinct"
-            position={[252, sampleTerrainHeight(252, 26), 26]}
+            position={[276, sampleTerrainHeight(276, 18), 18]}
             onClick={clickFeature('zeus-precinct')}
           >
             <mesh position={[0, 0.45, 0]} receiveShadow material={mat(kit.limestoneDark, 'C')}>
-              <boxGeometry args={[18.5, 0.9, 13.0]} />
+              <BeveledBox args={[18.5, 0.9, 13.0]} />
             </mesh>
             {[-4.2, 4.2].map((nx, ni) => (
               <group key={`zeus-nk-${ni}`} position={[nx, 0.9, 0]}>
                 <mesh position={[0, 1.5, 0.4]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-                  <boxGeometry args={[4.83, 3.0, 5.6]} />
+                  <BeveledBox args={[4.83, 3.0, 5.6]} />
                 </mesh>
                 <mesh position={[-1.95, 1.5, -2.95]} castShadow material={mat(kit.limestoneWall, 'C')}>
-                  <boxGeometry args={[0.9, 3.0, 1.2]} />
+                  <BeveledBox args={[0.9, 3.0, 1.2]} />
                 </mesh>
                 <mesh position={[1.95, 1.5, -2.95]} castShadow material={mat(kit.limestoneWall, 'C')}>
-                  <boxGeometry args={[0.9, 3.0, 1.2]} />
+                  <BeveledBox args={[0.9, 3.0, 1.2]} />
                 </mesh>
                 <mesh position={[0, 3.12, -0.1]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-                  <boxGeometry args={[5.1, 0.24, 7.05]} />
+                  <BeveledBox args={[5.1, 0.24, 7.05]} />
                 </mesh>
               </group>
             ))}
           </group>
           <mesh position={[165, sampleTerrainHeight(165, 576) + 0.8, 576]} onClick={clickFeature('demeter-kore')} material={mat(kit.limestoneWall, 'D')}>
-            <boxGeometry args={[16, 1.8, 14]} />
+            <BeveledBox args={[16, 1.8, 14]} />
           </mesh>
         </>
       )}

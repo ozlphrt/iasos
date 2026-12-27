@@ -5,9 +5,11 @@ import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import {
+  createBeveledBoxGeometry,
   createCaveaTierArcGeometry,
   createPitchedGableRoofGeometry,
 } from './architecturalGeometries.ts';
+import { BeveledBox } from './BeveledBox.tsx';
 import { THEATRE_ORCHESTRA_Y } from './terrain.ts';
 
 export const THEATRE_METRICS = {
@@ -108,7 +110,7 @@ export function TheatreComplex({
   );
 
   const baseApronGeo = useMemo(
-    () => createCaveaTierArcGeometry(m.orchestraRadius, 32.7, 7.5, TH_START, TH_LEN, 40, ERZ),
+    () => createCaveaTierArcGeometry(m.orchestraRadius, 32.7, 7.5, TH_START, TH_LEN, 60, ERZ),
     [m.orchestraRadius]
   );
 
@@ -128,34 +130,36 @@ export function TheatreComplex({
         y: 0.35 + i * 0.80,
         conf: i < 7 ? 'B' : 'C',
         // Deep riser anchors 1.4 m into excavated hillside bowl so zero wing gaps appear!
-        riser: createCaveaTierArcGeometry(r + 0.10, r + 1.45, 1.96, TH_START, TH_LEN, 38, ERZ),
-        tread: createCaveaTierArcGeometry(r, r + 1.48, 0.24, TH_START, TH_LEN, 38, ERZ),
+        riser: createCaveaTierArcGeometry(r + 0.10, r + 1.45, 1.96, TH_START, TH_LEN, 60, ERZ),
+        tread: createCaveaTierArcGeometry(r, r + 1.48, 0.24, TH_START, TH_LEN, 60, ERZ),
       });
     }
     return out;
   }, [m]);
 
   const diazomaGeo = useMemo(
-    () => createCaveaTierArcGeometry(18.4, 20.4, 0.28, TH_START, TH_LEN, 38, ERZ),
+    () => createCaveaTierArcGeometry(18.4, 20.4, 0.28, TH_START, TH_LEN, 60, ERZ),
     []
   );
   const diazomaCurbGeo = useMemo(
-    () => createCaveaTierArcGeometry(20.1, 20.45, 0.55, TH_START, TH_LEN, 38, ERZ),
+    () => createCaveaTierArcGeometry(20.1, 20.45, 0.55, TH_START, TH_LEN, 60, ERZ),
     []
   );
   // Outer peribolos retaining wall split around 5.230 m rear uphill entry (TH-03)
   const rearGapRad = sm.rearEntranceWidth / (32.4 * ERZ);
+  const klimaxGeo = useMemo(() => createBeveledBoxGeometry(1, 1, 1, 0.04, 1), []);
   const periLeftGeo = useMemo(
-    () => createCaveaTierArcGeometry(32.0, 32.7, 17.5, TH_START, Math.abs(TH_START) - rearGapRad * 0.5, 22, ERZ),
+    () => createCaveaTierArcGeometry(32.0, 32.7, 17.5, TH_START, Math.abs(TH_START) - rearGapRad * 0.5, 36, ERZ),
     [rearGapRad]
   );
   const periRightGeo = useMemo(
-    () => createCaveaTierArcGeometry(32.0, 32.7, 17.5, rearGapRad * 0.5, Math.abs(TH_START) - rearGapRad * 0.5, 22, ERZ),
+    () => createCaveaTierArcGeometry(32.0, 32.7, 17.5, rearGapRad * 0.5, Math.abs(TH_START) - rearGapRad * 0.5, 36, ERZ),
     [rearGapRad]
   );
 
   useEffect(() => {
     return () => {
+      klimaxGeo.dispose();
       stageRoofGeo.dispose();
       baseApronGeo.dispose();
       tierGeos.forEach((t) => {
@@ -167,7 +171,7 @@ export function TheatreComplex({
       periLeftGeo.dispose();
       periRightGeo.dispose();
     };
-  }, [stageRoofGeo, baseApronGeo, tierGeos, diazomaGeo, diazomaCurbGeo, periLeftGeo, periRightGeo]);
+  }, [klimaxGeo, stageRoofGeo, baseApronGeo, tierGeos, diazomaGeo, diazomaCurbGeo, periLeftGeo, periRightGeo]);
 
   const klimaxAnglesDeg = [-64, -32, 0, 32, 64];
   const dSpace = sm.skeneDoorwaySpacing; // 5.436 m (TH-11)
@@ -208,16 +212,16 @@ export function TheatreComplex({
     >
       {/* Inner 8.154 m orchestra honed travertine disc (TH-04) with subtle dark stone ring */}
       <mesh position={[0, 0.06, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'B')}>
-        <cylinderGeometry args={[m.orchestraRadius, m.orchestraRadius, 0.22, 36]} />
+        <cylinderGeometry args={[m.orchestraRadius, m.orchestraRadius, 0.22, 64]} />
       </mesh>
       <mesh position={[0, 0.185, 0]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <cylinderGeometry args={[sm.orchestraDiameter * 0.5 + 0.22, sm.orchestraDiameter * 0.5 + 0.22, 0.03, 32]} />
+        <cylinderGeometry args={[sm.orchestraDiameter * 0.5 + 0.22, sm.orchestraDiameter * 0.5 + 0.22, 0.03, 56]} />
       </mesh>
       <mesh position={[0, 0.20, 0]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-        <cylinderGeometry args={[sm.orchestraDiameter * 0.5, sm.orchestraDiameter * 0.5, 0.03, 32]} />
+        <cylinderGeometry args={[sm.orchestraDiameter * 0.5, sm.orchestraDiameter * 0.5, 0.03, 56]} />
       </mesh>
       <mesh position={[0, 0.22, 0]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-        <cylinderGeometry args={[m.orchestraRadius + 0.34, m.orchestraRadius + 0.34, 0.16, 36, 1, true]} />
+        <cylinderGeometry args={[m.orchestraRadius + 0.34, m.orchestraRadius + 0.34, 0.16, 64, 1, true]} />
       </mesh>
 
       {/* Deep semicircular hollow stone base apron anchoring semi-elliptical cavea into slope */}
@@ -236,9 +240,7 @@ export function TheatreComplex({
       <mesh position={[0, 6.04, 0]} geometry={diazomaCurbGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
 
       {/* 5 radial stepped stone klimax stairways batched into a single InstancedMesh */}
-      <instancedMesh ref={klimaxRef} args={[undefined, undefined, klimaxCount]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <boxGeometry args={[1, 1, 1]} />
-      </instancedMesh>
+      <instancedMesh ref={klimaxRef} args={[klimaxGeo, undefined, klimaxCount]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')} />
 
       {/* Outer ashlar peribolos retaining wall split around 5.230 m rear entrance (TH-03) */}
       <mesh position={[0, -4.0, 0]} geometry={periLeftGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
@@ -255,10 +257,10 @@ export function TheatreComplex({
           ].map((st, si) => (
             <group key={`an-step-${si}`}>
               <mesh position={[0, st.h * 0.5 - 1.5, st.cz]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                <boxGeometry args={[2.4, st.h + 1.5, st.len]} />
+                <BeveledBox args={[2.4, st.h + 1.5, st.len]} />
               </mesh>
               <mesh position={[0, st.h + 0.14, st.cz]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-                <boxGeometry args={[2.7, 0.28, st.len + 0.2]} />
+                <BeveledBox args={[2.7, 0.28, st.len + 0.2]} />
               </mesh>
             </group>
           ))}
@@ -270,31 +272,31 @@ export function TheatreComplex({
         <group name="theatre-scaenae-frons" position={[0, 0, -10.8]}>
           {/* Stage platform depth TH-07 = 3.624 m & pulpitum wall TH-06 = 0.906 m */}
           <mesh position={[0, 0.65, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-            <boxGeometry args={[24.0, 1.35, sm.stageDepth]} />
+            <BeveledBox args={[24.0, 1.35, sm.stageDepth]} />
           </mesh>
           <mesh position={[0, 0.65, sm.stageDepth * 0.5 + sm.pulpitumThickness * 0.5]} castShadow material={mat(kit.limestoneDark, 'B')}>
-            <boxGeometry args={[24.0, 1.35, sm.pulpitumThickness]} />
+            <BeveledBox args={[24.0, 1.35, sm.pulpitumThickness]} />
           </mesh>
           <mesh position={[0, -3.4, -0.8]} receiveShadow material={mat(kit.limestoneDark, 'D')}>
-            <boxGeometry args={[24.4, 6.8, sm.skeneBuildingDepth + 1.4]} />
+            <BeveledBox args={[24.4, 6.8, sm.skeneBuildingDepth + 1.4]} />
           </mesh>
 
           {/* 4 lower skene wall piers (TH-08 = 1.812 m) leaving 3 exact TH-10 (1.208 m) doorways spaced TH-11 (5.436 m) */}
           <mesh position={[-9.0, 3.21, -2.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-            <boxGeometry args={[5.92, 3.78, sm.skeneWallThickness]} />
+            <BeveledBox args={[5.92, 3.78, sm.skeneWallThickness]} />
           </mesh>
           <mesh position={[-dSpace * 0.5, 3.21, -2.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-            <boxGeometry args={[dSpace - dW, 3.78, sm.skeneWallThickness]} />
+            <BeveledBox args={[dSpace - dW, 3.78, sm.skeneWallThickness]} />
           </mesh>
           <mesh position={[dSpace * 0.5, 3.21, -2.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-            <boxGeometry args={[dSpace - dW, 3.78, sm.skeneWallThickness]} />
+            <BeveledBox args={[dSpace - dW, 3.78, sm.skeneWallThickness]} />
           </mesh>
           <mesh position={[9.0, 3.21, -2.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-            <boxGeometry args={[5.92, 3.78, sm.skeneWallThickness]} />
+            <BeveledBox args={[5.92, 3.78, sm.skeneWallThickness]} />
           </mesh>
           {/* Single continuous upper wall band above portals (zero overlap!) */}
           <mesh position={[0, 6.89, -2.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-            <boxGeometry args={[23.8, 3.58, sm.skeneWallThickness]} />
+            <BeveledBox args={[23.8, 3.58, sm.skeneWallThickness]} />
           </mesh>
 
           {/* 3 recessed dark portal openings framed with stone jambs & lintels on BOTH faces */}
@@ -304,13 +306,13 @@ export function TheatreComplex({
                 <boxGeometry args={[dW, 3.6, 0.08]} />
               </mesh>
               <mesh position={[-(dW * 0.5 + 0.115), -0.01, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-                <boxGeometry args={[0.28, 3.58, sm.skeneWallThickness + 0.24]} />
+                <BeveledBox args={[0.28, 3.58, sm.skeneWallThickness + 0.24]} />
               </mesh>
               <mesh position={[dW * 0.5 + 0.115, -0.01, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-                <boxGeometry args={[0.28, 3.58, sm.skeneWallThickness + 0.24]} />
+                <BeveledBox args={[0.28, 3.58, sm.skeneWallThickness + 0.24]} />
               </mesh>
               <mesh position={[0, 1.94, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-                <boxGeometry args={[dW + 0.64, 0.30, sm.skeneWallThickness + 0.28]} />
+                <BeveledBox args={[dW + 0.64, 0.30, sm.skeneWallThickness + 0.28]} />
               </mesh>
             </group>
           ))}
@@ -318,22 +320,22 @@ export function TheatreComplex({
           {/* Two-order colonnaded Roman scaenae frons (D) */}
           {[-9.6, -6.8, -3.4, 3.4, 6.8, 9.6].map((cx) => (
             <mesh key={`tc1-${cx}`} position={[cx, 3.15, -0.9]} castShadow material={mat(kit.agoraMarbleColumn, 'D')}>
-              <cylinderGeometry args={[0.24, 0.28, 3.6, 14]} />
+              <cylinderGeometry args={[0.24, 0.28, 3.6, 28]} />
             </mesh>
           ))}
           <mesh position={[0, 5.15, -1.6]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-            <boxGeometry args={[24.4, 0.42, 2.8]} />
+            <BeveledBox args={[24.4, 0.42, 2.8]} />
           </mesh>
           <mesh position={[0, 5.48, -1.6]} castShadow material={mat(kit.polychromeAccentMarble, 'D')}>
-            <boxGeometry args={[24.5, 0.28, 2.9]} />
+            <BeveledBox args={[24.5, 0.28, 2.9]} />
           </mesh>
           {[-9.6, -6.8, -3.4, 3.4, 6.8, 9.6].map((cx) => (
             <mesh key={`tc2-${cx}`} position={[cx, 7.1, -0.9]} castShadow material={mat(kit.agoraMarbleColumn, 'D')}>
-              <cylinderGeometry args={[0.20, 0.23, 2.9, 14]} />
+              <cylinderGeometry args={[0.20, 0.23, 2.9, 28]} />
             </mesh>
           ))}
           <mesh position={[0, 8.85, -1.8]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-            <boxGeometry args={[24.8, 0.36, 3.6]} />
+            <BeveledBox args={[24.8, 0.36, 3.6]} />
           </mesh>
           <mesh position={[0, 9.03, -2.2]} geometry={stageRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
         </group>

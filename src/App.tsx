@@ -26,8 +26,8 @@ export function App() {
   // Dev/QA helper: ?shot=A..F jumps straight to a validation camera (used for before/after captures)
   useEffect(() => {
     const s = new URLSearchParams(window.location.search).get('shot');
-    if (s && 'ABCDEF'.includes(s) && s.length === 1) {
-      useIasosStore.getState().jumpToValidationShot(s as 'A' | 'B' | 'C' | 'D' | 'E' | 'F');
+    if (s && 'ABCDEFG'.includes(s) && s.length === 1) {
+      useIasosStore.getState().jumpToValidationShot(s as 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G');
     }
   }, []);
 
@@ -41,7 +41,7 @@ export function App() {
         <Canvas
           shadows
           dpr={maxDpr}
-          camera={{ fov: settings.fov, near: 0.35, far: 9500, position: [18, 6.15, -92] }}
+          camera={{ fov: settings.fov, near: 0.35, far: 9500, position: [73.75, 6.65, -68.36] }}
           gl={{
             antialias: qualityPreset === 'low',
             // #21 Single-pass ACES rule: EffectComposer applies ACES when active; renderer applies it on Low fallback.

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
 import type { BenchmarkResult } from '../navigation/benchmarkStats.ts';
 import { WAYPOINTS, WAYPOINT_BY_ID } from '../data/siteData.ts';
-import { inferDistrictAt, sampleTerrainHeight } from '../world/terrain.ts';
+import { inferDistrictAt, sampleWalkFloorHeight } from '../world/terrain.ts';
 import { normalizeHeadingDeg } from '../world/coordinates.ts';
 import { DEFAULT_PROCEDURAL_RULES, normalizeProceduralRules, type ProceduralRules } from '../world/cityBlockouts.ts';
 import { DEFAULT_TEXTURE_PARAMS, type ProceduralTextureParams } from '../world/proceduralMaterials.ts';
@@ -46,7 +46,7 @@ export interface VirtualMove {
 
 const DEFAULT_WP = WAYPOINT_BY_ID.get('wp-agora-north') ?? WAYPOINTS[0];
 
-const SETTINGS_STORAGE_KEY = 'iasos150ce.settings.v1';
+const SETTINGS_STORAGE_KEY = 'iasos150ce.settings.v2';
 
 function loadSavedSettings(): Partial<UserSettings> {
   if (typeof window === 'undefined') return {};
@@ -71,7 +71,7 @@ function saveSettings(settings: UserSettings) {
 const defaultSettings: UserSettings = {
   sensitivity: 1.0,
   invertY: false,
-  fov: 75,
+  fov: 62,
   reducedMotion: false,
   sprintEnabled: true,
   showTouchControls:
@@ -82,7 +82,7 @@ const defaultSettings: UserSettings = {
   ...loadSavedSettings(),
 };
 
-const initialY = sampleTerrainHeight(DEFAULT_WP.position.x, DEFAULT_WP.position.z);
+const initialY = sampleWalkFloorHeight(DEFAULT_WP.position.x, DEFAULT_WP.position.z);
 
 export interface IasosState {
   started: boolean;
@@ -132,7 +132,7 @@ export interface IasosState {
   setShowMap: (open: boolean) => void;
   setShowSettings: (open: boolean) => void;
   setShowDevOverlay: (open: boolean) => void;
-  jumpToValidationShot: (shot: 'A' | 'B' | 'C' | 'D' | 'E' | 'F') => void;
+  jumpToValidationShot: (shot: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G') => void;
   selectFeature: (id: string | null) => void;
   setHoveredFeature: (id: string | null) => void;
   setPointerLocked: (locked: boolean) => void;
@@ -258,16 +258,17 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     set({ showSettings: open, pointerLocked: open ? false : get().pointerLocked }),
   setShowDevOverlay: (open) => set({ showDevOverlay: open }),
   jumpToValidationShot: (shot) => {
-    const shots: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F', { label: string; x: number; z: number; yawDeg: number; pitchDeg: number }> = {
-      A: { label: 'Shot A — Agora North Entry', x: 18, z: -76, yawDeg: 180, pitchDeg: -2 },
-      B: { label: 'Shot B — Shaded Colonnade Looking Out', x: -16.6, z: -26, yawDeg: 85, pitchDeg: -1 },
-      C: { label: 'Shot C — Bouleuterion Interior (E02)', x: -1.5, z: 33.8, yawDeg: 170, pitchDeg: 8 },
+    const shots: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G', { label: string; x: number; z: number; yawDeg: number; pitchDeg: number }> = {
+      A: { label: 'Shot A — Agora North Entry', x: 66.02, z: -54.35, yawDeg: 208.9, pitchDeg: -2 },
+      B: { label: 'Shot B — Shaded Colonnade Looking Out', x: 11.56, z: -27.30, yawDeg: 113.9, pitchDeg: -1 },
+      C: { label: 'Shot C — Bouleuterion Interior (E02)', x: -4.12, z: 32.35, yawDeg: 198.9, pitchDeg: 8 },
       D: { label: 'Shot D — SE Terrace Slope', x: 225, z: 260, yawDeg: 145, pitchDeg: -4 },
       E: { label: 'Shot E — Theatre Hillside Overlook', x: 216, z: 160, yawDeg: 290, pitchDeg: -4 },
       F: { label: 'Shot F — Western Harbour Quay', x: -52, z: 110, yawDeg: 220, pitchDeg: -3 },
+      G: { label: 'Shot G — Zeus Megistos & East Gate', x: 263, z: 26, yawDeg: 62, pitchDeg: 3 },
     };
     const s = shots[shot];
-    const gy = sampleTerrainHeight(s.x, s.z);
+    const gy = sampleWalkFloorHeight(s.x, s.z);
     set((state) => ({
       started: true,
       cameraMode: 'walk',
@@ -313,7 +314,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     }),
 
   teleportToWaypoint: (wp, enterWalk = true) => {
-    const gy = sampleTerrainHeight(wp.position.x, wp.position.z);
+    const gy = sampleWalkFloorHeight(wp.position.x, wp.position.z);
     set((state) => ({
       started: true,
       cameraMode: enterWalk ? 'walk' : state.cameraMode,

@@ -17,6 +17,7 @@ import {
   createTrapezoidalMoleGeometry,
 } from './architecturalGeometries.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
+import { BeveledBox } from './BeveledBox.tsx';
 import { PENINSULA_WALL_SEGMENTS } from './cityBlockouts.ts';
 import { sampleTerrainHeight } from './terrain.ts';
 import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
@@ -256,7 +257,7 @@ export function FortificationsAndHarbours({
                   receiveShadow
                   material={mat(kit.limestoneWall, 'C')}
                 >
-                  <boxGeometry args={[5.4, towerH, 5.4]} />
+                  <BeveledBox args={[5.4, towerH, 5.4]} />
                 </mesh>
                 {/* Mid-tower stone stringcourse & recessed arrow-slit embrasures on all 4 faces */}
                 <mesh
@@ -264,7 +265,7 @@ export function FortificationsAndHarbours({
                   castShadow
                   material={mat(kit.limestoneTrim, 'C')}
                 >
-                  <boxGeometry args={[5.68, 0.24, 5.68]} />
+                  <BeveledBox args={[5.68, 0.24, 5.68]} />
                 </mesh>
                 <mesh position={[0, ty + 4.8, 2.71]} material={kit.darkRecess}><boxGeometry args={[0.32, 1.15, 0.08]} /></mesh>
                 <mesh position={[0, ty + 4.8, -2.71]} material={kit.darkRecess}><boxGeometry args={[0.32, 1.15, 0.08]} /></mesh>
@@ -276,7 +277,7 @@ export function FortificationsAndHarbours({
                   receiveShadow
                   material={mat(kit.limestoneTrim, 'C')}
                 >
-                  <boxGeometry args={[5.9, 0.28, 5.9]} />
+                  <BeveledBox args={[5.9, 0.28, 5.9]} />
                 </mesh>
                 <mesh
                   position={[0, towerTop + 0.28, 0]}
@@ -303,14 +304,14 @@ export function FortificationsAndHarbours({
                     receiveShadow
                     material={mat(kit.limestoneWall, 'C')}
                   >
-                    <boxGeometry args={[5.6, top - bot, 5.6]} />
+                    <BeveledBox args={[5.6, top - bot, 5.6]} />
                   </mesh>
                   <mesh
                     position={[0, top + 0.16, 0]}
                     castShadow
                     material={mat(kit.limestoneTrim, 'C')}
                   >
-                    <boxGeometry args={[6.1, 0.32, 6.1]} />
+                    <BeveledBox args={[6.1, 0.32, 6.1]} />
                   </mesh>
                   <mesh
                     position={[0, top + 0.32, 0]}
@@ -345,21 +346,21 @@ export function FortificationsAndHarbours({
 
         {/* Waterfront quay seated on exact OSM 0.0 m shoreline (x=-67 -> quay spans [-78, -64], top +1.35 m) */}
         <mesh position={[-71, -0.925, 110]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
-          <boxGeometry args={[14, 4.55, 68]} />
+          <BeveledBox args={[14, 4.55, 68]} />
         </mesh>
         <mesh position={[-77.8, 1.46, 110]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-          <boxGeometry args={[0.7, 0.22, 68.2]} />
+          <BeveledBox args={[0.7, 0.22, 68.2]} />
         </mesh>
         {[0, 1, 2].map((s) => (
           <mesh key={`wstep-${s}`} position={[-78.5 - s * 0.65, 0.85 - s * 0.42, 98]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[0.75, 0.36, 5.2]} />
+            <BeveledBox args={[0.75, 0.36, 5.2]} />
           </mesh>
         ))}
 
         {isRoman &&
           [-26, -13, 0, 13, 26].map((dz) => (
             <mesh key={`bol-${dz}`} position={[-76.8, 1.72, 110 + dz]} castShadow material={kit.limestoneDark}>
-              <cylinderGeometry args={[0.26, 0.32, 0.72, 10]} />
+              <cylinderGeometry args={[0.26, 0.32, 0.72, 20]} />
             </mesh>
           ))}
         {/* Oxidized Roman harbour navigation beacon brazier on eastern mole tip (NO Byzantine tower!) */}
@@ -395,18 +396,18 @@ export function FortificationsAndHarbours({
               [-71.2, 1.85, 130],
             ].map(([cx, cy, cz], ci) => (
               <mesh key={`wcrate-${ci}`} position={[cx, cy, cz]} rotation={[0, ci * 0.4, 0]} castShadow receiveShadow material={kit.timberDark}>
-                <boxGeometry args={[1.15, 0.96, 1.15]} />
+                <BeveledBox args={[1.15, 0.96, 1.15]} />
               </mesh>
             ))}
             {[-26, 0, 26].map((dz) => (
               <mesh key={`wrope-${dz}`} position={[-76.8, 1.42, 110 + dz]} rotation={[Math.PI / 2, 0, 0]} material={kit.linenCanopy}>
-                <torusGeometry args={[0.42, 0.08, 8, 16]} />
+                <torusGeometry args={[0.42, 0.08, 12, 28]} />
               </mesh>
             ))}
             {/* Relocated inland/south clear of wp-harbour-west (-52, 110) with deep foundation & framed doors */}
             <group position={[-50, 1.18, 136]}>
               <mesh position={[0, 0.7, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-                <boxGeometry args={[8.8, 6.2, 21.4]} />
+                <BeveledBox args={[8.8, 6.2, 21.4]} />
               </mesh>
               <mesh position={[0, 3.82, 0]} geometry={warehouseRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
               {[-6, 0, 6].map((dz) => (
@@ -415,13 +416,13 @@ export function FortificationsAndHarbours({
                     <boxGeometry args={[0.08, 2.3, 2.4]} />
                   </mesh>
                   <mesh position={[-0.08, 0, -1.28]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-                    <boxGeometry args={[0.24, 2.45, 0.24]} />
+                    <BeveledBox args={[0.24, 2.45, 0.24]} />
                   </mesh>
                   <mesh position={[-0.08, 0, 1.28]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-                    <boxGeometry args={[0.24, 2.45, 0.24]} />
+                    <BeveledBox args={[0.24, 2.45, 0.24]} />
                   </mesh>
                   <mesh position={[-0.08, 1.32, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-                    <boxGeometry args={[0.28, 0.28, 2.86]} />
+                    <BeveledBox args={[0.28, 0.28, 2.86]} />
                   </mesh>
                 </group>
               ))}
@@ -445,7 +446,7 @@ export function FortificationsAndHarbours({
               </mesh>
               <mesh position={[0, 4.25, 0.35]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
               <mesh position={[1.4, 0.6, -5.2]} rotation={[0.45, 0, -0.2]} material={kit.timberDark}>
-                <boxGeometry args={[0.14, 2.6, 0.45]} />
+                <BeveledBox args={[0.14, 2.6, 0.45]} bevel={0.022} />
               </mesh>
             </group>
           ))}
@@ -454,15 +455,15 @@ export function FortificationsAndHarbours({
       {/* Eastern Harbour: waterline quay seated at x=+385, z=25 (zero z-fighting; no breakwaters per E11) */}
       <group name="feature-harbour-east" onClick={select('harbour-east')}>
         <mesh position={[385, -0.925, 25]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
-          <boxGeometry args={[14, 4.55, 56]} />
+          <BeveledBox args={[14, 4.55, 56]} />
         </mesh>
         <mesh position={[391.8, 1.46, 25]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-          <boxGeometry args={[0.7, 0.22, 56.2]} />
+          <BeveledBox args={[0.7, 0.22, 56.2]} />
         </mesh>
         {isRoman &&
           [-20, -10, 0, 10, 20].map((dz) => (
             <mesh key={`ebol-${dz}`} position={[390.6, 1.72, 25 + dz]} castShadow material={kit.limestoneDark}>
-              <cylinderGeometry args={[0.25, 0.3, 0.7, 10]} />
+              <cylinderGeometry args={[0.25, 0.3, 0.7, 20]} />
             </mesh>
           ))}
         {/* Restrained Eastern Harbour quay dressing reusing existing maritime assets + moored merchantman */}
@@ -480,12 +481,12 @@ export function FortificationsAndHarbours({
               [383.2, 1.83, 19.1],
             ].map(([cx, cy, cz], ci) => (
               <mesh key={`ecrate-${ci}`} position={[cx, cy, cz]} rotation={[0, ci * 0.35, 0]} castShadow receiveShadow material={kit.timberDark}>
-                <boxGeometry args={[1.1, 0.96, 1.1]} />
+                <BeveledBox args={[1.1, 0.96, 1.1]} />
               </mesh>
             ))}
             {[-10, 10].map((dz) => (
               <mesh key={`erope-${dz}`} position={[390.6, 1.42, 25 + dz]} rotation={[Math.PI / 2, 0, 0]} material={kit.linenCanopy}>
-                <torusGeometry args={[0.42, 0.08, 8, 16]} />
+                <torusGeometry args={[0.42, 0.08, 12, 28]} />
               </mesh>
             ))}
             <group position={[428, 0.08, 48]} rotation={[0, -0.45, 0]}>
@@ -498,7 +499,7 @@ export function FortificationsAndHarbours({
               </mesh>
               <mesh position={[0, 4.25, 0.35]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
               <mesh position={[1.4, 0.6, -5.2]} rotation={[0.45, 0, -0.2]} material={kit.timberDark}>
-                <boxGeometry args={[0.14, 2.6, 0.45]} />
+                <BeveledBox args={[0.14, 2.6, 0.45]} bevel={0.022} />
               </mesh>
             </group>
           </group>
@@ -509,7 +510,7 @@ export function FortificationsAndHarbours({
       {isRoman && (
         <group name="feature-mausoleum" position={[-112, 2.8, -261]} onClick={select('mausoleum-fish-market')}>
           <mesh position={[0, -0.04, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
-            <boxGeometry args={[40, 0.4, 48]} />
+            <BeveledBox args={[40, 0.4, 48]} />
           </mesh>
           {/* Documented arcaded courtyard enclosure (E15, Parapetti p. 121): semicircular Roman stone arches */}
           <group name="mausoleum-arcade-north" position={[0, 0.16, -23.6]}>
@@ -517,7 +518,7 @@ export function FortificationsAndHarbours({
               <mesh key={`man-${i}`} position={[bx, 0, 0]} geometry={mausArchGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
             ))}
             <mesh position={[0, 3.68, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <boxGeometry args={[40.4, 0.26, 0.96]} />
+              <BeveledBox args={[40.4, 0.26, 0.96]} />
             </mesh>
           </group>
           <group name="mausoleum-arcade-west" position={[-19.6, 0.16, 0]}>
@@ -525,7 +526,7 @@ export function FortificationsAndHarbours({
               <mesh key={`maw-${i}`} position={[0, 0, bz]} rotation={[0, Math.PI / 2, 0]} geometry={mausArchGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
             ))}
             <mesh position={[0, 3.68, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <boxGeometry args={[0.96, 0.26, 44.4]} />
+              <BeveledBox args={[0.96, 0.26, 44.4]} />
             </mesh>
           </group>
           <group name="mausoleum-arcade-east" position={[19.6, 0.16, 0]}>
@@ -533,21 +534,21 @@ export function FortificationsAndHarbours({
               <mesh key={`mae-${i}`} position={[0, 0, bz]} rotation={[0, Math.PI / 2, 0]} geometry={mausArchGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
             ))}
             <mesh position={[0, 3.68, -12]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <boxGeometry args={[0.96, 0.26, 16.4]} />
+              <BeveledBox args={[0.96, 0.26, 16.4]} />
             </mesh>
             <mesh position={[0, 3.68, 12]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <boxGeometry args={[0.96, 0.26, 16.4]} />
+              <BeveledBox args={[0.96, 0.26, 16.4]} />
             </mesh>
           </group>
           <mesh position={[0, 2.36, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <boxGeometry args={[10, 4.4, 7]} />
+            <BeveledBox args={[10, 4.4, 7]} />
           </mesh>
           <mesh position={[0, 4.66, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[10.5, 0.24, 7.5]} />
+            <BeveledBox args={[10.5, 0.24, 7.5]} />
           </mesh>
           {[-3.2, -1.1, 1.1, 3.2].map((cx, i) => (
             <mesh key={`mt-${i}`} position={[cx, 3.3, 3.7]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-              <cylinderGeometry args={[0.24, 0.28, 2.6, 12]} />
+              <cylinderGeometry args={[0.24, 0.28, 2.6, 24]} />
             </mesh>
           ))}
           <mesh position={[0, 4.78, 3.5]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
@@ -562,10 +563,10 @@ export function FortificationsAndHarbours({
             receiveShadow
             material={mat(kit.limestoneWall, 'C')}
           >
-            <cylinderGeometry args={[2.6, 2.6, 5.2, 16, 1, false, 0, Math.PI]} />
+            <cylinderGeometry args={[2.6, 2.6, 5.2, 32, 1, false, 0, Math.PI]} />
           </mesh>
           <mesh position={[19.6, 2.2, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[1.4, 4.4, 5.8]} />
+            <BeveledBox args={[1.4, 4.4, 5.8]} />
           </mesh>
           <mesh position={[19.6, 1.5, 0]} material={kit.darkRecess}>
             <boxGeometry args={[1.5, 3.0, 2.6]} />
@@ -596,7 +597,7 @@ export function FortificationsAndHarbours({
             receiveShadow
             material={mat(kit.limestoneTrim, 'C')}
           >
-            <boxGeometry args={[1.95, 1.0, 38.0]} />
+            <BeveledBox args={[1.95, 1.0, 38.0]} />
           </mesh>
         </group>
       )}

@@ -20,13 +20,13 @@ export const BUILDABLE_ZONES: RectZone[] = [
   { id: 'zone-se-terraces', minX: 235, maxX: 325, minZ: 215, maxZ: 345 },
   // E10 #18: South hillside settlement quarter above House of the Mosaics
   { id: 'zone-south-quarter', minX: 112, maxX: 215, minZ: 405, maxZ: 482 },
-  // Gentle eastern civic terrace between Agora/Tripartite Building & Theatre / East Gate
-  { id: 'zone-east-terrace', minX: 90, maxX: 162, minZ: 48, maxZ: 120 },
+  // Gentle eastern civic terrace between rotated Agora/Tripartite Building & Theatre / East Gate
+  { id: 'zone-east-terrace', minX: 108, maxX: 162, minZ: 48, maxZ: 120 },
 ];
 
 export const EXCLUSION_ZONES: RectZone[] = [
-  { id: 'excl-agora', minX: -32, maxX: 84, minZ: -92, maxZ: 52 },
-  { id: 'excl-south-agora', minX: -8, maxX: 38, minZ: 60, maxZ: 102 },
+  { id: 'excl-agora', minX: -26, maxX: 108, minZ: -86, maxZ: 58 },
+  { id: 'excl-south-agora', minX: -24, maxX: 44, minZ: 38, maxZ: 108 },
   { id: 'excl-theatre', minX: 164, maxX: 240, minZ: 114, maxZ: 186 },
   { id: 'excl-mosaics-house', minX: 186, maxX: 228, minZ: 496, maxZ: 552 },
   { id: 'excl-demeter', minX: 145, maxX: 188, minZ: 556, maxZ: 596 },

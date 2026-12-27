@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
+import { civicLocalToWorld } from './civicTransform.ts';
 
 interface AtmosphericEffectsProps {
   lightingPreset: LightingPreset;
@@ -162,7 +163,10 @@ export function AtmosphericEffects({ lightingPreset, qualityPreset }: Atmospheri
     [50.2, 10.6, -26.0], // East Vestibule opus sectile
     [0.0, 12.0, 35.8], // Open-sky Bouleuterion horseshoe cavea
     [18.0, 11.2, 20.0], // South Stoa colonnade bay
-  ];
+  ].map(([x, y, z]) => {
+    const w = civicLocalToWorld(x, z);
+    return [w.x, y, w.z] as [number, number, number];
+  });
 
   return (
     <group name="atmospheric-effects">

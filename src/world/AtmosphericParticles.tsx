@@ -11,8 +11,9 @@ import {
   emitWindGust,
   TransientParticlePool,
 } from './particlePool.ts';
-import { AGORA_BRAZIER_POSITIONS } from './AgoraComplex.tsx';
+import { AGORA_BRAZIER_WORLD_POSITIONS } from './AgoraComplex.tsx';
 import { SEA_LEVEL_Y } from './terrain.ts';
+import { civicLocalToWorld, rotatePointAround, VILLA_ROT_Y } from './civicTransform.ts';
 
 interface AtmosphericParticlesProps {
   qualityPreset: QualityPreset;
@@ -85,13 +86,25 @@ function syncPoolGeometry(geo: THREE.BufferGeometry, pool: TransientParticlePool
   }
 }
 
-const BRAZIER_SOURCES: Array<[number, number, number]> = [
-  ...AGORA_BRAZIER_POSITIONS.map(([x, y, z]) => [x, y + 0.98, z] as [number, number, number]),
+const BOUL_BRAZIER_WORLD: Array<[number, number, number]> = [
   [-7.6, 5.78, 26.8],
   [-4.4, 5.78, 26.8],
   [3.8, 5.81, 33.4],
   [-3.8, 5.81, 33.4],
-  [207.0, 24.73, 520.0],
+].map(([x, y, z]) => {
+  const w = civicLocalToWorld(x, z);
+  return [w.x, y, w.z];
+});
+
+const VILLA_BRAZIER_WORLD: [number, number, number] = (() => {
+  const w = rotatePointAround(207.0, 520.0, 207.0, 517.0, VILLA_ROT_Y);
+  return [w.x, 24.73, w.z];
+})();
+
+const BRAZIER_SOURCES: Array<[number, number, number]> = [
+  ...AGORA_BRAZIER_WORLD_POSITIONS.map(([x, y, z]) => [x, y + 0.98, z] as [number, number, number]),
+  ...BOUL_BRAZIER_WORLD,
+  VILLA_BRAZIER_WORLD,
   [31.0, 2.43, 615.0],
 ];
 
@@ -234,7 +247,7 @@ export function AtmosphericParticles({ qualityPreset, reducedMotion }: Atmospher
       if (stepDist > 0.001 && stepDist < 4.0) {
         sim.strideAccum += stepDist;
         const speed = stepDist / Math.max(dt, 0.016);
-        const sprinting = speed > 5.0;
+        const sprinting = speed > 11.0;
         const strideLen = sprinting ? 1.05 : 1.35;
         if (sim.strideAccum >= strideLen) {
           sim.strideAccum -= strideLen;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { twoScaleNoise2D } from './seededNoise.ts';
 
@@ -25,7 +26,7 @@ export function createAtticBaseGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.355, 0.26), // fillet
     new THREE.Vector2(0.0, 0.26),
   ];
-  const geo = new THREE.LatheGeometry(pts, 20);
+  const geo = new THREE.LatheGeometry(pts, 36);
   geo.computeVertexNormals();
   return geo;
 }
@@ -53,7 +54,7 @@ export function createEntasisColumnShaftGeometry(height = 3.85): THREE.LatheGeom
   pts.push(new THREE.Vector2(topR + 0.015, height));
   pts.push(new THREE.Vector2(0.0, height));
 
-  const geo = new THREE.LatheGeometry(pts, 24);
+  const geo = new THREE.LatheGeometry(pts, 40);
   geo.computeVertexNormals();
   return geo;
 }
@@ -70,7 +71,7 @@ export function createClassicalCapitalGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.41, 0.24),
     new THREE.Vector2(0.0, 0.24),
   ];
-  const geo = new THREE.LatheGeometry(pts, 20);
+  const geo = new THREE.LatheGeometry(pts, 36);
   geo.computeVertexNormals();
   return geo;
 }
@@ -93,13 +94,13 @@ export function createCorinthianCapitalGeometry(height = 0.44): THREE.BufferGeom
     new THREE.Vector2(0.455, height),
     new THREE.Vector2(0.0, height),
   ];
-  const bell = new THREE.LatheGeometry(pts, 18);
+  const bell = new THREE.LatheGeometry(pts, 32);
   bell.computeVertexNormals();
 
   // Two rings of 8 acanthus leaves (curled ellipsoid blades) + 4 corner volute horns
   const parts: THREE.BufferGeometry[] = [bell];
   const addLeaf = (angle: number, radius: number, y: number, w: number, h: number, tilt: number) => {
-    const leaf = new THREE.SphereGeometry(1, 8, 6);
+    const leaf = new THREE.SphereGeometry(1, 12, 8);
     leaf.scale(w, h, w * 0.38);
     leaf.rotateX(tilt);
     leaf.translate(0, y, radius);
@@ -111,7 +112,7 @@ export function createCorinthianCapitalGeometry(height = 0.44): THREE.BufferGeom
     addLeaf(((i + 0.5) / 8) * Math.PI * 2, 0.40, height * 0.56, height * 0.15, height * 0.25, -0.34);
   }
   for (let i = 0; i < 4; i++) {
-    const horn = new THREE.SphereGeometry(1, 8, 6);
+    const horn = new THREE.SphereGeometry(1, 12, 8);
     horn.scale(height * 0.15, height * 0.15, height * 0.26);
     horn.rotateX(-0.5);
     horn.translate(0, height * 0.9, 0.43);
@@ -268,7 +269,7 @@ export function createRomanArchBayGeometry(
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: false,
-    curveSegments: 16,
+    curveSegments: 32,
   });
   geo.translate(0, 0, -depth * 0.5);
   geo.computeVertexNormals();
@@ -290,7 +291,7 @@ export function createAmphoraGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.078, 0.84),
     new THREE.Vector2(0.0, 0.82),
   ];
-  const geo = new THREE.LatheGeometry(pts, 14);
+  const geo = new THREE.LatheGeometry(pts, 28);
   geo.computeVertexNormals();
   return geo;
 }
@@ -360,11 +361,12 @@ export function createTerrainConformingWallGeometry(
     const aPar = aWalk + parapetH;
     const bPar = bWalk + parapetH;
 
-    // Outer face (+n side) rises all the way to parapet top
+    // Outer face (+n side) rises to parapet chamfer base (exact top envelope preserved by chamfer)
+    const b = Math.min(0.06, parapetT * 0.16, parapetH * 0.16);
     const aOL: [number, number, number] = [ax + nx * ht, aBot, az + nz * ht];
     const bOL: [number, number, number] = [bx + nx * ht, bBot, bz + nz * ht];
-    const bOH: [number, number, number] = [bx + nx * ht, bPar, bz + nz * ht];
-    const aOH: [number, number, number] = [ax + nx * ht, aPar, az + nz * ht];
+    const bOH: [number, number, number] = [bx + nx * ht, bPar - b, bz + nz * ht];
+    const aOH: [number, number, number] = [ax + nx * ht, aPar - b, az + nz * ht];
     pushQuad(aOL, bOL, bOH, aOH, u0, u1, 0, 2.2);
 
     // Inner face (-n side) rises to wall-walk
@@ -380,13 +382,20 @@ export function createTerrainConformingWallGeometry(
     const bPI: [number, number, number] = [bx + nx * pOff, bWalk, bz + nz * pOff];
     pushQuad(aIH, aPI, bPI, bIH, u0, u1, 0, 0.5);
 
-    // Parapet inner step face
-    const aPT: [number, number, number] = [ax + nx * pOff, aPar, az + nz * pOff];
-    const bPT: [number, number, number] = [bx + nx * pOff, bPar, bz + nz * pOff];
+    // Parapet inner step face up to chamfer base
+    const aPT: [number, number, number] = [ax + nx * pOff, aPar - b, az + nz * pOff];
+    const bPT: [number, number, number] = [bx + nx * pOff, bPar - b, bz + nz * pOff];
     pushQuad(bPI, aPI, aPT, bPT, u1, u0, 0, 0.25);
 
-    // Parapet top cap + notched crenellated merlon teeth along the fortification wall!
-    pushQuad(aPT, aOH, bOH, bPT, u0, u1, 0, 0.2);
+    // Parapet top cap with 0.06 m 45-degree chamfer bevels on outer (+ht) & inner (+pOff) edges
+    const aOT: [number, number, number] = [ax + nx * (ht - b), aPar, az + nz * (ht - b)];
+    const bOT: [number, number, number] = [bx + nx * (ht - b), bPar, bz + nz * (ht - b)];
+    const aIT: [number, number, number] = [ax + nx * (pOff + b), aPar, az + nz * (pOff + b)];
+    const bIT: [number, number, number] = [bx + nx * (pOff + b), bPar, bz + nz * (pOff + b)];
+
+    pushQuad(aOH, bOH, bOT, aOT, u0, u1, 0, 0.06);
+    pushQuad(aIT, aOT, bOT, bIT, u0, u1, 0, 0.2);
+    pushQuad(bPT, aPT, aIT, bIT, u1, u0, 0, 0.06);
 
     if (i % 2 === 0) {
       const mH = 0.72;
@@ -603,39 +612,36 @@ export function createCaveaTierArcGeometry(
 }
 
 /**
- * #1 Beveling — Chamfered/beveled box preserving exact outer dimensions (w, h, d).
- * Catches thin sunlight specular highlights on plinths, abaci, benches, statue bases & bema blocks.
+ * Object-scaled chamfer/bevel width clamped so small trims stay crisp while
+ * large stone walls/platforms catch subtle grazing sunlight without distorting silhouette.
+ */
+export function computeScaledBevel(w: number, h: number, d: number): number {
+  const minDim = Math.min(w, h, d);
+  const maxDim = Math.max(w, h, d);
+  const raw = minDim * 0.032 + Math.min(maxDim, 10) * 0.0035;
+  return Math.min(Math.max(0.012, raw), 0.095, minDim * 0.20);
+}
+
+/**
+ * #1 Beveling — True 3-axis chamfered/beveled box preserving exact outer dimensions (w, h, d).
+ * Catches thin sunlight specular highlights on all 12 edges & 8 corners while keeping planar
+ * faces flat and BoxGeometry-compatible UVs intact.
  */
 export function createBeveledBoxGeometry(
   w: number,
   h: number,
   d: number,
-  bevel = 0.04
+  bevel?: number,
+  segments = 2
 ): THREE.BufferGeometry {
-  const b = Math.min(bevel, Math.min(w, h, d) * 0.22);
-  const iw = Math.max(0.01, w - b * 2);
-  const ih = Math.max(0.01, h - b * 2);
-  const id = Math.max(0.01, d - b * 2);
-  const hw = iw * 0.5;
-  const hh = ih * 0.5;
-
-  const shape = new THREE.Shape();
-  shape.moveTo(-hw, -hh);
-  shape.lineTo(hw, -hh);
-  shape.lineTo(hw, hh);
-  shape.lineTo(-hw, hh);
-  shape.closePath();
-
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: id,
-    bevelEnabled: true,
-    bevelThickness: b,
-    bevelSize: b,
-    bevelSegments: 2,
-    curveSegments: 2,
-  });
-  geo.translate(0, 0, -id * 0.5);
-  geo.computeVertexNormals();
+  const b =
+    bevel !== undefined
+      ? Math.min(bevel, Math.min(w, h, d) * 0.22)
+      : computeScaledBevel(w, h, d);
+  const geo = new RoundedBoxGeometry(w, h, d, segments, b);
+  geo.clearGroups(); // single-material mesh: 1 draw call instead of 6!
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
   return geo;
 }
 
@@ -685,7 +691,7 @@ export function createBronzeBrazierGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.34, 0.93),
     new THREE.Vector2(0.0, 0.86),
   ];
-  const geo = new THREE.LatheGeometry(pts, 24);
+  const geo = new THREE.LatheGeometry(pts, 40);
   geo.computeVertexNormals();
   return geo;
 }
@@ -760,7 +766,7 @@ export function createClassicalStatueGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.06, 1.78),
     new THREE.Vector2(0.0, 1.80),
   ];
-  const geo = new THREE.LatheGeometry(pts, 18);
+  const geo = new THREE.LatheGeometry(pts, 32);
   geo.computeVertexNormals();
   return geo;
 }

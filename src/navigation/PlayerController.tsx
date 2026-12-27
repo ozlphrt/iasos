@@ -9,7 +9,7 @@ import {
   stepKinematicCapsule,
   type PlayerState,
 } from './collisionEngine.ts';
-import { sampleTerrainHeight } from '../world/terrain.ts';
+import { sampleWalkFloorHeight } from '../world/terrain.ts';
 import { DEG2RAD } from '../world/coordinates.ts';
 import { FEATURES, WAYPOINTS } from '../data/siteData.ts';
 
@@ -69,7 +69,7 @@ export function PlayerController() {
     const res = resolveSafePositionAfterLayerSwap(
       playerRef.current,
       colliders,
-      sampleTerrainHeight,
+      sampleWalkFloorHeight,
       WAYPOINTS,
       historicalLayer
     );
@@ -290,7 +290,7 @@ export function PlayerController() {
           { forward: fwd, right, sprint, sprintEnabled: settings.sprintEnabled },
           PLAYER_PARAMS.fixedDt,
           colliders,
-          sampleTerrainHeight
+          sampleWalkFloorHeight
         );
         accRef.current -= PLAYER_PARAMS.fixedDt;
       }

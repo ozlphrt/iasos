@@ -3,32 +3,39 @@ import { SEA_LEVEL_Y } from '../world/terrain.ts';
 import { getAgoraColliders } from '../world/agoraGeometry.ts';
 import { getBouleuterionColliders } from '../world/bouleuterionGeometry.ts';
 import { getSouthAgoraColliders } from '../world/SouthAgoraComplex.tsx';
-import { getMosaicsHouseColliders } from '../world/MosaicsHouseComplex.tsx';
+import { getMosaicsHouseColliders, MOSAICS_HOUSE_METRICS } from '../world/MosaicsHouseComplex.tsx';
 import { getTheatreColliders } from '../world/TheatreComplex.tsx';
 import { getEastGateColliders, getWestHarbourColliders } from '../world/FortificationsAndHarbours.tsx';
+import {
+  CIVIC_PIVOT_X,
+  CIVIC_PIVOT_Z,
+  CIVIC_ROT_Y,
+  rotatePointAround,
+  VILLA_ROT_Y,
+} from '../world/civicTransform.ts';
 import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
 
 /**
  * Deterministic 60 Hz kinematic capsule controller (pure TypeScript — zero DOM/Three dependency).
  * Parameters from docs/IASOS_WALKTHROUGH_UX.md:
- *   - Eye height: 1.65 m
+ *   - Eye height: 2.15 m
  *   - Capsule height: 1.78 m, radius: 0.28 m
- *   - Walk speed: 3.8 m/s, optional sprint: 7.2 m/s
+ *   - Walk speed: 8.5 m/s, optional sprint: 16.5 m/s
  *   - Max step height: 0.24 m, max slope: 40 deg
  *   - Sea level boundary blocks walking into deep water
  */
 
 export const PLAYER_PARAMS = {
-  eyeHeight: 1.65,
+  eyeHeight: 2.15,
   capsuleHeight: 1.78,
   capsuleRadius: 0.28,
-  walkSpeed: 3.8,
-  sprintSpeed: 7.2,
+  walkSpeed: 8.5,
+  sprintSpeed: 16.5,
   maxStepHeight: 0.24,
   maxSlopeDeg: 40,
   minWalkY: SEA_LEVEL_Y + 0.35,
   fixedDt: 1 / 60,
-  maxAccumulator: 0.1,
+  maxAccumulator: 0.25,
 } as const;
 
 export interface BoxCollider {
@@ -56,7 +63,68 @@ export interface CylinderCollider {
   featureId: string;
 }
 
-export type StaticCollider = BoxCollider | CylinderCollider;
+export interface ObbCollider {
+  id: string;
+  kind: 'obb';
+  cx: number;
+  cz: number;
+  halfX: number;
+  halfZ: number;
+  rotY: number;
+  minY: number;
+  maxY: number;
+  blocksMovement: boolean;
+  featureId: string;
+}
+
+export type StaticCollider = BoxCollider | CylinderCollider | ObbCollider;
+
+export function boxToObbCollider(
+  b: BoxCollider,
+  pivotX: number,
+  pivotZ: number,
+  rotY: number
+): ObbCollider {
+  const localCx = (b.minX + b.maxX) * 0.5;
+  const localCz = (b.minZ + b.maxZ) * 0.5;
+  const w = rotatePointAround(localCx, localCz, pivotX, pivotZ, rotY);
+  return {
+    id: b.id,
+    kind: 'obb',
+    cx: w.x,
+    cz: w.z,
+    halfX: (b.maxX - b.minX) * 0.5,
+    halfZ: (b.maxZ - b.minZ) * 0.5,
+    rotY,
+    minY: b.minY,
+    maxY: b.maxY,
+    blocksMovement: b.blocksMovement,
+    featureId: b.featureId,
+  };
+}
+
+export function transformCylinderCollider(
+  c: CylinderCollider,
+  pivotX: number,
+  pivotZ: number,
+  rotY: number
+): CylinderCollider {
+  const w = rotatePointAround(c.cx, c.cz, pivotX, pivotZ, rotY);
+  return { ...c, cx: w.x, cz: w.z };
+}
+
+function transformColliderSet(
+  list: StaticCollider[],
+  pivotX: number,
+  pivotZ: number,
+  rotY: number
+): StaticCollider[] {
+  return list.map((c) => {
+    if (c.kind === 'box') return boxToObbCollider(c, pivotX, pivotZ, rotY);
+    if (c.kind === 'cylinder') return transformCylinderCollider(c, pivotX, pivotZ, rotY);
+    return c;
+  });
+}
 
 export interface PlayerState {
   x: number;
@@ -79,26 +147,24 @@ export type TerrainSampler = (x: number, z: number) => number;
 
 /** Builds the authoritative static collider set for the requested historical layer. */
 export function buildSceneColliders(layer: HistoricalLayer): StaticCollider[] {
-  const agoraCols = getAgoraColliders(layer);
-  const boulCols = getBouleuterionColliders();
-  const southCols = getSouthAgoraColliders(layer);
-  const mosaicsCols = getMosaicsHouseColliders(layer);
+  const agoraCols = transformColliderSet(getAgoraColliders(layer), CIVIC_PIVOT_X, CIVIC_PIVOT_Z, CIVIC_ROT_Y);
+  const boulRaw = getBouleuterionColliders();
+  const boulCols = transformColliderSet(
+    layer === 'evidence_now' ? boulRaw.map((c) => ({ ...c, maxY: c.minY + 2.05 })) : boulRaw,
+    CIVIC_PIVOT_X,
+    CIVIC_PIVOT_Z,
+    CIVIC_ROT_Y
+  );
+  const southCols = transformColliderSet(getSouthAgoraColliders(layer), CIVIC_PIVOT_X, CIVIC_PIVOT_Z, CIVIC_ROT_Y);
+  const mosaicsCols = transformColliderSet(
+    getMosaicsHouseColliders(layer),
+    MOSAICS_HOUSE_METRICS.cx,
+    MOSAICS_HOUSE_METRICS.cz,
+    VILLA_ROT_Y
+  );
   const theatreCols = getTheatreColliders(layer);
   const gateCols = getEastGateColliders(layer);
   const harbourCols = getWestHarbourColliders(layer);
-
-  // In Evidence mode, keep low surviving wall/curb perimeters
-  if (layer === 'evidence_now') {
-    return [
-      ...agoraCols,
-      ...boulCols.map((c) => ({ ...c, maxY: c.minY + 2.05 })),
-      ...southCols,
-      ...mosaicsCols,
-      ...theatreCols,
-      ...gateCols,
-      ...harbourCols,
-    ];
-  }
 
   return [
     ...agoraCols,
@@ -171,6 +237,44 @@ function resolveCircleVsCylinder(
   };
 }
 
+function resolveCircleVsObb(
+  x: number,
+  z: number,
+  radius: number,
+  obb: ObbCollider
+): { x: number; z: number; collided: boolean } {
+  const cos = Math.cos(obb.rotY);
+  const sin = Math.sin(obb.rotY);
+  const dx = x - obb.cx;
+  const dz = z - obb.cz;
+  // Inverse rotate world delta into OBB local frame
+  const lx = dx * cos - dz * sin;
+  const lz = dx * sin + dz * cos;
+
+  const localBox: BoxCollider = {
+    id: obb.id,
+    kind: 'box',
+    minX: -obb.halfX,
+    maxX: obb.halfX,
+    minY: obb.minY,
+    maxY: obb.maxY,
+    minZ: -obb.halfZ,
+    maxZ: obb.halfZ,
+    blocksMovement: obb.blocksMovement,
+    featureId: obb.featureId,
+  };
+  const res = resolveCircleVsBox(lx, lz, radius, localBox);
+  if (!res.collided) {
+    return { x, z, collided: false };
+  }
+  // Forward rotate resolved local point back to world frame
+  return {
+    x: obb.cx + res.x * cos + res.z * sin,
+    z: obb.cz - res.x * sin + res.z * cos,
+    collided: true,
+  };
+}
+
 export function isPositionInsideAnyCollider(
   x: number,
   y: number,
@@ -182,11 +286,12 @@ export function isPositionInsideAnyCollider(
   const headY = y + PLAYER_PARAMS.capsuleHeight;
   for (const col of colliders) {
     if (!col.blocksMovement) continue;
+    if (headY <= col.minY || feetY >= col.maxY) continue;
     if (col.kind === 'box') {
-      if (headY <= col.minY || feetY >= col.maxY) continue;
       if (resolveCircleVsBox(x, z, radius, col).collided) return true;
+    } else if (col.kind === 'obb') {
+      if (resolveCircleVsObb(x, z, radius, col).collided) return true;
     } else {
-      if (headY <= col.minY || feetY >= col.maxY) continue;
       if (resolveCircleVsCylinder(x, z, radius, col).collided) return true;
     }
   }
@@ -264,6 +369,13 @@ export function stepKinematicCapsule(
       if (headY <= col.minY || feetY >= col.maxY) continue;
       if (col.kind === 'box') {
         const res = resolveCircleVsBox(nextX, nextZ, PLAYER_PARAMS.capsuleRadius, col);
+        if (res.collided) {
+          nextX = res.x;
+          nextZ = res.z;
+          blockedReason = col.featureId;
+        }
+      } else if (col.kind === 'obb') {
+        const res = resolveCircleVsObb(nextX, nextZ, PLAYER_PARAMS.capsuleRadius, col);
         if (res.collided) {
           nextX = res.x;
           nextZ = res.z;

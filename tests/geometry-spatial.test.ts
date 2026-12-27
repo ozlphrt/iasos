@@ -12,7 +12,13 @@ import {
   getBouleuterionMeasurementEndpoints,
 } from '../src/world/bouleuterionGeometry.ts';
 import { AGORA_METRICS, getAgoraColliders } from '../src/world/agoraGeometry.ts';
-import { AGORA_BRAZIER_POSITIONS } from '../src/world/AgoraComplex.tsx';
+import { AGORA_BRAZIER_WORLD_POSITIONS } from '../src/world/AgoraComplex.tsx';
+import {
+  CIVIC_PIVOT_X,
+  CIVIC_PIVOT_Z,
+  CIVIC_ROT_Y,
+} from '../src/world/civicTransform.ts';
+import { boxToObbCollider } from '../src/navigation/collisionEngine.ts';
 import { VILLA_I_METRICS } from '../src/world/MosaicsHouseComplex.tsx';
 import { THEATRE_SURVEY_METRICS } from '../src/world/TheatreComplex.tsx';
 import { HARBOUR_MOLE_METRICS } from '../src/world/FortificationsAndHarbours.tsx';
@@ -206,18 +212,24 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
     expect(HARBOUR_MOLE_METRICS.eastMoleTipX - HARBOUR_MOLE_METRICS.westMoleTipX).toBe(54); // HB-04
   });
 
-  it('GEO-07: Agora braziers sit cleanly outside back walls and Naiskos cella (>= 0.5 m clearance)', () => {
-    const walls = getAgoraColliders('roman_150ce').filter(
-      (c) => c.kind === 'box' && (c.id.startsWith('agora-wall-') || c.id === 'agora-naiskos-cella')
-    );
-    expect(AGORA_BRAZIER_POSITIONS.length).toBeGreaterThanOrEqual(6);
-    for (const [bx, , bz] of AGORA_BRAZIER_POSITIONS) {
+  it('GEO-07: rotated Agora braziers sit cleanly outside rotated OBB back walls and Naiskos cella (>= 0.5 m clearance)', () => {
+    const walls = getAgoraColliders('roman_150ce')
+      .filter((c) => c.kind === 'box' && (c.id.startsWith('agora-wall-') || c.id === 'agora-naiskos-cella'))
+      .map((c) => (c.kind === 'box' ? boxToObbCollider(c, CIVIC_PIVOT_X, CIVIC_PIVOT_Z, CIVIC_ROT_Y) : c));
+    expect(AGORA_BRAZIER_WORLD_POSITIONS.length).toBeGreaterThanOrEqual(6);
+    const cos = Math.cos(CIVIC_ROT_Y);
+    const sin = Math.sin(CIVIC_ROT_Y);
+    for (const [bx, , bz] of AGORA_BRAZIER_WORLD_POSITIONS) {
       for (const w of walls) {
-        if (w.kind !== 'box') continue;
-        const dx = Math.max(w.minX - bx, 0, bx - w.maxX);
-        const dz = Math.max(w.minZ - bz, 0, bz - w.maxZ);
+        if (w.kind !== 'obb') continue;
+        const dxW = bx - w.cx;
+        const dzW = bz - w.cz;
+        const lx = dxW * cos - dzW * sin;
+        const lz = dxW * sin + dzW * cos;
+        const dx = Math.max(-w.halfX - lx, 0, lx - w.halfX);
+        const dz = Math.max(-w.halfZ - lz, 0, lz - w.halfZ);
         const dist = Math.hypot(dx, dz);
-        expect(dist, `brazier (${bx},${bz}) too close to ${w.id}`).toBeGreaterThanOrEqual(0.5);
+        expect(dist, `brazier (${bx.toFixed(1)},${bz.toFixed(1)}) too close to ${w.id}`).toBeGreaterThanOrEqual(0.5);
       }
     }
   });

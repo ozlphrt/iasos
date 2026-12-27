@@ -6,7 +6,7 @@ import {
   stepKinematicCapsule,
   type PlayerState,
 } from '../src/navigation/collisionEngine.ts';
-import { sampleTerrainHeight } from '../src/world/terrain.ts';
+import { sampleTerrainHeight, sampleWalkFloorHeight } from '../src/world/terrain.ts';
 import waypointsJson from '../data/site/waypoints.json';
 import type { WaypointRecord } from '../src/data/schemas.ts';
 
@@ -38,40 +38,40 @@ function walkTicks(
 }
 
 describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)', () => {
-  it('WALK-01: walks straight through the Agora north arrival axis without clipping or floor drops', () => {
+  it('WALK-01: walks straight through the rotated Agora north arrival axis without clipping or floor drops', () => {
     const start: PlayerState = {
-      x: 18,
-      y: sampleTerrainHeight(18, -92),
-      z: -92,
-      yawDeg: 180, // facing south (+Z)
+      x: 73.75,
+      y: sampleTerrainHeight(73.75, -68.36),
+      z: -68.36,
+      yawDeg: 208.9, // facing SSW along rotated 28.9° CW Civic Core axis
       pitchDeg: 0,
       grounded: true,
       blockedReason: null,
     };
-    const end = walkTicks(start, 60 * 36, { forward: 1, right: 0 });
-    expect(end.z).toBeGreaterThan(-40); // crossed North Propylon into 62x82 m courtyard
+    const end = walkTicks(start, 60 * 16, { forward: 1, right: 0 }); // ~136 m at 8.5 m/s (matches original 36 s @ 3.8 m/s)
+    expect(end.z).toBeGreaterThan(-25); // crossed North Propylon into rotated 62x82 m courtyard
     expect(end.y).toBeGreaterThan(4.0);
     expect(Number.isFinite(end.x) && Number.isFinite(end.y) && Number.isFinite(end.z)).toBe(true);
   });
 
-  it('WALK-02: enters and exits the Bouleuterion through exact E02 doorway a = 1.614 m', () => {
+  it('WALK-02: enters and exits the rotated Bouleuterion through exact E02 doorway a = 1.614 m', () => {
     const cols = buildSceneColliders('roman_150ce');
     const outside: PlayerState = {
-      x: -6.0,
-      y: sampleTerrainHeight(-6.0, 25.0),
-      z: 25.0,
-      yawDeg: 180, // south into doorway at z=28
+      x: -3.80,
+      y: sampleTerrainHeight(-3.80, 22.47),
+      z: 22.47,
+      yawDeg: 208.9, // SSW directly through rotated doorway 'a'
       pitchDeg: 0,
       grounded: true,
       blockedReason: null,
     };
     const inside = walkTicks(outside, 60 * 5, { forward: 1, right: 0 }, cols);
-    expect(inside.z, 'should pass cleanly past facade z=28').toBeGreaterThan(30.5);
+    expect(inside.z, 'should pass cleanly past rotated facade').toBeGreaterThan(28.0);
 
     // Turn around and exit cleanly
-    const turned: PlayerState = { ...inside, yawDeg: 0 };
+    const turned: PlayerState = { ...inside, yawDeg: 28.9 };
     const exited = walkTicks(turned, 60 * 5, { forward: 1, right: 0 }, cols);
-    expect(exited.z, 'should return cleanly outside z=28').toBeLessThan(26.0);
+    expect(exited.z, 'should return cleanly outside rotated facade').toBeLessThan(23.5);
   });
 
   it('WALK-04: normalizes diagonal speed and rejects walking through solid walls', () => {
@@ -92,19 +92,19 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
     const dDiag = Math.hypot(diag.x - base.x, diag.z - base.z);
     expect(dDiag).toBeCloseTo(dStraight, 3);
 
-    // Solid Bouleuterion wall segment away from doorway 'a' must block passage
+    // Solid rotated Bouleuterion wall segment away from doorway 'a' must block passage (OBB test)
     const cols = buildSceneColliders('roman_150ce');
     const atWall: PlayerState = {
-      x: 4.0,
-      y: sampleTerrainHeight(4.0, 26.0),
-      z: 26.0,
-      yawDeg: 180,
+      x: 4.47,
+      y: sampleTerrainHeight(4.47, 28.18),
+      z: 28.18,
+      yawDeg: 208.9,
       pitchDeg: 0,
       grounded: true,
       blockedReason: null,
     };
     const pushed = walkTicks(atWall, 60 * 3, { forward: 1, right: 0 }, cols);
-    expect(pushed.z).toBeLessThan(27.5);
+    expect(pushed.z).toBeLessThan(30.2);
     expect(pushed.blockedReason).toBe('bouleuterion');
   });
 
@@ -181,27 +181,27 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
     expect(sampleTerrainHeight(recovered.state.x, recovered.state.z)).toBeGreaterThan(0.5);
   });
 
-  it('WALK-M4-MOSAICS: walks inside and back out of House of the Mosaics 2.0 m entry doorway', () => {
+  it('WALK-M4-MOSAICS: walks inside and back out of rotated House of the Mosaics 2.0 m entry doorway', () => {
     const cols = buildSceneColliders('roman_150ce');
     const outside: PlayerState = {
-      x: 207,
-      y: sampleTerrainHeight(207, 503),
-      z: 503,
-      yawDeg: 180, // facing south into north entry at z = 506
+      x: 211.79,
+      y: sampleTerrainHeight(211.79, 503.84),
+      z: 503.84,
+      yawDeg: 200, // facing SSW directly through rotated Villa I doorway
       pitchDeg: 0,
       grounded: true,
       blockedReason: null,
     };
     const inside = walkTicks(outside, 60 * 5, { forward: 1, right: 0 }, cols);
-    expect(inside.z, 'should pass cleanly through doorway z=506').toBeGreaterThan(508.5);
+    expect(inside.z, 'should pass cleanly through rotated doorway').toBeGreaterThan(509.0);
 
-    const exited = walkTicks({ ...inside, yawDeg: 0 }, 60 * 5, { forward: 1, right: 0 }, cols);
-    expect(exited.z, 'should return cleanly outside z=506').toBeLessThan(504.5);
+    const exited = walkTicks({ ...inside, yawDeg: 20 }, 60 * 5, { forward: 1, right: 0 }, cols);
+    expect(exited.z, 'should return cleanly outside rotated doorway').toBeLessThan(504.5);
 
-    // Adjacent solid north wall must block clipping
-    const atWall: PlayerState = { ...outside, x: 201, y: sampleTerrainHeight(201, 503) };
+    // Adjacent solid rotated north wall must block clipping (OBB test)
+    const atWall: PlayerState = { x: 206.15, y: sampleTerrainHeight(206.15, 501.79), z: 501.79, yawDeg: 200, pitchDeg: 0, grounded: true, blockedReason: null };
     const pushed = walkTicks(atWall, 60 * 3, { forward: 1, right: 0 }, cols);
-    expect(pushed.z).toBeLessThan(505.8);
+    expect(pushed.z).toBeLessThan(506.0);
     expect(pushed.blockedReason).toBe('mosaics-house');
   });
 
@@ -247,8 +247,9 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
       grounded: true,
       blockedReason: null,
     };
-    const west = walkTicks({ ...quay, yawDeg: 270 }, 60 * 1, { forward: 1, right: 0 }, cols);
+    const west = walkTicks({ ...quay, yawDeg: 270 }, 30, { forward: 1, right: 0 }, cols);
     expect(west.blockedReason).toBeNull();
+    expect(sampleWalkFloorHeight(-71, 110)).toBe(1.35);
 
     const hitWarehouse = walkTicks(quay, 60 * 6, { forward: 1, right: 0 }, cols);
     expect(hitWarehouse.z, 'warehouse must stop walking south into walls').toBeLessThan(125.2);
