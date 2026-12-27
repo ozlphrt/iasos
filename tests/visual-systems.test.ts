@@ -15,6 +15,7 @@ import {
 } from '../src/world/vegetationTiles.ts';
 import { twoScaleNoise2D } from '../src/world/seededNoise.ts';
 import {
+  createMaterialKit,
   getBakedTextureCacheKey,
   getBakedTextureRebuildCount,
   getOrBakeStaticProceduralSet,
@@ -191,6 +192,150 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       }
       expect(bevelXY && bevelXZ && bevelYZ).toBe(true);
       geo.dispose();
+    }
+  });
+
+  it('builds physically differentiated PBR materials with correct color spaces and quality-tier sizing', () => {
+    const makeMockCanvas = () => {
+      let cw = 128;
+      let ch = 128;
+      const noop = () => {};
+      const grad = { addColorStop: noop };
+      const ctx = {
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        font: '',
+        textAlign: 'left',
+        textBaseline: 'alphabetic',
+        globalAlpha: 1,
+        fillRect: noop,
+        strokeRect: noop,
+        clearRect: noop,
+        beginPath: noop,
+        closePath: noop,
+        moveTo: noop,
+        lineTo: noop,
+        quadraticCurveTo: noop,
+        bezierCurveTo: noop,
+        arc: noop,
+        ellipse: noop,
+        fill: noop,
+        stroke: noop,
+        save: noop,
+        restore: noop,
+        translate: noop,
+        rotate: noop,
+        scale: noop,
+        fillText: noop,
+        createLinearGradient: () => grad,
+        createRadialGradient: () => grad,
+        createImageData: (w: number, h: number) => ({
+          width: w,
+          height: h,
+          data: new Uint8ClampedArray(w * h * 4),
+        }),
+        getImageData: (_x: number, _y: number, w: number, h: number) => ({
+          width: w,
+          height: h,
+          data: new Uint8ClampedArray(w * h * 4),
+        }),
+        putImageData: noop,
+      };
+      return {
+        get width() { return cw; },
+        set width(v: number) { cw = v; },
+        get height() { return ch; },
+        set height(v: number) { ch = v; },
+        getContext: () => ctx,
+      };
+    };
+
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const prevImgData = (globalThis as { ImageData?: unknown }).ImageData;
+    const prevLoad = THREE.TextureLoader.prototype.load;
+    (globalThis as { document?: unknown }).document = {
+      createElement: (tag: string) => (tag === 'canvas' ? makeMockCanvas() : {}),
+    };
+    (globalThis as { ImageData?: unknown }).ImageData = class MockImageData {
+      width: number;
+      height: number;
+      data: Uint8ClampedArray;
+      constructor(w: number, h: number) {
+        this.width = w;
+        this.height = h;
+        this.data = new Uint8ClampedArray(w * h * 4);
+      }
+    };
+    THREE.TextureLoader.prototype.load = () => new THREE.Texture();
+
+    try {
+      const kitLow = createMaterialKit({ patternScale: 1, variation: 1, seed: 1500 }, 'low');
+      const kitHigh = createMaterialKit({ patternScale: 1, variation: 1, seed: 1500 }, 'high');
+
+      // Physical metal vs dielectric separation
+      expect(kitHigh.bronzeHardware.metalness).toBeGreaterThanOrEqual(0.8);
+      expect(kitHigh.bronzeHardware.metalnessMap).toBeTruthy();
+      expect(kitHigh.bronzeHardware.normalMap).toBeTruthy();
+      expect(kitHigh.bronzeHardware.roughnessMap).toBeTruthy();
+      expect(kitHigh.bronzeGrille.metalnessMap).toBeTruthy();
+      for (const mat of [
+        kitHigh.limestoneWall,
+        kitHigh.agoraMarblePaving,
+        kitHigh.agoraMarbleColumn,
+        kitHigh.timberDark,
+        kitHigh.linenCanopy,
+        kitHigh.houseRoof,
+        kitHigh.fracturedRock,
+        kitHigh.masonryLimestone,
+      ]) {
+        expect(mat.metalness).toBe(0);
+      }
+
+      // Distinct coordinated maps on procedural assets (no more Plaster007 sharing!)
+      expect(kitHigh.fracturedRock.map).not.toBe(kitHigh.housePlaster.map);
+      expect(kitHigh.masonryLimestone.map).not.toBe(kitHigh.housePlaster.map);
+      expect(kitHigh.houseRoof.map).not.toBe(kitHigh.housePlaster.map);
+      expect(kitHigh.fracturedRock.map).not.toBe(kitHigh.masonryLimestone.map);
+
+      // Coordinated normal + roughness maps on hero materials
+      for (const mat of [
+        kitHigh.linenCanopy,
+        kitHigh.agoraMarbleColumn,
+        kitHigh.bronzeHardware,
+        kitHigh.romanGlass,
+        kitHigh.opusSectileVestibule,
+        kitHigh.mosaicFloor,
+      ]) {
+        expect(mat.normalMap).toBeTruthy();
+        expect(mat.roughnessMap).toBeTruthy();
+      }
+      expect(kitHigh.linenCanopy).toBeInstanceOf(THREE.MeshPhysicalMaterial);
+      expect(kitHigh.linenCanopy.sheen).toBeGreaterThan(0.3);
+
+      // Strict color-space handling
+      expect(kitHigh.agoraMarblePaving.map!.colorSpace).toBe(THREE.SRGBColorSpace);
+      expect(kitHigh.bronzeHardware.map!.colorSpace).toBe(THREE.SRGBColorSpace);
+      expect(kitHigh.linenCanopy.map!.colorSpace).toBe(THREE.SRGBColorSpace);
+      expect(kitHigh.houseRoof.map!.colorSpace).toBe(THREE.SRGBColorSpace);
+      expect(kitHigh.bronzeHardware.metalnessMap!.colorSpace).toBe(THREE.NoColorSpace);
+      expect(kitHigh.bronzeHardware.roughnessMap!.colorSpace).toBe(THREE.NoColorSpace);
+      expect(kitHigh.bronzeHardware.normalMap!.colorSpace).toBe(THREE.NoColorSpace);
+      expect(kitHigh.linenCanopy.roughnessMap!.colorSpace).toBe(THREE.NoColorSpace);
+      expect(kitHigh.agoraMarbleColumn.roughnessMap!.colorSpace).toBe(THREE.NoColorSpace);
+
+      // Quality-tier procedural texture sizing
+      const lowImg = kitLow.agoraMarblePaving.map!.image as { width: number };
+      const highImg = kitHigh.agoraMarblePaving.map!.image as { width: number };
+      expect(lowImg.width).toBeLessThanOrEqual(512);
+      expect(highImg.width).toBe(1024);
+
+      kitLow.dispose();
+      kitHigh.dispose();
+    } finally {
+      (globalThis as { document?: unknown }).document = prevDoc;
+      (globalThis as { ImageData?: unknown }).ImageData = prevImgData;
+      THREE.TextureLoader.prototype.load = prevLoad;
     }
   });
 });

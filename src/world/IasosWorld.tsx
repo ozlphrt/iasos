@@ -99,16 +99,19 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
 
   const kit = useMemo(
     () =>
-      createMaterialKit({
-        patternScale: textureParams.patternScale,
-        variation: textureParams.variation,
-        seed: textureParams.seed,
-      }),
-    [textureParams.patternScale, textureParams.variation, textureParams.seed]
+      createMaterialKit(
+        {
+          patternScale: textureParams.patternScale,
+          variation: textureParams.variation,
+          seed: textureParams.seed,
+        },
+        qualityPreset
+      ),
+    [textureParams.patternScale, textureParams.variation, textureParams.seed, qualityPreset]
   );
   useEffect(() => () => kit.dispose(), [kit]);
 
-  const triplanarMat = useTriplanarTerrainMaterial();
+  const triplanarMat = useTriplanarTerrainMaterial(qualityPreset);
   const houseKit1 = useMemo(() => createGenericRomanHouseKit(1), []);
   const houseKit2 = useMemo(() => createGenericRomanHouseKit(2), []);
   const terraceBaseGeo = useMemo(() => createBeveledBoxGeometry(1, 1, 1, 0.035, 1), []);

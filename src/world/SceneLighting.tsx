@@ -208,7 +208,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   useEffect(() => {
     const useComposer = qualityPreset !== 'low';
     gl.toneMapping = useComposer ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = isAfternoon ? 0.94 : 0.88;
+    gl.toneMappingExposure = isAfternoon ? 0.92 : 0.86;
   }, [gl, qualityPreset, isAfternoon]);
 
   const shadowMapSize = qualityPreset === 'low' ? 1024 : 2048;
@@ -401,49 +401,49 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
 
       {/* Scene-matched IBL: Poly Haven sky HDRI aligned to Aegean sun by day; warm sky-dome rig for late afternoon */}
       {isAfternoon ? (
-        <Environment resolution={128} frames={1} environmentIntensity={0.58}>
+        <Environment resolution={qualityPreset === 'high' ? 256 : 128} frames={1} environmentIntensity={0.76}>
           <Lightformer
             form="ring"
-            intensity={1.15}
-            color="#263f6a"
+            intensity={1.25}
+            color="#233b69"
             position={[0, 18, 0]}
             rotation={[Math.PI / 2, 0, 0]}
             scale={28}
           />
           <Lightformer
             form="ring"
-            intensity={1.35}
-            color="#b5856c"
+            intensity={1.45}
+            color="#b8886e"
             position={[0, 8, 0]}
             rotation={[Math.PI / 2, 0, 0]}
             scale={36}
           />
           <Lightformer
             form="ring"
-            intensity={1.45}
-            color="#e9b27e"
+            intensity={1.65}
+            color="#ebb17a"
             position={[0, 1.5, 0]}
             rotation={[Math.PI / 2, 0, 0]}
             scale={46}
           />
           <Lightformer
             form="circle"
-            intensity={4.2}
-            color="#ffcb88"
-            position={sunPos.map((v) => v * 0.1) as [number, number, number]}
-            scale={7}
+            intensity={5.4}
+            color="#ffd699"
+            position={[sunDir.x * 24, sunDir.y * 24, sunDir.z * 24]}
+            scale={7.5}
           />
           <Lightformer
             form="rect"
-            intensity={0.95}
-            color="#1f5870"
+            intensity={1.15}
+            color="#185068"
             position={[0, 0.2, -20]}
             scale={[48, 8, 1]}
           />
           <Lightformer
             form="rect"
-            intensity={0.65}
-            color="#8f7454"
+            intensity={0.75}
+            color="#8c7050"
             position={[0, -6, 0]}
             rotation={[-Math.PI / 2, 0, 0]}
             scale={[44, 44, 1]}
@@ -453,7 +453,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         <Environment
           files={`${import.meta.env.BASE_URL}textures/sky_kloofendal_1k.hdr`}
           environmentRotation={[0, 1.15, 0]}
-          environmentIntensity={0.62}
+          environmentIntensity={0.72}
         />
       )}
 
