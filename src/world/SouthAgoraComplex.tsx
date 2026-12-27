@@ -172,11 +172,11 @@ export function SouthAgoraComplex({
         <mesh position={[0, 2.72, 2.0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
           <boxGeometry args={[7.2, 2.92, 11.4]} />
         </mesh>
-        <mesh position={[-3.2, 2.72, -5.5]} castShadow material={mat(kit.limestoneWall, 'C')}>
-          <boxGeometry args={[0.8, 2.92, 3.6]} />
+        <mesh position={[-3.2, 2.72, -5.52]} castShadow material={mat(kit.limestoneWall, 'C')}>
+          <boxGeometry args={[0.8, 2.92, 3.56]} />
         </mesh>
-        <mesh position={[3.2, 2.72, -5.5]} castShadow material={mat(kit.limestoneWall, 'C')}>
-          <boxGeometry args={[0.8, 2.92, 3.6]} />
+        <mesh position={[3.2, 2.72, -5.52]} castShadow material={mat(kit.limestoneWall, 'C')}>
+          <boxGeometry args={[0.8, 2.92, 3.56]} />
         </mesh>
         <mesh position={[-1.25, 2.72, -6.9]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
           <cylinderGeometry args={[0.26, 0.30, 2.92, 14]} />

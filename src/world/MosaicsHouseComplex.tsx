@@ -5,9 +5,10 @@ import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
-import { createAmphoraGeometry, createBronzeBrazierGeometry, createShedRoofGeometry } from './architecturalGeometries.ts';
+import { createAmphoraGeometry, createBrazierCoalBedGeometry, createBronzeBrazierGeometry, createShedRoofGeometry } from './architecturalGeometries.ts';
+import { RomanBrazier } from './RomanBrazier.tsx';
 import { MOSAICS_BASE_Y } from './terrain.ts';
-import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
+import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 
 /**
  * Villa I / House of the Mosaics scaled to Baldıran 2026 (Höyük 18, E27, Fig. 4, pp. 132–135):
@@ -147,6 +148,7 @@ export function MosaicsHouseComplex({
   lightingPreset,
   onSelect,
 }: MosaicsHouseProps) {
+  const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const mat = (normal: THREE.Material, conf: Confidence) =>
     evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
 
@@ -168,6 +170,7 @@ export function MosaicsHouseComplex({
   const southRoofGeo = useMemo(() => createShedRoofGeometry(totalW + 0.8, 3.8, 1.35, 0.12), [totalW]);
   const sideRoofGeo = useMemo(() => createShedRoofGeometry(12.2, 3.2, 1.35, 0.12), []);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
+  const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
 
   useEffect(() => {
@@ -176,9 +179,10 @@ export function MosaicsHouseComplex({
       southRoofGeo.dispose();
       sideRoofGeo.dispose();
       brazierGeo.dispose();
+      coalBedGeo.dispose();
       amphoraGeo.dispose();
     };
-  }, [northRoofGeo, southRoofGeo, sideRoofGeo, brazierGeo, amphoraGeo]);
+  }, [northRoofGeo, southRoofGeo, sideRoofGeo, brazierGeo, coalBedGeo, amphoraGeo]);
 
   // 3-sided peristyle columns (W, S, E) + south colonnade of the open Room 1 pastas (N)
   const periCols = useMemo(() => {
@@ -257,15 +261,16 @@ export function MosaicsHouseComplex({
       {/* #14 Courtyard bronze fire brazier & #11 smart specularia glass clerestory pane */}
       {isRoman && (
         <group>
-          <group position={[0, 0.18, 3.0]}>
-            <mesh geometry={brazierGeo} castShadow material={kit.bronzeHardware} />
-            <mesh position={[0, 1.04, 0]} material={kit.brazierEmber}>
-              <sphereGeometry args={[0.20, 12, 10]} />
-            </mesh>
-            {lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && (
-              <pointLight position={[0, 1.38, 0]} color="#ff8e36" intensity={2.4} distance={8} decay={2} />
-            )}
-          </group>
+          <RomanBrazier
+            position={[0, 0.18, 3.0]}
+            kit={kit}
+            brazierGeo={brazierGeo}
+            coalBedGeo={coalBedGeo}
+            withLight={lightingPreset === 'late_afternoon' && qualityPreset !== 'low'}
+            lightIntensity={2.4}
+            lightDistance={8}
+            reducedMotion={reducedMotion}
+          />
           <mesh position={[0, 3.3, 3.04]} material={qualityPreset === 'high' ? kit.romanGlassTransmissive : kit.romanGlass}>
             <planeGeometry args={[4.4, 0.68]} />
           </mesh>
@@ -335,15 +340,15 @@ export function MosaicsHouseComplex({
         </mesh>
       ))}
 
-      {/* South room walls facing into pastas, leaving doors open (wider triclinium entry in Room 2) */}
-      <mesh position={[r5MinX + v.room5W / 2, 0.86, m.northZLocal + v.room5D]} castShadow material={mat(kit.limestoneWall, 'B')}>
-        <boxGeometry args={[v.room5W - 1.4, 1.4, 0.36]} />
+      {/* South room walls facing into pastas, leaving doors open (wider triclinium entry in Room 2; -2 cm top offset avoids Evidence Mode divider z-fighting) */}
+      <mesh position={[r5MinX + v.room5W / 2, 0.85, m.northZLocal + v.room5D]} castShadow material={mat(kit.limestoneWall, 'B')}>
+        <boxGeometry args={[v.room5W - 1.4, 1.38, 0.36]} />
       </mesh>
-      <mesh position={[r5MaxX + v.room4W / 2, 0.86, m.northZLocal + v.room4D]} castShadow material={mat(kit.limestoneWall, 'B')}>
-        <boxGeometry args={[v.room4W - 1.3, 1.4, 0.36]} />
+      <mesh position={[r5MaxX + v.room4W / 2, 0.85, m.northZLocal + v.room4D]} castShadow material={mat(kit.limestoneWall, 'B')}>
+        <boxGeometry args={[v.room4W - 1.3, 1.38, 0.36]} />
       </mesh>
-      <mesh position={[r3MaxX + v.room2W / 2, 0.86, m.northZLocal + v.room2D]} castShadow material={mat(kit.limestoneWall, 'B')}>
-        <boxGeometry args={[v.room2W - 2.2, 1.4, 0.36]} />
+      <mesh position={[r3MaxX + v.room2W / 2, 0.85, m.northZLocal + v.room2D]} castShadow material={mat(kit.limestoneWall, 'B')}>
+        <boxGeometry args={[v.room2W - 2.2, 1.38, 0.36]} />
       </mesh>
 
       {/* Peristyle & pastas columns with Attic plinths and capitals */}

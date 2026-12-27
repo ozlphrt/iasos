@@ -154,7 +154,7 @@ export interface IasosState {
 }
 
 export const useIasosStore = create<IasosState>((set, get) => ({
-  started: false,
+  started: true,
   cameraMode: 'walk',
   historicalLayer: 'roman_150ce',
   evidenceOverlay: 'off',

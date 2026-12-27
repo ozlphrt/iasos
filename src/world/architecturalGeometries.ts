@@ -649,6 +649,57 @@ export function createBronzeBrazierGeometry(): THREE.LatheGeometry {
   return geo;
 }
 
+/**
+ * Low-profile irregular lumpy charred-coal heap (r ≈ 0.34 m, height ≈ 0.14 m, flat bottom at y = 0)
+ * that sits nestled cleanly inside createBronzeBrazierGeometry() (inner floor y = 0.86, rim y = 1.02).
+ */
+export function createBrazierCoalBedGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+
+  // Flattened displaced hemisphere base mound
+  const base = new THREE.SphereGeometry(0.33, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  base.scale(1.0, 0.34, 1.0);
+  const bPos = base.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < bPos.count; i++) {
+    const vx = bPos.getX(i);
+    const vy = bPos.getY(i);
+    const vz = bPos.getZ(i);
+    const n = twoScaleNoise2D(vx * 7.5 + 3.1, vz * 7.5 - 2.4, 311, 0.85, 2.5, 0.38);
+    const topBoost = vy > 0.01 ? 0.78 + n * 0.44 : 1.0;
+    bPos.setXYZ(i, vx * (0.94 + n * 0.12), Math.max(0, vy * topBoost), vz * (0.94 + n * 0.12));
+  }
+  base.computeVertexNormals();
+  parts.push(base.toNonIndexed());
+  base.dispose();
+
+  // 7 small angular displaced charcoal chunks resting on top of the mound
+  const lumpSpecs: Array<[number, number, number, number, number, number, number]> = [
+    [0.0, 0.095, 0.02, 0.09, 0.048, 0.075, 0.3],
+    [-0.12, 0.082, 0.08, 0.075, 0.042, 0.06, 1.1],
+    [0.13, 0.078, 0.07, 0.072, 0.04, 0.058, 2.2],
+    [-0.08, 0.085, -0.11, 0.068, 0.044, 0.055, 0.8],
+    [0.10, 0.082, -0.10, 0.074, 0.038, 0.062, 1.9],
+    [-0.20, 0.060, -0.02, 0.062, 0.034, 0.052, 2.7],
+    [0.21, 0.058, -0.01, 0.060, 0.032, 0.048, 0.5],
+  ];
+  for (let li = 0; li < lumpSpecs.length; li++) {
+    const [lx, ly, lz, sx, sy, sz, rot] = lumpSpecs[li];
+    const lump = new THREE.DodecahedronGeometry(1, 0);
+    lump.scale(sx, sy, sz);
+    lump.rotateY(rot);
+    lump.rotateX(0.25 * (li % 3 - 1));
+    lump.translate(lx, ly, lz);
+    lump.computeVertexNormals();
+    parts.push(lump.toNonIndexed());
+    lump.dispose();
+  }
+
+  const merged = mergeGeometries(parts, false)!;
+  parts.forEach((p) => p.dispose());
+  merged.computeVertexNormals();
+  return merged;
+}
+
 /** Graceful sculpted Roman draped toga honorific statue + circular plinth (~1.85 m tall). */
 export function createClassicalStatueGeometry(): THREE.LatheGeometry {
   const pts = [

@@ -150,8 +150,29 @@ const SKY_FRAG = /* glsl */ `
  *   - #28 Fast 2-octave volumetric 3D clouds (8 steps Balanced / 12 High / 2D cirrus Low)
  *   - #27 Visible sun disc emitter driving screen-space <GodRays>
  */
+const OCCLUDER_GROUP_NAMES = [
+  'feature-agora',
+  'feature-bouleuterion',
+  'feature-mosaics-house',
+  'feature-south-agora',
+  'feature-theatre',
+  'feature-fortifications',
+  'terrain-peninsula-glo30',
+];
+
+function isMaterialOpaque(mat: THREE.Material | THREE.Material[] | undefined): boolean {
+  if (!mat) return false;
+  if (Array.isArray(mat)) {
+    return mat.some((m) => isMaterialOpaque(m));
+  }
+  if ('transparent' in mat && mat.transparent && 'opacity' in mat && typeof mat.opacity === 'number') {
+    return mat.opacity >= 0.85;
+  }
+  return true;
+}
+
 export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }: SceneLightingProps) {
-  const { gl } = useThree();
+  const { gl, scene } = useThree();
   const isAfternoon = lightingPreset === 'late_afternoon';
   const sunPos: [number, number, number] = isAfternoon ? [-190, 62, 120] : [140, 145, -90];
   const sunDir = useMemo(() => new THREE.Vector3(...sunPos).normalize(), [isAfternoon]);
@@ -177,6 +198,11 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   );
   const scratchFwd = useMemo(() => new THREE.Vector3(), []);
   const scratchSunWorld = useMemo(() => new THREE.Vector3(), []);
+  const raycasterRef = useRef<THREE.Raycaster | null>(null);
+  const occTargetRef = useRef(1);
+  const occSmoothRef = useRef(1);
+  const frameCountRef = useRef(0);
+  const lastCamPosRef = useRef(new THREE.Vector3(Infinity, Infinity, Infinity));
 
   useEffect(() => {
     onSunMeshReady?.(sunMeshRef.current);
@@ -219,6 +245,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     }
 
     // Fade the additive HDR sun emitter smoothly as the sun approaches/exits the viewport
+    // AND geometrically occlude it whenever an opaque roof, wall, or hillside sits along sunDir
     const sunMat = sunMatRef.current;
     if (sunMat) {
       camera.getWorldDirection(scratchFwd);
@@ -231,8 +258,46 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         scratchSunWorld.y,
         scratchSunWorld.z
       );
-      sunMat.opacity = fade;
+
+      frameCountRef.current += 1;
+      const movedDistSq = camera.position.distanceToSquared(lastCamPosRef.current);
+      if (fade > 0.01 && (frameCountRef.current % 3 === 0 || movedDistSq > 0.04)) {
+        lastCamPosRef.current.copy(camera.position);
+        if (!raycasterRef.current) {
+          raycasterRef.current = new THREE.Raycaster();
+          raycasterRef.current.near = 0.45;
+          raycasterRef.current.far = 350;
+        }
+        const occluders: THREE.Object3D[] = [];
+        for (const name of OCCLUDER_GROUP_NAMES) {
+          const obj = scene.getObjectByName(name);
+          if (obj && obj.visible) occluders.push(obj);
+        }
+        if (occluders.length > 0) {
+          raycasterRef.current.set(camera.position, sunDir);
+          const hits = raycasterRef.current.intersectObjects(occluders, true);
+          let blocked = false;
+          for (let i = 0; i < hits.length; i++) {
+            const hObj = hits[i].object;
+            if (!hObj.visible) continue;
+            if (hObj instanceof THREE.Mesh && isMaterialOpaque(hObj.material)) {
+              blocked = true;
+              break;
+            }
+          }
+          occTargetRef.current = blocked ? 0 : 1;
+        } else {
+          occTargetRef.current = 1;
+        }
+      }
+
+      occSmoothRef.current += (occTargetRef.current - occSmoothRef.current) * Math.min(1, delta * 14);
+      const effectiveFade = fade * occSmoothRef.current;
+      sunMat.opacity = effectiveFade;
       sunMat.color.copy(sunCoreColor);
+      if (sunMeshRef.current) {
+        sunMeshRef.current.visible = effectiveFade > 0.015;
+      }
     }
   });
 

@@ -7,6 +7,7 @@ import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import {
   createAmphoraGeometry,
   createBillowingSailGeometry,
+  createBrazierCoalBedGeometry,
   createBronzeBrazierGeometry,
   createPedimentTriangleGeometry,
   createPitchedGableRoofGeometry,
@@ -14,9 +15,10 @@ import {
   createTerrainConformingWallGeometry,
   createTrapezoidalMoleGeometry,
 } from './architecturalGeometries.ts';
+import { RomanBrazier } from './RomanBrazier.tsx';
 import { PENINSULA_WALL_SEGMENTS } from './cityBlockouts.ts';
 import { sampleTerrainHeight } from './terrain.ts';
-import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
+import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 
 /**
  * Western Harbour published mole dimensions from Baldıran & Görgülü 2023 (Höyük 12,
@@ -112,6 +114,7 @@ export function FortificationsAndHarbours({
   lightingPreset,
   onSelectFeature,
 }: Props) {
+  const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const mat = (normal: THREE.Material, conf: Confidence) =>
     evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
   const showD = !isStrict && isRoman;
@@ -145,6 +148,7 @@ export function FortificationsAndHarbours({
   const sailGeo = useMemo(() => createBillowingSailGeometry(5.4, 3.5), []);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
+  const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
   const mausRoofGeo = useMemo(() => createPitchedGableRoofGeometry(10.6, 7.6, 2.2, 0.4), []);
   const mausPedGeo = useMemo(() => createPedimentTriangleGeometry(10.2, 2.1, 0.5), []);
   const eastMoleGeo = useMemo(
@@ -177,6 +181,7 @@ export function FortificationsAndHarbours({
       sailGeo.dispose();
       amphoraGeo.dispose();
       brazierGeo.dispose();
+      coalBedGeo.dispose();
       mausRoofGeo.dispose();
       mausPedGeo.dispose();
       eastMoleGeo.dispose();
@@ -190,6 +195,7 @@ export function FortificationsAndHarbours({
     sailGeo,
     amphoraGeo,
     brazierGeo,
+    coalBedGeo,
     mausRoofGeo,
     mausPedGeo,
     eastMoleGeo,
@@ -331,17 +337,19 @@ export function FortificationsAndHarbours({
               <cylinderGeometry args={[0.26, 0.32, 0.72, 10]} />
             </mesh>
           ))}
-        {/* #14 Emissive Roman harbour navigation beacon brazier on eastern mole tip (NO Byzantine tower!) */}
+        {/* Oxidized Roman harbour navigation beacon brazier on eastern mole tip (NO Byzantine tower!) */}
         {isRoman && (
-          <group position={[31.0, 1.4, HARBOUR_MOLE_METRICS.moleZ]}>
-            <mesh geometry={brazierGeo} scale={[1.25, 1.25, 1.25]} castShadow material={kit.bronzeHardware} />
-            <mesh position={[0, 1.32, 0]} material={kit.brazierEmber}>
-              <sphereGeometry args={[0.28, 12, 10]} />
-            </mesh>
-            {lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && (
-              <pointLight position={[0, 1.6, 0]} color="#ff8e36" intensity={2.8} distance={9} decay={2} />
-            )}
-          </group>
+          <RomanBrazier
+            position={[31.0, 1.4, HARBOUR_MOLE_METRICS.moleZ]}
+            scale={1.25}
+            kit={kit}
+            brazierGeo={brazierGeo}
+            coalBedGeo={coalBedGeo}
+            withLight={lightingPreset === 'late_afternoon' && qualityPreset !== 'low'}
+            lightIntensity={2.8}
+            lightDistance={9}
+            reducedMotion={reducedMotion}
+          />
         )}
 
         {/* #30 World Dressing: timber cargo crates, coiled mooring ropes & amphora clusters on W. Harbour quay */}

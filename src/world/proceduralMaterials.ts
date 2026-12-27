@@ -60,6 +60,7 @@ export interface MaterialKit {
   limestoneWall: THREE.MeshStandardMaterial;
   limestoneDark: THREE.MeshStandardMaterial;
   limestoneTrim: THREE.MeshStandardMaterial;
+  dressedPaleStone: THREE.MeshStandardMaterial;
   agoraMarblePaving: THREE.MeshStandardMaterial;
   agoraMarbleColumn: THREE.MeshStandardMaterial;
   agoraMarbleShaftGray: THREE.MeshStandardMaterial;
@@ -232,7 +233,13 @@ function heightToNormalCanvas(heightCanvas: HTMLCanvasElement, strength = 2.4): 
 
 interface ArchitecturalEnhanceOpts {
   key: string;
-  worldBox?: { tileMeters: number; normalMap?: THREE.Texture; normalStrength?: number; patinaStrength?: number };
+  worldBox?: {
+    tileMeters: number;
+    normalMap?: THREE.Texture;
+    normalStrength?: number;
+    patinaStrength?: number;
+    minRoughness?: number;
+  };
   triplanarRock?: boolean;
   sss?: { color: [number, number, number]; strength: number };
   fresnelRim?: { color: [number, number, number]; strength: number; power?: number };
@@ -257,6 +264,7 @@ function enhanceArchitecturalMaterial(
 ): THREE.MeshStandardMaterial {
   const tileM = opts.worldBox?.tileMeters ?? 3.2;
   const patinaS = opts.worldBox?.patinaStrength ?? 0.22;
+  const minR = opts.worldBox?.minRoughness ?? 0.78;
   const normalMap = opts.worldBox?.normalMap ?? null;
   const normalStrength = opts.worldBox?.normalStrength ?? 1.1;
   const useWBox = Boolean(opts.worldBox);
@@ -361,12 +369,12 @@ function enhanceArchitecturalMaterial(
            #ifdef USE_ROUGHNESSMAP
              vec2 wbRuv = wbCalcUv(vBoxWPos, normalize(vBoxWNorm));
              vec4 texelRoughness = texture2D(roughnessMap, wbRuv);
-             roughnessFactor *= texelRoughness.g;
+             roughnessFactor *= mix(${minR.toFixed(3)}, 1.0, texelRoughness.g);
            #endif
            {
              vec2 wbRNCoord = vBoxWPos.xz + vec2(vBoxWPos.y * 0.45, -vBoxWPos.y * 0.35);
              float wbRNoise = snTwoScale(wbRNCoord, uNoiseSeed + 59.0, 0.06 * uPatternScale, 0.36 * uPatternScale, 0.40);
-             roughnessFactor = clamp(roughnessFactor + (wbRNoise - 0.5) * 0.14 * uPatternVariation, 0.05, 1.0);
+             roughnessFactor = clamp(roughnessFactor + (wbRNoise - 0.5) * 0.08 * uPatternVariation, ${minR.toFixed(3)}, 1.0);
            }`
         );
 
@@ -454,7 +462,7 @@ function enhanceArchitecturalMaterial(
   return mat;
 }
 
-/** 1024×1024 sunlit Carian Greek/Roman isodomic ashlar limestone with Sobel-baked normal map & crevice AO. */
+/** 1024×1024 hand-chiseled irregular Carian ashlar limestone (varied course heights, warped joints, chipped bevels & crevice AO). */
 export function createAshlarKit(seed: number, baseHex: string, jointHex: string, courses = 6, size = 1024) {
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
@@ -466,79 +474,104 @@ export function createAshlarKit(seed: number, baseHex: string, jointHex: string,
 
   const baseCol = new THREE.Color(baseHex);
   const jointCol = new THREE.Color(jointHex);
-  const rh = size / courses;
   const scale = size / 512;
+
+  // Non-uniform course heights summing to 1.0 so horizontal beds never look machine-stamped
+  const rawWeights =
+    courses === 4
+      ? [0.28, 0.21, 0.27, 0.24]
+      : [0.19, 0.13, 0.21, 0.14, 0.18, 0.15];
+  const courseYBounds: number[] = [0];
+  let accY = 0;
+  for (let r = 0; r < courses; r++) {
+    accY += rawWeights[r % rawWeights.length];
+    courseYBounds.push(r === courses - 1 ? size : Math.round((accY / rawWeights.slice(0, courses).reduce((a, b) => a + b, 0)) * size));
+  }
 
   const courseSplits: number[][] = [];
   const courseTints: number[][] = [];
+  const courseHueShift: number[][] = [];
   for (let r = 0; r < courses; r++) {
     const splits: number[] = [0];
     const tints: number[] = [];
-    let x = 0;
-    const isHeaderCourse = r % 3 === 1;
-    while (x < size - 48 * scale) {
-      x += (isHeaderCourse ? 72 + rand() * 58 : 108 + rand() * 94) * scale;
+    const hueS: number[] = [];
+    let x = Math.round(rand() * 44 * scale);
+    if (x > 24 * scale) splits.push(x);
+    tints.push((rand() - 0.5) * 0.20);
+    hueS.push((rand() - 0.5) * 0.08);
+    const isNarrowCourse = r % 3 === 1;
+    while (x < size - 52 * scale) {
+      x += (isNarrowCourse ? 68 + rand() * 76 : 96 + rand() * 116) * scale;
       if (x < size - 36 * scale) splits.push(Math.round(x));
-      tints.push((rand() - 0.5) * 0.14);
+      tints.push((rand() - 0.5) * 0.20);
+      hueS.push((rand() - 0.5) * 0.08);
     }
     splits.push(size);
-    tints.push((rand() - 0.5) * 0.14);
     courseSplits.push(splits);
     courseTints.push(tints);
+    courseHueShift.push(hueS);
   }
 
   for (let y = 0; y < size; y++) {
-    const rIdx = Math.min(courses - 1, Math.floor(y / rh));
-    const ly = y - rIdx * rh;
-    const splits = courseSplits[rIdx];
-    const tints = courseTints[rIdx];
     const v = y / size;
-
     for (let x = 0; x < size; x++) {
-      let bIdx = 0;
-      while (bIdx < splits.length - 2 && x >= splits[bIdx + 1]) bIdx++;
-      const bx0 = splits[bIdx];
-      const bx1 = splits[bIdx + 1];
-      const lx = Math.min(x - bx0, bx1 - x);
-      const vDist = Math.min(ly, rh - ly);
-      const edgeDist = Math.min(lx, vDist);
-
       const u = x / size;
+      // Domain-warp both X and Y so hand-cut joints have subtle organic chisel undulation
+      const wx = ((x + (fbmTile(u, v, 8, seed + 17, 3) - 0.5) * 11.0 * scale) % size + size) % size;
+      const wy = ((y + (fbmTile(u, v, 8, seed + 43, 3) - 0.5) * 8.0 * scale) % size + size) % size;
+
+      let rIdx = 0;
+      while (rIdx < courses - 1 && wy >= courseYBounds[rIdx + 1]) rIdx++;
+      const by0 = courseYBounds[rIdx];
+      const by1 = courseYBounds[rIdx + 1];
+      const ly = Math.min(wy - by0, by1 - wy);
+
+      const splits = courseSplits[rIdx];
+      const tints = courseTints[rIdx];
+      const hueS = courseHueShift[rIdx];
+      let bIdx = 0;
+      while (bIdx < splits.length - 2 && wx >= splits[bIdx + 1]) bIdx++;
+      const lx = Math.min(wx - splits[bIdx], splits[bIdx + 1] - wx);
+      const edgeDist = Math.min(lx, ly);
+
       const fine = fbmTile(u, v, 16, seed + 5, 4);
       const streak = fbmTile(u * 2, v * 0.5, 6, seed + 29, 3);
       const pit = tileNoise(u * 64, v * 64, 64, seed + 71);
-      const isJoint = edgeDist < 1.8 * scale;
-      const bevel = Math.min(1, Math.max(0, (edgeDist - 1.8 * scale) / (4.5 * scale)));
+      const jointW = (2.4 + (fine - 0.5) * 1.8) * scale;
+      const isJoint = edgeDist < jointW;
+      const bevel = Math.min(1, Math.max(0, (edgeDist - jointW) / (7.5 * scale)));
 
       const idx = (y * size + x) * 4;
       if (isJoint) {
-        const m = 0.80 + fine * 0.18;
+        const m = 0.78 + fine * 0.24;
         imgA.data[idx] = Math.min(255, Math.round(jointCol.r * 255 * m));
         imgA.data[idx + 1] = Math.min(255, Math.round(jointCol.g * 255 * m));
         imgA.data[idx + 2] = Math.min(255, Math.round(jointCol.b * 255 * m));
         imgA.data[idx + 3] = 255;
-        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = 244;
+        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = 248;
         imgR.data[idx + 3] = 255;
-        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = 24;
+        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = 22;
         imgH.data[idx + 3] = 255;
       } else {
         const tint = tints[bIdx] ?? 0;
-        const rain = streak > 0.64 ? (streak - 0.64) * 0.28 : 0;
-        const pitDark = pit < 0.08 ? 0.86 : 1.0;
-        // Baked crevice AO right along stone mortar joints
-        const ao = 0.84 + 0.16 * bevel;
-        const lum = (0.91 + (fine - 0.5) * 0.20 + tint - rain) * ao * pitDark;
+        const hs = hueS[bIdx] ?? 0;
+        const rain = streak > 0.62 ? (streak - 0.62) * 0.30 : 0;
+        const pitDark = pit < 0.09 ? 0.85 : 1.0;
+        // Chipped soft stone edges & crevice AO near joints
+        const ao = 0.80 + 0.20 * bevel;
+        const lum = (0.90 + (fine - 0.5) * 0.24 + tint - rain) * ao * pitDark;
 
-        imgA.data[idx] = Math.min(255, Math.max(0, Math.round(baseCol.r * 255 * lum)));
-        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(baseCol.g * 255 * lum * 0.992)));
-        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(baseCol.b * 255 * lum * 0.975)));
+        imgA.data[idx] = Math.min(255, Math.max(0, Math.round(baseCol.r * 255 * lum * (1 + hs))));
+        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(baseCol.g * 255 * lum * (1 + hs * 0.2))));
+        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(baseCol.b * 255 * lum * (1 - hs * 0.6))));
         imgA.data[idx + 3] = 255;
 
-        const rv = Math.min(246, Math.max(155, Math.round(202 + (0.5 - fine) * 48 + (1 - bevel) * 28)));
+        // Matte weathered limestone roughness (0.84–0.97)
+        const rv = Math.min(248, Math.max(212, Math.round(226 + (0.5 - fine) * 32 + (1 - bevel) * 20)));
         imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = rv;
         imgR.data[idx + 3] = 255;
 
-        const hv = Math.min(255, Math.max(40, Math.round((130 + bevel * 90 + (fine - 0.5) * 32) * (pit < 0.08 ? 0.72 : 1.0))));
+        const hv = Math.min(255, Math.max(36, Math.round((120 + bevel * 98 + (fine - 0.5) * 38) * (pit < 0.09 ? 0.68 : 1.0))));
         imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = hv;
         imgH.data[idx + 3] = 255;
       }
@@ -551,7 +584,7 @@ export function createAshlarKit(seed: number, baseHex: string, jointHex: string,
   return {
     map: finalizeTexture(cAlb, true, 1, 1),
     roughnessMap: finalizeTexture(cRough, false, 1, 1),
-    normalMap: finalizeTexture(heightToNormalCanvas(cH, 2.8), false, 1, 1),
+    normalMap: finalizeTexture(heightToNormalCanvas(cH, 3.0), false, 1, 1),
   };
 }
 
@@ -779,35 +812,87 @@ export function createMarblePavingKit(seed: number, size = 1024) {
   };
 }
 
+/** 512×512 aged red-and-white Carian marble slabs (muted oxide-red, dusty cream, fine pitting & hand-cut joints). */
 function createPolychromeMarbleKit(seed: number) {
-  const size = 256;
+  const size = 512;
+  const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
+  const [cH, ctxH] = makeCanvas(size);
   const imgA = ctxA.createImageData(size, size);
   const imgR = ctxR.createImageData(size, size);
+  const imgH = ctxH.createImageData(size, size);
+
+  const tiles = 4;
+  const step = size / tiles;
+  const cellTint = Array.from({ length: tiles * tiles }, () => 0.88 + rand() * 0.22);
+  const cellOff = Array.from({ length: tiles * tiles }, () => rand() * 8);
 
   for (let y = 0; y < size; y++) {
+    const r = Math.min(tiles - 1, Math.floor(y / step));
+    const ly = y - r * step;
+    const v = y / size;
     for (let x = 0; x < size; x++) {
+      const c = Math.min(tiles - 1, Math.floor(x / step));
+      const lx = x - c * step;
       const u = x / size;
-      const v = y / size;
-      const n = fbmTile(u, v, 5, seed, 4);
-      const band = Math.sin((u * 6 + v * 4) * Math.PI + n * 6.5);
-      const streak = Math.pow(Math.max(0, band), 4);
+      const edge = Math.min(lx, step - lx, ly, step - ly);
+      const cellIdx = r * tiles + c;
+      const grain = fbmTile(u, v, 8, seed + cellIdx * 11, 4);
+      const micro = fbmTile(u, v, 24, seed + 53, 3);
+      const pit = tileNoise(u * 48, v * 48, 48, seed + 97);
       const idx = (y * size + x) * 4;
-      imgA.data[idx] = Math.round(172 + n * 24 + streak * 55);
-      imgA.data[idx + 1] = Math.round(112 + n * 20 + streak * 95);
-      imgA.data[idx + 2] = Math.round(98 + n * 18 + streak * 95);
-      imgA.data[idx + 3] = 255;
-      const rv = Math.round(96 + (1 - streak) * 58);
-      imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = rv;
-      imgR.data[idx + 3] = 255;
+
+      if (edge < 2.2) {
+        // Recessed dusty mortar seam
+        const m = 0.78 + grain * 0.2;
+        imgA.data[idx] = Math.round(112 * m);
+        imgA.data[idx + 1] = Math.round(100 * m);
+        imgA.data[idx + 2] = Math.round(88 * m);
+        imgA.data[idx + 3] = 255;
+        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = 244;
+        imgR.data[idx + 3] = 255;
+        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = 28;
+        imgH.data[idx + 3] = 255;
+      } else {
+        const wave = Math.sin((u * 5 + v * 3.5 + cellOff[cellIdx]) * Math.PI + grain * 5.6);
+        const vein = Math.pow(Math.max(0, 1 - Math.abs(wave) * 3.4), 2.1);
+        const bevel = Math.min(1, (edge - 2.2) / 5.0);
+        const ao = 0.86 + 0.14 * bevel;
+        const pitDark = pit < 0.08 ? 0.86 : 1.0;
+        const wear = (0.9 + (micro - 0.5) * 0.18) * cellTint[cellIdx] * ao * pitDark;
+
+        // Muted weathered rose-oxide (142, 86, 76) blending into dusty cream veins (214, 204, 188)
+        const baseR = 142 + (grain - 0.5) * 26;
+        const baseG = 86 + (grain - 0.5) * 18;
+        const baseB = 76 + (grain - 0.5) * 16;
+        const rr = baseR * (1 - vein * 0.72) + 214 * (vein * 0.72);
+        const gg = baseG * (1 - vein * 0.72) + 204 * (vein * 0.72);
+        const bb = baseB * (1 - vein * 0.72) + 188 * (vein * 0.72);
+
+        imgA.data[idx] = Math.min(255, Math.max(0, Math.round(rr * wear)));
+        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gg * wear)));
+        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bb * wear)));
+        imgA.data[idx + 3] = 255;
+
+        // Aged matte-satin stone roughness (0.70–0.92), rougher along seams & pits
+        const rv = Math.round(182 + (0.5 - micro) * 38 + (1 - bevel) * 44 + (pit < 0.08 ? 28 : 0));
+        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = Math.min(248, Math.max(155, rv));
+        imgR.data[idx + 3] = 255;
+
+        const hv = Math.round((130 + bevel * 88 + (micro - 0.5) * 28) * (pit < 0.08 ? 0.7 : 1.0));
+        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = Math.min(255, Math.max(32, hv));
+        imgH.data[idx + 3] = 255;
+      }
     }
   }
   ctxA.putImageData(imgA, 0, 0);
   ctxR.putImageData(imgR, 0, 0);
+  ctxH.putImageData(imgH, 0, 0);
   return {
-    map: finalizeTexture(cAlb, true, 2, 1),
-    roughnessMap: finalizeTexture(cRough, false, 2, 1),
+    map: finalizeTexture(cAlb, true, 1, 1),
+    roughnessMap: finalizeTexture(cRough, false, 1, 1),
+    normalMap: finalizeTexture(heightToNormalCanvas(cH, 2.4), false, 1, 1),
   };
 }
 
@@ -1225,24 +1310,161 @@ function createWearRoughnessTexture(seed: number, minV = 155, maxV = 242): THREE
   return finalizeTexture(c, false, 2, 2);
 }
 
-function createTimberKit(seed: number, rBase = 92, gBase = 64, bBase = 42, repeatX = 2, repeatY = 1) {
-  const size = 256;
+/** 1024×1024 natural weathered ancient Anatolian cedar ceiling planks (14 irregular widths, straight subtle grain, muted dusty seams). */
+function createTimberPlankKit(seed: number, rBase = 118, gBase = 98, bBase = 78, size = 1024) {
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
-  const [cHeight, ctxH] = makeCanvas(size);
-  for (let y = 0; y < size; y += 2) {
-    const v = (Math.sin(y * 0.24) + (rand() - 0.5)) * 12;
-    const isPlankGap = y % 32 === 0;
-    const mul = isPlankGap ? 0.62 : 1.0;
-    ctxA.fillStyle = `rgb(${Math.round((rBase + v) * mul)},${Math.round((gBase + v * 0.7) * mul)},${Math.round((bBase + v * 0.5) * mul)})`;
-    ctxA.fillRect(0, y, size, 2);
-    const hv = isPlankGap ? 40 : Math.round(135 + v * 2.5);
-    ctxH.fillStyle = `rgb(${hv},${hv},${hv})`;
-    ctxH.fillRect(0, y, size, 2);
+  const [cH, ctxH] = makeCanvas(size);
+  const [cR, ctxR] = makeCanvas(size);
+  const imgA = ctxA.createImageData(size, size);
+  const imgH = ctxH.createImageData(size, size);
+  const imgR = ctxR.createImageData(size, size);
+
+  const planks = 14;
+  const rawWeights = Array.from({ length: planks }, () => 0.68 + rand() * 0.64);
+  const weightSum = rawWeights.reduce((a, b) => a + b, 0);
+  const bounds: number[] = [0];
+  let acc = 0;
+  for (let p = 0; p < planks; p++) {
+    acc += rawWeights[p];
+    bounds.push(p === planks - 1 ? size : Math.round((acc / weightSum) * size));
   }
+
+  const hasButt = Array.from({ length: planks }, () => rand() > 0.48);
+  const buttX = Array.from({ length: planks }, () => Math.round((0.18 + rand() * 0.64) * size));
+  const toneA = Array.from({ length: planks }, () => 0.90 + rand() * 0.20);
+  const toneB = Array.from({ length: planks }, () => 0.90 + rand() * 0.20);
+  const seedOff = Array.from({ length: planks }, (_, p) => seed + p * 23);
+  const scale = size / 512;
+
+  for (let y = 0; y < size; y++) {
+    let pIdx = 0;
+    while (pIdx < planks - 1 && y >= bounds[pIdx + 1]) pIdx++;
+    const y0 = bounds[pIdx];
+    const y1 = bounds[pIdx + 1];
+    const seamY = Math.min(y - y0, y1 - y);
+    const v = y / size;
+    const pSeed = seedOff[pIdx];
+
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const bx = buttX[pIdx];
+      const useButt = hasButt[pIdx];
+      const seamX = useButt ? Math.min(Math.abs(x - bx), size - Math.abs(x - bx)) : size;
+      const tone = useButt && x >= bx ? toneB[pIdx] : toneA[pIdx];
+
+      const isPlankSeam = seamY < 1.8 * scale * 0.5 + 0.9;
+      const isButtSeam = useButt && seamX < 1.5;
+      const edgeFade = Math.min(1, Math.min(seamY, seamX) / (5.5 * scale));
+
+      // Straight subtle anisotropic cedar fiber grain (ZERO wavy cartoon zebra stripes!)
+      const fiberCoarse = fbmTile(u * 1.5, v * 16.0, 8, pSeed, 3);
+      const fiberFine = fbmTile(u * 2.0, v * 32.0, 12, pSeed + 41, 3);
+      const agePatch = fbmTile(u, v, 4, seed + 131, 3);
+      const grain = (fiberCoarse - 0.5) * 0.14 + (fiberFine - 0.5) * 0.08 + (agePatch - 0.5) * 0.10;
+
+      const idx = (y * size + x) * 4;
+      if (isPlankSeam || isButtSeam) {
+        const seamShade = isPlankSeam ? 0.68 : 0.74;
+        const n = 0.92 + fiberFine * 0.14;
+        imgA.data[idx] = Math.min(255, Math.max(0, Math.round(rBase * seamShade * n)));
+        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBase * seamShade * n)));
+        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBase * seamShade * n)));
+        imgA.data[idx + 3] = 255;
+        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = isPlankSeam ? 76 : 94;
+        imgH.data[idx + 3] = 255;
+        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = 248;
+        imgR.data[idx + 3] = 255;
+      } else {
+        const dustBevel = 0.93 + 0.07 * edgeFade;
+        const lum = tone * (1.0 + grain) * dustBevel;
+        imgA.data[idx] = Math.min(255, Math.max(0, Math.round(rBase * lum)));
+        imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBase * lum)));
+        imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBase * lum)));
+        imgA.data[idx + 3] = 255;
+
+        const hv = Math.min(255, Math.max(82, Math.round(132 + edgeFade * 54 + grain * 60)));
+        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = hv;
+        imgH.data[idx + 3] = 255;
+
+        const rv = Math.min(248, Math.max(220, Math.round(234 + (0.5 - fiberFine) * 20 + (1 - edgeFade) * 12)));
+        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = rv;
+        imgR.data[idx + 3] = 255;
+      }
+    }
+  }
+  ctxA.putImageData(imgA, 0, 0);
+  ctxH.putImageData(imgH, 0, 0);
+  ctxR.putImageData(imgR, 0, 0);
   return {
-    map: finalizeTexture(cAlb, true, repeatX, repeatY),
-    normalMap: finalizeTexture(heightToNormalCanvas(cHeight, 1.8), false, repeatX, repeatY),
+    map: finalizeTexture(cAlb, true, 1, 1),
+    normalMap: finalizeTexture(heightToNormalCanvas(cH, 1.9), false, 1, 1),
+    roughnessMap: finalizeTexture(cR, false, 1, 1),
+  };
+}
+
+/** 1024×1024 solid adze-hewn cedar beam timber with continuous longitudinal grain (ZERO plank seams or butt-joint grids). */
+function createHewnBeamKit(seed: number, rBase = 92, gBase = 74, bBase = 56, size = 1024) {
+  const rand = createSeededRandom(seed);
+  const [cAlb, ctxA] = makeCanvas(size);
+  const [cH, ctxH] = makeCanvas(size);
+  const [cR, ctxR] = makeCanvas(size);
+  const imgA = ctxA.createImageData(size, size);
+  const imgH = ctxH.createImageData(size, size);
+  const imgR = ctxR.createImageData(size, size);
+
+  const knots = Array.from({ length: 4 }, () => ({
+    x: rand() * size,
+    y: rand() * size,
+    rx: (28 + rand() * 30) * (size / 512),
+    ry: (10 + rand() * 11) * (size / 512),
+  }));
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const fiberA = fbmTile(u * 1.25, v * 14.0, 8, seed, 4);
+      const fiberB = fbmTile(u * 2.5, v * 28.0, 12, seed + 37, 3);
+      const adze = fbmTile(u * 8.0, v * 2.0, 6, seed + 79, 2);
+      const weather = fbmTile(u, v, 4, seed + 149, 3);
+
+      let knotDark = 1.0;
+      let knotDrop = 0;
+      for (let k = 0; k < knots.length; k++) {
+        const kn = knots[k];
+        const dx = Math.min(Math.abs(x - kn.x), size - Math.abs(x - kn.x)) / kn.rx;
+        const dy = Math.min(Math.abs(y - kn.y), size - Math.abs(y - kn.y)) / kn.ry;
+        const d = Math.hypot(dx, dy);
+        if (d < 1.0) {
+          knotDark = Math.min(knotDark, 0.72 + d * 0.28);
+          knotDrop = Math.max(knotDrop, (1.0 - d) * 34);
+        }
+      }
+
+      const lum = (0.94 + (fiberA - 0.5) * 0.16 + (fiberB - 0.5) * 0.09 + (adze - 0.5) * 0.07 + (weather - 0.5) * 0.12) * knotDark;
+      const idx = (y * size + x) * 4;
+      imgA.data[idx] = Math.min(255, Math.max(0, Math.round(rBase * lum)));
+      imgA.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBase * lum)));
+      imgA.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBase * lum)));
+      imgA.data[idx + 3] = 255;
+
+      const hv = Math.min(255, Math.max(54, Math.round(168 + (fiberA - 0.5) * 42 + (adze - 0.5) * 28 - knotDrop)));
+      imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = hv;
+      imgH.data[idx + 3] = 255;
+
+      const rv = Math.min(248, Math.max(220, Math.round(234 + (0.5 - fiberB) * 22)));
+      imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = rv;
+      imgR.data[idx + 3] = 255;
+    }
+  }
+  ctxA.putImageData(imgA, 0, 0);
+  ctxH.putImageData(imgH, 0, 0);
+  ctxR.putImageData(imgR, 0, 0);
+  return {
+    map: finalizeTexture(cAlb, true, 1, 1),
+    normalMap: finalizeTexture(heightToNormalCanvas(cH, 2.0), false, 1, 1),
+    roughnessMap: finalizeTexture(cR, false, 1, 1),
   };
 }
 
@@ -1414,42 +1636,41 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
   const track = <T extends THREE.Texture>(t: T): T => { textures.push(t); return t; };
   const trackMat = <T extends THREE.Material>(m: T): T => { materials.push(m); return m; };
   const seedOff = Math.round(params.seed) % 997;
-  const pScale = Math.max(0.5, Math.min(2.0, params.patternScale));
   const pVar = Math.max(0, Math.min(1.5, params.variation));
 
-  // Real scanned CC0 PBR sets (ambientCG) replace the hand-drawn canvas stone textures
-  const limestone = loadPbr('Tiles143', 1, 1, track);
-  const darkStone = loadPbr('PavingStones128', 1, 1, track);
+  // Real scanned CC0 PBR sets (ambientCG) + weathered irregular Carian ashlar masonry
   const travertine = loadPbr('Travertine009', 1, 1, track);
   const flagstone = loadPbr('PavingStones138', 1, 1, track);
-  const marbleVein = loadPbr('Marble012', pScale, 3 * pScale, track);
   const roof = loadPbr('RoofingTiles012A', 1, 1, track);
   const plaster = loadPbr('Plaster007', 1, 1, track);
 
+  const ashlarWall = createAshlarKit(101 + seedOff, '#c9bda7', '#7b7160', 6, 1024);
+  const ashlarPale = createAshlarKit(209 + seedOff, '#dfd8c8', '#988f7e', 4, 1024);
   const polyMarble = createPolychromeMarbleKit(333 + seedOff);
   const fluted = createFlutedColumnKit();
   const opusSectile = createOpusSectileVestibuleKit();
   const domWarm = createDomesticFacadeKit(611 + seedOff, '#e4d8c0');
   const domOchre = createDomesticFacadeKit(622 + seedOff, '#cfa778');
-  const timber = createTimberKit(505 + seedOff, 92, 64, 42, 2 * pScale, pScale);
-  const ceiling = createTimberKit(515 + seedOff, 125, 90, 60, 4 * pScale, 2 * pScale);
+  const timber = createHewnBeamKit(505 + seedOff, 92, 74, 56, 1024);
+  const ceiling = createTimberPlankKit(515 + seedOff, 118, 98, 78, 1024);
   const mosaic = createMosaicFloorKit();
   const oliveSprite = track(createOliveSprigTexture(params));
   const grassTex = track(createGrassTuftTexture(params));
   const bronzeGrilleTex = track(createBronzeGrilleTexture());
   const brazierCoals = createBrazierCoalsKit(params);
-  const timberRoughTex = track(createWearRoughnessTexture(551 + seedOff, Math.round(165 - pVar * 15), Math.round(225 + pVar * 18)));
-  const bronzeWearRoughTex = track(createWearRoughnessTexture(733 + seedOff, 62, Math.min(185, Math.round(135 + pVar * 32))));
+  const bronzeWearRoughTex = track(createWearRoughnessTexture(733 + seedOff, 128, Math.min(220, Math.round(175 + pVar * 26))));
   const aoTex = track(createContactAoTexture());
 
   [
-    polyMarble.map, polyMarble.roughnessMap,
+    ashlarWall.map, ashlarWall.roughnessMap, ashlarWall.normalMap,
+    ashlarPale.map, ashlarPale.roughnessMap, ashlarPale.normalMap,
+    polyMarble.map, polyMarble.roughnessMap, polyMarble.normalMap,
     fluted.map, fluted.normalMap,
     opusSectile.map,
     domWarm.map, domWarm.normalMap,
     domOchre.map, domOchre.normalMap,
-    timber.map, timber.normalMap,
-    ceiling.map, ceiling.normalMap,
+    timber.map, timber.normalMap, timber.roughnessMap,
+    ceiling.map, ceiling.normalMap, ceiling.roughnessMap,
     mosaic.map, mosaic.normalMap,
     brazierCoals.map, brazierCoals.roughnessMap, brazierCoals.emissiveMap,
   ].forEach(track);
@@ -1462,56 +1683,63 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
 
   return {
     limestoneWall: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: limestone.map, roughnessMap: limestone.roughnessMap,
-      roughness: 0.88, metalness: 0.0, envMapIntensity: 0.52,
+      map: ashlarWall.map, roughnessMap: ashlarWall.roughnessMap,
+      roughness: 0.93, metalness: 0.0, envMapIntensity: 0.36,
     }), {
-      key: 'ashlar-wall-v5',
-      worldBox: { tileMeters: 2.2, normalMap: limestone.normalMap, normalStrength: 1.0, patinaStrength: 0.14 },
-      fresnelRim: { color: [0.96, 0.91, 0.80], strength: 0.06, power: 4.2 },
+      key: 'ashlar-wall-v7',
+      worldBox: { tileMeters: 3.6, normalMap: ashlarWall.normalMap, normalStrength: 1.15, patinaStrength: 0.22, minRoughness: 0.84 },
+      fresnelRim: { color: [0.96, 0.91, 0.80], strength: 0.04, power: 4.4 },
       bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.13 },
     })),
     limestoneDark: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: darkStone.map, roughnessMap: darkStone.roughnessMap,
-      roughness: 0.92, metalness: 0.0, envMapIntensity: 0.48,
+      map: flagstone.map, color: '#9d9485', roughnessMap: flagstone.roughnessMap,
+      roughness: 0.94, metalness: 0.0, envMapIntensity: 0.34,
     }), {
-      key: 'ashlar-dark-v5',
-      worldBox: { tileMeters: 2.4, normalMap: darkStone.normalMap, normalStrength: 1.1, patinaStrength: 0.14 },
+      key: 'ashlar-dark-v7',
+      worldBox: { tileMeters: 2.5, normalMap: flagstone.normalMap, normalStrength: 1.25, patinaStrength: 0.22, minRoughness: 0.84 },
       bakedGI: { bounceColor: [0.88, 0.76, 0.54], strength: 0.10 },
     })),
     limestoneTrim: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, roughnessMap: travertine.roughnessMap,
-      roughness: 0.78, metalness: 0.0, envMapIntensity: 0.52,
+      map: travertine.map, color: '#ebe4d6', roughnessMap: travertine.roughnessMap,
+      roughness: 0.88, metalness: 0.0, envMapIntensity: 0.36,
     }), {
-      key: 'travertine-trim-v5',
-      worldBox: { tileMeters: 1.8, normalMap: travertine.normalMap, normalStrength: 0.9, patinaStrength: 0.1 },
-      sss: { color: [1.0, 0.92, 0.76], strength: 0.22 },
-      fresnelRim: { color: [1.0, 0.96, 0.86], strength: 0.11, power: 3.4 },
+      key: 'travertine-trim-v7',
+      worldBox: { tileMeters: 1.8, normalMap: travertine.normalMap, normalStrength: 0.9, patinaStrength: 0.1, minRoughness: 0.80 },
+      sss: { color: [1.0, 0.92, 0.76], strength: 0.16 },
+      fresnelRim: { color: [1.0, 0.96, 0.86], strength: 0.05, power: 4.0 },
       bakedGI: { bounceColor: [0.96, 0.84, 0.62], strength: 0.12 },
+    })),
+    dressedPaleStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: ashlarPale.map, roughnessMap: ashlarPale.roughnessMap,
+      roughness: 0.90, metalness: 0.0, envMapIntensity: 0.38,
+    }), {
+      key: 'dressed-pale-stone-v3',
+      worldBox: { tileMeters: 2.4, normalMap: ashlarPale.normalMap, normalStrength: 0.95, patinaStrength: 0.16, minRoughness: 0.84 },
+      bakedGI: { bounceColor: [0.94, 0.82, 0.60], strength: 0.11 },
     })),
     agoraMarblePaving: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: flagstone.map, color: '#e2dacb', roughnessMap: flagstone.roughnessMap,
-      roughness: 0.80, metalness: 0.0, envMapIntensity: 0.50,
+      roughness: 0.94, metalness: 0.0, envMapIntensity: 0.26,
     }), {
-      key: 'marble-paving-v6',
-      worldBox: { tileMeters: 3.4, normalMap: flagstone.normalMap, normalStrength: 1.05, patinaStrength: 0.18 },
-      fresnelRim: { color: [1.0, 0.96, 0.88], strength: 0.05, power: 4.2 },
+      key: 'marble-paving-v7',
+      worldBox: { tileMeters: 3.4, normalMap: flagstone.normalMap, normalStrength: 0.95, patinaStrength: 0.18, minRoughness: 0.86 },
     })),
     agoraMarbleColumn: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: marbleVein.map, roughnessMap: marbleVein.roughnessMap, normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.5, 0.5),
-      roughness: 0.44, metalness: 0.0, envMapIntensity: 0.88,
+      map: fluted.map, color: '#ede7da', normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.80, metalness: 0.0, envMapIntensity: 0.38,
     }), {
-      key: 'marble-col-v5',
-      sss: { color: [1.0, 0.91, 0.74], strength: 0.30 },
-      fresnelRim: { color: [1.0, 0.96, 0.88], strength: 0.16, power: 3.1 },
+      key: 'marble-col-v7',
+      sss: { color: [1.0, 0.92, 0.76], strength: 0.14 },
+      fresnelRim: { color: [1.0, 0.96, 0.88], strength: 0.05, power: 4.0 },
       bakedGI: { bounceColor: [0.96, 0.84, 0.62], strength: 0.14 },
     })),
     agoraMarbleShaftGray: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: marbleVein.map, color: '#c9cdd2', roughnessMap: marbleVein.roughnessMap, normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.45, 0.45),
-      roughness: 0.38, metalness: 0.0, envMapIntensity: 0.90,
+      map: fluted.map, color: '#e5e0d5', normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.80, metalness: 0.0, envMapIntensity: 0.38,
     }), {
-      key: 'marble-gray-v5',
-      sss: { color: [0.92, 0.94, 0.96], strength: 0.20 },
-      fresnelRim: { color: [0.95, 0.97, 1.0], strength: 0.18, power: 3.0 },
+      key: 'marble-gray-v7',
+      sss: { color: [0.98, 0.94, 0.84], strength: 0.12 },
+      fresnelRim: { color: [0.98, 0.96, 0.90], strength: 0.05, power: 4.0 },
       bakedGI: { bounceColor: [0.94, 0.84, 0.64], strength: 0.12 },
     })),
     opusSectileVestibule: trackMat(new THREE.MeshStandardMaterial({
@@ -1520,11 +1748,11 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
     })),
     polychromeAccentMarble: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: polyMarble.map, roughnessMap: polyMarble.roughnessMap,
-      roughness: 0.48, metalness: 0.0, envMapIntensity: 0.84,
+      roughness: 0.94, metalness: 0.0, envMapIntensity: 0.26,
     }), {
-      key: 'poly-marble-v5',
-      sss: { color: [1.0, 0.72, 0.62], strength: 0.24 },
-      fresnelRim: { color: [1.0, 0.88, 0.80], strength: 0.12, power: 3.2 },
+      key: 'poly-marble-v7',
+      worldBox: { tileMeters: 3.2, normalMap: polyMarble.normalMap, normalStrength: 1.05, patinaStrength: 0.20, minRoughness: 0.86 },
+      sss: { color: [0.95, 0.74, 0.64], strength: 0.04 },
     })),
     plasterWarm: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#eadfc8', roughness: 0.94, metalness: 0.0, envMapIntensity: 0.46,
@@ -1551,23 +1779,28 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
       key: 'terracotta-roof-v5',
       worldBox: { tileMeters: 1.5, normalMap: roof.normalMap, normalStrength: 1.2, patinaStrength: 0.1 },
     })),
-    timberDark: trackMat(new THREE.MeshStandardMaterial({
-      map: timber.map, normalMap: timber.normalMap, roughnessMap: timberRoughTex, normalScale: new THREE.Vector2(0.9, 0.9),
-      roughness: 0.84, metalness: 0.0, envMapIntensity: 0.52,
+    timberDark: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: timber.map, roughnessMap: timber.roughnessMap,
+      roughness: 0.94, metalness: 0.0, envMapIntensity: 0.26,
+    }), {
+      key: 'timber-dark-v7',
+      worldBox: { tileMeters: 4.2, normalMap: timber.normalMap, normalStrength: 0.80, patinaStrength: 0.24, minRoughness: 0.88 },
+      bakedGI: { bounceColor: [0.92, 0.78, 0.54], strength: 0.12 },
     })),
     timberCeiling: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: ceiling.map, normalMap: ceiling.normalMap, roughnessMap: timberRoughTex, normalScale: new THREE.Vector2(0.65, 0.65),
-      roughness: 0.86, metalness: 0.0, envMapIntensity: 0.50,
+      map: ceiling.map, roughnessMap: ceiling.roughnessMap,
+      roughness: 0.94, metalness: 0.0, envMapIntensity: 0.26,
     }), {
-      key: 'timber-ceil-v5',
-      bakedGI: { bounceColor: [0.98, 0.82, 0.54], strength: 0.28 },
+      key: 'timber-ceil-v7',
+      worldBox: { tileMeters: 6.4, normalMap: ceiling.normalMap, normalStrength: 0.72, patinaStrength: 0.30, minRoughness: 0.88 },
+      bakedGI: { bounceColor: [0.96, 0.82, 0.56], strength: 0.24 },
     })),
     darkRecess: trackMat(new THREE.MeshStandardMaterial({ color: '#1b1612', roughness: 0.98, metalness: 0.0, envMapIntensity: 0.2 })),
     bronzeHardware: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      color: '#8a6b36', roughnessMap: bronzeWearRoughTex, roughness: 0.30, metalness: 0.90, envMapIntensity: 1.35,
+      color: '#5a4732', roughnessMap: bronzeWearRoughTex, roughness: 0.56, metalness: 0.72, envMapIntensity: 0.65,
     }), {
-      key: 'bronze-hw-v5',
-      fresnelRim: { color: [1.0, 0.84, 0.52], strength: 0.24, power: 2.8 },
+      key: 'bronze-hw-v6',
+      fresnelRim: { color: [0.95, 0.80, 0.54], strength: 0.08, power: 3.4 },
     })),
     linenCanopy: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       color: '#e6dcc6', roughness: 0.94, metalness: 0.0, envMapIntensity: 0.45, side: THREE.DoubleSide,
@@ -1577,18 +1810,18 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
     })),
     stoneRoad: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: flagstone.map, roughnessMap: flagstone.roughnessMap,
-      roughness: 0.86, metalness: 0.0, envMapIntensity: 0.54,
+      roughness: 0.95, metalness: 0.0, envMapIntensity: 0.26,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }), {
-      key: 'roman-flagstone-v5',
-      worldBox: { tileMeters: 2.4, normalMap: flagstone.normalMap, normalStrength: 1.1, patinaStrength: 0.16 },
+      key: 'roman-flagstone-v7',
+      worldBox: { tileMeters: 2.4, normalMap: flagstone.normalMap, normalStrength: 1.0, patinaStrength: 0.16, minRoughness: 0.86 },
     })),
     interpretivePath: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: flagstone.map, color: '#ddd1b8', roughness: 0.92, metalness: 0.0, envMapIntensity: 0.48,
+      map: flagstone.map, color: '#ddd1b8', roughness: 0.95, metalness: 0.0, envMapIntensity: 0.26,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }), {
-      key: 'interp-path-v5',
-      worldBox: { tileMeters: 3.0, normalMap: flagstone.normalMap, normalStrength: 0.9, patinaStrength: 0.2 },
+      key: 'interp-path-v7',
+      worldBox: { tileMeters: 3.0, normalMap: flagstone.normalMap, normalStrength: 0.9, patinaStrength: 0.2, minRoughness: 0.86 },
     })),
     mosaicFloor: trackMat(new THREE.MeshStandardMaterial({
       map: mosaic.map, normalMap: mosaic.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
@@ -1604,10 +1837,10 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
     })),
     quayStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: flagstone.map, color: '#c8bfb0', roughnessMap: flagstone.roughnessMap,
-      roughness: 0.82, metalness: 0.0, envMapIntensity: 0.58,
+      roughness: 0.92, metalness: 0.0, envMapIntensity: 0.28,
     }), {
-      key: 'quay-stone-v5',
-      worldBox: { tileMeters: 2.4, normalMap: flagstone.normalMap, normalStrength: 1.2, patinaStrength: 0.2 },
+      key: 'quay-stone-v7',
+      worldBox: { tileMeters: 2.4, normalMap: flagstone.normalMap, normalStrength: 1.1, patinaStrength: 0.2, minRoughness: 0.80 },
     })),
     foliageCanopy: trackMat(new THREE.MeshStandardMaterial({ color: '#536841', roughness: 0.9, metalness: 0.0, envMapIntensity: 0.45 })),
     foliageOliveSprite: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
@@ -1683,11 +1916,11 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
       roughnessMap: brazierCoals.roughnessMap,
       emissiveMap: brazierCoals.emissiveMap,
       color: '#ffffff',
-      emissive: new THREE.Color('#ff8a2b'),
-      emissiveIntensity: 2.6,
-      roughness: 0.86,
+      emissive: new THREE.Color('#ff5e18'),
+      emissiveIntensity: 1.55,
+      roughness: 0.94,
       metalness: 0.0,
-      toneMapped: false,
+      toneMapped: true,
     })),
     oliveDepthMat: trackMat(new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,

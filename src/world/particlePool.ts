@@ -294,24 +294,24 @@ export function emitBrazierFlare(
   z: number,
   rand: () => number
 ): { embers: number; smoke: number } {
-  const emberCount = 4 + Math.floor(rand() * 3);
+  const emberCount = 2 + Math.floor(rand() * 3);
   let embers = 0;
   for (let i = 0; i < emberCount; i++) {
     const ok = emberPool.emit(
       {
-        x: x + (rand() - 0.5) * 0.34,
-        y: y + 0.08,
-        z: z + (rand() - 0.5) * 0.34,
-        vx: (rand() - 0.5) * 0.65,
-        vy: 1.15 + rand() * 1.1,
-        vz: (rand() - 0.5) * 0.65,
-        maxAge: 0.85 + rand() * 0.95,
-        startSize: 0.16 + rand() * 0.08,
-        endSize: 0.05,
+        x: x + (rand() - 0.5) * 0.28,
+        y: y + 0.04,
+        z: z + (rand() - 0.5) * 0.28,
+        vx: (rand() - 0.5) * 0.45,
+        vy: 0.85 + rand() * 0.75,
+        vz: (rand() - 0.5) * 0.45,
+        maxAge: 0.55 + rand() * 0.5,
+        startSize: 0.045 + rand() * 0.03,
+        endSize: 0.012,
         r: 1.0,
-        g: 0.48 + rand() * 0.36,
-        b: 0.12 + rand() * 0.08,
-        alpha: 0.95,
+        g: 0.46 + rand() * 0.28,
+        b: 0.10,
+        alpha: 0.85,
         gravity: 0.35,
         drag: 0.85,
       },
@@ -320,31 +320,28 @@ export function emitBrazierFlare(
     if (ok) embers++;
   }
 
-  const smokeCount = 1 + (rand() > 0.45 ? 1 : 0);
   let smoke = 0;
-  for (let i = 0; i < smokeCount; i++) {
-    const ok = smokePool.emit(
-      {
-        x: x + (rand() - 0.5) * 0.2,
-        y: y + 0.16,
-        z: z + (rand() - 0.5) * 0.2,
-        vx: 0.18 + (rand() - 0.5) * 0.25,
-        vy: 0.72 + rand() * 0.32,
-        vz: -0.12 + (rand() - 0.5) * 0.25,
-        maxAge: 1.6 + rand() * 0.8,
-        startSize: 0.26,
-        endSize: 0.95,
-        r: 0.72,
-        g: 0.68,
-        b: 0.64,
-        alpha: 0.22,
-        gravity: 0.1,
-        drag: 0.6,
-      },
-      false
-    );
-    if (ok) smoke++;
-  }
+  const ok = smokePool.emit(
+    {
+      x: x + (rand() - 0.5) * 0.16,
+      y: y + 0.14,
+      z: z + (rand() - 0.5) * 0.16,
+      vx: 0.14 + (rand() - 0.5) * 0.18,
+      vy: 0.55 + rand() * 0.3,
+      vz: -0.08 + (rand() - 0.5) * 0.18,
+      maxAge: 1.4 + rand() * 0.7,
+      startSize: 0.15,
+      endSize: 0.50,
+      r: 0.58,
+      g: 0.54,
+      b: 0.50,
+      alpha: 0.075,
+      gravity: 0.08,
+      drag: 0.6,
+    },
+    false
+  );
+  if (ok) smoke++;
 
   return { embers, smoke };
 }

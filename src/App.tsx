@@ -70,7 +70,6 @@ export function App() {
           {useComposer && (
             <EffectComposer
               multisampling={qualityPreset === 'high' ? 4 : 0}
-              resolutionScale={qualityPreset === 'high' ? 1 : 0.85}
             >
               {/* #16 Ground-Truth Ambient Occlusion tuned to architectural scale (no dark edge halos) */}
               <N8AO

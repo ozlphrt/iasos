@@ -11,6 +11,7 @@ import {
   createAmphoraGeometry,
   createAtticBaseGeometry,
   createBeveledBoxGeometry,
+  createBrazierCoalBedGeometry,
   createBronzeBrazierGeometry,
   createClassicalCapitalGeometry,
   createClassicalStatueGeometry,
@@ -20,10 +21,11 @@ import {
   createPitchedGableRoofGeometry,
   createShedRoofGeometry,
 } from './architecturalGeometries.ts';
+import { RomanBrazier } from './RomanBrazier.tsx';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import type { Confidence } from '../data/schemas.ts';
-import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
+import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 
 interface AgoraProps {
   kit: MaterialKit;
@@ -78,6 +80,7 @@ export const AGORA_BRAZIER_POSITIONS: Array<[number, number, number]> = [
  *   - SE Tripartite Building (~14 × 23 m immediately east of SE Agora corner, E30)
  */
 export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityPreset, lightingPreset, onSelect }: AgoraProps) {
+  const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const mat = (normal: THREE.Material, conf: Confidence) =>
     evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
 
@@ -105,6 +108,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
   const abacusGeo = useMemo(() => createBeveledBoxGeometry(0.88, 0.14, 0.88, 0.025), []);
   const benchGeo = useMemo(() => createBeveledBoxGeometry(0.72, 0.56, 3.6, 0.04), []);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
+  const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
   const statueGeo = useMemo(() => createClassicalStatueGeometry(), []);
   const stoaPedNGeo = useMemo(() => createPedimentTriangleGeometry(m.northStoaDepth + 0.6, 2.0, 0.5), [m.northStoaDepth]);
   const stoaPedSGeo = useMemo(() => createPedimentTriangleGeometry(sStoaD, 1.9, 0.5), [sStoaD]);
@@ -128,6 +132,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       abacusGeo.dispose();
       benchGeo.dispose();
       brazierGeo.dispose();
+      coalBedGeo.dispose();
       statueGeo.dispose();
       stoaPedNGeo.dispose();
       stoaPedSGeo.dispose();
@@ -141,7 +146,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       propRoofGeo.dispose();
       tripRoofGeo.dispose();
     };
-  }, [atticGeo, shaftGeo, capGeo, innerCapGeo, plinthGeo, abacusGeo, benchGeo, brazierGeo, statueGeo, stoaPedNGeo, stoaPedSGeo, tripPedGeo, gableNRoofGeo, gableSRoofGeo, shedERoofGeo, shedWRoofGeo, amphoraGeo, propPedGeo, propRoofGeo, tripRoofGeo]);
+  }, [atticGeo, shaftGeo, capGeo, innerCapGeo, plinthGeo, abacusGeo, benchGeo, brazierGeo, coalBedGeo, statueGeo, stoaPedNGeo, stoaPedSGeo, tripPedGeo, gableNRoofGeo, gableSRoofGeo, shedERoofGeo, shedWRoofGeo, amphoraGeo, propPedGeo, propRoofGeo, tripRoofGeo]);
 
   // Outer columns sit cleanly on raised stylobate top (baseY + 0.30); total column ≈ 4.14 m (AG-01)
   const plinthRef = useInstanced(cols.length, (d, i) => {
@@ -180,7 +185,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
     d.position.set(innerCols[i].x, baseY + 4.02, innerCols[i].z);
   });
   const innerAbacusRef = useInstanced(innerCols.length, (d, i) => {
-    d.position.set(innerCols[i].x, baseY + 4.40, innerCols[i].z);
+    d.position.set(innerCols[i].x, baseY + 4.31, innerCols[i].z);
   });
   const innerAoRef = useInstanced(innerCols.length, (d, i) => {
     d.position.set(innerCols[i].x, baseY + 0.312, innerCols[i].z);
@@ -271,7 +276,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       <mesh position={[m.centerX, baseY + 0.198, m.centerZ]} receiveShadow material={mat(kit.polychromeAccentMarble, 'C')}>
         <boxGeometry args={[16.0, 0.035, 16.0]} />
       </mesh>
-      <mesh position={[m.centerX, baseY + 0.23, m.centerZ]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+      <mesh position={[m.centerX, baseY + 0.23, m.centerZ]} receiveShadow material={mat(kit.dressedPaleStone, 'C')}>
         <boxGeometry args={[12.4, 0.03, 12.4]} />
       </mesh>
 
@@ -316,12 +321,12 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
 
       {isRoman && (
         <>
-          {/* Outer Corinthian colonnade: beveled plinths/abaci (#1), gray veined shafts, white Milas capitals (Source A/C) */}
+          {/* Outer Corinthian colonnade: harmonized pale Carian marble across plinth, base, shaft, capital & abacus */}
           <instancedMesh ref={plinthRef} args={[plinthGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
           <instancedMesh ref={atticRef} args={[atticGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
-          <instancedMesh ref={shaftRef} args={[shaftGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.agoraMarbleShaftGray, 'B')} />
+          <instancedMesh ref={shaftRef} args={[shaftGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'B')} />
           <instancedMesh ref={capRef} args={[capGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
-          <instancedMesh ref={abacusRef} args={[abacusGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.polychromeAccentMarble, 'C')} />
+          <instancedMesh ref={abacusRef} args={[abacusGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
           <instancedMesh ref={aoRef} args={[undefined, undefined, cols.length]} material={kit.contactAo}>
             <planeGeometry args={[1, 1]} />
           </instancedMesh>
@@ -349,25 +354,25 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
             </mesh>
           ))}
 
-          {/* AG-08: 1.30 m marble wainscoting dado inferred from fasteners on West back wall */}
+          {/* AG-08: 1.30 m marble wainscoting dado flush against West back wall (separated 3 cm from tabernae recesses) */}
           {[-56, -42, -10, 4].map((dz) => (
             <mesh
               key={`w-dado-${dz}`}
-              position={[m.outerMinX + 0.78, baseY + 0.30 + m.westMarbleDadoH * 0.5, dz]}
+              position={[m.outerMinX + 0.72, baseY + 0.30 + m.westMarbleDadoH * 0.5, dz]}
               receiveShadow
               material={mat(kit.limestoneTrim, 'B')}
             >
-              <boxGeometry args={[0.08, m.westMarbleDadoH, 10.6]} />
+              <boxGeometry args={[0.04, m.westMarbleDadoH, 10.6]} />
             </mesh>
           ))}
 
           {/* Recessed civic tabernae doorways with #13 alpha-masked bronze transom grilles */}
           {[-56, -42, -10, 4].map((dz) => (
             <group key={`tab-${dz}`}>
-              {[m.outerMinX + 0.78, m.outerMaxX - 0.78].map((wx, wi) => (
+              {[m.outerMinX + 0.77, m.outerMaxX - 0.77].map((wx, wi) => (
                 <group key={wi} position={[wx, baseY + 1.65, dz]}>
                   <mesh material={kit.darkRecess}>
-                    <boxGeometry args={[0.08, 2.7, 1.8]} />
+                    <boxGeometry args={[0.04, 2.7, 1.8]} />
                   </mesh>
                   {/* #13 Alpha-masked Roman bronze transom lattice grille with matched cutout shadow */}
                   <mesh
@@ -419,18 +424,18 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
             </group>
           ))}
 
-          {/* Coffered Mediterranean cedar ceiling soffit panels above portico rafters */}
-          <mesh position={[nsCenterX, baseY + 4.58, nStoaCZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
-            <boxGeometry args={[nsTotalW - 1.2, 0.04, m.northStoaDepth - 0.8]} />
+          {/* Coffered Mediterranean cedar ceiling soffit deck strictly below architrave (y ∈ [4.515, 4.595]) */}
+          <mesh position={[nsCenterX, baseY + 4.555, nStoaCZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
+            <boxGeometry args={[nsTotalW - 1.2, 0.08, m.northStoaDepth - 0.8]} />
           </mesh>
-          <mesh position={[nsCenterX, baseY + 4.58, sStoaCZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
-            <boxGeometry args={[nsTotalW - 1.2, 0.04, sStoaD - 0.8]} />
+          <mesh position={[nsCenterX, baseY + 4.555, sStoaCZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
+            <boxGeometry args={[nsTotalW - 1.2, 0.08, sStoaD - 0.8]} />
           </mesh>
-          <mesh position={[wStoaCX, baseY + 4.58, m.centerZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
-            <boxGeometry args={[m.westStoaDepth - 0.8, 0.04, ewCourtLen - 0.4]} />
+          <mesh position={[wStoaCX, baseY + 4.555, m.centerZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
+            <boxGeometry args={[m.westStoaDepth - 0.8, 0.08, ewCourtLen - 0.4]} />
           </mesh>
-          <mesh position={[eStoaCX, baseY + 4.58, m.centerZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
-            <boxGeometry args={[m.eastStoaDepth - 0.8, 0.04, ewCourtLen - 0.4]} />
+          <mesh position={[eStoaCX, baseY + 4.555, m.centerZ]} receiveShadow material={mat(kit.timberCeiling, 'C')}>
+            <boxGeometry args={[m.eastStoaDepth - 0.8, 0.08, ewCourtLen - 0.4]} />
           </mesh>
 
       {/* Double-pitched gable roofs on double-aisled N/S stoas + triangular pedimented gable ends! */}
@@ -462,27 +467,43 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
             <boxGeometry args={[0.56, 0.08, ewCourtLen - 1.2]} />
           </mesh>
 
-          {/* Exposed dark cedar portico ceiling rafters */}
+          {/* Vertically stacked cedar framing (ZERO intersecting faces!): tie-beams [4.155, 4.375], purlins [4.375, 4.515], deck [4.515, 4.595] */}
           {raftersNS.map((rx) => (
             <group key={`raf-ns-${rx.toFixed(1)}`}>
-              <mesh position={[rx, baseY + 4.46, nStoaCZ]} material={mat(kit.timberDark, 'C')}>
-                <boxGeometry args={[0.24, 0.24, m.northStoaDepth - 0.8]} />
+              <mesh position={[rx, baseY + 4.265, nStoaCZ]} material={mat(kit.timberDark, 'C')}>
+                <boxGeometry args={[0.26, 0.22, m.northStoaDepth - 0.8]} />
               </mesh>
-              <mesh position={[rx, baseY + 4.46, sStoaCZ]} material={mat(kit.timberDark, 'C')}>
-                <boxGeometry args={[0.24, 0.24, sStoaD - 0.8]} />
+              <mesh position={[rx, baseY + 4.265, sStoaCZ]} material={mat(kit.timberDark, 'C')}>
+                <boxGeometry args={[0.26, 0.22, sStoaD - 0.8]} />
+              </mesh>
+            </group>
+          ))}
+          {[-3.4, 0, 3.4].map((pzOff) => (
+            <group key={`purl-ns-${pzOff}`}>
+              <mesh position={[nsCenterX, baseY + 4.445, nStoaCZ + pzOff]} material={mat(kit.timberDark, 'C')}>
+                <boxGeometry args={[nsTotalW - 1.4, 0.14, 0.22]} />
+              </mesh>
+              <mesh position={[nsCenterX, baseY + 4.445, sStoaCZ + pzOff]} material={mat(kit.timberDark, 'C')}>
+                <boxGeometry args={[nsTotalW - 1.4, 0.14, 0.22]} />
               </mesh>
             </group>
           ))}
           {raftersEW.map((rz) => (
             <group key={`raf-ew-${rz.toFixed(1)}`}>
-              <mesh position={[wStoaCX, baseY + 4.46, rz]} material={mat(kit.timberDark, 'C')}>
-                <boxGeometry args={[m.westStoaDepth - 0.8, 0.24, 0.24]} />
+              <mesh position={[wStoaCX, baseY + 4.265, rz]} material={mat(kit.timberDark, 'C')}>
+                <boxGeometry args={[m.westStoaDepth - 0.8, 0.22, 0.26]} />
               </mesh>
-              <mesh position={[eStoaCX, baseY + 4.46, rz]} material={mat(kit.timberDark, 'C')}>
-                <boxGeometry args={[m.eastStoaDepth - 0.8, 0.24, 0.24]} />
+              <mesh position={[eStoaCX, baseY + 4.265, rz]} material={mat(kit.timberDark, 'C')}>
+                <boxGeometry args={[m.eastStoaDepth - 0.8, 0.22, 0.26]} />
               </mesh>
             </group>
           ))}
+          <mesh position={[wStoaCX, baseY + 4.445, m.centerZ]} material={mat(kit.timberDark, 'C')}>
+            <boxGeometry args={[0.22, 0.14, ewCourtLen - 0.6]} />
+          </mesh>
+          <mesh position={[eStoaCX, baseY + 4.445, m.centerZ]} material={mat(kit.timberDark, 'C')}>
+            <boxGeometry args={[0.22, 0.14, ewCourtLen - 0.6]} />
+          </mesh>
 
           {/* Monumental North Propylon entrance portico framing arrival axis at x=18, z=-82.0 */}
           <group name="agora-north-propylon" position={[m.centerX, baseY, m.outerMinZ - 1.5]}>
@@ -491,7 +512,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                 <mesh position={[0, 0.34, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
                   <boxGeometry args={[0.96, 0.22, 0.96]} />
                 </mesh>
-                <mesh position={[0, 2.52, 0]} castShadow material={mat(kit.agoraMarbleShaftGray, 'C')}>
+                <mesh position={[0, 2.52, 0]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
                   <cylinderGeometry args={[0.31, 0.36, colH, 16]} />
                 </mesh>
                 <mesh position={[0, 4.70, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
@@ -536,17 +557,19 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                   threshold={55}
                 />
               </group>
-              {/* #14 Emissive Roman Bronze Tripod Braziers flanking Propylon, Naiskos & Tripartite Building */}
+              {/* Oxidized Roman Bronze Tripod Braziers with lumpy coal bed & flickering flame */}
               {AGORA_BRAZIER_POSITIONS.map(([bx, by, bz], bi) => (
-                <group key={`ag-brazier-${bi}`} position={[bx, by, bz]}>
-                  <mesh geometry={brazierGeo} castShadow material={kit.bronzeHardware} />
-                  <mesh position={[0, 1.04, 0]} material={kit.brazierEmber}>
-                    <sphereGeometry args={[0.22, 12, 10]} />
-                  </mesh>
-                  {lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && bi < 4 && (
-                    <pointLight position={[0, 1.35, 0]} color="#ff8e36" intensity={2.8} distance={8} decay={2} />
-                  )}
-                </group>
+                <RomanBrazier
+                  key={`ag-brazier-${bi}`}
+                  position={[bx, by, bz]}
+                  kit={kit}
+                  brazierGeo={brazierGeo}
+                  coalBedGeo={coalBedGeo}
+                  withLight={lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && bi < 4}
+                  lightIntensity={2.8}
+                  lightDistance={8}
+                  reducedMotion={reducedMotion}
+                />
               ))}
               {/* Market stalls with #11 refractive Roman blown-glass vessels */}
               {[{ x: 2.0, z: -50.0 }, { x: 35.0, z: -2.0 }].map((st, idx) => (

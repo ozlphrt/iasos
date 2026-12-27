@@ -7,16 +7,20 @@ import {
   getBouleuterionWallSpecs,
 } from './bouleuterionGeometry.ts';
 import {
+  createAtticBaseGeometry,
   createBeveledBoxGeometry,
+  createBrazierCoalBedGeometry,
   createBronzeBrazierGeometry,
   createCaveaTierArcGeometry,
+  createClassicalCapitalGeometry,
   createPedimentTriangleGeometry,
   createShedRoofGeometry,
 } from './architecturalGeometries.ts';
+import { RomanBrazier } from './RomanBrazier.tsx';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import type { Confidence } from '../data/schemas.ts';
-import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
+import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 
 interface BouleuterionProps {
   kit: MaterialKit;
@@ -56,6 +60,7 @@ export function BouleuterionComplex({
   showDevOverlay,
   onSelect,
 }: BouleuterionProps) {
+  const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const glassMat = qualityPreset === 'high' ? kit.romanGlassTransmissive : kit.romanGlass;
   const mat = (normal: THREE.Material, conf: Confidence) =>
     evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
@@ -110,14 +115,22 @@ export function BouleuterionComplex({
 
   // Refined open-sky perimeter terracotta eaves framing the sunlit amphitheater
   const eaveNSGeo = useMemo(() => createShedRoofGeometry(m.facadeWidthK + 1.2, 2.4, 0.62, 0.08), [m.facadeWidthK]);
-  const eaveEWGeo = useMemo(() => createShedRoofGeometry(m.backZ - m.facadeZ - 4.0, 2.4, 0.62, 0.08), [m.backZ, m.facadeZ]);
+  const eaveEWGeo = useMemo(() => createShedRoofGeometry(m.backZ - m.facadeZ - 4.56, 2.4, 0.62, 0.08), [m.backZ, m.facadeZ]);
   const nicheHoodGeo = useMemo(
     () => createPedimentTriangleGeometry(m.nicheWidthC + 0.72, 0.48, 0.34),
     [m.nicheWidthC]
   );
   const bemaBlockGeo = useMemo(() => createBeveledBoxGeometry(7.4, 0.64, 1.15, 0.04), []);
   const doorLintelGeo = useMemo(() => createBeveledBoxGeometry(m.doorWidthA + 0.9, 0.34, 1.18, 0.035), [m.doorWidthA]);
+  const pilasterBaseGeo = useMemo(() => createBeveledBoxGeometry(0.84, 0.40, 0.36, 0.045), []);
+  const pilasterShaftGeo = useMemo(() => createBeveledBoxGeometry(0.62, 4.35, 0.22, 0.04), []);
+  const pilasterCapGeo = useMemo(() => createBeveledBoxGeometry(0.86, 0.32, 0.38, 0.045), []);
+  const stringcourseGeo = useMemo(() => createBeveledBoxGeometry(m.facadeWidthK + 0.35, 0.22, 0.28, 0.035), [m.facadeWidthK]);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
+  const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
+  const bemaAtticGeo = useMemo(() => createAtticBaseGeometry(), []);
+  const bemaCapGeo = useMemo(() => createClassicalCapitalGeometry(), []);
+  const bemaPedGeo = useMemo(() => createPedimentTriangleGeometry(2.65, 0.54, 0.44), []);
 
   useEffect(() => {
     return () => {
@@ -132,9 +145,17 @@ export function BouleuterionComplex({
       nicheHoodGeo.dispose();
       bemaBlockGeo.dispose();
       doorLintelGeo.dispose();
+      pilasterBaseGeo.dispose();
+      pilasterShaftGeo.dispose();
+      pilasterCapGeo.dispose();
+      stringcourseGeo.dispose();
       brazierGeo.dispose();
+      coalBedGeo.dispose();
+      bemaAtticGeo.dispose();
+      bemaCapGeo.dispose();
+      bemaPedGeo.dispose();
     };
-  }, [tierGeos, innerDiazomaGeo, outerDrumGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo, bemaBlockGeo, doorLintelGeo, brazierGeo]);
+  }, [tierGeos, innerDiazomaGeo, outerDrumGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo, bemaBlockGeo, doorLintelGeo, pilasterBaseGeo, pilasterShaftGeo, pilasterCapGeo, stringcourseGeo, brazierGeo, coalBedGeo, bemaAtticGeo, bemaCapGeo, bemaPedGeo]);
 
   // Moderate upper wall height (3.6 m) so daylight floods into the marble horseshoe seating
   const upperH = 3.6;
@@ -149,21 +170,21 @@ export function BouleuterionComplex({
         <boxGeometry args={[m.facadeWidthK - 1.4, 0.4, m.backZ - m.facadeZ - 1.4]} />
       </mesh>
 
-      {/* Straight horseshoe orchestra curb marker e = 2.798 m (A) */}
-      <mesh position={[0, m.baseY + 0.21, m.orchestraZ]} receiveShadow material={mat(kit.polychromeAccentMarble, 'A')}>
+      {/* Straight horseshoe orchestra curb marker e = 2.798 m (A — matte dressed pale limestone) */}
+      <mesh position={[0, m.baseY + 0.21, m.orchestraZ]} receiveShadow material={mat(kit.dressedPaleStone, 'A')}>
         <boxGeometry args={[m.orchestraFlatSpanE, 0.1, 0.5]} />
       </mesh>
 
-      {/* Red-and-white polychrome marble orchestra inlay (Source B Parapetti) */}
+      {/* Weathered red-and-white marble orchestra inlay (documented in Source B Parapetti pp. 75–77) */}
       <mesh position={[0, m.baseY + 0.18, CAVEA_CENTER_Z]} receiveShadow material={mat(kit.polychromeAccentMarble, 'B')}>
         <cylinderGeometry args={[2.5, 2.5, 0.04, 28]} />
       </mesh>
-      <mesh position={[0, m.baseY + 0.205, CAVEA_CENTER_Z]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+      <mesh position={[0, m.baseY + 0.205, CAVEA_CENTER_Z]} receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
         <cylinderGeometry args={[1.65, 1.65, 0.02, 24]} />
       </mesh>
 
-      {/* #1 Beveled speaker's bema ledge (B) + #14 flanking emissive bronze braziers */}
-      <mesh position={[0, m.baseY + 0.48, m.orchestraZ - 2.3]} geometry={bemaBlockGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
+      {/* #1 Beveled speaker's bema body (B — matte block-jointed pale dressed limestone) + #14 flanking emissive bronze braziers */}
+      <mesh position={[0, m.baseY + 0.48, m.orchestraZ - 2.3]} geometry={bemaBlockGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'B')} />
       {isRoman &&
         [
           [-7.6, 4.80, 26.8],
@@ -171,16 +192,18 @@ export function BouleuterionComplex({
           [-3.8, m.baseY + 0.18, 33.4],
           [3.8, m.baseY + 0.18, 33.4],
         ].map(([bx, by, bz], bi) => (
-          <group key={`boul-br-${bi}`} position={[bx, by, bz]}>
-            <mesh geometry={brazierGeo} castShadow material={kit.bronzeHardware} />
-            <mesh position={[0, 1.04, 0]} material={kit.brazierEmber}>
-              <sphereGeometry args={[0.20, 12, 10]} />
-            </mesh>
-          </group>
+          <RomanBrazier
+            key={`boul-br-${bi}`}
+            position={[bx, by, bz]}
+            kit={kit}
+            brazierGeo={brazierGeo}
+            coalBedGeo={coalBedGeo}
+            withLight={lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && bi === 2}
+            lightIntensity={2.6}
+            lightDistance={9}
+            reducedMotion={reducedMotion}
+          />
         ))}
-      {isRoman && lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && (
-        <pointLight position={[0, m.baseY + 1.55, 33.4]} color="#ff8f3a" intensity={2.6} distance={9} decay={2} />
-      )}
       {showD && (
         <group name="bouleuterion-decree-stele" position={[-4.6, m.baseY + 0.18, 33.0]}>
           <mesh position={[0, 0.14, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')}>
@@ -191,23 +214,69 @@ export function BouleuterionComplex({
           </mesh>
         </group>
       )}
-      <mesh position={[0, m.baseY + 0.82, m.orchestraZ - 2.3]} castShadow receiveShadow material={mat(kit.polychromeAccentMarble, 'B')}>
+      <mesh position={[0, m.baseY + 0.82, m.orchestraZ - 2.3]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
         <boxGeometry args={[7.7, 0.12, 1.32]} />
       </mesh>
-      {isRoman &&
-        [-2.8, -0.95, 0.95, 2.8].map((bx, bi) => (
-          <group key={`bema-ord-${bi}`} position={[bx, m.baseY + 0.88, m.orchestraZ - 2.6]}>
-            <mesh position={[0, 0.85, 0]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-              <cylinderGeometry args={[0.14, 0.16, 1.7, 12]} />
-            </mesh>
-            <mesh position={[0, 1.78, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <boxGeometry args={[0.42, 0.14, 0.42]} />
-            </mesh>
-            <mesh position={[0, 2.48, 0]} castShadow material={mat(kit.agoraMarbleShaftGray, 'D')}>
-              <cylinderGeometry args={[0.11, 0.13, 1.25, 12]} />
-            </mesh>
-          </group>
-        ))}
+      {/* Cohesive two-order Roman aedicula colonnade screen seated on rear of bema */}
+      {isRoman && (
+        <group name="bouleuterion-bema-aedicula" position={[0, m.baseY + 0.88, m.orchestraZ - 2.62]}>
+          {/* Lower Order (confidence C) */}
+          {[-2.8, -0.95, 0.95, 2.8].map((bx, bi) => (
+            <group key={`bema-low-${bi}`} position={[bx, 0, 0]}>
+              <mesh position={[0, 0.05, 0]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'C')}>
+                <boxGeometry args={[0.42, 0.10, 0.42]} />
+              </mesh>
+              <mesh position={[0, 0.10, 0]} geometry={bemaAtticGeo} scale={[0.42, 0.45, 0.42]} castShadow material={mat(kit.limestoneTrim, 'C')} />
+              <mesh position={[0, 0.97, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+                <cylinderGeometry args={[0.13, 0.155, 1.50, 16]} />
+              </mesh>
+              <mesh position={[0, 1.72, 0]} geometry={bemaCapGeo} scale={[0.42, 0.48, 0.42]} castShadow material={mat(kit.limestoneTrim, 'C')} />
+              <mesh position={[0, 1.88, 0]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'C')}>
+                <boxGeometry args={[0.40, 0.08, 0.40]} />
+              </mesh>
+            </group>
+          ))}
+          {/* Continuous Lower Entablature */}
+          <mesh position={[0, 2.01, 0]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'C')}>
+            <boxGeometry args={[6.35, 0.18, 0.42]} />
+          </mesh>
+          <mesh position={[0, 2.18, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <boxGeometry args={[6.42, 0.16, 0.45]} />
+          </mesh>
+          <mesh position={[0, 2.31, 0]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'C')}>
+            <boxGeometry args={[6.64, 0.10, 0.56]} />
+          </mesh>
+
+          {/* Upper Order (confidence D — hidden in Strict Evidence mode) */}
+          {showD && (
+            <>
+              {[-2.8, -0.95, 0.95, 2.8].map((bx, bi) => (
+                <group key={`bema-up-${bi}`} position={[bx, 0, 0]}>
+                  <mesh position={[0, 2.40, 0]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                    <boxGeometry args={[0.34, 0.08, 0.34]} />
+                  </mesh>
+                  <mesh position={[0, 2.44, 0]} geometry={bemaAtticGeo} scale={[0.34, 0.36, 0.34]} castShadow material={mat(kit.limestoneTrim, 'D')} />
+                  <mesh position={[0, 3.15, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'D')}>
+                    <cylinderGeometry args={[0.105, 0.125, 1.24, 16]} />
+                  </mesh>
+                  <mesh position={[0, 3.77, 0]} geometry={bemaCapGeo} scale={[0.34, 0.40, 0.34]} castShadow material={mat(kit.limestoneTrim, 'D')} />
+                  <mesh position={[0, 3.90, 0]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                    <boxGeometry args={[0.34, 0.07, 0.34]} />
+                  </mesh>
+                </group>
+              ))}
+              {/* Continuous Upper Entablature & Central Triangular Pediment */}
+              <mesh position={[0, 4.02, 0]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                <boxGeometry args={[6.38, 0.18, 0.40]} />
+              </mesh>
+              <mesh position={[0, 4.16, 0]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                <boxGeometry args={[6.62, 0.10, 0.52]} />
+              </mesh>
+              <mesh position={[0, 4.21, 0]} geometry={bemaPedGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')} />
+            </>
+          )}
+        </group>
+      )}
 
       {/* Surviving lower walls (A - exact E02 k & doorway a = 1.614 m) */}
       {walls.map((w) => (
@@ -239,14 +308,14 @@ export function BouleuterionComplex({
         <mesh position={[0, 0.94, -0.08]} geometry={nicheHoodGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
       </group>
 
-      {/* Molded doorway 'a' (exact 1.614 m clear opening) */}
-      <mesh position={[m.doorCenterX, m.baseY + 0.19, m.facadeZ]} receiveShadow material={mat(kit.limestoneTrim, 'A')}>
+      {/* Molded doorway 'a' (exact 1.614 m clear opening; jambs sit 2.5 cm proud inside wall cut faces — ZERO z-fighting!) */}
+      <mesh position={[m.doorCenterX, m.baseY + 0.19, m.facadeZ]} receiveShadow material={mat(kit.dressedPaleStone, 'A')}>
         <boxGeometry args={[m.doorWidthA + 0.36, 0.06, 1.1]} />
       </mesh>
-      <mesh position={[m.doorCenterX - m.doorWidthA / 2 - 0.14, m.baseY + 1.26, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'A')}>
+      <mesh position={[m.doorCenterX - m.doorWidthA / 2 - 0.115, m.baseY + 1.26, m.facadeZ]} castShadow material={mat(kit.dressedPaleStone, 'A')}>
         <boxGeometry args={[0.28, 2.52, 0.96]} />
       </mesh>
-      <mesh position={[m.doorCenterX + m.doorWidthA / 2 + 0.14, m.baseY + 1.26, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'A')}>
+      <mesh position={[m.doorCenterX + m.doorWidthA / 2 + 0.115, m.baseY + 1.26, m.facadeZ]} castShadow material={mat(kit.dressedPaleStone, 'A')}>
         <boxGeometry args={[0.28, 2.52, 0.96]} />
       </mesh>
 
@@ -295,25 +364,17 @@ export function BouleuterionComplex({
           <mesh position={[m.doorCenterX + m.doorWidthA / 2 + 0.25, m.baseY + 2.26, m.facadeZ - 0.52]} castShadow material={mat(kit.limestoneTrim, 'C')}>
             <boxGeometry args={[0.18, 0.4, 0.24]} />
           </mesh>
-          <mesh position={[m.doorCenterX, m.baseY + 3.93, m.facadeZ]} castShadow material={mat(kit.limestoneWall, 'C')}>
-            <boxGeometry args={[m.doorWidthA, 2.44, 0.76]} />
+          <mesh position={[m.doorCenterX, m.baseY + 3.935, m.facadeZ]} castShadow material={mat(kit.limestoneWall, 'C')}>
+            <boxGeometry args={[m.doorWidthA - 0.02, 2.43, 0.74]} />
           </mesh>
 
-          {/* Sculpted horizontal marble stringcourse moulding & fluted facade pilasters with bases/capitals */}
-          <mesh position={[0, m.baseY + 2.85, m.facadeZ - 0.44]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[m.facadeWidthK + 0.35, 0.22, 0.28]} />
-          </mesh>
+          {/* Beveled dressed pale limestone stringcourse & pilasters */}
+          <mesh position={[0, m.baseY + 2.85, m.facadeZ - 0.44]} geometry={stringcourseGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'C')} />
           {[-12.5, -3.5, 3.5, 12.5].map((px) => (
             <group key={`pil-${px}`} position={[px, m.baseY, m.facadeZ - 0.50]}>
-              <mesh position={[0, 0.20, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-                <boxGeometry args={[0.84, 0.40, 0.36]} />
-              </mesh>
-              <mesh position={[0, 2.57, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-                <boxGeometry args={[0.62, 4.35, 0.22]} />
-              </mesh>
-              <mesh position={[0, 4.95, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-                <boxGeometry args={[0.86, 0.32, 0.38]} />
-              </mesh>
+              <mesh position={[0, 0.20, 0]} geometry={pilasterBaseGeo} castShadow material={mat(kit.dressedPaleStone, 'C')} />
+              <mesh position={[0, 2.57, 0]} geometry={pilasterShaftGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'C')} />
+              <mesh position={[0, 4.95, 0]} geometry={pilasterCapGeo} castShadow material={mat(kit.dressedPaleStone, 'C')} />
             </group>
           ))}
 
@@ -335,18 +396,18 @@ export function BouleuterionComplex({
             </group>
           ))}
 
-          {/* Wrapping perimeter stone cornice cap seated cleanly ON TOP of walls */}
+          {/* Wrapping perimeter stone cornice cap seated cleanly ON TOP of walls (trimmed at corners — ZERO z-fighting!) */}
           <mesh position={[0, wallTopY + 0.16, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'C')}>
             <boxGeometry args={[m.facadeWidthK + 0.9, 0.32, 1.25]} />
           </mesh>
           <mesh position={[0, wallTopY + 0.16, m.backZ - 0.4]} castShadow material={mat(kit.limestoneTrim, 'C')}>
             <boxGeometry args={[m.facadeWidthK + 0.9, 0.32, 1.25]} />
           </mesh>
-          <mesh position={[-m.facadeWidthK / 2 + 0.4, wallTopY + 0.16, midZ]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[1.25, 0.32, m.backZ - m.facadeZ - 0.8]} />
+          <mesh position={[-m.facadeWidthK / 2 + 0.4, wallTopY + 0.16, 37.05]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[1.25, 0.32, m.backZ - m.facadeZ - 1.72]} />
           </mesh>
-          <mesh position={[m.facadeWidthK / 2 - 0.4, wallTopY + 0.16, midZ]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[1.25, 0.32, m.backZ - m.facadeZ - 0.8]} />
+          <mesh position={[m.facadeWidthK / 2 - 0.4, wallTopY + 0.16, 37.05]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <boxGeometry args={[1.25, 0.32, m.backZ - m.facadeZ - 1.72]} />
           </mesh>
         </>
       )}
@@ -422,8 +483,8 @@ export function BouleuterionComplex({
         <group name="bouleuterion-perimeter-eaves-d">
           <mesh position={[0, wallTopY + 0.32, m.facadeZ + 0.85]} geometry={eaveNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
           <mesh position={[0, wallTopY + 0.32, m.backZ - 1.15]} rotation={[0, Math.PI, 0]} geometry={eaveNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
-          <mesh position={[-m.facadeWidthK / 2 + 1.15, wallTopY + 0.32, midZ]} rotation={[0, Math.PI / 2, 0]} geometry={eaveEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
-          <mesh position={[m.facadeWidthK / 2 - 1.15, wallTopY + 0.32, midZ]} rotation={[0, -Math.PI / 2, 0]} geometry={eaveEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[-m.facadeWidthK / 2 + 1.15, wallTopY + 0.32, 37.10]} rotation={[0, Math.PI / 2, 0]} geometry={eaveEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[m.facadeWidthK / 2 - 1.15, wallTopY + 0.32, 37.10]} rotation={[0, -Math.PI / 2, 0]} geometry={eaveEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
 
           {/* Corner acroteria finial plinths */}
           {[[-12.6, m.facadeZ], [12.6, m.facadeZ], [-12.6, m.backZ - 0.4], [12.6, m.backZ - 0.4]].map(([ax, az], i) => (

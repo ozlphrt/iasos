@@ -86,13 +86,13 @@ function syncPoolGeometry(geo: THREE.BufferGeometry, pool: TransientParticlePool
 }
 
 const BRAZIER_SOURCES: Array<[number, number, number]> = [
-  ...AGORA_BRAZIER_POSITIONS.map(([x, y, z]) => [x, y + 1.05, z] as [number, number, number]),
-  [-7.6, 5.85, 26.8],
-  [-4.4, 5.85, 26.8],
-  [3.8, 5.88, 33.4],
-  [-3.8, 5.88, 33.4],
-  [207.0, 24.8, 520.0],
-  [31.0, 2.5, 615.0],
+  ...AGORA_BRAZIER_POSITIONS.map(([x, y, z]) => [x, y + 0.98, z] as [number, number, number]),
+  [-7.6, 5.78, 26.8],
+  [-4.4, 5.78, 26.8],
+  [3.8, 5.81, 33.4],
+  [-3.8, 5.81, 33.4],
+  [207.0, 24.73, 520.0],
+  [31.0, 2.43, 615.0],
 ];
 
 const SPRAY_SOURCES: Array<{ x: number; z: number; inwardX: number; inwardZ: number; phase: number }> = [
@@ -142,7 +142,7 @@ export function AtmosphericParticles({ qualityPreset, reducedMotion }: Atmospher
       fragmentShader: PARTICLE_FRAG,
       uniforms: {
         uPixelRatio: { value: 1 },
-        uMaxPointPx: { value: 16.0 },
+        uMaxPointPx: { value: 7.5 },
         uSoftness: { value: 0.04 },
       },
       transparent: true,
