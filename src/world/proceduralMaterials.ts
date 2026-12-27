@@ -1480,7 +1480,7 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
     })),
     limestoneTrim: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: travertine.map, roughnessMap: travertine.roughnessMap,
-      roughness: 0.64, metalness: 0.0, envMapIntensity: 0.72,
+      roughness: 0.78, metalness: 0.0, envMapIntensity: 0.52,
     }), {
       key: 'travertine-trim-v5',
       worldBox: { tileMeters: 1.8, normalMap: travertine.normalMap, normalStrength: 0.9, patinaStrength: 0.1 },
@@ -1489,12 +1489,12 @@ export function createMaterialKit(params: ProceduralTextureParams = DEFAULT_TEXT
       bakedGI: { bounceColor: [0.96, 0.84, 0.62], strength: 0.12 },
     })),
     agoraMarblePaving: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: limestone.map, color: '#f1eadb', roughnessMap: limestone.roughnessMap,
-      roughness: 0.58, metalness: 0.0, envMapIntensity: 0.74,
+      map: flagstone.map, color: '#e2dacb', roughnessMap: flagstone.roughnessMap,
+      roughness: 0.80, metalness: 0.0, envMapIntensity: 0.50,
     }), {
-      key: 'marble-paving-v5',
-      worldBox: { tileMeters: 2.8, normalMap: limestone.normalMap, normalStrength: 0.8, patinaStrength: 0.12 },
-      fresnelRim: { color: [1.0, 0.96, 0.88], strength: 0.08, power: 4.0 },
+      key: 'marble-paving-v6',
+      worldBox: { tileMeters: 3.4, normalMap: flagstone.normalMap, normalStrength: 1.05, patinaStrength: 0.18 },
+      fresnelRim: { color: [1.0, 0.96, 0.88], strength: 0.05, power: 4.2 },
     })),
     agoraMarbleColumn: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: marbleVein.map, roughnessMap: marbleVein.roughnessMap, normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.5, 0.5),

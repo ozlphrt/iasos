@@ -11,6 +11,7 @@ import {
   emitWindGust,
   TransientParticlePool,
 } from './particlePool.ts';
+import { AGORA_BRAZIER_POSITIONS } from './AgoraComplex.tsx';
 import { SEA_LEVEL_Y } from './terrain.ts';
 
 interface AtmosphericParticlesProps {
@@ -85,16 +86,11 @@ function syncPoolGeometry(geo: THREE.BufferGeometry, pool: TransientParticlePool
 }
 
 const BRAZIER_SOURCES: Array<[number, number, number]> = [
-  [13.4, 5.7, -80.0],
-  [22.6, 5.7, -80.0],
-  [2.2, 5.9, -34.0],
-  [5.8, 5.9, -34.0],
-  [61.2, 5.7, 13.0],
-  [61.2, 5.7, 17.0],
-  [-7.4, 5.8, 27.1],
-  [-4.6, 5.8, 27.1],
-  [3.8, 6.2, 33.4],
-  [-3.8, 6.2, 33.4],
+  ...AGORA_BRAZIER_POSITIONS.map(([x, y, z]) => [x, y + 1.05, z] as [number, number, number]),
+  [-7.6, 5.85, 26.8],
+  [-4.4, 5.85, 26.8],
+  [3.8, 5.88, 33.4],
+  [-3.8, 5.88, 33.4],
   [207.0, 24.8, 520.0],
   [31.0, 2.5, 615.0],
 ];
@@ -238,7 +234,7 @@ export function AtmosphericParticles({ qualityPreset, reducedMotion }: Atmospher
       if (stepDist > 0.001 && stepDist < 4.0) {
         sim.strideAccum += stepDist;
         const speed = stepDist / Math.max(dt, 0.016);
-        const sprinting = speed > 2.05;
+        const sprinting = speed > 5.0;
         const strideLen = sprinting ? 1.05 : 1.35;
         if (sim.strideAccum >= strideLen) {
           sim.strideAccum -= strideLen;

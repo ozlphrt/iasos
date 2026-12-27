@@ -12,6 +12,7 @@ import {
   createAtticBaseGeometry,
   createBeveledBoxGeometry,
   createBronzeBrazierGeometry,
+  createClassicalCapitalGeometry,
   createClassicalStatueGeometry,
   createCorinthianCapitalGeometry,
   createEntasisColumnShaftGeometry,
@@ -54,6 +55,18 @@ function useInstanced(
   return ref;
 }
 
+export const AGORA_BRAZIER_POSITIONS: Array<[number, number, number]> = [
+  // North Portal pair — seated cleanly on North Stoa stylobate (y = baseY + 0.30), 1.3 m south of back wall
+  [14.8, AGORA_METRICS.baseY + 0.30, -78.5],
+  [21.2, AGORA_METRICS.baseY + 0.30, -78.5],
+  // Naiskos pair — clear of Naiskos steps & plinth
+  [1.7, AGORA_METRICS.baseY + 0.18, -32.2],
+  [6.3, AGORA_METRICS.baseY + 0.18, -32.2],
+  // Tripartite Building west portal pair — clear of podium & pilasters
+  [60.6, AGORA_METRICS.baseY, 12.6],
+  [60.6, AGORA_METRICS.baseY, 17.4],
+];
+
 /**
  * Evidence-Upgraded Roman Agora scaled to Spanu 2013 Fig. 1 (E30) + E19–E21, E24, E26:
  *   - Inner open court: 62 × 82 m (x ∈ [-13, 49], z ∈ [-67, 15])
@@ -87,6 +100,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
   const atticGeo = useMemo(() => createAtticBaseGeometry(), []);
   const shaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.26), []);
   const capGeo = useMemo(() => createCorinthianCapitalGeometry(0.42), []);
+  const innerCapGeo = useMemo(() => createClassicalCapitalGeometry(), []);
   const plinthGeo = useMemo(() => createBeveledBoxGeometry(0.98, 0.2, 0.98, 0.03), []);
   const abacusGeo = useMemo(() => createBeveledBoxGeometry(0.88, 0.14, 0.88, 0.025), []);
   const benchGeo = useMemo(() => createBeveledBoxGeometry(0.72, 0.56, 3.6, 0.04), []);
@@ -109,6 +123,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       atticGeo.dispose();
       shaftGeo.dispose();
       capGeo.dispose();
+      innerCapGeo.dispose();
       plinthGeo.dispose();
       abacusGeo.dispose();
       benchGeo.dispose();
@@ -126,7 +141,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       propRoofGeo.dispose();
       tripRoofGeo.dispose();
     };
-  }, [atticGeo, shaftGeo, capGeo, plinthGeo, abacusGeo, benchGeo, brazierGeo, statueGeo, stoaPedNGeo, stoaPedSGeo, tripPedGeo, gableNRoofGeo, gableSRoofGeo, shedERoofGeo, shedWRoofGeo, amphoraGeo, propPedGeo, propRoofGeo, tripRoofGeo]);
+  }, [atticGeo, shaftGeo, capGeo, innerCapGeo, plinthGeo, abacusGeo, benchGeo, brazierGeo, statueGeo, stoaPedNGeo, stoaPedSGeo, tripPedGeo, gableNRoofGeo, gableSRoofGeo, shedERoofGeo, shedWRoofGeo, amphoraGeo, propPedGeo, propRoofGeo, tripRoofGeo]);
 
   // Outer columns sit cleanly on raised stylobate top (baseY + 0.30); total column ≈ 4.14 m (AG-01)
   const plinthRef = useInstanced(cols.length, (d, i) => {
@@ -150,12 +165,27 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
     d.scale.set(1.55, 1.55, 1);
   });
 
-  // Double-aisled N/S stoa central square support piers (Spanu 2013 Fig. 1)
-  const innerPierRef = useInstanced(innerCols.length, (d, i) => {
-    d.position.set(innerCols[i].x, baseY + 2.40, innerCols[i].z);
+  // Double-aisled N/S stoa classical round inner marble columns on square molded plinths
+  // (preserving the square foundation pads on Spanu 2013 Fig. 1)
+  const innerPlinthRef = useInstanced(innerCols.length, (d, i) => {
+    d.position.set(innerCols[i].x, baseY + 0.40, innerCols[i].z);
   });
-  const innerPierCapRef = useInstanced(innerCols.length, (d, i) => {
-    d.position.set(innerCols[i].x, baseY + 4.50, innerCols[i].z);
+  const innerAtticRef = useInstanced(innerCols.length, (d, i) => {
+    d.position.set(innerCols[i].x, baseY + 0.50, innerCols[i].z);
+  });
+  const innerShaftRef = useInstanced(innerCols.length, (d, i) => {
+    d.position.set(innerCols[i].x, baseY + 0.76, innerCols[i].z);
+  });
+  const innerCapRef = useInstanced(innerCols.length, (d, i) => {
+    d.position.set(innerCols[i].x, baseY + 4.02, innerCols[i].z);
+  });
+  const innerAbacusRef = useInstanced(innerCols.length, (d, i) => {
+    d.position.set(innerCols[i].x, baseY + 4.40, innerCols[i].z);
+  });
+  const innerAoRef = useInstanced(innerCols.length, (d, i) => {
+    d.position.set(innerCols[i].x, baseY + 0.312, innerCols[i].z);
+    d.rotation.set(-Math.PI / 2, 0, 0);
+    d.scale.set(1.55, 1.55, 1);
   });
 
   const raftersNS = useMemo(() => {
@@ -223,17 +253,17 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
         <boxGeometry args={[0.44, 0.03, ewCourtLen - 2.8]} />
       </mesh>
 
-      {/* Raised travertine stylobate curbs (non-overlapping E/W trimmed between N/S — ZERO z-fighting!) */}
-      <mesh position={[nsCenterX, baseY + 0.24, nStoaCZ]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+      {/* Raised portico stylobate stone-slab paving (non-overlapping E/W trimmed between N/S — ZERO z-fighting!) */}
+      <mesh position={[nsCenterX, baseY + 0.24, nStoaCZ]} receiveShadow material={mat(kit.agoraMarblePaving, 'B')}>
         <boxGeometry args={[nsTotalW + 0.24, 0.12, m.northStoaDepth + 0.24]} />
       </mesh>
-      <mesh position={[nsCenterX, baseY + 0.24, sStoaCZ]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+      <mesh position={[nsCenterX, baseY + 0.24, sStoaCZ]} receiveShadow material={mat(kit.agoraMarblePaving, 'B')}>
         <boxGeometry args={[nsTotalW + 0.24, 0.12, sStoaD]} />
       </mesh>
-      <mesh position={[wStoaCX, baseY + 0.24, m.centerZ]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+      <mesh position={[wStoaCX, baseY + 0.24, m.centerZ]} receiveShadow material={mat(kit.agoraMarblePaving, 'B')}>
         <boxGeometry args={[m.westStoaDepth + 0.24, 0.12, ewCourtLen - 0.26]} />
       </mesh>
-      <mesh position={[eStoaCX, baseY + 0.24, m.centerZ]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
+      <mesh position={[eStoaCX, baseY + 0.24, m.centerZ]} receiveShadow material={mat(kit.agoraMarblePaving, 'B')}>
         <boxGeometry args={[m.eastStoaDepth + 0.24, 0.12, ewCourtLen - 0.26]} />
       </mesh>
 
@@ -296,12 +326,14 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
             <planeGeometry args={[1, 1]} />
           </instancedMesh>
 
-          {/* Double-aisled N/S portico central square piers (Spanu 2013 Fig. 1) */}
-          <instancedMesh ref={innerPierRef} args={[undefined, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'B')}>
-            <boxGeometry args={[0.72, 4.2, 0.72]} />
-          </instancedMesh>
-          <instancedMesh ref={innerPierCapRef} args={[undefined, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <boxGeometry args={[0.92, 0.18, 0.92]} />
+          {/* Double-aisled N/S portico inner row: classical round marble columns on square molded plinths */}
+          <instancedMesh ref={innerPlinthRef} args={[plinthGeo, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
+          <instancedMesh ref={innerAtticRef} args={[atticGeo, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
+          <instancedMesh ref={innerShaftRef} args={[shaftGeo, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'B')} />
+          <instancedMesh ref={innerCapRef} args={[innerCapGeo, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
+          <instancedMesh ref={innerAbacusRef} args={[abacusGeo, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
+          <instancedMesh ref={innerAoRef} args={[undefined, undefined, innerCols.length]} material={kit.contactAo}>
+            <planeGeometry args={[1, 1]} />
           </instancedMesh>
 
           {/* Ashlar rear stoa walls strictly between stylobate (+0.30) and architrave underside (+4.60) */}
@@ -505,14 +537,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                 />
               </group>
               {/* #14 Emissive Roman Bronze Tripod Braziers flanking Propylon, Naiskos & Tripartite Building */}
-              {[
-                [13.4, baseY, -80.0],
-                [22.6, baseY, -80.0],
-                [2.2, baseY + 0.18, -34.0],
-                [5.8, baseY + 0.18, -34.0],
-                [61.2, baseY, 13.0],
-                [61.2, baseY, 17.0],
-              ].map(([bx, by, bz], bi) => (
+              {AGORA_BRAZIER_POSITIONS.map(([bx, by, bz], bi) => (
                 <group key={`ag-brazier-${bi}`} position={[bx, by, bz]}>
                   <mesh geometry={brazierGeo} castShadow material={kit.bronzeHardware} />
                   <mesh position={[0, 1.04, 0]} material={kit.brazierEmber}>

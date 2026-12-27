@@ -111,7 +111,7 @@ export function SettingsModal() {
               checked={settings.sprintEnabled}
               onChange={(e) => updateSettings({ sprintEnabled: e.target.checked })}
             />
-            Allow Shift faster walk (~2.5 m/s)
+            Allow Shift faster walk (~7.2 m/s)
           </label>
 
           <label className="setting-check">

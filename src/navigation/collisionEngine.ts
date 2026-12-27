@@ -13,7 +13,7 @@ import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
  * Parameters from docs/IASOS_WALKTHROUGH_UX.md:
  *   - Eye height: 1.65 m
  *   - Capsule height: 1.78 m, radius: 0.28 m
- *   - Walk speed: 1.55 m/s, optional sprint: 2.55 m/s
+ *   - Walk speed: 3.8 m/s, optional sprint: 7.2 m/s
  *   - Max step height: 0.24 m, max slope: 40 deg
  *   - Sea level boundary blocks walking into deep water
  */
@@ -22,8 +22,8 @@ export const PLAYER_PARAMS = {
   eyeHeight: 1.65,
   capsuleHeight: 1.78,
   capsuleRadius: 0.28,
-  walkSpeed: 1.55,
-  sprintSpeed: 2.55,
+  walkSpeed: 3.8,
+  sprintSpeed: 7.2,
   maxStepHeight: 0.24,
   maxSlopeDeg: 40,
   minWalkY: SEA_LEVEL_Y + 0.35,

@@ -11,7 +11,8 @@ import {
   BOULEUTERION_METRICS,
   getBouleuterionMeasurementEndpoints,
 } from '../src/world/bouleuterionGeometry.ts';
-import { AGORA_METRICS } from '../src/world/agoraGeometry.ts';
+import { AGORA_METRICS, getAgoraColliders } from '../src/world/agoraGeometry.ts';
+import { AGORA_BRAZIER_POSITIONS } from '../src/world/AgoraComplex.tsx';
 import { VILLA_I_METRICS } from '../src/world/MosaicsHouseComplex.tsx';
 import { THEATRE_SURVEY_METRICS } from '../src/world/TheatreComplex.tsx';
 import { HARBOUR_MOLE_METRICS } from '../src/world/FortificationsAndHarbours.tsx';
@@ -203,5 +204,21 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
     expect(HARBOUR_MOLE_METRICS.eastMoleStartX - HARBOUR_MOLE_METRICS.eastMoleTipX).toBe(55); // HB-05
     expect(HARBOUR_MOLE_METRICS.westMoleTipX - HARBOUR_MOLE_METRICS.westMoleStartX).toBe(115); // HB-09
     expect(HARBOUR_MOLE_METRICS.eastMoleTipX - HARBOUR_MOLE_METRICS.westMoleTipX).toBe(54); // HB-04
+  });
+
+  it('GEO-07: Agora braziers sit cleanly outside back walls and Naiskos cella (>= 0.5 m clearance)', () => {
+    const walls = getAgoraColliders('roman_150ce').filter(
+      (c) => c.kind === 'box' && (c.id.startsWith('agora-wall-') || c.id === 'agora-naiskos-cella')
+    );
+    expect(AGORA_BRAZIER_POSITIONS.length).toBeGreaterThanOrEqual(6);
+    for (const [bx, , bz] of AGORA_BRAZIER_POSITIONS) {
+      for (const w of walls) {
+        if (w.kind !== 'box') continue;
+        const dx = Math.max(w.minX - bx, 0, bx - w.maxX);
+        const dz = Math.max(w.minZ - bz, 0, bz - w.maxZ);
+        const dist = Math.hypot(dx, dz);
+        expect(dist, `brazier (${bx},${bz}) too close to ${w.id}`).toBeGreaterThanOrEqual(0.5);
+      }
+    }
   });
 });

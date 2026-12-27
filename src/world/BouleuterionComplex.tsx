@@ -166,8 +166,8 @@ export function BouleuterionComplex({
       <mesh position={[0, m.baseY + 0.48, m.orchestraZ - 2.3]} geometry={bemaBlockGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
       {isRoman &&
         [
-          [-7.4, m.baseY, 27.1],
-          [-4.6, m.baseY, 27.1],
+          [-7.6, 4.80, 26.8],
+          [-4.4, 4.80, 26.8],
           [-3.8, m.baseY + 0.18, 33.4],
           [3.8, m.baseY + 0.18, 33.4],
         ].map(([bx, by, bz], bi) => (
