@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, SoftShadows } from '@react-three/drei';
 import * as THREE from 'three';
-import type { LightingPreset, QualityPreset } from '../state/useIasosStore.ts';
+import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 import {
   enhSunDir,
   giBrazierStrength,
@@ -19,7 +19,12 @@ import {
 } from './proceduralMaterials.ts';
 import { bakeGiVolumes } from './globalIllumination.ts';
 import { AGORA_BRAZIER_WORLD_POSITIONS } from './AgoraComplex.tsx';
-import { computeSunScreenFade } from './godRaysMath.ts';
+import {
+  computeEffectiveGodRaysConfig,
+  computeSunScreenFade,
+  stepSunOcclusion,
+  SUN_DISC_SAMPLE_OFFSETS,
+} from './godRaysMath.ts';
 
 interface SceneLightingProps {
   lightingPreset: LightingPreset;
@@ -211,6 +216,11 @@ function isMaterialOpaque(mat: THREE.Material | THREE.Material[] | undefined): b
 
 export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }: SceneLightingProps) {
   const { gl, scene } = useThree();
+  const godRaysParams = useIasosStore((s) => s.godRaysParams);
+  const godRaysCfg = useMemo(
+    () => computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset),
+    [godRaysParams, qualityPreset, lightingPreset]
+  );
   const isAfternoon = lightingPreset === 'late_afternoon';
   const sunPos: [number, number, number] = isAfternoon ? [-190, 62, 120] : [140, 145, -90];
   const sunDir = useMemo(() => new THREE.Vector3(...sunPos).normalize(), [isAfternoon]);
@@ -323,7 +333,11 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     const sunMat = sunMatRef.current;
     if (sunMat) {
       camera.getWorldDirection(scratchFwd);
-      scratchSunWorld.set(sunFarPos[0], sunFarPos[1], sunFarPos[2]);
+      // Anchor the emitter relative to the camera so it matches infinite sunDir (zero parallax vs. sky & raycaster!)
+      scratchSunWorld.copy(camera.position).addScaledVector(sunDir, 3200);
+      if (sunMeshRef.current) {
+        sunMeshRef.current.position.copy(scratchSunWorld);
+      }
       scratchSunWorld.project(camera);
       const fade = computeSunScreenFade(
         scratchFwd,
@@ -334,7 +348,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       );
 
       const movedDistSq = camera.position.distanceToSquared(lastCamPosRef.current);
-      if (fade > 0.01) {
+      if (fade > 0.01 && godRaysCfg.screenSpaceEnabled) {
         if (!raycasterRef.current) {
           raycasterRef.current = new THREE.Raycaster();
           raycasterRef.current.near = 0.45;
@@ -351,17 +365,10 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
           scratchSunRight.normalize();
           scratchSunUp.crossVectors(scratchSunRight, sunDir).normalize();
 
-          const sunRad = 0.013; // ~42 / 3200 angular radius of sun emitter sphere
-          const offsets: ReadonlyArray<[number, number]> = [
-            [0, 0],
-            [sunRad, 0],
-            [-sunRad, 0],
-            [0, sunRad],
-            [0, -sunRad],
-          ];
           let unblockedCount = 0;
-          for (let oi = 0; oi < offsets.length; oi++) {
-            const [ox, oy] = offsets[oi];
+          let centerBlocked = false;
+          for (let oi = 0; oi < SUN_DISC_SAMPLE_OFFSETS.length; oi++) {
+            const [ox, oy] = SUN_DISC_SAMPLE_OFFSETS[oi];
             scratchRayDir
               .copy(sunDir)
               .addScaledVector(scratchSunRight, ox)
@@ -378,9 +385,12 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
                 break;
               }
             }
+            if (oi === 0 && blocked) centerBlocked = true;
             if (!blocked) unblockedCount += 1;
           }
-          occTargetRef.current = unblockedCount / offsets.length;
+          occTargetRef.current = centerBlocked
+            ? 0
+            : unblockedCount / SUN_DISC_SAMPLE_OFFSETS.length;
         } else {
           occTargetRef.current = 1;
         }
@@ -388,20 +398,21 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         occTargetRef.current = 0;
       }
 
-      if (movedDistSq > 1.0) {
-        occSmoothRef.current = occTargetRef.current;
-      } else {
-        const rate = occTargetRef.current < occSmoothRef.current ? 32 : 14;
-        occSmoothRef.current += (occTargetRef.current - occSmoothRef.current) * Math.min(1, delta * rate);
-      }
+      occSmoothRef.current = stepSunOcclusion(
+        occSmoothRef.current,
+        occTargetRef.current,
+        delta,
+        movedDistSq > 1.0
+      );
       lastCamPosRef.current.copy(camera.position);
 
-      const effectiveFade = fade * occSmoothRef.current;
-      sunMat.color.copy(sunCoreColor);
+      const effectiveFade = godRaysCfg.screenSpaceEnabled ? fade * occSmoothRef.current : 0;
       if (effectiveFade <= 0.015) {
+        sunMat.color.setRGB(0, 0, 0);
         sunMat.opacity = 0;
         if (sunMeshRef.current) sunMeshRef.current.visible = false;
       } else {
+        sunMat.color.copy(sunCoreColor).multiplyScalar(effectiveFade);
         sunMat.opacity = effectiveFade;
         if (sunMeshRef.current) sunMeshRef.current.visible = true;
       }
@@ -429,7 +440,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
 
       {/* #27 Additive HDR Sun Core Emitter driving screen-space <GodRays> (never darkens sky dome!) */}
       <mesh ref={sunMeshRef} position={sunFarPos} name="godrays-sun-emitter">
-        <sphereGeometry args={[42, 16, 16]} />
+        <sphereGeometry args={[26, 16, 16]} />
         <meshBasicMaterial
           ref={sunMatRef}
           color={sunCoreColor}

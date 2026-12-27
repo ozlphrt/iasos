@@ -14,10 +14,13 @@ import { OrthoMapModal } from './ui/OrthoMapModal.tsx';
 import { SettingsModal } from './ui/SettingsModal.tsx';
 import { TouchControls } from './ui/TouchControls.tsx';
 import { useIasosStore } from './state/useIasosStore.ts';
+import { computeEffectiveGodRaysConfig } from './world/godRaysMath.ts';
 
 export function App() {
   const started = useIasosStore((s) => s.started);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
+  const lightingPreset = useIasosStore((s) => s.lightingPreset);
+  const godRaysParams = useIasosStore((s) => s.godRaysParams);
   const contextLost = useIasosStore((s) => s.contextLost);
   const setContextLost = useIasosStore((s) => s.setContextLost);
   const settings = useIasosStore((s) => s.settings);
@@ -35,6 +38,7 @@ export function App() {
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('rawGeo') === '1';
   const useComposer = qualityPreset !== 'low' && !rawGeo;
+  const grCfg = computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset);
   const maxDpr: [number, number] =
     qualityPreset === 'low' ? [1, 1.15] : qualityPreset === 'balanced' ? [1, 1.2] : [1, 1.75];
 
@@ -96,17 +100,17 @@ export function App() {
               ) : (
                 <></>
               )}
-              {/* #27 Screen-space god rays on Balanced & High, occluded & faded cleanly off-frame */}
-              {sunMesh ? (
+              {/* #27 Depth-aware screen-space god rays synchronized with volumetric light shafts */}
+              {sunMesh && grCfg.screenSpaceEnabled ? (
                 <GodRays
                   sun={sunMesh}
-                  samples={qualityPreset === 'high' ? 24 : 12}
-                  resolutionScale={qualityPreset === 'high' ? 0.6 : 0.4}
-                  density={0.88}
-                  decay={0.93}
-                  weight={0.20}
-                  exposure={0.26}
-                  clampMax={0.78}
+                  samples={grCfg.samples}
+                  resolutionScale={grCfg.resolutionScale}
+                  density={grCfg.density}
+                  decay={grCfg.decay}
+                  weight={grCfg.weight}
+                  exposure={grCfg.exposure}
+                  clampMax={grCfg.clampMax}
                   blur
                 />
               ) : (

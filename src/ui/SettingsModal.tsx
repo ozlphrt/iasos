@@ -4,6 +4,7 @@ import {
   type QualityPreset,
   type ShorelineMode,
 } from '../state/useIasosStore.ts';
+import type { GodRaysSamplingQuality } from '../world/godRaysMath.ts';
 
 export function SettingsModal() {
   const showSettings = useIasosStore((s) => s.showSettings);
@@ -27,11 +28,14 @@ export function SettingsModal() {
   const procGeometry = useIasosStore((s) => s.procGeometry);
   const giEnabled = useIasosStore((s) => s.giEnabled);
   const giIntensity = useIasosStore((s) => s.giIntensity);
+  const godRaysParams = useIasosStore((s) => s.godRaysParams);
   const updateGeoParams = useIasosStore((s) => s.updateGeoParams);
   const resetGeoParams = useIasosStore((s) => s.resetGeoParams);
   const setProcGeometry = useIasosStore((s) => s.setProcGeometry);
   const setGiEnabled = useIasosStore((s) => s.setGiEnabled);
   const setGiIntensity = useIasosStore((s) => s.setGiIntensity);
+  const updateGodRaysParams = useIasosStore((s) => s.updateGodRaysParams);
+  const resetGodRaysParams = useIasosStore((s) => s.resetGodRaysParams);
   const setQualityPreset = useIasosStore((s) => s.setQualityPreset);
   const setLightingPreset = useIasosStore((s) => s.setLightingPreset);
   const setShorelineMode = useIasosStore((s) => s.setShorelineMode);
@@ -218,6 +222,94 @@ export function SettingsModal() {
               </div>
             </div>
           )}
+
+          <details className="profile-box" style={{ fontSize: 11, lineHeight: 1.45 }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#f3c677' }}>
+              God Rays &amp; Volumetric Light Shafts
+            </summary>
+            <div style={{ marginTop: 8, display: 'grid', gap: 8 }}>
+              <label className="setting-check">
+                <input
+                  type="checkbox"
+                  checked={godRaysParams.enabled}
+                  onChange={(e) => updateGodRaysParams({ enabled: e.target.checked })}
+                />
+                Enable volumetric light shafts &amp; screen-space god rays
+              </label>
+              <label className="setting-row">
+                <span>Scattering Intensity ({godRaysParams.scatteringIntensity.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={2}
+                  step={0.05}
+                  value={godRaysParams.scatteringIntensity}
+                  onChange={(e) => updateGodRaysParams({ scatteringIntensity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Beam Softness ({godRaysParams.beamSoftness.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={2}
+                  step={0.05}
+                  value={godRaysParams.beamSoftness}
+                  onChange={(e) => updateGodRaysParams({ beamSoftness: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Atmospheric Density ({godRaysParams.atmosphericDensity.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={2}
+                  step={0.05}
+                  value={godRaysParams.atmosphericDensity}
+                  onChange={(e) => updateGodRaysParams({ atmosphericDensity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Distance Falloff ({godRaysParams.falloff.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0.4}
+                  max={2.2}
+                  step={0.05}
+                  value={godRaysParams.falloff}
+                  onChange={(e) => updateGodRaysParams({ falloff: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Sampling Quality</span>
+                <select
+                  value={godRaysParams.samplingQuality}
+                  onChange={(e) =>
+                    updateGodRaysParams({ samplingQuality: e.target.value as GodRaysSamplingQuality })
+                  }
+                >
+                  <option value="auto">Auto (match Graphics Quality)</option>
+                  <option value="low">Low (10 samples, fast)</option>
+                  <option value="medium">Medium (16 samples)</option>
+                  <option value="high">High (28 samples, smooth)</option>
+                </select>
+              </label>
+              <label className="setting-row">
+                <span>Maximum Distance ({Math.round(godRaysParams.maxDistance)} m)</span>
+                <input
+                  type="range"
+                  min={40}
+                  max={320}
+                  step={10}
+                  value={godRaysParams.maxDistance}
+                  onChange={(e) => updateGodRaysParams({ maxDistance: Number(e.target.value) })}
+                />
+              </label>
+              <button className="shot-btn" onClick={resetGodRaysParams}>
+                Reset God Rays Defaults
+              </button>
+            </div>
+          </details>
 
           <details className="profile-box" style={{ fontSize: 11, lineHeight: 1.45 }}>
             <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#f3c677' }}>

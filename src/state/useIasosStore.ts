@@ -11,6 +11,11 @@ import {
   type ProceduralTextureParams,
 } from '../world/proceduralMaterials.ts';
 import { DEFAULT_GEO_PARAMS, normalizeGeoParams, type GeoParams } from '../world/geoParams.ts';
+import {
+  DEFAULT_GOD_RAYS_PARAMS,
+  normalizeGodRaysParams,
+  type GodRaysParams,
+} from '../world/godRaysMath.ts';
 
 export type CameraMode = 'walk' | 'overview' | 'harbour';
 export type EvidenceOverlay = 'off' | 'confidence' | 'strict';
@@ -118,6 +123,7 @@ export interface IasosState {
   procGeometry: boolean;
   giEnabled: boolean;
   giIntensity: number;
+  godRaysParams: GodRaysParams;
   perfStats: PerfStats;
   benchmark: {
     running: boolean;
@@ -164,6 +170,8 @@ export interface IasosState {
   setProcGeometry: (on: boolean) => void;
   setGiEnabled: (on: boolean) => void;
   setGiIntensity: (val: number) => void;
+  updateGodRaysParams: (patch: Partial<GodRaysParams>) => void;
+  resetGodRaysParams: () => void;
   setPerfStats: (stats: PerfStats) => void;
 }
 
@@ -205,6 +213,13 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   giEnabled:
     typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('gi') !== 'off',
   giIntensity: 1.0,
+  godRaysParams: {
+    ...DEFAULT_GOD_RAYS_PARAMS,
+    enabled:
+      typeof window === 'undefined'
+        ? true
+        : new URLSearchParams(window.location.search).get('godrays') !== 'off',
+  },
   perfStats: { fps: 60, frameMs: 16.6, drawCalls: 0, triangles: 0 },
   benchmark: { running: false, targetSec: 60, progressPct: 0, lastResult: null },
 
@@ -409,6 +424,11 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   setGiEnabled: (on) => set({ giEnabled: on }),
   setGiIntensity: (val) =>
     set({ giIntensity: Math.max(0, Math.min(1.6, Number.isFinite(val) ? val : 1.0)) }),
+
+  updateGodRaysParams: (patch) =>
+    set((s) => ({ godRaysParams: normalizeGodRaysParams({ ...s.godRaysParams, ...patch }) })),
+
+  resetGodRaysParams: () => set({ godRaysParams: DEFAULT_GOD_RAYS_PARAMS }),
 
   setPerfStats: (stats) => set({ perfStats: stats }),
 }));
