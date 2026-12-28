@@ -37,6 +37,15 @@ export function Hud() {
   const setShowSettings = useIasosStore((s) => s.setShowSettings);
   const showSettings = useIasosStore((s) => s.showSettings);
   const hasUncopiedChanges = useIasosStore((s) => getUncopiedSettingsMarks(s).any);
+  const droneRecorderOpen = useIasosStore((s) => s.droneRecorderOpen);
+  const droneFlightStatus = useIasosStore((s) => s.droneFlightStatus);
+  const droneWaypoints = useIasosStore((s) => s.droneWaypoints);
+  const droneFlightProgress = useIasosStore((s) => s.droneFlightProgress);
+  const setDroneRecorderOpen = useIasosStore((s) => s.setDroneRecorderOpen);
+  const requestDroneCapture = useIasosStore((s) => s.requestDroneCapture);
+  const setDroneFlightStatus = useIasosStore((s) => s.setDroneFlightStatus);
+  const replayDroneFlight = useIasosStore((s) => s.replayDroneFlight);
+  const clearDroneFlight = useIasosStore((s) => s.clearDroneFlight);
   const cancelBenchmark = useIasosStore((s) => s.cancelBenchmark);
   const setRecoveryNotice = useIasosStore((s) => s.setRecoveryNotice);
 
@@ -72,6 +81,21 @@ export function Hud() {
             ))}
           </div>
 
+          {cameraMode === 'drone' && (
+            <button
+              className={`hud-btn hud-rec-btn ${droneRecorderOpen ? 'active' : ''}`}
+              onClick={() => setDroneRecorderOpen(!droneRecorderOpen)}
+              title="Record smooth drone flight path"
+              aria-expanded={droneRecorderOpen}
+            >
+              <span
+                className={`rec-dot ${droneFlightStatus === 'recording' ? 'recording' : droneFlightStatus === 'playing' ? 'playing' : ''}`}
+                aria-hidden="true"
+              />
+              Record
+            </button>
+          )}
+
           <button
             className="hud-btn hud-icon-btn"
             onClick={() => setShowSettings(!showSettings)}
@@ -85,6 +109,120 @@ export function Hud() {
           </button>
         </div>
       </header>
+
+      {/* Compact Drone Flight Path Recorder panel */}
+      {cameraMode === 'drone' && droneRecorderOpen && (
+        <section className="drone-recorder-panel" aria-label="Drone flight recorder">
+          <div className="drone-rec-header">
+            <strong>Drone Path</strong>
+            <span className="drone-rec-status">
+              {droneFlightStatus === 'recording'
+                ? `Recording (${droneWaypoints.length})`
+                : droneFlightStatus === 'playing'
+                  ? `Flying ${Math.round(droneFlightProgress * 100)}%`
+                  : droneFlightStatus === 'paused'
+                    ? 'Paused'
+                    : droneFlightStatus === 'finished'
+                      ? 'Finished'
+                      : 'Ready'}
+            </span>
+          </div>
+
+          <div className="drone-rec-actions">
+            <button
+              type="button"
+              className="drone-rec-btn primary"
+              onClick={() => requestDroneCapture('start')}
+              disabled={droneFlightStatus === 'playing'}
+            >
+              Start
+            </button>
+            <button
+              type="button"
+              className="drone-rec-btn"
+              onClick={() => requestDroneCapture('waypoint')}
+              disabled={droneWaypoints.length === 0 || droneFlightStatus === 'playing'}
+            >
+              Waypoint
+            </button>
+            <button
+              type="button"
+              className="drone-rec-btn finish"
+              onClick={() => requestDroneCapture('finish')}
+              disabled={droneWaypoints.length === 0 || droneFlightStatus === 'playing'}
+            >
+              Finish
+            </button>
+          </div>
+
+          {droneWaypoints.length > 0 && (
+            <div className="drone-wp-list" role="list">
+              {droneWaypoints.map((wp) => (
+                <div key={wp.id} className="drone-wp-row" role="listitem">
+                  <span className="drone-wp-label">{wp.label}</span>
+                  <span className="drone-wp-meta">
+                    ({wp.position.x.toFixed(0)}, {wp.position.z.toFixed(0)}) · {wp.elevation.toFixed(1)} m → ({wp.target.x.toFixed(0)}, {wp.target.y.toFixed(0)}, {wp.target.z.toFixed(0)})
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {droneWaypoints.length >= 2 && (
+            <>
+              <div className="drone-flight-bar" aria-hidden="true">
+                <div
+                  className="drone-flight-fill"
+                  style={{ width: `${Math.round(droneFlightProgress * 100)}%` }}
+                />
+              </div>
+              <div className="drone-rec-actions">
+                {droneFlightStatus === 'playing' ? (
+                  <button
+                    type="button"
+                    className="drone-rec-btn"
+                    onClick={() => setDroneFlightStatus('paused')}
+                  >
+                    Pause
+                  </button>
+                ) : droneFlightStatus === 'paused' ? (
+                  <button
+                    type="button"
+                    className="drone-rec-btn primary"
+                    onClick={() => setDroneFlightStatus('playing')}
+                  >
+                    Resume
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="drone-rec-btn primary"
+                    onClick={replayDroneFlight}
+                  >
+                    {droneFlightStatus === 'finished' ? 'Replay' : 'Fly Path'}
+                  </button>
+                )}
+                {(droneFlightStatus === 'playing' || droneFlightStatus === 'paused') && (
+                  <button
+                    type="button"
+                    className="drone-rec-btn"
+                    onClick={() => setDroneFlightStatus('idle')}
+                  >
+                    Stop
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="drone-rec-btn"
+                  onClick={clearDroneFlight}
+                >
+                  Clear
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       {/* Center subtle reticle in walk mode */}
       {cameraMode === 'walk' && (

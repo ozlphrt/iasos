@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
 import type { BenchmarkResult } from '../navigation/benchmarkStats.ts';
+import type { DroneFlightWaypoint } from '../navigation/droneFlightPath.ts';
 import { WAYPOINTS, WAYPOINT_BY_ID } from '../data/siteData.ts';
 import { inferDistrictAt, sampleWalkFloorHeight } from '../world/terrain.ts';
 import { normalizeAgora, type AgoraFinishes, type AgoraGroup, type Finish } from '../world/agoraFinishes.ts';
@@ -65,6 +66,13 @@ export interface VirtualMove {
   forward: number;
   right: number;
   vertical?: number;
+}
+
+export type DroneFlightStatus = 'idle' | 'recording' | 'playing' | 'paused' | 'finished';
+
+export interface DroneCaptureRequest {
+  kind: 'start' | 'waypoint' | 'finish';
+  seq: number;
 }
 
 const DEFAULT_WP = WAYPOINT_BY_ID.get('wp-agora-north') ?? WAYPOINTS[0];
@@ -143,6 +151,11 @@ export interface IasosState {
   normalParams: NormalMapParams;
   noiseParams: LayeredNoiseParams;
   lastCopiedSettingsJson: string;
+  droneRecorderOpen: boolean;
+  droneFlightStatus: DroneFlightStatus;
+  droneWaypoints: DroneFlightWaypoint[];
+  droneFlightProgress: number;
+  droneCaptureRequest: DroneCaptureRequest | null;
   perfStats: PerfStats;
   benchmark: {
     running: boolean;
@@ -201,6 +214,13 @@ export interface IasosState {
   updateNoiseParams: (patch: Partial<LayeredNoiseParams>) => void;
   resetNoiseParams: () => void;
   markSettingsCopied: () => void;
+  setDroneRecorderOpen: (open: boolean) => void;
+  requestDroneCapture: (kind: 'start' | 'waypoint' | 'finish') => void;
+  commitDroneWaypoint: (wp: DroneFlightWaypoint, kind: 'start' | 'waypoint' | 'finish') => void;
+  setDroneFlightStatus: (status: DroneFlightStatus) => void;
+  setDroneFlightProgress: (progress: number) => void;
+  replayDroneFlight: () => void;
+  clearDroneFlight: () => void;
   setPerfStats: (stats: PerfStats) => void;
 }
 
@@ -425,6 +445,11 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   noiseParams: INITIAL_SETTINGS_STATE.noiseParams!,
   agoraFinishes: INITIAL_SETTINGS_STATE.agoraFinishes!,
   lastCopiedSettingsJson: INITIAL_COPIED_SETTINGS_JSON,
+  droneRecorderOpen: false,
+  droneFlightStatus: 'idle',
+  droneWaypoints: [],
+  droneFlightProgress: 0,
+  droneCaptureRequest: null,
   updateAgora: (group, patch) => set(s => ({
     agoraFinishes: normalizeAgora({ ...s.agoraFinishes, [group]: { ...s.agoraFinishes[group], ...patch } }),
   })),
@@ -448,12 +473,14 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     }),
 
   setCameraMode: (mode) =>
-    set({
+    set((s) => ({
       cameraMode: mode,
       tooltipFeature: null,
       virtualMove: { forward: 0, right: 0, vertical: 0 },
-      pointerLocked: mode === 'walk' ? get().pointerLocked : false,
-    }),
+      pointerLocked: mode === 'walk' ? s.pointerLocked : false,
+      droneFlightStatus:
+        mode !== 'drone' && s.droneFlightStatus === 'playing' ? 'paused' : s.droneFlightStatus,
+    })),
 
   setHistoricalLayer: (layer) =>
     set({
@@ -666,6 +693,101 @@ export const useIasosStore = create<IasosState>((set, get) => ({
 
   markSettingsCopied: () =>
     set((s) => ({ lastCopiedSettingsJson: JSON.stringify(settingsSnapshot(s)) })),
+
+  setDroneRecorderOpen: (open) => set({ droneRecorderOpen: open }),
+
+  requestDroneCapture: (kind) =>
+    set((s) => ({
+      droneRecorderOpen: true,
+      droneCaptureRequest: { kind, seq: (s.droneCaptureRequest?.seq ?? 0) + 1 },
+      ...(kind === 'start'
+        ? { droneFlightStatus: 'recording' as const, droneWaypoints: [], droneFlightProgress: 0 }
+        : {}),
+    })),
+
+  commitDroneWaypoint: (wp, kind) =>
+    set((s) => {
+      if (kind === 'start') {
+        return {
+          droneCaptureRequest: null,
+          droneWaypoints: [wp],
+          droneFlightStatus: 'recording' as const,
+          droneFlightProgress: 0,
+          recoveryNotice: null,
+        };
+      }
+      if (kind === 'waypoint') {
+        if (s.droneWaypoints.length === 0) {
+          return {
+            droneCaptureRequest: null,
+            droneWaypoints: [{ ...wp, label: 'Start', id: 1 }],
+            droneFlightStatus: 'recording' as const,
+          };
+        }
+        return {
+          droneCaptureRequest: null,
+          droneWaypoints: [...s.droneWaypoints, wp],
+          droneFlightStatus: 'recording' as const,
+        };
+      }
+      // finish
+      const prev = s.droneWaypoints;
+      if (prev.length === 0) {
+        return {
+          droneCaptureRequest: null,
+          droneFlightStatus: 'idle' as const,
+          recoveryNotice: 'Click Start first to record a drone flight path.',
+        };
+      }
+      const last = prev[prev.length - 1];
+      const dist = Math.hypot(
+        wp.position.x - last.position.x,
+        wp.position.y - last.position.y,
+        wp.position.z - last.position.z
+      );
+      if (dist < 0.25 && prev.length < 2) {
+        return {
+          droneCaptureRequest: null,
+          droneFlightStatus: 'recording' as const,
+          recoveryNotice: 'Move the drone away from Start before clicking Finish.',
+        };
+      }
+      const next =
+        dist < 0.25
+          ? prev.map((item, idx) => (idx === prev.length - 1 ? { ...item, label: 'Finish' } : item))
+          : [...prev, { ...wp, label: 'Finish', id: prev.length + 1 }];
+      return {
+        droneCaptureRequest: null,
+        droneWaypoints: next,
+        droneFlightStatus: 'playing' as const,
+        droneFlightProgress: 0,
+        recoveryNotice: null,
+      };
+    }),
+
+  setDroneFlightStatus: (status) => set({ droneFlightStatus: status }),
+  setDroneFlightProgress: (progress) =>
+    set({ droneFlightProgress: Math.max(0, Math.min(1, progress)) }),
+
+  replayDroneFlight: () =>
+    set((s) =>
+      s.droneWaypoints.length < 2
+        ? {}
+        : {
+            cameraMode: 'drone' as const,
+            droneFlightProgress: 0,
+            droneFlightStatus: 'playing' as const,
+            recoveryNotice: null,
+          }
+    ),
+
+  clearDroneFlight: () =>
+    set({
+      droneWaypoints: [],
+      droneFlightStatus: 'idle',
+      droneFlightProgress: 0,
+      droneCaptureRequest: null,
+    }),
 
   setPerfStats: (stats) => set({ perfStats: stats }),
 }));

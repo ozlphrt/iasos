@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildSmoothDroneFlight,
+  computeCameraTarget,
+  createDroneWaypoint,
+  forwardFromYawPitch,
+} from '../src/navigation/droneFlightPath.ts';
+import { useIasosStore } from '../src/state/useIasosStore.ts';
+
+describe('Drone flight path recorder & smooth spline autopilot', () => {
+  it('captures exact position, elevation, AGL, yaw/pitch, and sightline camera target', () => {
+    const fwdNorth = forwardFromYawPitch(0, 0);
+    expect(fwdNorth.x).toBeCloseTo(0, 5);
+    expect(fwdNorth.z).toBeCloseTo(-1, 5);
+
+    const wp = createDroneWaypoint({ x: 10, y: 40, z: 20 }, 90, -25, 10, 'start', 0);
+    expect(wp.label).toBe('Start');
+    expect(wp.position).toEqual({ x: 10, y: 40, z: 20 });
+    expect(wp.elevation).toBe(40);
+    expect(wp.agl).toBe(30);
+    expect(wp.yawDeg).toBe(90);
+    expect(wp.pitchDeg).toBe(-25);
+
+    const tgt = computeCameraTarget({ x: 10, y: 40, z: 20 }, 90, -25, 10);
+    expect(wp.target).toEqual(tgt);
+    expect(wp.target.x).toBeGreaterThan(wp.position.x + 20);
+    expect(wp.target.y).toBeCloseTo(10, 1);
+  });
+
+  it('builds a smooth spline flight interpolating positions and camera targets across waypoints', () => {
+    const w0 = createDroneWaypoint({ x: 0, y: 25, z: 0 }, 0, -15, 5, 'start', 0);
+    expect(buildSmoothDroneFlight([w0])).toBeNull();
+
+    const w1 = createDroneWaypoint({ x: 40, y: 55, z: -60 }, 60, -25, 10, 'waypoint', 1);
+    const w2 = createDroneWaypoint({ x: 110, y: 35, z: -100 }, 135, -18, 8, 'finish', 2);
+    const flight = buildSmoothDroneFlight([w0, w1, w2], 20);
+    expect(flight).not.toBeNull();
+
+    const start = flight!.sample(0);
+    const mid = flight!.sample(0.5);
+    const end = flight!.sample(1);
+
+    expect(start.position.x).toBeCloseTo(w0.position.x, 2);
+    expect(start.position.y).toBeCloseTo(w0.position.y, 2);
+    expect(start.position.z).toBeCloseTo(w0.position.z, 2);
+
+    expect(end.position.x).toBeCloseTo(w2.position.x, 2);
+    expect(end.position.y).toBeCloseTo(w2.position.y, 2);
+    expect(end.position.z).toBeCloseTo(w2.position.z, 2);
+
+    expect(mid.position.y).toBeGreaterThan(35);
+    expect(Number.isFinite(mid.yawDeg)).toBe(true);
+    expect(Number.isFinite(mid.pitchDeg)).toBe(true);
+    expect(flight!.durationSec).toBeGreaterThan(3.5);
+  });
+
+  it('transitions store cleanly through start -> waypoint -> finish (playing) -> clear', () => {
+    const prev = useIasosStore.getState();
+    try {
+      prev.clearDroneFlight();
+      const s0 = createDroneWaypoint({ x: 0, y: 30, z: 0 }, 0, -12, 4, 'start', 0);
+      const s1 = createDroneWaypoint({ x: 35, y: 48, z: -40 }, 45, -20, 6, 'waypoint', 1);
+      const s2 = createDroneWaypoint({ x: 80, y: 38, z: -20 }, 110, -15, 5, 'finish', 2);
+
+      useIasosStore.getState().commitDroneWaypoint(s0, 'start');
+      expect(useIasosStore.getState().droneFlightStatus).toBe('recording');
+      expect(useIasosStore.getState().droneWaypoints.length).toBe(1);
+
+      useIasosStore.getState().commitDroneWaypoint(s1, 'waypoint');
+      expect(useIasosStore.getState().droneWaypoints.length).toBe(2);
+
+      useIasosStore.getState().commitDroneWaypoint(s2, 'finish');
+      expect(useIasosStore.getState().droneFlightStatus).toBe('playing');
+      expect(useIasosStore.getState().droneWaypoints.length).toBe(3);
+
+      useIasosStore.getState().clearDroneFlight();
+      expect(useIasosStore.getState().droneFlightStatus).toBe('idle');
+      expect(useIasosStore.getState().droneWaypoints.length).toBe(0);
+    } finally {
+      useIasosStore.getState().clearDroneFlight();
+    }
+  });
+});

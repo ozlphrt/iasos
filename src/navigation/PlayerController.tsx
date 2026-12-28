@@ -11,6 +11,10 @@ import {
   stepVerticalJump,
   type PlayerState,
 } from './collisionEngine.ts';
+import {
+  buildSmoothDroneFlight,
+  createDroneWaypoint,
+} from './droneFlightPath.ts';
 import { sampleWalkFloorHeight } from '../world/terrain.ts';
 import { DEG2RAD, RAD2DEG, normalizeHeadingDeg } from '../world/coordinates.ts';
 import { FEATURES, WAYPOINTS } from '../data/siteData.ts';
@@ -44,6 +48,16 @@ export function PlayerController({
   const showMap = useIasosStore((s) => s.showMap);
   const selectedFeatureId = useIasosStore((s) => s.selectedFeatureId);
   const settings = useIasosStore((s) => s.settings);
+  const droneFlightStatus = useIasosStore((s) => s.droneFlightStatus);
+  const droneWaypoints = useIasosStore((s) => s.droneWaypoints);
+
+  const smoothFlight = useMemo(
+    () => buildSmoothDroneFlight(droneWaypoints),
+    [droneWaypoints]
+  );
+  const flightElapsedRef = useRef(0);
+  const prevFlightStatusRef = useRef(droneFlightStatus);
+  const lastHandledCaptureSeqRef = useRef(0);
 
   const keysRef = useRef<Set<string>>(new Set());
   const draggingRef = useRef<{ active: boolean; x: number; y: number }>({
@@ -347,7 +361,75 @@ export function PlayerController({
 
     if (cameraMode === 'drone') {
       eyeFloor.current = null;
-      const look = useIasosStore.getState().consumeLookDelta();
+      const st = useIasosStore.getState();
+
+      // Track transitions into 'playing' to start spline playback cleanly from t = 0
+      if (
+        st.droneFlightStatus === 'playing' &&
+        (prevFlightStatusRef.current !== 'playing' && prevFlightStatusRef.current !== 'paused' ||
+          st.droneFlightProgress === 0)
+      ) {
+        flightElapsedRef.current = 0;
+      }
+      prevFlightStatusRef.current = st.droneFlightStatus;
+
+      // Capture exact live camera position, elevation & sightline target when requested
+      const req = st.droneCaptureRequest;
+      if (req && req.seq !== lastHandledCaptureSeqRef.current) {
+        lastHandledCaptureSeqRef.current = req.seq;
+        const pos = dronePosRef.current;
+        const lookNow = droneLookRef.current;
+        const groundHere = Math.max(surface(pos.x, pos.z), 0);
+        const wp = createDroneWaypoint(
+          pos,
+          lookNow.yawDeg,
+          lookNow.pitchDeg,
+          groundHere,
+          req.kind,
+          st.droneWaypoints.length
+        );
+        if (req.kind === 'finish') {
+          flightElapsedRef.current = 0;
+        }
+        st.commitDroneWaypoint(wp, req.kind);
+      }
+
+      // Smooth Catmull-Rom autopilot playback once Finish has been recorded
+      const activeSt = useIasosStore.getState();
+      if (activeSt.droneFlightStatus === 'playing' && smoothFlight) {
+        droneVelRef.current = { x: 0, y: 0, z: 0 };
+        if (!paused) {
+          flightElapsedRef.current += dt;
+        }
+        const u = Math.min(1, flightElapsedRef.current / smoothFlight.durationSec);
+        const sample = smoothFlight.sample(u);
+        const minY = Math.max(surface(sample.position.x, sample.position.z), 0) + 1.8;
+        const safeY = Math.max(sample.position.y, minY);
+
+        dronePosRef.current.set(sample.position.x, safeY, sample.position.z);
+        droneLookRef.current = { yawDeg: sample.yawDeg, pitchDeg: sample.pitchDeg };
+        camera.position.copy(dronePosRef.current);
+        camera.lookAt(sample.target.x, sample.target.y, sample.target.z);
+
+        lastSyncRef.current += rawDelta;
+        if (lastSyncRef.current >= 0.065 || u >= 1) {
+          lastSyncRef.current = 0;
+          activeSt.setDroneFlightProgress(u);
+          activeSt.updatePlayerPose({
+            x: dronePosRef.current.x,
+            y: dronePosRef.current.y,
+            z: dronePosRef.current.z,
+            yawDeg: sample.yawDeg,
+            pitchDeg: sample.pitchDeg,
+          });
+        }
+        if (u >= 1) {
+          activeSt.setDroneFlightStatus('finished');
+        }
+        return;
+      }
+
+      const look = activeSt.consumeLookDelta();
       if (!paused && (look.dx !== 0 || look.dy !== 0)) {
         const sens = 0.18 * settings.orbitSensitivity;
         const invY = settings.invertY ? -1 : 1;
