@@ -364,6 +364,10 @@ export function PlayerController({
       let vertical = 0;
       let boost = false;
       if (!paused) {
+        const vMove = useIasosStore.getState().virtualMove;
+        fwd += vMove.forward;
+        right += vMove.right;
+        vertical += vMove.vertical ?? 0;
         if (k.has('KeyW') || k.has('ArrowUp')) fwd += 1;
         if (k.has('KeyS') || k.has('ArrowDown')) fwd -= 1;
         if (k.has('KeyD') || k.has('ArrowRight')) right += 1;

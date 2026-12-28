@@ -64,6 +64,7 @@ export interface PerfStats {
 export interface VirtualMove {
   forward: number;
   right: number;
+  vertical?: number;
 }
 
 const DEFAULT_WP = WAYPOINT_BY_ID.get('wp-agora-north') ?? WAYPOINTS[0];
@@ -406,7 +407,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     pitchDeg: DEFAULT_WP.lookAtPitchDeg,
     district: DEFAULT_WP.district,
   },
-  virtualMove: { forward: 0, right: 0 },
+  virtualMove: { forward: 0, right: 0, vertical: 0 },
   lookDelta: { dx: 0, dy: 0 },
   qualityPreset: INITIAL_SETTINGS_STATE.qualityPreset!,
   lightingPreset: INITIAL_SETTINGS_STATE.lightingPreset!,
@@ -450,6 +451,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     set({
       cameraMode: mode,
       tooltipFeature: null,
+      virtualMove: { forward: 0, right: 0, vertical: 0 },
       pointerLocked: mode === 'walk' ? get().pointerLocked : false,
     }),
 

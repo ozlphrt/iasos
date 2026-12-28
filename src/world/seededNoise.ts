@@ -58,7 +58,9 @@ export function twoScaleNoise2D(
  */
 export const GLSL_SEEDED_TWO_SCALE_NOISE = /* glsl */ `
 float snHash2(vec2 p, float seed) {
-  return fract(sin(dot(p + vec2(seed * 0.137, seed * 0.293), vec2(127.1, 311.7))) * 43758.5453123);
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031 + vec3(0.11, 0.23, 0.37) * fract(seed * 0.0173));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 float snValue2(vec2 p, float seed) {
   vec2 i = floor(p);
@@ -263,13 +265,14 @@ float lnFbm(vec2 p, float seed, int octs, float persist) {
   float sum = 0.0;
   float amp = 0.5;
   float norm = 0.0;
-  float freq = 1.0;
+  vec2 q = p;
+  mat2 lnOctRot = mat2(0.80, 0.60, -0.60, 0.80);
   for (int i = 0; i < 5; i++) {
     if (i >= octs) break;
-    sum += snValue2(p * freq + vec2(float(i) * 11.7, -float(i) * 7.3), seed + float(i) * 31.0) * amp;
+    sum += snValue2(q, seed + float(i) * 31.0) * amp;
     norm += amp;
     amp *= persist;
-    freq *= 2.04;
+    q = lnOctRot * q * 2.04 + vec2(11.7, -7.3);
   }
   return norm > 0.0 ? sum / norm : 0.5;
 }
@@ -278,15 +281,16 @@ float lnRidged(vec2 p, float seed, int octs, float persist) {
   float sum = 0.0;
   float amp = 0.5;
   float norm = 0.0;
-  float freq = 1.0;
+  vec2 q = p;
+  mat2 lnOctRot = mat2(0.80, 0.60, -0.60, 0.80);
   for (int i = 0; i < 5; i++) {
     if (i >= octs) break;
-    float n = snValue2(p * freq + vec2(float(i) * 13.1, -float(i) * 5.9), seed + float(i) * 47.0);
+    float n = snValue2(q, seed + float(i) * 47.0);
     float r = 1.0 - abs(n * 2.0 - 1.0);
     sum += r * r * amp;
     norm += amp;
     amp *= persist;
-    freq *= 2.10;
+    q = lnOctRot * q * 2.10 + vec2(13.1, -5.9);
   }
   return norm > 0.0 ? sum / norm : 0.5;
 }

@@ -1094,6 +1094,40 @@ body,
   user-select: none;
   touch-action: none;
 }
+.touch-right-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+.touch-drone-alt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+.touch-alt-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(22, 28, 36, 0.56);
+  border: 2px solid var(--border);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  touch-action: none;
+  padding: 0;
+}
+.touch-alt-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #16120c;
+}
 
 .profile-box {
   margin-top: 8px;
