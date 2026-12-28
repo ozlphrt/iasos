@@ -31,6 +31,7 @@ import {
   CIVIC_PIVOT_X,
   CIVIC_PIVOT_Z,
   CIVIC_ROT_Y,
+  civicLocalToWorld,
 } from '../src/world/civicTransform.ts';
 import { boxToObbCollider } from '../src/navigation/collisionEngine.ts';
 import { VILLA_I_METRICS } from '../src/world/MosaicsHouseComplex.tsx';
@@ -43,6 +44,7 @@ import {
   getSeededHousePlacements,
   getSeededTreePlacements,
   minDistanceToCityWalls,
+  minDistanceToRoutes,
   overlapsRect,
   signedDistanceToMonuments,
 } from '../src/world/cityBlockouts.ts';
@@ -236,13 +238,17 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
 
     // Monument proximity falloff: strictly clear inside, some sparse cover just outside
     expect(signedDistanceToMonuments(40, -10)).toBeLessThan(0);
+    const northCauseway = civicLocalToWorld(18, -98);
+    expect(signedDistanceToMonuments(northCauseway.x, northCauseway.z)).toBeLessThan(0);
     const defaultClutter = getSeededGroundClutter({ seed: 1500, vegetationDensity: 1.0, rockDensity: 1.0 });
     const defaultTrees = getSeededTreePlacements({ seed: 1500, vegetationDensity: 1.0, rockDensity: 1.0 });
     for (const c of defaultClutter) {
       expect(signedDistanceToMonuments(c.x, c.z)).toBeGreaterThan(0);
+      expect(minDistanceToRoutes(c.x, c.z)).toBeGreaterThan(0.5);
     }
     for (const t of defaultTrees) {
       expect(signedDistanceToMonuments(t.x, t.z)).toBeGreaterThan(0);
+      expect(minDistanceToRoutes(t.x, t.z)).toBeGreaterThan(0.5);
     }
     const nearMonumentClutter = defaultClutter.filter((c) => {
       const d = signedDistanceToMonuments(c.x, c.z);

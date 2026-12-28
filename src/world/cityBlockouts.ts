@@ -1,3 +1,4 @@
+import { ROUTES } from '../data/siteData.ts';
 import { worldToCivicLocal } from './civicTransform.ts';
 import { createSeededRandom } from './coordinates.ts';
 import { domainWarpedFbm2D } from './seededNoise.ts';
@@ -62,12 +63,32 @@ export function signedDistanceToMonuments(wx: number, wz: number): number {
   const cl = worldToCivicLocal(wx, wz);
   const dAgora = signedDistBox2D(cl.x, cl.z, -20.5, 56.8, -80.8, 28.5);
   const dPropylon = signedDistBox2D(cl.x, cl.z, 8.0, 28.0, -88.0, -79.5);
+  const dNorthCauseway = signedDistBox2D(cl.x, cl.z, 13.0, 23.0, -113.0, -79.5);
+  const dTripartite = signedDistBox2D(cl.x, cl.z, 61.0, 77.0, 2.0, 28.0);
   const dBoul = signedDistBox2D(cl.x, cl.z, -13.6, 13.6, 27.5, 48.0);
   const dSouthAgora = signedDistBox2D(cl.x, cl.z, 15.5, 38.5, 38.5, 89.5);
   const dTheatre = signedDistBox2D(wx, wz, 167, 237, 117, 183);
   const dVilla = signedDistBox2D(wx, wz, 187, 227, 497, 551);
   const dDemeter = signedDistBox2D(wx, wz, 147, 186, 557, 595);
-  return Math.min(dAgora, dPropylon, dBoul, dSouthAgora, dTheatre, dVilla, dDemeter);
+  return Math.min(dAgora, dPropylon, dNorthCauseway, dTripartite, dBoul, dSouthAgora, dTheatre, dVilla, dDemeter);
+}
+
+/**
+ * Signed distance (meters) from a world-space point to the nearest paved road/route edge
+ * (negative = on the road deck, positive = meters outside the road edge).
+ */
+export function minDistanceToRoutes(wx: number, wz: number): number {
+  let minD = Infinity;
+  for (const route of ROUTES) {
+    const halfW = route.widthMeters * 0.5;
+    for (let i = 1; i < route.points.length; i++) {
+      const a = route.points[i - 1];
+      const b = route.points[i];
+      const d = distancePointToSegment(wx, wz, a.x, a.z, b.x, b.z) - halfW;
+      if (d < minD) minD = d;
+    }
+  }
+  return minD;
 }
 
 function monSmoothstep(edge0: number, edge1: number, x: number): number {
@@ -615,6 +636,7 @@ export function getSeededTreePlacements(
     }
     if (Math.abs(x + 112) < 34 && Math.abs(z + 261) < 38) continue;
     if (minDistanceToCityWalls(x, z) < 5.0) continue;
+    if (minDistanceToRoutes(x, z) < 2.2) continue;
     if (overlapsAnyHouse(x, z, 2.4, houses)) continue;
 
     trees.push({
@@ -681,6 +703,7 @@ export function getSeededGroundClutter(
       if (rand() >= 0.28 + 0.72 * s) continue;
     }
     if (minDistanceToCityWalls(x, z) < 3.5) continue;
+    if (minDistanceToRoutes(x, z) < 1.3) continue;
     if (overlapsAnyHouse(x, z, 1.8, houses)) continue;
 
     const thicketDensity = domainWarpedFbm2D(x * 0.015, z * 0.015, clutterSeed + 109, 3, 0.52, 0.22);
@@ -696,6 +719,7 @@ export function getSeededGroundClutter(
       if (by < SEA_LEVEL_Y + 0.8 || by > 68) continue;
       if (signedDistanceToMonuments(bx, bz) < 1.6) continue;
       if (minDistanceToCityWalls(bx, bz) < 3.0) continue;
+      if (minDistanceToRoutes(bx, bz) < 1.2) continue;
       if (overlapsAnyHouse(bx, bz, 1.6, houses)) continue;
 
       const base = 0.68 + rand() * 1.38 * Math.min(1.2, 0.55 + v * 0.45);
@@ -729,6 +753,7 @@ export function getSeededGroundClutter(
         if (boulderRand() >= 0.28 + 0.72 * s) continue;
       }
       if (minDistanceToCityWalls(x, z) < 3.5) continue;
+      if (minDistanceToRoutes(x, z) < 1.4) continue;
       if (overlapsAnyHouse(x, z, 1.8, houses)) continue;
 
       const base = 1.15 + (boulderRand() - 0.5) * 1.25 * Math.min(1.25, v);
