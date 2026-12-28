@@ -1,5 +1,5 @@
 import { forwardVectorFromHeadingDeg, rightVectorFromHeadingDeg } from '../world/coordinates.ts';
-import { SEA_LEVEL_Y } from '../world/terrain.ts';
+import { SEA_LEVEL_Y, sampleSeatingHeight } from '../world/terrain.ts';
 import { getAgoraColliders } from '../world/agoraGeometry.ts';
 import { getBouleuterionColliders } from '../world/bouleuterionGeometry.ts';
 import { getSouthAgoraColliders } from '../world/SouthAgoraComplex.tsx';
@@ -31,7 +31,9 @@ export const PLAYER_PARAMS = {
   capsuleRadius: 0.28,
   walkSpeed: 8.5,
   sprintSpeed: 16.5,
-  maxStepHeight: 0.24,
+  maxStepHeight: 0.5,
+  colliderStepClearance: 0.75,
+  boulderClimbHeight: 1.85,
   maxSlopeDeg: 40,
   minWalkY: SEA_LEVEL_Y + 0.35,
   fixedDt: 1 / 60,
@@ -228,7 +230,8 @@ function resolveCircleVsCylinder(
   if (distSq >= minDist * minDist) {
     return { x, z, collided: false };
   }
-  const dist = Math.sqrt(Math.max(distSq, 1e-8));
+  if (distSq < 1e-8) return { x: c.cx + minDist, z: c.cz, collided: true };
+  const dist = Math.sqrt(distSq);
   const push = minDist - dist;
   return {
     x: x + (dx / dist) * push,
@@ -275,6 +278,18 @@ function resolveCircleVsObb(
   };
 }
 
+function colliderStepLimit(col: StaticCollider): number {
+  return col.featureId === 'acropolis-ridge'
+    ? PLAYER_PARAMS.boulderClimbHeight
+    : PLAYER_PARAMS.colliderStepClearance;
+}
+
+function pointOverlapsCollider(x: number, z: number, col: StaticCollider, radius = 0.05): boolean {
+  if (col.kind === 'box') return resolveCircleVsBox(x, z, radius, col).collided;
+  if (col.kind === 'obb') return resolveCircleVsObb(x, z, radius, col).collided;
+  return resolveCircleVsCylinder(x, z, radius, col).collided;
+}
+
 export function isPositionInsideAnyCollider(
   x: number,
   y: number,
@@ -286,7 +301,7 @@ export function isPositionInsideAnyCollider(
   const headY = y + PLAYER_PARAMS.capsuleHeight;
   for (const col of colliders) {
     if (!col.blocksMovement) continue;
-    if (headY <= col.minY || feetY >= col.maxY) continue;
+    if (headY <= col.minY || feetY + colliderStepLimit(col) >= col.maxY) continue;
     if (col.kind === 'box') {
       if (resolveCircleVsBox(x, z, radius, col).collided) return true;
     } else if (col.kind === 'obb') {
@@ -353,7 +368,9 @@ export function stepKinematicCapsule(
   } else if (stepDist > 1e-5) {
     const dy = nextTerrainY - state.y;
     const slopeDeg = Math.atan2(Math.abs(dy), stepDist) * (180 / Math.PI);
-    if (slopeDeg > PLAYER_PARAMS.maxSlopeDeg && dy > PLAYER_PARAMS.maxStepHeight) {
+    const onTier = Math.abs(dy) > PLAYER_PARAMS.maxStepHeight && sampleSeatingHeight(nextX,nextZ) === nextTerrainY;
+    const leavingRim = dy < -0.55 && sampleSeatingHeight(state.x,state.z) !== undefined;
+    if (leavingRim || (slopeDeg > PLAYER_PARAMS.maxSlopeDeg && dy > (onTier ? 0.43 : PLAYER_PARAMS.maxStepHeight))) {
       nextX = state.x;
       nextZ = state.z;
       blockedReason = 'slope';
@@ -366,7 +383,7 @@ export function stepKinematicCapsule(
   for (let pass = 0; pass < 2; pass++) {
     for (const col of colliders) {
       if (!col.blocksMovement) continue;
-      if (headY <= col.minY || feetY >= col.maxY) continue;
+      if (headY <= col.minY || feetY + colliderStepLimit(col) >= col.maxY) continue;
       if (col.kind === 'box') {
         const res = resolveCircleVsBox(nextX, nextZ, PLAYER_PARAMS.capsuleRadius, col);
         if (res.collided) {
@@ -392,7 +409,16 @@ export function stepKinematicCapsule(
     }
   }
 
-  const finalGroundY = Math.max(PLAYER_PARAMS.minWalkY, sampleHeight(nextX, nextZ));
+  let finalGroundY = Math.max(PLAYER_PARAMS.minWalkY, sampleHeight(nextX, nextZ));
+  // Smoothly climb up and over stepped-over boulders, rock ledges, and low curbs/platforms.
+  for (const col of colliders) {
+    if (!col.blocksMovement) continue;
+    const stepLimit = colliderStepLimit(col);
+    if (col.maxY <= finalGroundY || col.maxY > feetY + stepLimit || col.minY > headY) continue;
+    if (pointOverlapsCollider(nextX, nextZ, col, 0.05)) {
+      finalGroundY = Math.max(finalGroundY, col.maxY);
+    }
+  }
 
   return {
     x: nextX,

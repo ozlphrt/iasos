@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import {
   buildSceneColliders,
   PLAYER_PARAMS,
@@ -6,11 +7,31 @@ import {
   stepKinematicCapsule,
   type PlayerState,
 } from '../src/navigation/collisionEngine.ts';
+import { architecturalSolids } from '../src/navigation/cameraClearance.ts';
 import { sampleTerrainHeight, sampleWalkFloorHeight } from '../src/world/terrain.ts';
+import { civicLocalToWorld } from '../src/world/civicTransform.ts';
 import waypointsJson from '../data/site/waypoints.json';
 import type { WaypointRecord } from '../src/data/schemas.ts';
 
 const DT = PLAYER_PARAMS.fixedDt;
+
+it.each([
+  ['theatre aisle', {x:201,z:150}, 225, 37.8, 39],
+  ['theatre seats', {x:201,z:150}, 213, 37.5, 39],
+  ['council seats', civicLocalToWorld(0,35.8), 208.9, 9.6, 9.05],
+  ['council aisle', civicLocalToWorld(0,35.8), 176.9, 9.7, 9.05],
+] as const)('climbs and descends the %s', (_, start, yawDeg, distance, top) => {
+  const cols = buildSceneColliders('roman_150ce');
+  const initial: PlayerState = { ...start, y:sampleWalkFloorHeight(start.x,start.z), yawDeg,
+    pitchDeg:0, grounded:true, blockedReason:null };
+  const ticks = Math.round(distance / (DT * PLAYER_PARAMS.walkSpeed));
+  const climbed = walkTicks(initial,ticks,{forward:1,right:0},cols,sampleWalkFloorHeight);
+  expect(climbed.y).toBeCloseTo(top,1);
+  const down = walkTicks(climbed,ticks,{forward:-1,right:0},cols,sampleWalkFloorHeight);
+  expect(down.y).toBeCloseTo(initial.y);
+  expect(down.x).toBeCloseTo(initial.x);
+  expect(down.z).toBeCloseTo(initial.z);
+});
 
 function walkTicks(
   start: PlayerState,
@@ -254,5 +275,74 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
     const hitWarehouse = walkTicks(quay, 60 * 6, { forward: 1, right: 0 }, cols);
     expect(hitWarehouse.z, 'warehouse must stop walking south into walls').toBeLessThan(125.2);
     expect(hitWarehouse.blockedReason).toBe('harbour-west');
+  });
+
+  it('WALK-CURBS: ignores low roads/plazas/stylobates and steps across low curbs while blocking real walls', () => {
+    // 1. architecturalSolids skips 0.40 m roads, 0.24 m stylobates, and wide low decks, but keeps walls
+    const root = new THREE.Group();
+    const agora = new THREE.Group();
+    agora.name = 'feature-agora';
+    root.add(agora);
+
+    const road = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.4, 32.0));
+    road.position.set(0, 0.2, 0);
+    const stylobate = new THREE.Mesh(new THREE.BoxGeometry(12.8, 0.24, 3.6));
+    stylobate.position.set(0, 0.12, 20);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.9, 13.0));
+    deck.position.set(30, 0.45, 0);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(6.0, 2.5, 0.7));
+    wall.position.set(-20, 1.25, 0);
+    agora.add(road, stylobate, deck, wall);
+
+    const solids = architecturalSolids(root);
+    expect(solids).toHaveLength(1);
+    expect(solids[0].id).toBe(wall.uuid);
+    road.geometry.dispose();
+    stylobate.geometry.dispose();
+    deck.geometry.dispose();
+    wall.geometry.dispose();
+
+    // 2. stepKinematicCapsule walks cleanly across low curbs/steps/quays (<= 0.45 m above feet) but stops at a 1.5 m wall
+    const flatSampler = () => 3.0;
+    const start: PlayerState = {
+      x: 0,
+      y: 3.0,
+      z: 0,
+      yawDeg: 0, // north (-Z)
+      pitchDeg: 0,
+      grounded: true,
+      blockedReason: null,
+    };
+    const lowColliders = [
+      { id: 'curb', kind: 'box' as const, minX: -4, maxX: 4, minY: 2.8, maxY: 3.16, minZ: -3, maxZ: -1, blocksMovement: true, featureId: 'agora' },
+      { id: 'stylobate', kind: 'box' as const, minX: -4, maxX: 4, minY: 2.9, maxY: 3.24, minZ: -6, maxZ: -4, blocksMovement: true, featureId: 'agora' },
+      { id: 'deep-quay', kind: 'box' as const, minX: -4, maxX: 4, minY: -1.25, maxY: 3.25, minZ: -9, maxZ: -7, blocksMovement: true, featureId: 'harbour-west' },
+    ];
+    const crossed = walkTicks(start, 60 * 2, { forward: 1, right: 0 }, lowColliders, flatSampler);
+    expect(crossed.z).toBeLessThan(-10);
+    expect(crossed.blockedReason).toBeNull();
+
+    const wallCollider = [
+      { id: 'real-wall', kind: 'box' as const, minX: -4, maxX: 4, minY: 2.5, maxY: 4.5, minZ: -3, maxZ: -2, blocksMovement: true, featureId: 'agora' },
+    ];
+    const stopped = walkTicks(start, 60 * 2, { forward: 1, right: 0 }, wallCollider, flatSampler);
+    expect(stopped.z).toBeGreaterThan(-2.0);
+    expect(stopped.blockedReason).toBe('agora');
+
+    // 3. Low 0.65 m curb/elevation step & 1.4 m acropolis-ridge boulder are climbable, lifting y onto top & back down
+    const climbColliders = [
+      { id: 'low-elev', kind: 'box' as const, minX: -4, maxX: 4, minY: 2.5, maxY: 3.65, minZ: -3, maxZ: -1.5, blocksMovement: true, featureId: 'agora' },
+      { id: 'boulder-ledge', kind: 'box' as const, minX: -4, maxX: 4, minY: 1.5, maxY: 4.4, minZ: -8, maxZ: -5, blocksMovement: true, featureId: 'acropolis-ridge' },
+    ];
+    let peakY = start.y;
+    let cur = start;
+    for (let i = 0; i < 60 * 2; i++) {
+      cur = stepKinematicCapsule(cur, { forward: 1, right: 0, sprint: false, sprintEnabled: true }, DT, climbColliders, flatSampler);
+      if (cur.y > peakY) peakY = cur.y;
+    }
+    expect(peakY).toBeCloseTo(4.4, 2);
+    expect(cur.z).toBeLessThan(-10);
+    expect(cur.y).toBeCloseTo(3.0, 2);
+    expect(cur.blockedReason).toBeNull();
   });
 });
