@@ -19,9 +19,16 @@ export type AgoraFinishes = Record<AgoraGroup, Finish>;
 export const groupKeys = Object.keys(agoraGroups) as AgoraGroup[];
 export const finishKeys = Object.keys(agoraControls) as (keyof Finish)[];
 
+export const DEFAULT_AGORA_FINISHES: AgoraFinishes = {
+  walls: { brightness: 1.05, weathering: 2.2, fractures: 2.75, size: 2.05 },
+  paving: { brightness: 1, weathering: 1, fractures: 1, size: 1 },
+  columns: { brightness: 1, weathering: 1, fractures: 1, size: 1 },
+  roof: { brightness: 1, weathering: 1, fractures: 1, size: 1 },
+};
+
 export function normalizeAgora(input?: AgoraFinishes): AgoraFinishes {
   return Object.fromEntries(groupKeys.map(group => {
-    const finish = { brightness: 1, weathering: 1, fractures: 1, size: 1 };
+    const finish = { ...DEFAULT_AGORA_FINISHES[group] };
     for (const key of finishKeys) {
       const value = input?.[group]?.[key];
       const [, min, max] = agoraControls[key];

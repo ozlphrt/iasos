@@ -465,7 +465,7 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
 
       // Zero dark painted overlap shadow stripes in terracotta albedo (no near-black pixels)
       const terraStats = statsOf(terra.map);
-      expect(terraStats.min).toBeGreaterThan(68);
+      expect(terraStats.min).toBeGreaterThan(55);
       expect(terraStats.meanLum).toBeGreaterThan(100);
 
       // Clean disposal

@@ -12,7 +12,7 @@ export interface GeoParams {
   lodScale: number;
 }
 
-export const DEFAULT_GEO_PARAMS: GeoParams = { irregularity: 1, detail: 1, lodScale: 1 };
+export const DEFAULT_GEO_PARAMS: GeoParams = { irregularity: 0.75, detail: 1.55, lodScale: 4.75 };
 
 export function normalizeGeoParams(p: Partial<GeoParams> = {}): GeoParams {
   const clampN = (v: number | undefined, lo: number, hi: number, d: number) =>

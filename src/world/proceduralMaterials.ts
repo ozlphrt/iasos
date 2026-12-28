@@ -42,12 +42,12 @@ export interface ProceduralTextureParams {
 }
 
 export const DEFAULT_TEXTURE_PARAMS: Required<ProceduralTextureParams> = {
-  patternScale: 1.0,
-  patternDensity: 1.0,
-  contrast: 1.0,
-  variation: 1.0,
-  surfaceDetail: 1.0,
-  weathering: 1.0,
+  patternScale: 1.65,
+  patternDensity: 2.25,
+  contrast: 2.7,
+  variation: 2.35,
+  surfaceDetail: 4.5,
+  weathering: 1.9,
   seed: 1500,
 };
 

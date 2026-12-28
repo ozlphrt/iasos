@@ -223,9 +223,9 @@ export const DEFAULT_PROCEDURAL_RULES: ProceduralRules = {
   seed: 1500,
   houseSpacingM: 14.0,
   houseScale: 1.0,
-  variation: 1.0,
-  vegetationDensity: 1.0,
-  rockDensity: 1.0,
+  variation: 2.2,
+  vegetationDensity: 3.05,
+  rockDensity: 4.05,
 };
 
 export function normalizeProceduralRules(

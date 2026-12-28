@@ -30,7 +30,7 @@ export interface GodRaysParams {
 
 export const DEFAULT_GOD_RAYS_PARAMS: GodRaysParams = {
   enabled: true,
-  scatteringIntensity: 1.0,
+  scatteringIntensity: 1.5,
   beamSoftness: 1.0,
   atmosphericDensity: 1.0,
   falloff: 1.0,

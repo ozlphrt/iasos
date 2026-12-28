@@ -434,15 +434,19 @@ export function useTriplanarTerrainMaterial(
            float _mbInterior = 0.0;
            float _mbMacroDens = clamp(_tMacro * 0.55 + _tMoisture * 0.28 + _tNorthFace * 0.25 - _mbPath * 0.42, 0.0, 1.0);
            vec2 _mbUv = (_tP - uMbRect.xy) * uMbRect.zw;
-           bool _mbIn = uMbOn > 0.5 && _mbUv.x > 0.004 && _mbUv.y > 0.004 && _mbUv.x < 0.996 && _mbUv.y < 0.996;
+           float _mbEdge = uMbOn > 0.5
+             ? smoothstep(0.0, 0.03, min(min(_mbUv.x, 1.0 - _mbUv.x), min(_mbUv.y, 1.0 - _mbUv.y)))
+             : 0.0;
            // Taps live at main() scope (uniform control flow) so mip derivatives stay valid
            float _mbBk0 = texture2D(uMbField, clamp(_mbUv, 0.004, 0.996)).r;
            vec2 _mbSd = uEnhSunDir.xz;
            float _mbSl = length(_mbSd);
            vec2 _mbShUv = _mbUv + (_mbSl > 1e-4 ? (_mbSd / _mbSl) * 1.15 * uMbRect.zw : vec2(0.0));
            float _mbBk1 = texture2D(uMbField, clamp(_mbShUv, 0.004, 0.996)).r;
+           float _mbBase0 = _mbEdge >= 0.99 ? _mbBk0 : (_mbEdge <= 0.01 ? -1.0 : mix(mbBaseAnalytic(_tP, uNoiseSeed), _mbBk0, _mbEdge));
+           float _mbBase1 = _mbEdge >= 0.99 ? _mbBk1 : (_mbEdge <= 0.01 ? -1.0 : mix(mbBaseAnalytic(_tP + (_mbSl > 1e-4 ? (_mbSd / _mbSl) * 1.15 : vec2(0.0)), uNoiseSeed), _mbBk1, _mbEdge));
            vec2 _leafGrad;
-           vec4 _mbRes = mbEvaluateField(_tP, _tElev, _tSlope, _tCamDist, _mbMacroDens, uNoiseSeed, _mbInterior, _leafGrad, _mbIn ? _mbBk0 : -1.0, _mbIn ? _mbBk1 : -1.0);
+           vec4 _mbRes = mbEvaluateField(_tP, _tElev, _tSlope, _tCamDist, _mbMacroDens, uNoiseSeed, _mbInterior, _leafGrad, _mbBase0, _mbBase1);
            float _mbMask = _mbRes.x * (1.0 - _tRockMask * 0.85) * (1.0 - _tCoveSand) * (1.0 - _tWetBand);
            float _mbCanopyH = _mbRes.y;
            float _mbShadow = mix(1.0, _mbRes.w, (1.0 - _tRockMask * 0.65) * (1.0 - _tCoveSand));

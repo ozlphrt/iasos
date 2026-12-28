@@ -234,7 +234,7 @@ export interface IasosState {
   setPerfStats: (stats: PerfStats) => void;
 }
 
-const DEFAULTS_KEY = 'iasos150ce.defaults.v3';
+const DEFAULTS_KEY = 'iasos150ce.defaults.v4';
 
 // Only persist controls in Settings. Navigation, overlays and adaptive quality are session state.
 function settingsSnapshot(s: Partial<IasosState>) {

@@ -94,12 +94,12 @@ export interface LayeredNoiseParams {
 
 export const DEFAULT_NOISE_PARAMS: LayeredNoiseParams = {
   seed: 1500,
-  frequency: 1.0,
-  amplitude: 1.0,
+  frequency: 3.05,
+  amplitude: 3.2,
   octaves: 4,
-  persistence: 0.5,
-  domainWarp: 1.0,
-  variationIntensity: 1.0,
+  persistence: 0.75,
+  domainWarp: 0.55,
+  variationIntensity: 2.6,
 };
 
 function clampRange(v: number | undefined, lo: number, hi: number, fallback: number): number {
