@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getUncopiedSettingsMarks, useIasosStore, type CameraMode } from '../state/useIasosStore.ts';
 import {
-  HISTORIAN_TOUR_CHAPTERS,
   HISTORIAN_TOUR_FLIGHT,
   type DroneFlightWaypoint,
 } from '../navigation/droneFlightPath.ts';
@@ -138,10 +137,6 @@ export function Hud() {
   const droneWaypoints = useIasosStore((s) => s.droneWaypoints);
   const droneFlightProgress = useIasosStore((s) => s.droneFlightProgress);
   const historianTourActive = useIasosStore((s) => s.historianTourActive);
-  const historianMuted = useIasosStore((s) => s.historianMuted);
-  const historianAudioBlocked = useIasosStore((s) => s.historianAudioBlocked);
-  const historianChapterIndex = useIasosStore((s) => s.historianChapterIndex);
-  const historianFeatureAudioId = useIasosStore((s) => s.historianFeatureAudioId);
   const setDroneRecorderOpen = useIasosStore((s) => s.setDroneRecorderOpen);
   const requestDroneCapture = useIasosStore((s) => s.requestDroneCapture);
   const setDroneFlightStatus = useIasosStore((s) => s.setDroneFlightStatus);
@@ -243,12 +238,6 @@ export function Hud() {
       recoveryNotice: null,
     });
   };
-
-  const activeChapter = HISTORIAN_TOUR_CHAPTERS[historianChapterIndex] ?? null;
-  const showHistorianBar = Boolean(
-    activeChapter && (historianTourActive || historianFeatureAudioId)
-  );
-  const isTourPaused = historianTourActive && droneFlightStatus === 'paused';
 
   const cardinal = compassCardinal(playerPose.yawDeg);
   const headingInt = Math.round(playerPose.yawDeg);
@@ -495,103 +484,6 @@ export function Hud() {
             <span>{recoveryNotice}</span>
             <button className="notice-close" onClick={() => setRecoveryNotice(null)}>×</button>
           </div>
-        )}
-
-        {showHistorianBar && activeChapter && (
-          <section className="historian-bar" aria-label="Historian audio guide">
-            <div className="historian-bar-top">
-              <div className="historian-meta">
-                <span className="historian-index">
-                  {historianTourActive
-                    ? `${activeChapter.index + 1}/${HISTORIAN_TOUR_CHAPTERS.length}`
-                    : 'GUIDE'}
-                </span>
-                <span className="historian-title">{activeChapter.title}</span>
-                <span className="historian-era">{activeChapter.era}</span>
-              </div>
-              <div className="historian-controls">
-                {historianAudioBlocked && (
-                  <button
-                    type="button"
-                    className="historian-unlock-btn"
-                    onClick={() => historianAudio.unlockAudio()}
-                  >
-                    🔊 Tap to enable narration
-                  </button>
-                )}
-                {historianTourActive && (
-                  <>
-                    <button
-                      type="button"
-                      className="historian-ctrl-btn"
-                      disabled={activeChapter.index <= 0}
-                      onClick={() => historianAudio.jumpToChapter(activeChapter.index - 1)}
-                      title="Previous chapter"
-                      aria-label="Previous chapter"
-                    >
-                      ‹
-                    </button>
-                    <button
-                      type="button"
-                      className="historian-ctrl-btn"
-                      onClick={() => {
-                        if (isTourPaused) {
-                          setDroneFlightStatus('playing');
-                          historianAudio.resumeTour();
-                        } else {
-                          setDroneFlightStatus('paused');
-                          historianAudio.pauseTour();
-                        }
-                      }}
-                      title={isTourPaused ? 'Resume tour' : 'Pause tour'}
-                      aria-label={isTourPaused ? 'Resume tour' : 'Pause tour'}
-                    >
-                      {isTourPaused ? '▶' : '❚❚'}
-                    </button>
-                    <button
-                      type="button"
-                      className="historian-ctrl-btn"
-                      disabled={activeChapter.index >= HISTORIAN_TOUR_CHAPTERS.length - 1}
-                      onClick={() => historianAudio.jumpToChapter(activeChapter.index + 1)}
-                      title="Next chapter"
-                      aria-label="Next chapter"
-                    >
-                      ›
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  className="historian-ctrl-btn"
-                  onClick={() => historianAudio.setMuted(!historianMuted)}
-                  title={historianMuted ? 'Unmute audio' : 'Mute audio'}
-                  aria-label={historianMuted ? 'Unmute audio' : 'Mute audio'}
-                >
-                  {historianMuted ? '🔇' : '🔊'}
-                </button>
-                <button
-                  type="button"
-                  className="historian-ctrl-btn"
-                  onClick={() => {
-                    historianAudio.stopAll();
-                    if (historianTourActive) setDroneFlightStatus('idle');
-                  }}
-                  title="Stop audio guide"
-                  aria-label="Stop audio guide"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-            {historianTourActive && (
-              <div className="historian-progress" aria-hidden="true">
-                <div
-                  className="historian-progress-fill"
-                  style={{ width: `${Math.round(droneFlightProgress * 100)}%` }}
-                />
-              </div>
-            )}
-          </section>
         )}
 
         <div className="hud-bottom-row">
