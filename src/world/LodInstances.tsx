@@ -76,23 +76,30 @@ export function LodInstances({ name, items, variants, nearDist, farDist }: Props
 
   useFrame(({ camera }) => {
     const moved = camera.position.distanceToSquared(lastCam.current);
-    if (!dirty.current && moved < 9) return;
+    if (!dirty.current && moved < 64) return;
     lastCam.current.copy(camera.position);
     dirty.current = false;
     const cx = camera.position.x;
     const cy = camera.position.y;
     const cz = camera.position.z;
+    const ndSq = nearDist * nearDist;
+    const ndHystSq = nearDist * 1.08 * (nearDist * 1.08);
+    const fdSq = farDist * 1.04 * (farDist * 1.04);
+    const fdHystSq = farDist * 0.94 * (farDist * 0.94);
     const nearCount = new Array<number>(variants.length).fill(0);
     const farCount = new Array<number>(variants.length).fill(0);
     const state = lodState.current;
     let culled = 0;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      const d = Math.hypot(it.x - cx, it.y - cy, it.z - cz);
+      const dx = it.x - cx;
+      const dy = it.y - cy;
+      const dz = it.z - cz;
+      const dSq = dx * dx + dy * dy + dz * dz;
       const prev = state[i];
-      const nd = prev === 0 ? nearDist * 1.08 : nearDist;
-      const fd = prev === 2 ? farDist * 0.94 : farDist * 1.04;
-      const lod = d < nd ? 0 : d < fd ? 1 : 2;
+      const ndLimSq = prev === 0 ? ndHystSq : ndSq;
+      const fdLimSq = prev === 2 ? fdHystSq : fdSq;
+      const lod = dSq < ndLimSq ? 0 : dSq < fdLimSq ? 1 : 2;
       state[i] = lod;
       if (lod === 2) {
         culled++;
@@ -122,7 +129,6 @@ export function LodInstances({ name, items, variants, nearDist, farDist }: Props
         m.visible = nearCount[v] > 0;
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
-        if (nearCount[v] > 0) m.computeBoundingSphere();
       });
       (farRefs.current[v] ?? []).forEach((m) => {
         if (!m) return;
@@ -130,7 +136,6 @@ export function LodInstances({ name, items, variants, nearDist, farDist }: Props
         m.visible = farCount[v] > 0;
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
-        if (farCount[v] > 0) m.computeBoundingSphere();
       });
       nTot += nearCount[v];
       fTot += farCount[v];

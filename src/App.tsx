@@ -5,8 +5,6 @@ import { Bloom, EffectComposer, GodRays, N8AO, SMAA, ToneMapping } from '@react-
 import { ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 import { IasosWorld } from './world/IasosWorld.tsx';
-import { PlayerController } from './navigation/PlayerController.tsx';
-import { CameraRig } from './navigation/CameraRig.tsx';
 import { BenchmarkRunner } from './navigation/BenchmarkRunner.tsx';
 import { LandingOverlay } from './ui/LandingOverlay.tsx';
 import { Hud } from './ui/Hud.tsx';
@@ -40,14 +38,14 @@ export function App() {
   const rawGeo =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('rawGeo') === '1';
-  const useComposer = qualityPreset !== 'low' && !rawGeo;
+  const useComposer = qualityPreset !== 'low' && !rawGeo && perfLevel < 2;
   const grCfg = computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset);
   // Adaptive resolution: lower pixel ratio as the frame-time monitor steps the perf level down.
   const baseDpr: [number, number] =
-    qualityPreset === 'low' ? [1, 1.0] : qualityPreset === 'balanced' ? [1, 1.25] : [1, 1.75];
+    qualityPreset === 'low' ? [1, 1.0] : qualityPreset === 'balanced' ? [1, 1.0] : [1, 1.5];
   const maxDpr: [number, number] =
-    perfLevel >= 3 ? [0.8, 0.8] : perfLevel >= 1 ? [1, Math.min(1.0, baseDpr[1])] : baseDpr;
-  const aoOn = perfLevel < 2;
+    perfLevel >= 3 ? [0.75, 0.75] : perfLevel >= 2 ? [0.85, 0.85] : baseDpr;
+  const aoOn = qualityPreset === 'high' && perfLevel === 0;
   const godRaysOn = perfLevel < 2;
 
   return (
@@ -56,7 +54,7 @@ export function App() {
         <Canvas
           shadows
           dpr={maxDpr}
-          camera={{ fov: settings.fov, near: 0.35, far: 9500, position: [73.75, 6.65, -68.36] }}
+          camera={{ fov: settings.fov, near: 0.14, far: 9500, position: [73.75, 6.65, -68.36] }}
           gl={{
             antialias: qualityPreset === 'low',
             // #21 Single-pass ACES rule: EffectComposer applies ACES when active; renderer applies it on Low fallback.
@@ -78,14 +76,12 @@ export function App() {
           }}
         >
           <IasosWorld onSunMeshReady={setSunMesh} />
-          <PlayerController />
-          <CameraRig />
           <BenchmarkRunner />
 
           {/* Adaptive quality: step down when sustained fps < 30, step back up when stable > 55 */}
           <PerformanceMonitor
-            ms={300}
-            iterations={6}
+            ms={200}
+            iterations={3}
             flipflops={4}
             bounds={() => [30, 55]}
             onDecline={() => setPerfLevel(useIasosStore.getState().perfLevel + 1)}
