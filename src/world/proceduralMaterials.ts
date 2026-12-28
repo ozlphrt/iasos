@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import type { Confidence } from '../data/schemas.ts';
 import { getConfidenceMeta } from '../data/schemas.ts';
 import { createSeededRandom } from './coordinates.ts';
-import { GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
+import {
+  DEFAULT_NOISE_PARAMS,
+  GLSL_LAYERED_NOISE,
+  GLSL_SEEDED_TWO_SCALE_NOISE,
+} from './seededNoise.ts';
 import {
   bakeBrazierCoalNormalMap,
   bakeBronzeGrilleNormalMap,
@@ -408,7 +412,13 @@ float giBoxFade(vec3 uvw) {
 export const enhSunDir = { value: new THREE.Vector3(-190, 62, 120).normalize() };
 export const enhPatternScale = { value: DEFAULT_TEXTURE_PARAMS.patternScale };
 export const enhPatternVariation = { value: DEFAULT_TEXTURE_PARAMS.variation };
-export const enhNoiseSeed = { value: DEFAULT_TEXTURE_PARAMS.seed };
+export const enhNoiseSeed = { value: DEFAULT_NOISE_PARAMS.seed };
+export const enhNoiseFreq = { value: DEFAULT_NOISE_PARAMS.frequency };
+export const enhNoiseAmp = { value: DEFAULT_NOISE_PARAMS.amplitude };
+export const enhNoiseOctaves = { value: DEFAULT_NOISE_PARAMS.octaves };
+export const enhNoisePersist = { value: DEFAULT_NOISE_PARAMS.persistence };
+export const enhNoiseWarp = { value: DEFAULT_NOISE_PARAMS.domainWarp };
+export const enhNoiseVar = { value: DEFAULT_NOISE_PARAMS.variationIntensity };
 export const enhContrast = { value: DEFAULT_TEXTURE_PARAMS.contrast };
 export const enhSurfaceDetail = { value: DEFAULT_TEXTURE_PARAMS.surfaceDetail };
 export const enhWeathering = { value: DEFAULT_TEXTURE_PARAMS.weathering };
@@ -448,6 +458,12 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     shader.uniforms.uPatternScale = enhPatternScale;
     shader.uniforms.uPatternVariation = enhPatternVariation;
     shader.uniforms.uNoiseSeed = enhNoiseSeed;
+    shader.uniforms.uNoiseFreq = enhNoiseFreq;
+    shader.uniforms.uNoiseAmp = enhNoiseAmp;
+    shader.uniforms.uNoiseOctaves = enhNoiseOctaves;
+    shader.uniforms.uNoisePersist = enhNoisePersist;
+    shader.uniforms.uNoiseWarp = enhNoiseWarp;
+    shader.uniforms.uNoiseVar = enhNoiseVar;
     shader.uniforms.uContrast = enhContrast;
     shader.uniforms.uSurfaceDetail = enhSurfaceDetail;
     shader.uniforms.uWeathering = enhWeathering;
@@ -576,6 +592,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
        ${normalMap ? 'uniform sampler2D uWorldNormalMap;\nuniform float uWorldNormalStrength;' : ''}
        ${dNorm ? 'uniform sampler2D uDetailNormalMap;\nuniform float uDetailNormalTile;\nuniform float uDetailNormalStrength;' : ''}
        ${GLSL_SEEDED_TWO_SCALE_NOISE}
+       ${GLSL_LAYERED_NOISE}
        ${GLSL_RNM_NORMAL_BLENDING}
 
        float wbHash(vec2 p) {
@@ -733,7 +750,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              float _aBlockTone = mix(1.0, 0.80 + _aBH * 0.36, clamp(_aVar * 0.95, 0.0, 1.0));
              vec3 _aHue = mix(vec3(0.95, 0.97, 1.02), vec3(1.06, 1.00, 0.91), _aR2.x);
              float _aBed = wbFbm(vec2(_aM.x * 0.35 + _aR2.y * 5.0, _aM.y * 2.2));
-             float _aRain = smoothstep(0.54, 0.90, wbNoise(vec2(_aM.x * 0.28 + uNoiseSeed * 0.01, _aM.y * 0.09))) * 0.18 * _aW;
+             float _aRain = smoothstep(0.50, 0.90, lnDirectional(_aM * 0.16 * uNoiseFreq, uNoiseSeed + 19.0, vec2(0.0, 1.0), 3.4)) * 0.18 * _aW * clamp(uNoiseVar, 0.0, 1.6);
              float _aLichen = smoothstep(0.72, 0.94, wbFbm(_aM * 0.42 + vec2(14.3, -8.1))) * 0.16 * _aW;
              float _aMacro18 = snValue2(_aM * 0.055 * _aScl, uNoiseSeed + 17.0);
              float _aMacro44 = snValue2(_aM * 0.023 * _aScl + vec2(31.4, -19.7), uNoiseSeed + 71.0);
@@ -899,9 +916,10 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              float _fGrain = dot(texture2D(map, _fGuv).rgb, vec3(0.299, 0.587, 0.114));
 
              // Broad smooth pedestrian wear corridors (24 m + 60 m — ZERO periodic dark stripes!)
+             vec2 _fWarpP = lnDomainWarp(_fM * 0.022 * uNoiseFreq, uNoiseSeed + 419.0, 0.55 * clamp(uNoiseWarp, 0.0, 2.0));
              float _fWearA = wbNoise(_fM * 0.042 + vec2(2.7, -5.1));
-             float _fWearB = wbNoise(_fM * 0.017 + vec2(-11.3, 8.4));
-             float _fWear = mix(_fWearB, _fWearA, 0.48);
+             float _fWearB = lnFbm(_fWarpP, uNoiseSeed + 404.0, 2, clamp(uNoisePersist, 0.25, 0.75));
+             float _fWear = mix(_fWearB, _fWearA, 0.44);
 
              float _fVar = clamp(uPatternVariation, 0.0, 1.5);
              float _fW = clamp(uWeathering, 0.0, 1.6);
@@ -1302,15 +1320,20 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
            {
              vec3 trW = abs(normalize(vBoxWNorm));
              trW /= max(trW.x + trW.y + trW.z, 0.001);
-             float trX = wbFbm(vBoxWPos.zy * 1.15);
-             float trY = wbFbm(vBoxWPos.xz * 1.15);
-             float trZ = wbFbm(vBoxWPos.xy * 1.15);
+             float trX = lnFbm(vBoxWPos.zy * 1.10 * max(0.4, uNoiseFreq), uNoiseSeed + 3.0, 2, clamp(uNoisePersist, 0.25, 0.75));
+             float trY = lnFbm(vBoxWPos.xz * 1.10 * max(0.4, uNoiseFreq), uNoiseSeed + 7.0, 2, clamp(uNoisePersist, 0.25, 0.75));
+             float trZ = lnFbm(vBoxWPos.xy * 1.10 * max(0.4, uNoiseFreq), uNoiseSeed + 11.0, 2, clamp(uNoisePersist, 0.25, 0.75));
              float trVal = trX * trW.x + trY * trW.y + trZ * trW.z;
              float trStrata = sin(vBoxWPos.y * 4.5 + trVal * 3.2) * 0.5 + 0.5;
+             float trFrac = 0.0;
+             if (length(cameraPosition - vBoxWPos) < 45.0) {
+               vec2 _bv = lnVoronoi(vBoxWPos.xz * 1.65 * max(0.4, uNoiseFreq) + vec2(vBoxWPos.y * 0.7, -vBoxWPos.y * 0.5), uNoiseSeed + 151.0);
+               trFrac = (1.0 - smoothstep(0.02, 0.12, _bv.x)) * clamp(uNoiseAmp, 0.0, 1.8) * 0.24;
+             }
              vec3 rDark = vec3(0.40, 0.37, 0.32);
              vec3 rLight = vec3(0.71, 0.67, 0.59);
              vec3 rMoss = vec3(0.30, 0.35, 0.22);
-             vec3 rCol = mix(rDark, rLight, trVal * 0.72 + trStrata * 0.28);
+             vec3 rCol = mix(rDark, rLight, trVal * 0.72 + trStrata * 0.28) * (1.0 - trFrac);
              float lichen = smoothstep(0.55, 0.90, vBoxWNorm.y) * smoothstep(0.50, 0.75, trY);
              diffuseColor.rgb = mix(rCol, rMoss, lichen * 0.42);
            }`
@@ -1467,7 +1490,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     usePatinaMetal ? 'pm' : '',
     useGiVolume ? 'gi3' : 'gi0',
   ].filter(Boolean).join('-');
-  mat.customProgramCacheKey = () => `iasos-enh-v8-shared-${structKey}`;
+  mat.customProgramCacheKey = () => `iasos-enh-v9-ln-${structKey}`;
   return mat;
 }
 

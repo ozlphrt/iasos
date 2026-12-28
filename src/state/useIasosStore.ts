@@ -21,6 +21,11 @@ import {
   normalizeNormalParams,
   type NormalMapParams,
 } from '../world/normalMapping.ts';
+import {
+  DEFAULT_NOISE_PARAMS,
+  normalizeNoiseParams,
+  type LayeredNoiseParams,
+} from '../world/seededNoise.ts';
 
 export type CameraMode = 'walk' | 'overview' | 'harbour';
 export type EvidenceOverlay = 'off' | 'confidence' | 'strict';
@@ -130,6 +135,7 @@ export interface IasosState {
   giIntensity: number;
   godRaysParams: GodRaysParams;
   normalParams: NormalMapParams;
+  noiseParams: LayeredNoiseParams;
   perfStats: PerfStats;
   benchmark: {
     running: boolean;
@@ -180,6 +186,8 @@ export interface IasosState {
   resetGodRaysParams: () => void;
   updateNormalParams: (patch: Partial<NormalMapParams>) => void;
   resetNormalParams: () => void;
+  updateNoiseParams: (patch: Partial<LayeredNoiseParams>) => void;
+  resetNoiseParams: () => void;
   setPerfStats: (stats: PerfStats) => void;
 }
 
@@ -229,6 +237,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
         : new URLSearchParams(window.location.search).get('godrays') !== 'off',
   },
   normalParams: DEFAULT_NORMAL_PARAMS,
+  noiseParams: DEFAULT_NOISE_PARAMS,
   perfStats: { fps: 60, frameMs: 16.6, drawCalls: 0, triangles: 0 },
   benchmark: { running: false, targetSec: 60, progressPct: 0, lastResult: null },
 
@@ -443,6 +452,11 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     set((s) => ({ normalParams: normalizeNormalParams({ ...s.normalParams, ...patch }) })),
 
   resetNormalParams: () => set({ normalParams: DEFAULT_NORMAL_PARAMS }),
+
+  updateNoiseParams: (patch) =>
+    set((s) => ({ noiseParams: normalizeNoiseParams({ ...s.noiseParams, ...patch }) })),
+
+  resetNoiseParams: () => set({ noiseParams: DEFAULT_NOISE_PARAMS }),
 
   setPerfStats: (stats) => set({ perfStats: stats }),
 }));

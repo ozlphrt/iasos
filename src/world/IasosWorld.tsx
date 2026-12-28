@@ -15,7 +15,13 @@ import {
   enhContrast,
   enhDetailBlend,
   enhDetailScale,
+  enhNoiseAmp,
+  enhNoiseFreq,
+  enhNoiseOctaves,
+  enhNoisePersist,
   enhNoiseSeed,
+  enhNoiseVar,
+  enhNoiseWarp,
   enhNormalIntensity,
   enhPatternScale,
   enhPatternVariation,
@@ -98,6 +104,7 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   const giEnabled = useIasosStore((s) => s.giEnabled);
   const giIntensity = useIasosStore((s) => s.giIntensity);
   const normalParams = useIasosStore((s) => s.normalParams);
+  const noiseParams = useIasosStore((s) => s.noiseParams);
   const selectFeature = useIasosStore((s) => s.selectFeature);
   const setPerfStats = useIasosStore((s) => s.setPerfStats);
   const { gl } = useThree();
@@ -112,17 +119,34 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
     const p = normalizeTextureParams(textureParams);
     enhPatternScale.value = p.patternScale;
     enhPatternVariation.value = p.variation;
-    enhNoiseSeed.value = p.seed;
     enhContrast.value = p.contrast;
     enhSurfaceDetail.value = p.surfaceDetail;
     enhWeathering.value = p.weathering;
   }, [
     textureParams.patternScale,
     textureParams.variation,
-    textureParams.seed,
     textureParams.contrast,
     textureParams.surfaceDetail,
     textureParams.weathering,
+  ]);
+
+  // Sync all 7 live 3-scale layered procedural noise uniforms without rebuilding shaders
+  useEffect(() => {
+    enhNoiseSeed.value = noiseParams.seed;
+    enhNoiseFreq.value = noiseParams.frequency;
+    enhNoiseAmp.value = noiseParams.amplitude;
+    enhNoiseOctaves.value = noiseParams.octaves;
+    enhNoisePersist.value = noiseParams.persistence;
+    enhNoiseWarp.value = noiseParams.domainWarp;
+    enhNoiseVar.value = noiseParams.variationIntensity;
+  }, [
+    noiseParams.seed,
+    noiseParams.frequency,
+    noiseParams.amplitude,
+    noiseParams.octaves,
+    noiseParams.persistence,
+    noiseParams.domainWarp,
+    noiseParams.variationIntensity,
   ]);
 
   const kit = useMemo(

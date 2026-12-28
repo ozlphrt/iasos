@@ -30,6 +30,7 @@ export function SettingsModal() {
   const giIntensity = useIasosStore((s) => s.giIntensity);
   const godRaysParams = useIasosStore((s) => s.godRaysParams);
   const normalParams = useIasosStore((s) => s.normalParams);
+  const noiseParams = useIasosStore((s) => s.noiseParams);
   const updateGeoParams = useIasosStore((s) => s.updateGeoParams);
   const resetGeoParams = useIasosStore((s) => s.resetGeoParams);
   const setProcGeometry = useIasosStore((s) => s.setProcGeometry);
@@ -39,6 +40,8 @@ export function SettingsModal() {
   const resetGodRaysParams = useIasosStore((s) => s.resetGodRaysParams);
   const updateNormalParams = useIasosStore((s) => s.updateNormalParams);
   const resetNormalParams = useIasosStore((s) => s.resetNormalParams);
+  const updateNoiseParams = useIasosStore((s) => s.updateNoiseParams);
+  const resetNoiseParams = useIasosStore((s) => s.resetNoiseParams);
   const setQualityPreset = useIasosStore((s) => s.setQualityPreset);
   const setLightingPreset = useIasosStore((s) => s.setLightingPreset);
   const setShorelineMode = useIasosStore((s) => s.setShorelineMode);
@@ -225,6 +228,95 @@ export function SettingsModal() {
               </div>
             </div>
           )}
+
+          <details className="profile-box" style={{ fontSize: 11, lineHeight: 1.45 }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#f3c677' }}>
+              Layered Procedural Noise (3-Scale)
+            </summary>
+            <div style={{ marginTop: 8, display: 'grid', gap: 8 }}>
+              <label className="setting-row">
+                <span>Noise Seed</span>
+                <input
+                  type="number"
+                  step={1}
+                  value={noiseParams.seed}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (Number.isFinite(n)) updateNoiseParams({ seed: n });
+                  }}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Frequency ({noiseParams.frequency.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0.4}
+                  max={2.2}
+                  step={0.05}
+                  value={noiseParams.frequency}
+                  onChange={(e) => updateNoiseParams({ frequency: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Amplitude ({noiseParams.amplitude.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.8}
+                  step={0.05}
+                  value={noiseParams.amplitude}
+                  onChange={(e) => updateNoiseParams({ amplitude: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Octave Count ({noiseParams.octaves})</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={5}
+                  step={1}
+                  value={noiseParams.octaves}
+                  onChange={(e) => updateNoiseParams({ octaves: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Persistence ({noiseParams.persistence.toFixed(2)})</span>
+                <input
+                  type="range"
+                  min={0.25}
+                  max={0.75}
+                  step={0.05}
+                  value={noiseParams.persistence}
+                  onChange={(e) => updateNoiseParams({ persistence: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Domain Warping ({noiseParams.domainWarp.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={2}
+                  step={0.05}
+                  value={noiseParams.domainWarp}
+                  onChange={(e) => updateNoiseParams({ domainWarp: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Variation Intensity ({noiseParams.variationIntensity.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.6}
+                  step={0.05}
+                  value={noiseParams.variationIntensity}
+                  onChange={(e) => updateNoiseParams({ variationIntensity: Number(e.target.value) })}
+                />
+              </label>
+              <button className="shot-btn" onClick={resetNoiseParams}>
+                Reset Noise Defaults
+              </button>
+            </div>
+          </details>
 
           <details className="profile-box" style={{ fontSize: 11, lineHeight: 1.45 }}>
             <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#f3c677' }}>

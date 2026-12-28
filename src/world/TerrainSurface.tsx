@@ -1,12 +1,18 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
+import { GLSL_LAYERED_NOISE, GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
 import { GLSL_RNM_NORMAL_BLENDING } from './normalMapping.ts';
 import {
   enhContrast,
   enhDetailBlend,
   enhDetailScale,
+  enhNoiseAmp,
+  enhNoiseFreq,
+  enhNoiseOctaves,
+  enhNoisePersist,
   enhNoiseSeed,
+  enhNoiseVar,
+  enhNoiseWarp,
   enhNormalIntensity,
   enhPatternScale,
   enhPatternVariation,
@@ -76,6 +82,12 @@ export function useTriplanarTerrainMaterial(
       shader.uniforms.uPatternScale = enhPatternScale;
       shader.uniforms.uPatternVariation = enhPatternVariation;
       shader.uniforms.uNoiseSeed = enhNoiseSeed;
+      shader.uniforms.uNoiseFreq = enhNoiseFreq;
+      shader.uniforms.uNoiseAmp = enhNoiseAmp;
+      shader.uniforms.uNoiseOctaves = enhNoiseOctaves;
+      shader.uniforms.uNoisePersist = enhNoisePersist;
+      shader.uniforms.uNoiseWarp = enhNoiseWarp;
+      shader.uniforms.uNoiseVar = enhNoiseVar;
       shader.uniforms.uContrast = enhContrast;
       shader.uniforms.uSurfaceDetail = enhSurfaceDetail;
       shader.uniforms.uWeathering = enhWeathering;
@@ -147,6 +159,7 @@ export function useTriplanarTerrainMaterial(
            varying vec3 vTerrainWorldPos;
            varying vec3 vTerrainWorldNormal;
            ${GLSL_SEEDED_TWO_SCALE_NOISE}
+           ${GLSL_LAYERED_NOISE}
            ${GLSL_RNM_NORMAL_BLENDING}
 
            float tHash(vec2 p) {
@@ -198,19 +211,36 @@ export function useTriplanarTerrainMaterial(
            float _tWeather = clamp(uWeathering, 0.0, 1.6);
            float _tContrast = clamp(uContrast, 0.5, 1.6);
            float _tDetail = clamp(uSurfaceDetail, 0.3, 1.8);
+           float _tNFreq = max(0.4, uNoiseFreq);
+           float _tNAmp = clamp(uNoiseAmp, 0.0, 1.8);
+           float _tNPers = clamp(uNoisePersist, 0.25, 0.75);
+           float _tNWarp = clamp(uNoiseWarp, 0.0, 2.0);
+           float _tNVar = clamp(uNoiseVar, 0.0, 1.6);
+           float _tCamDist = length(cameraPosition - _tWp);
+           // Distance-aware octave LOD eliminates distant aliasing & keeps FPS high
+           int _tLodOct = _tCamDist > 140.0 ? min(2, int(uNoiseOctaves + 0.5)) : (_tCamDist > 55.0 ? min(3, int(uNoiseOctaves + 0.5)) : int(uNoiseOctaves + 0.5));
 
-           // Macro geological fields (25–110 m): zero repeating grid across entire peninsula
-           float _tTwo = snTwoScale(_tWp.xz, uNoiseSeed, 0.011 * _tScale, 0.041 * _tScale, 0.40);
-           float _tMacro = mix(0.5, _tTwo, _tVar);
-           float _tMid = tFbm3(_tWp.xz * 0.025 * _tScale + vec2(11.3, 4.7));
-           float _tRidge = tRidged2(_tWp.xz * 0.031 * _tScale + vec2(_tMacro * 1.4, -_tMid * 1.1));
+           // Macro (30–140 m): domain-warped geological biome zones & moisture drainage basins
+           vec2 _tMacroCoord = lnDomainWarp(_tWp.xz * 0.011 * _tScale * _tNFreq, uNoiseSeed, 0.72 * _tNWarp);
+           float _tTwo = lnFbm(_tMacroCoord, uNoiseSeed, _tLodOct, _tNPers);
+           float _tMacro = mix(0.5, _tTwo, clamp(_tVar * _tNVar, 0.0, 1.5));
+           float _tMoisture = smoothstep(0.34, 0.78, lnFbm(_tWp.xz * 0.014 * _tNFreq + vec2(-17.4, 9.2), uNoiseSeed + 57.0, min(2, _tLodOct), _tNPers));
+           // Meso (4–24 m): ridged multifractal karst ridges & erosion gullies
+           float _tMid = lnFbm(_tWp.xz * 0.028 * _tScale * _tNFreq + vec2(11.3, 4.7), uNoiseSeed + 23.0, _tLodOct, _tNPers);
+           float _tRidge = lnRidged(_tWp.xz * 0.032 * _tScale * _tNFreq + vec2(_tMacro * 1.4, -_tMid * 1.1), uNoiseSeed + 41.0, min(3, _tLodOct), _tNPers);
            // ±1.3 m domain warp breaking linear texture axes smoothly
            vec2 _tWarp = (vec2(
-             tFbmLow(_tWp.xz * 0.024 * _tScale + vec2(2.3, -4.1)),
-             tFbmLow(_tWp.xz * 0.024 * _tScale + vec2(8.7, 3.3))
-           ) - 0.5) * 2.6 * _tVar;
+             tFbmLow(_tWp.xz * 0.024 * _tScale * _tNFreq + vec2(2.3, -4.1)),
+             tFbmLow(_tWp.xz * 0.024 * _tScale * _tNFreq + vec2(8.7, 3.3))
+           ) - 0.5) * 2.6 * _tVar * _tNWarp;
            vec2 _tP = _tWp.xz + _tWarp;
            float _tBlend = smoothstep(0.28, 0.72, tFbmLow(_tWp.xz * 0.038 * _tScale + vec2(15.2, -9.4)));
+           // Close-range (<85 m) cellular Voronoi limestone slab fracture mask
+           float _tVoroCrack = 0.0;
+           if (_tCamDist < 85.0 && _tSlope > 0.06) {
+             vec2 _tv = lnVoronoi(_tP * 0.24 * _tScale * _tNFreq, uNoiseSeed + 193.0);
+             _tVoroCrack = (1.0 - smoothstep(0.02, 0.14, _tv.x)) * (1.0 - smoothstep(48.0, 85.0, _tCamDist));
+           }
 
            // Fast 2-scale non-orthogonal 60° rotated anti-tiling UVs (4.3 m primary, 13.7 m secondary)
            vec2 _tUvA = (_tP / 4.3) * _tScale;
@@ -228,7 +258,12 @@ export function useTriplanarTerrainMaterial(
              _tRockTex = mix(_tRockTex, _tSideRock, smoothstep(0.24, 0.50, _tSlope));
            }
            float _tStrata = sin(_tElev * 0.62 + _tMacro * 3.8 + _tRidge * 2.4) * 0.5 + 0.5;
-           float _tCrack = pow(clamp(tRidged2(_tP * 0.17 * _tScale) - 0.60, 0.0, 1.0) * 2.5, 1.9);
+           float _tCrack = clamp(
+             pow(clamp(tRidged2(_tP * 0.17 * _tScale * _tNFreq) - 0.60, 0.0, 1.0) * 2.5, 1.9) * _tNAmp +
+             _tVoroCrack * 0.45 * _tNAmp,
+             0.0,
+             1.0
+           );
            // Physically calibrated LINEAR weathered Carian grey-ochre limestone (NOT raw sRGB!)
            vec3 _tKarstCool = vec3(0.24, 0.22, 0.19);
            vec3 _tKarstWarm = vec3(0.33, 0.29, 0.23);
@@ -237,16 +272,17 @@ export function useTriplanarTerrainMaterial(
            _tKarstCol *= mix(0.88, 1.06, _tStrata * 0.55 + _tRidge * 0.45);
            _tKarstCol *= (1.0 - _tCrack * 0.34 * _tContrast);
 
-           // Biome 1: Warm Mediterranean terra rossa gullies & buff eroded soil
-           float _tChannel = smoothstep(0.42, 0.76, tRidged2(_tWp.xz * 0.020 * _tScale + vec2(3.1, 8.4)));
+           // Biome 1: Warm Mediterranean terra rossa gullies & buff eroded soil (moisture-modulated!)
+           float _tChannel = smoothstep(0.42, 0.76, lnRidged(_tWp.xz * 0.020 * _tScale * _tNFreq + vec2(3.1, 8.4), uNoiseSeed + 83.0, min(3, _tLodOct), _tNPers));
            vec3 _tTerraRossa = _tSoilTex * vec3(1.18, 0.86, 0.64);
            vec3 _tBuffEarth = _tSoilTex * vec3(1.22, 1.13, 0.96);
-           vec3 _tEarthCol = mix(_tBuffEarth, _tTerraRossa, _tChannel * 0.74 * _tVar);
+           vec3 _tEarthCol = mix(_tBuffEarth, _tTerraRossa, _tChannel * 0.74 * _tVar) * mix(1.03, 0.88, _tMoisture * 0.55 * _tNVar);
 
-           // Biome 2: Olive-sage garrigue & sun-bleached golden summer straw
+           // Biome 2: Olive-sage garrigue & sun-bleached golden summer straw (directional wind/slope drift)
            float _tNorthFace = smoothstep(-0.25, 0.60, -_tWn.z) * smoothstep(0.02, 0.20, _tSlope);
-           float _tGrassMask = smoothstep(0.38, 0.72, _tMacro * 0.58 + _tMid * 0.42 + _tNorthFace * 0.18) * smoothstep(1.2, 4.0, _tElev);
-           float _tGarrigueMask = smoothstep(0.54, 0.84, _tMid * 0.62 + (1.0 - _tRidge) * 0.38 + _tNorthFace * 0.20)
+           float _tWindDrift = lnDirectional(_tWp.xz * 0.022 * _tNFreq, uNoiseSeed + 127.0, vec2(0.86, 0.50), 2.8);
+           float _tGrassMask = smoothstep(0.38, 0.72, _tMacro * 0.52 + _tMid * 0.34 + _tMoisture * 0.18 + _tNorthFace * 0.18) * smoothstep(1.2, 4.0, _tElev);
+           float _tGarrigueMask = smoothstep(0.54, 0.84, _tMid * 0.48 + (1.0 - _tRidge) * 0.28 + _tWindDrift * 0.24 + _tNorthFace * 0.20)
              * smoothstep(2.0, 7.5, _tElev) * (1.0 - smoothstep(0.14, 0.30, _tSlope));
            vec3 _tDryStraw = _tGrassTex * vec3(1.34, 1.22, 0.82);
            vec3 _tOliveSage = _tGrassTex * vec3(0.80, 0.92, 0.63);
@@ -373,7 +409,7 @@ export function useTriplanarTerrainMaterial(
         );
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v12-rnm-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v13-layered-noise-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap, grass.roughnessMap,
       soil.map, soil.normalMap, soil.roughnessMap,

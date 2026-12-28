@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import nearDemJson from '../../data/site/terrain-near.json';
 import distantDemJson from '../../data/site/terrain-distant.json';
 import { worldToCivicLocal } from './civicTransform.ts';
+import { domainWarpedFbm2D, ridgedMultifractal2D } from './seededNoise.ts';
 
 /**
  * Hybrid satellite coastline + 30 m DEM terrain pipeline for Iasos (~150 CE):
@@ -122,7 +123,10 @@ export function sampleTerrainHeight(x: number, z: number): number {
     ) / 4.0;
     const cliffMask = smoothstep(0.18, 0.44, rawSlope);
     if (cliffMask > 0.01) {
-      h += terrainFbm(x, z) * 0.7 * cliffMask * outsidePads;
+      // Silhouette-protected 3-scale ridged karst + domain-warped relief ONLY outside architectural pads
+      const karstRidge = ridgedMultifractal2D(x * 0.032, z * 0.032, 1500, 3, 0.5) - 0.5;
+      const karstFlow = domainWarpedFbm2D(x * 0.022, z * 0.022, 1733, 3, 0.5, 0.85) - 0.5;
+      h += (terrainFbm(x, z) * 0.45 + karstRidge * 0.55 + karstFlow * 0.40) * cliffMask * outsidePads;
     }
   }
   if (h > -2.0 && h < 5.2 && outsidePads > 0.01) {
