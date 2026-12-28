@@ -62,12 +62,12 @@ export function normalizeGodRaysParams(
       : DEFAULT_GOD_RAYS_PARAMS.samplingQuality;
   return {
     enabled: typeof patch.enabled === 'boolean' ? patch.enabled : DEFAULT_GOD_RAYS_PARAMS.enabled,
-    scatteringIntensity: clampFinite(patch.scatteringIntensity, 0, 2, DEFAULT_GOD_RAYS_PARAMS.scatteringIntensity),
-    beamSoftness: clampFinite(patch.beamSoftness, 0.2, 2, DEFAULT_GOD_RAYS_PARAMS.beamSoftness),
-    atmosphericDensity: clampFinite(patch.atmosphericDensity, 0, 2, DEFAULT_GOD_RAYS_PARAMS.atmosphericDensity),
-    falloff: clampFinite(patch.falloff, 0.4, 2.2, DEFAULT_GOD_RAYS_PARAMS.falloff),
+    scatteringIntensity: clampFinite(patch.scatteringIntensity, 0, 6, DEFAULT_GOD_RAYS_PARAMS.scatteringIntensity),
+    beamSoftness: clampFinite(patch.beamSoftness, 0.2, 6, DEFAULT_GOD_RAYS_PARAMS.beamSoftness),
+    atmosphericDensity: clampFinite(patch.atmosphericDensity, 0, 6, DEFAULT_GOD_RAYS_PARAMS.atmosphericDensity),
+    falloff: clampFinite(patch.falloff, 0.4, 6.6, DEFAULT_GOD_RAYS_PARAMS.falloff),
     samplingQuality: validQuality,
-    maxDistance: clampFinite(patch.maxDistance, 40, 320, DEFAULT_GOD_RAYS_PARAMS.maxDistance),
+    maxDistance: clampFinite(patch.maxDistance, 40, 960, DEFAULT_GOD_RAYS_PARAMS.maxDistance),
   };
 }
 

@@ -1,3 +1,4 @@
+import { DAYLIGHT_SUN } from './sunDirection.ts';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -93,24 +94,24 @@ const SHAFT_FRAG = /* glsl */ `
     float dappled = vBeamMeta.w;
 
     float t = clamp(vBeamCoord.z, 0.0, 1.0);
-    // Soft cross-section feathering (no hard rectangle edges from any angle)
-    float edgeDist = max(abs(vBeamCoord.x), abs(vBeamCoord.y));
-    float softExp = mix(0.65, 2.6, clamp((uBeamSoftness - 0.2) / 1.8, 0.0, 1.0));
-    float radialFade = pow(clamp(1.0 - smoothstep(0.18, 1.0, edgeDist * 0.94), 0.0, 1.0), softExp);
+    // Soft cross-section feathering fading smoothly to 0 strictly before quad perimeter (no hard edges!)
+    float edgeX = 1.0 - smoothstep(0.04, 0.96, abs(vBeamCoord.x));
+    float edgeY = 1.0 - smoothstep(0.04, 0.96, abs(vBeamCoord.y));
+    float softExp = mix(0.85, 2.8, clamp((uBeamSoftness - 0.2) / 2.2, 0.0, 1.0));
+    float radialFade = pow(clamp(edgeX * edgeY, 0.0, 1.0), softExp);
 
     // Circular soft falloff for dappled olive-grove canopy shafts
     float circ = length(vBeamCoord.xy);
-    float canopyShape = pow(clamp(1.0 - smoothstep(0.12, 1.02, circ), 0.0, 1.0), softExp);
-    float beamShape = mix(max(radialFade, 0.34), canopyShape, dappled);
+    float canopyShape = pow(clamp(1.0 - smoothstep(0.08, 0.96, circ), 0.0, 1.0), softExp);
+    float beamShape = mix(radialFade, canopyShape, dappled);
 
-    // Soft grazing Fresnel fade prevents polygon seam popping when rotating or walking inside beams
+    // Smooth grazing Fresnel fade all the way down to 0 (prevents sharp polygon seam cut lines)
     float nDotV = abs(dot(normalize(vWNorm), viewToCam));
-    float grazeFade = mix(0.16, 1.0, smoothstep(0.03, 0.42, nDotV));
-    grazeFade = pow(grazeFade, mix(0.55, 1.25, clamp(uBeamSoftness * 0.55, 0.0, 1.0)));
+    float grazeFade = pow(smoothstep(0.02, 0.55, nDotV), mix(0.85, 1.7, clamp(uBeamSoftness * 0.5, 0.0, 1.0)));
 
     // Aperture onset & floor/wall soft contact fade (zero hard cut lines!)
-    float onsetFade = smoothstep(0.0, 0.10, t);
-    float contactFade = 1.0 - smoothstep(0.80, 1.0, t);
+    float onsetFade = smoothstep(0.0, 0.16, t);
+    float contactFade = 1.0 - smoothstep(0.68, 0.98, t);
     float distAlong = t * lengthM;
     float extFade = exp(-distAlong * 0.055 * uFalloff);
 
@@ -442,7 +443,7 @@ export function VolumetricLightShafts({ lightingPreset, qualityPreset }: Volumet
     () =>
       (isAfternoon
         ? new THREE.Vector3(-190, 62, 120)
-        : new THREE.Vector3(140, 145, -90)
+        : new THREE.Vector3(...DAYLIGHT_SUN)
       ).normalize(),
     [isAfternoon]
   );

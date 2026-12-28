@@ -89,7 +89,7 @@ describe('Multi-scale Scharr & RNM tangent-space normal mapping', () => {
       detailScale: 0.1,
       detailBlend: -1.0,
     });
-    expect(clamped.normalIntensity).toBe(2.0);
+    expect(clamped.normalIntensity).toBe(6.0);
     expect(clamped.detailScale).toBe(0.5);
     expect(clamped.detailBlend).toBe(0.0);
     expect(normalizeNormalParams({ normalIntensity: Number.NaN }).normalIntensity).toBe(

@@ -149,18 +149,18 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
     const clamped = normalizeTextureParams({
       patternScale: 99,
       patternDensity: 0.1,
-      contrast: 5,
+      contrast: 9,
       variation: -2,
       surfaceDetail: 9,
-      weathering: 4,
+      weathering: 9,
       seed: 1500.6,
     });
-    expect(clamped.patternScale).toBe(2.0);
+    expect(clamped.patternScale).toBe(4.8);
     expect(clamped.patternDensity).toBe(0.5);
-    expect(clamped.contrast).toBe(1.6);
+    expect(clamped.contrast).toBe(4.8);
     expect(clamped.variation).toBe(0.0);
-    expect(clamped.surfaceDetail).toBe(1.8);
-    expect(clamped.weathering).toBe(1.6);
+    expect(clamped.surfaceDetail).toBe(5.4);
+    expect(clamped.weathering).toBe(4.8);
     expect(clamped.seed).toBe(1501);
 
     const startCount = getBakedTextureRebuildCount();

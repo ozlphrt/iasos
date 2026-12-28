@@ -19,16 +19,16 @@ describe('Volumetric light shafts & depth-aware god rays', () => {
       scatteringIntensity: 99,
       beamSoftness: -2,
       atmosphericDensity: Number.NaN,
-      falloff: 5,
+      falloff: 99,
       samplingQuality: 'bogus' as 'auto',
       maxDistance: 1000,
     });
-    expect(clamped.scatteringIntensity).toBe(2);
+    expect(clamped.scatteringIntensity).toBe(6);
     expect(clamped.beamSoftness).toBe(0.2);
     expect(clamped.atmosphericDensity).toBe(DEFAULT_GOD_RAYS_PARAMS.atmosphericDensity);
-    expect(clamped.falloff).toBe(2.2);
+    expect(clamped.falloff).toBe(6.6);
     expect(clamped.samplingQuality).toBe('auto');
-    expect(clamped.maxDistance).toBe(320);
+    expect(clamped.maxDistance).toBe(960);
   });
 
   it('resolves effective screen-space & volumetric config across quality presets and overrides', () => {

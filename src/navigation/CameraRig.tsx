@@ -1,73 +1,109 @@
-import { useEffect, useRef } from 'react';
+import { useMemo, useRef } from 'react';
+import { CatmullRomCurve3, Vector3 } from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
 import { useIasosStore } from '../state/useIasosStore.ts';
 import { sampleTerrainHeight } from '../world/terrain.ts';
+import { RAD2DEG, normalizeHeadingDeg } from '../world/coordinates.ts';
+import type { CameraClearance } from './cameraClearance.ts';
 
-const MIN_CLEARANCE = 2.6; // metres of eye clearance above terrain in non-walk cameras
+// Verified deep-water loop (elev < -1.9 m) threading the 54 m Western Harbour entrance between
+// the twin molehead towers, cruising the bay clear of moored ships, sweeping wide around the
+// southern headland, gliding past the Eastern Harbour walls & Theatre, and returning around the gulf.
+const BOAT_LOOP_POINTS: ReadonlyArray<[number, number]> = [
+  [-2, 655],
+  [3, 580],
+  [-68, 460],
+  [-90, 355],
+  [-88, 250],
+  [-125, 225],
+  [-135, 360],
+  [-75, 485],
+  [3, 580],
+  [35, 700],
+  [230, 725],
+  [435, 630],
+  [475, 410],
+  [470, 175],
+  [505, 70],
+  [535, 265],
+  [510, 535],
+  [355, 745],
+  [120, 750],
+];
+
+const BOAT_LAP_SECONDS = 115;
+const PENINSULA_FOCUS = new Vector3(135, 20, 260);
 
 /**
- * Complementary Overview (orbit) and Harbour View (interpretive boat-level camera).
- * Neither substitutes for Walk mode; returning to Walk restores a validated safe position.
- * Both keep the camera above the terrain surface (never clips under the ground).
+ * Boat mode: simple continuous scenic auto-loop around the Iasos peninsula over verified open water.
+ * Walk and Drone modes are handled directly by `PlayerController`.
  */
-export function CameraRig() {
+export function CameraRig({ clearance }: { clearance: CameraClearance }) {
   const cameraMode = useIasosStore((s) => s.cameraMode);
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const { camera } = useThree();
-  const angleRef = useRef(2.4);
-  const heightRef = useRef(5.5);
+  const progressRef = useRef(0);
+  const waveTimeRef = useRef(0);
+  const lastSyncRef = useRef(0);
+  const lastBoat = useRef<Vector3 | null>(null);
 
-  const rawCam = new URLSearchParams(window.location.search).get('cam');
-  const parsedCam = rawCam ? rawCam.split(',').map(Number) : null;
-  const hasCustomCam =
-    parsedCam !== null && parsedCam.length === 6 && parsedCam.every((n) => Number.isFinite(n));
-  const customTarget: [number, number, number] = hasCustomCam
-    ? [parsedCam![3], parsedCam![4], parsedCam![5]]
-    : [40, 12, 180];
+  const curve = useMemo(
+    () =>
+      new CatmullRomCurve3(
+        BOAT_LOOP_POINTS.map(([x, z]) => new Vector3(x, 4.6, z)),
+        true,
+        'centripetal'
+      ),
+    []
+  );
+  const scratchPos = useMemo(() => new Vector3(), []);
+  const scratchAhead = useMemo(() => new Vector3(), []);
+  const scratchLook = useMemo(() => new Vector3(), []);
+  const scratchDir = useMemo(() => new Vector3(), []);
 
-  // Dev/QA helper: ?cam=x,y,z,tx,ty,tz switches to overview aimed at exact world coordinates
-  useEffect(() => {
-    if (!hasCustomCam || !parsedCam) return;
-    useIasosStore.setState({ started: true, cameraMode: 'overview', showMap: false });
-    camera.position.set(parsedCam[0], parsedCam[1], parsedCam[2]);
-    camera.lookAt(parsedCam[3], parsedCam[4], parsedCam[5]);
-  }, [camera, hasCustomCam]);
+  useFrame((_state, rawDelta) => {
+    if (cameraMode !== 'boat') {
+      lastBoat.current = null;
+      return;
+    }
 
-  useFrame((_state, delta) => {
-    if (cameraMode === 'harbour') {
-      if (!reducedMotion) {
-        angleRef.current += delta * 0.065;
-      }
-      // Safe maritime viewing path around the real GLO-30 peninsula & bays
-      const a = angleRef.current;
-      const cx = 40 + Math.cos(a) * 380;
-      const cz = 220 + Math.sin(a) * 480;
-      // Rise over headlands/shore instead of passing through them (smoothed)
-      const ground = sampleTerrainHeight(cx, cz);
-      const targetY = Math.max(5.5, ground + MIN_CLEARANCE + 1.2);
-      heightRef.current += (targetY - heightRef.current) * Math.min(1, delta * 3);
-      camera.position.set(cx, Math.max(heightRef.current, targetY), cz);
-      camera.lookAt(40, 18, 220);
-    } else if (cameraMode === 'overview') {
-      const minY = sampleTerrainHeight(camera.position.x, camera.position.z) + MIN_CLEARANCE;
-      if (camera.position.y < minY) camera.position.y = minY;
+    const delta = Math.min(rawDelta, 0.1);
+    if (!reducedMotion) {
+      progressRef.current = (progressRef.current + delta / BOAT_LAP_SECONDS) % 1;
+      waveTimeRef.current += delta;
+    }
+
+    curve.getPointAt(progressRef.current, scratchPos);
+    curve.getPointAt((progressRef.current + 0.035) % 1, scratchAhead);
+
+    const ground = sampleTerrainHeight(scratchPos.x, scratchPos.z);
+    const bob = reducedMotion ? 0 : Math.sin(waveTimeRef.current * 1.15) * 0.16;
+    scratchPos.y = Math.max(4.6 + bob, Math.max(0, ground) + 2.8);
+
+    clearance.constrain(scratchPos, lastBoat.current);
+    camera.position.copy(scratchPos);
+    (lastBoat.current ??= new Vector3()).copy(scratchPos);
+
+    // Blend scenic focus toward the peninsula with forward course direction
+    scratchLook.copy(PENINSULA_FOCUS).lerp(scratchAhead, 0.38);
+    scratchLook.y = Math.max(6, scratchLook.y);
+    camera.lookAt(scratchLook);
+
+    lastSyncRef.current += rawDelta;
+    if (lastSyncRef.current >= 0.1) {
+      lastSyncRef.current = 0;
+      camera.getWorldDirection(scratchDir);
+      const yawDeg = normalizeHeadingDeg(Math.atan2(scratchDir.x, -scratchDir.z) * RAD2DEG);
+      const pitchDeg = Math.asin(Math.max(-1, Math.min(1, scratchDir.y))) * RAD2DEG;
+      useIasosStore.getState().updatePlayerPose({
+        x: scratchPos.x,
+        y: scratchPos.y,
+        z: scratchPos.z,
+        yawDeg,
+        pitchDeg,
+      });
     }
   });
-
-  if (cameraMode === 'overview') {
-    return (
-      <OrbitControls
-        makeDefault
-        target={customTarget}
-        minDistance={8}
-        maxDistance={1200}
-        maxPolarAngle={Math.PI * 0.49}
-        enableDamping
-        dampingFactor={0.07}
-      />
-    );
-  }
 
   return null;
 }

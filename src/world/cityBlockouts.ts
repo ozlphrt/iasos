@@ -160,10 +160,10 @@ export function normalizeProceduralRules(
   const r = input ?? {};
   return {
     seed: Number.isFinite(r.seed) ? Math.round(r.seed!) : defaultSeed,
-    houseSpacingM: Math.max(10.5, Math.min(22.0, r.houseSpacingM ?? DEFAULT_PROCEDURAL_RULES.houseSpacingM)),
-    houseScale: Math.max(0.8, Math.min(1.25, r.houseScale ?? DEFAULT_PROCEDURAL_RULES.houseScale)),
-    variation: Math.max(0, Math.min(1.5, r.variation ?? DEFAULT_PROCEDURAL_RULES.variation)),
-    vegetationDensity: Math.max(0.35, Math.min(1.6, r.vegetationDensity ?? DEFAULT_PROCEDURAL_RULES.vegetationDensity)),
+    houseSpacingM: Math.max(10.5, Math.min(54.0, r.houseSpacingM ?? DEFAULT_PROCEDURAL_RULES.houseSpacingM)),
+    houseScale: Math.max(0.8, Math.min(3.54, r.houseScale ?? DEFAULT_PROCEDURAL_RULES.houseScale)),
+    variation: Math.max(0, Math.min(4.5, r.variation ?? DEFAULT_PROCEDURAL_RULES.variation)),
+    vegetationDensity: Math.max(0.35, Math.min(4.5, r.vegetationDensity ?? DEFAULT_PROCEDURAL_RULES.vegetationDensity)),
   };
 }
 

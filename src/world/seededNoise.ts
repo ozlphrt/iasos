@@ -113,15 +113,15 @@ export function normalizeNoiseParams(
       typeof patch.seed === 'number' && Number.isFinite(patch.seed)
         ? Math.round(patch.seed)
         : DEFAULT_NOISE_PARAMS.seed,
-    frequency: clampRange(patch.frequency, 0.4, 2.2, DEFAULT_NOISE_PARAMS.frequency),
-    amplitude: clampRange(patch.amplitude, 0.0, 1.8, DEFAULT_NOISE_PARAMS.amplitude),
+    frequency: clampRange(patch.frequency, 0.4, 6.6, DEFAULT_NOISE_PARAMS.frequency),
+    amplitude: clampRange(patch.amplitude, 0.0, 5.4, DEFAULT_NOISE_PARAMS.amplitude),
     octaves: Math.round(clampRange(patch.octaves, 1, 5, DEFAULT_NOISE_PARAMS.octaves)),
-    persistence: clampRange(patch.persistence, 0.25, 0.75, DEFAULT_NOISE_PARAMS.persistence),
-    domainWarp: clampRange(patch.domainWarp, 0.0, 2.0, DEFAULT_NOISE_PARAMS.domainWarp),
+    persistence: clampRange(patch.persistence, 0.25, 0.95, DEFAULT_NOISE_PARAMS.persistence),
+    domainWarp: clampRange(patch.domainWarp, 0.0, 6.0, DEFAULT_NOISE_PARAMS.domainWarp),
     variationIntensity: clampRange(
       patch.variationIntensity,
       0.0,
-      1.6,
+      4.8,
       DEFAULT_NOISE_PARAMS.variationIntensity
     ),
   };

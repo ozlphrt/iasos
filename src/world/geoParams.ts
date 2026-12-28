@@ -18,9 +18,9 @@ export function normalizeGeoParams(p: Partial<GeoParams> = {}): GeoParams {
   const clampN = (v: number | undefined, lo: number, hi: number, d: number) =>
     Number.isFinite(v) ? Math.max(lo, Math.min(hi, v as number)) : d;
   return {
-    irregularity: clampN(p.irregularity, 0, 1.5, DEFAULT_GEO_PARAMS.irregularity),
-    detail: clampN(p.detail, 0.6, 1.6, DEFAULT_GEO_PARAMS.detail),
-    lodScale: clampN(p.lodScale, 0.5, 2.0, DEFAULT_GEO_PARAMS.lodScale),
+    irregularity: clampN(p.irregularity, 0, 4.5, DEFAULT_GEO_PARAMS.irregularity),
+    detail: clampN(p.detail, 0.6, 4.8, DEFAULT_GEO_PARAMS.detail),
+    lodScale: clampN(p.lodScale, 0.5, 6.0, DEFAULT_GEO_PARAMS.lodScale),
   };
 }
 

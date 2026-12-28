@@ -477,3 +477,60 @@ export function resolveSafePositionAfterLayerSwap(
     relocatedTo: best,
   };
 }
+
+/**
+ * Pure vertical jump stepper for Walk mode (`Space`).
+ * Impulse 7.4 m/s (~1.4 m peak), gravity 19.5 m/s². Ignores midair jump requests.
+ */
+export function stepVerticalJump(
+  offsetY: number,
+  velY: number,
+  wantJump: boolean,
+  dt: number
+): { offsetY: number; velY: number; grounded: boolean } {
+  let nextOffset = offsetY;
+  let nextVel = velY;
+  if (wantJump && nextOffset <= 0.01 && nextVel <= 0) {
+    nextVel = 7.4;
+  }
+  nextVel -= 19.5 * dt;
+  nextOffset += nextVel * dt;
+  if (nextOffset <= 0) {
+    return { offsetY: 0, velY: 0, grounded: true };
+  }
+  return { offsetY: nextOffset, velY: nextVel, grounded: false };
+}
+
+/**
+ * Smooth inertia-damped free-flight velocity stepper for Drone mode (`WASD` + `Q` elevate / `E` descend).
+ * Speed scales gently with altitude above terrain so low fly-throughs feel precise and high aerials feel brisk.
+ */
+export function stepDroneVelocity(
+  vel: { x: number; y: number; z: number },
+  input: { forward: number; right: number; vertical: number; boost: boolean },
+  yawDeg: number,
+  altitudeAboveGround: number,
+  dt: number
+): { x: number; y: number; z: number } {
+  let moveF = input.forward;
+  let moveR = input.right;
+  const hMag = Math.hypot(moveF, moveR);
+  if (hMag > 1) {
+    moveF /= hMag;
+    moveR /= hMag;
+  }
+  const altFactor = 1 + Math.min(2.2, Math.max(0, altitudeAboveGround - 12) / 90);
+  const hSpeed = (input.boost ? 54 : 22) * altFactor;
+  const vSpeed = (input.boost ? 30 : 14) * Math.min(1.8, altFactor);
+  const fwd = forwardVectorFromHeadingDeg(yawDeg);
+  const rgt = rightVectorFromHeadingDeg(yawDeg);
+  const targetX = (fwd.x * moveF + rgt.x * moveR) * hSpeed;
+  const targetZ = (fwd.z * moveF + rgt.z * moveR) * hSpeed;
+  const targetY = Math.max(-1, Math.min(1, input.vertical)) * vSpeed;
+  const alpha = 1 - Math.exp(-7.5 * Math.max(0, dt));
+  return {
+    x: vel.x + (targetX - vel.x) * alpha,
+    y: vel.y + (targetY - vel.y) * alpha,
+    z: vel.z + (targetZ - vel.z) * alpha,
+  };
+}

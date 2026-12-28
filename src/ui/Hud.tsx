@@ -1,6 +1,24 @@
-import { useIasosStore, type CameraMode, type EvidenceOverlay } from '../state/useIasosStore.ts';
-import { FEATURES } from '../data/siteData.ts';
+import { useIasosStore, type CameraMode } from '../state/useIasosStore.ts';
 import { compassCardinal } from '../world/coordinates.ts';
+
+function CogIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </svg>
+  );
+}
 
 export function Hud() {
   const cameraMode = useIasosStore((s) => s.cameraMode);
@@ -16,35 +34,17 @@ export function Hud() {
   const perfStats = useIasosStore((s) => s.perfStats);
 
   const setCameraMode = useIasosStore((s) => s.setCameraMode);
-  const setHistoricalLayer = useIasosStore((s) => s.setHistoricalLayer);
-  const setEvidenceOverlay = useIasosStore((s) => s.setEvidenceOverlay);
-  const setShowMap = useIasosStore((s) => s.setShowMap);
   const setShowSettings = useIasosStore((s) => s.setShowSettings);
+  const showSettings = useIasosStore((s) => s.showSettings);
   const cancelBenchmark = useIasosStore((s) => s.cancelBenchmark);
-  const resetToNearestSafeWaypoint = useIasosStore((s) => s.resetToNearestSafeWaypoint);
   const setRecoveryNotice = useIasosStore((s) => s.setRecoveryNotice);
-  const selectFeature = useIasosStore((s) => s.selectFeature);
 
   const cardinal = compassCardinal(playerPose.yawDeg);
   const headingInt = Math.round(playerPose.yawDeg);
 
-  const openNearestGuide = () => {
-    let bestId = 'agora';
-    let bestDist = Infinity;
-    for (const f of FEATURES) {
-      if (historicalLayer === 'roman_150ce' && !f.phaseInterval.includes150CE) continue;
-      const d = Math.hypot(playerPose.x - f.center.x, playerPose.z - f.center.z);
-      if (d < bestDist) {
-        bestDist = d;
-        bestId = f.id;
-      }
-    }
-    selectFeature(bestId);
-  };
-
   return (
     <>
-      {/* Top Bar */}
+      {/* Minimal Top Bar: location pill on left, Walk/Drone/Boat + Settings cog on right */}
       <header className="hud-top">
         <div className="hud-pill hud-location">
           <span className="hud-period">
@@ -58,61 +58,28 @@ export function Hud() {
           </span>
         </div>
 
-        <div className="hud-pill hud-warning-chip" title="Copernicus GLO-30 30 m DSM fallback; raw 2021 survey not yet acquired">
-          30 m DEM fallback
-        </div>
-
         <div className="hud-controls">
           <div className="segmented" role="group" aria-label="Camera mode">
-            {(['walk', 'overview', 'harbour'] as CameraMode[]).map((m) => (
+            {(['walk', 'drone', 'boat'] as CameraMode[]).map((m) => (
               <button
                 key={m}
                 className={`seg-btn ${cameraMode === m ? 'active' : ''}`}
                 onClick={() => setCameraMode(m)}
               >
-                {m === 'walk' ? 'Walk' : m === 'overview' ? 'Overview' : 'Harbour'}
+                {m === 'walk' ? 'Walk' : m === 'drone' ? 'Drone' : 'Boat'}
               </button>
             ))}
           </div>
 
           <button
-            className={`hud-btn ${historicalLayer === 'evidence_now' ? 'active-amber' : ''}`}
-            onClick={() =>
-              setHistoricalLayer(
-                historicalLayer === 'roman_150ce' ? 'evidence_now' : 'roman_150ce'
-              )
-            }
-            title="Toggle between ~150 CE reconstruction and Present Evidence outlines"
+            className="hud-btn hud-icon-btn"
+            onClick={() => setShowSettings(!showSettings)}
+            title="Settings"
+            aria-label="Settings"
+            aria-expanded={showSettings}
+            aria-controls="settings-dock"
           >
-            {historicalLayer === 'roman_150ce' ? '150 CE / Evidence' : 'Back to 150 CE'}
-          </button>
-
-          <select
-            aria-label="Evidence confidence overlay"
-            className="hud-select"
-            value={evidenceOverlay}
-            onChange={(e) => setEvidenceOverlay(e.target.value as EvidenceOverlay)}
-          >
-            <option value="off">Overlay: Natural</option>
-            <option value="confidence">Overlay: A–D Confidence</option>
-            <option value="strict">Overlay: Strict (No D)</option>
-          </select>
-
-          <button className="hud-btn" onClick={openNearestGuide} title="Inspect nearest monument (E)">
-            Field Guide
-          </button>
-          <button className="hud-btn" onClick={() => setShowMap(true)} title="Open North-up Map (M)">
-            Map
-          </button>
-          <button
-            className="hud-btn"
-            onClick={resetToNearestSafeWaypoint}
-            title="Return to nearest safe waypoint (R)"
-          >
-            Reset
-          </button>
-          <button className="hud-btn" onClick={() => setShowSettings(true)} title="Settings">
-            Settings
+            <CogIcon />
           </button>
         </div>
       </header>
@@ -163,9 +130,6 @@ export function Hud() {
             Hypothetical -0.5 m shoreline test (not measured paleoshoreline)
           </div>
         )}
-        {cameraMode === 'harbour' && (
-          <div className="hud-notice">Interpretive maritime viewing route (no hydrographic claim)</div>
-        )}
         {blockedCue && <div className="hud-notice amber">{blockedCue}</div>}
         {recoveryNotice && (
           <div className="hud-notice">
@@ -180,11 +144,11 @@ export function Hud() {
           <div className="hud-pill hud-hint">
             {cameraMode === 'walk'
               ? pointerLocked
-                ? 'WASD move · Shift sprint · Esc release · E field guide · T mode · M map'
-                : 'WASD move · Shift sprint · Drag look · E field guide · T mode · M map'
-              : cameraMode === 'overview'
-                ? 'Drag to orbit · Scroll to zoom · Tap monument for tooltip'
-                : 'Boat-level harbour view · Switch to Walk anytime'}
+                ? 'WASD move · Space jump · Shift sprint · Esc release'
+                : 'WASD move · Space jump · Shift sprint · Drag look'
+              : cameraMode === 'drone'
+                ? 'WASD fly · Q elevate · E descend · Shift boost · Drag look'
+                : 'Auto peninsula cruise · Switch to Walk or Drone anytime'}
           </div>
           <div className="hud-pill hud-stats">
             <span>{perfStats.fps} fps</span>

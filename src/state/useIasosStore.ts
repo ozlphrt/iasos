@@ -3,6 +3,7 @@ import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
 import type { BenchmarkResult } from '../navigation/benchmarkStats.ts';
 import { WAYPOINTS, WAYPOINT_BY_ID } from '../data/siteData.ts';
 import { inferDistrictAt, sampleWalkFloorHeight } from '../world/terrain.ts';
+import { normalizeAgora, type AgoraFinishes, type AgoraGroup, type Finish } from '../world/agoraFinishes.ts';
 import { normalizeHeadingDeg } from '../world/coordinates.ts';
 import { DEFAULT_PROCEDURAL_RULES, normalizeProceduralRules, type ProceduralRules } from '../world/cityBlockouts.ts';
 import {
@@ -27,13 +28,14 @@ import {
   type LayeredNoiseParams,
 } from '../world/seededNoise.ts';
 
-export type CameraMode = 'walk' | 'overview' | 'harbour';
+export type CameraMode = 'walk' | 'drone' | 'boat';
 export type EvidenceOverlay = 'off' | 'confidence' | 'strict';
 export type QualityPreset = 'low' | 'balanced' | 'high';
 export type LightingPreset = 'daylight' | 'late_afternoon';
 export type ShorelineMode = 'modern_approx' | 'uncertainty_band' | 'minus_0_5m';
 
 export interface UserSettings {
+  orbitSensitivity: number;
   sensitivity: number;
   invertY: boolean;
   fov: number;
@@ -79,16 +81,8 @@ function loadSavedSettings(): Partial<UserSettings> {
   }
 }
 
-function saveSettings(settings: UserSettings) {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    // ignore storage errors
-  }
-}
-
 const defaultSettings: UserSettings = {
+  orbitSensitivity: 1,
   sensitivity: 1.0,
   invertY: false,
   fov: 62,
@@ -111,6 +105,8 @@ export interface FeatureTooltipState {
 }
 
 export interface IasosState {
+  agoraFinishes: AgoraFinishes;
+  updateAgora: (group: AgoraGroup, patch: Partial<Finish>) => void;
   started: boolean;
   cameraMode: CameraMode;
   historicalLayer: HistoricalLayer;
@@ -205,6 +201,59 @@ export interface IasosState {
   setPerfStats: (stats: PerfStats) => void;
 }
 
+const DEFAULTS_KEY = 'iasos150ce.defaults.v3';
+
+// Only persist controls in Settings. Navigation, overlays and adaptive quality are session state.
+function settingsSnapshot(s: Partial<IasosState>) {
+  const settings = { ...defaultSettings, ...s.settings };
+  return {
+    settings,
+    qualityPreset: s.qualityPreset === 'low' || s.qualityPreset === 'high' ? s.qualityPreset : 'balanced' as const,
+    lightingPreset: s.lightingPreset === 'daylight' ? 'daylight' as const : 'late_afternoon' as const,
+    shorelineMode: s.shorelineMode === 'uncertainty_band' || s.shorelineMode === 'minus_0_5m' ? s.shorelineMode : 'modern_approx' as const,
+    showDevOverlay: s.showDevOverlay === true,
+    procGeometry: s.procGeometry !== false,
+    giEnabled: s.giEnabled !== false,
+    giIntensity: typeof s.giIntensity === 'number' ? Math.max(0, Math.min(4.8, s.giIntensity)) : 1,
+    proceduralRules: normalizeProceduralRules(s.proceduralRules),
+    textureParams: normalizeTextureParams(s.textureParams),
+    agoraFinishes: normalizeAgora(s.agoraFinishes),
+    geoParams: normalizeGeoParams(s.geoParams),
+    godRaysParams: normalizeGodRaysParams(s.godRaysParams),
+    normalParams: normalizeNormalParams(s.normalParams),
+    noiseParams: normalizeNoiseParams(s.noiseParams),
+  };
+}
+
+export function formatSettingsSnapshotJson(): string {
+  return JSON.stringify(settingsSnapshot(useIasosStore.getState()), null, 2);
+}
+
+export function saveSettingsDefaults(): boolean {
+  try {
+    window.localStorage.setItem(DEFAULTS_KEY, JSON.stringify(settingsSnapshot(useIasosStore.getState())));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadDefaults() {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(DEFAULTS_KEY);
+    if (!raw) return {};
+    const saved = settingsSnapshot(JSON.parse(raw));
+    const query = new URLSearchParams(window.location.search);
+    if (query.has('geo')) saved.procGeometry = query.get('geo') !== 'legacy';
+    if (query.has('gi')) saved.giEnabled = query.get('gi') !== 'off';
+    if (query.has('godrays')) saved.godRaysParams.enabled = query.get('godrays') !== 'off';
+    return saved;
+  } catch {
+    return {};
+  }
+}
+
 export const useIasosStore = create<IasosState>((set, get) => ({
   started: true,
   cameraMode: 'walk',
@@ -256,6 +305,11 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   },
   normalParams: DEFAULT_NORMAL_PARAMS,
   noiseParams: DEFAULT_NOISE_PARAMS,
+  agoraFinishes: normalizeAgora(),
+  updateAgora: (group, patch) => set(s => ({
+    agoraFinishes: normalizeAgora({ ...s.agoraFinishes, [group]: { ...s.agoraFinishes[group], ...patch } }),
+  })),
+  ...loadDefaults(),
   perfStats: { fps: 60, frameMs: 16.6, drawCalls: 0, triangles: 0 },
   benchmark: { running: false, targetSec: 60, progressPct: 0, lastResult: null },
 
@@ -270,7 +324,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   openOverview: () =>
     set({
       started: true,
-      cameraMode: 'overview',
+      cameraMode: 'drone',
       showMap: false,
       pointerLocked: false,
     }),
@@ -451,12 +505,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     return d;
   },
 
-  updateSettings: (patch) =>
-    set((s) => {
-      const next = { ...s.settings, ...patch };
-      saveSettings(next);
-      return { settings: next };
-    }),
+  updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
 
   updateProceduralRules: (patch) =>
     set((s) => ({
@@ -479,7 +528,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   setProcGeometry: (on) => set({ procGeometry: on }),
   setGiEnabled: (on) => set({ giEnabled: on }),
   setGiIntensity: (val) =>
-    set({ giIntensity: Math.max(0, Math.min(1.6, Number.isFinite(val) ? val : 1.0)) }),
+    set({ giIntensity: Math.max(0, Math.min(4.8, Number.isFinite(val) ? val : 1.0)) }),
 
   updateGodRaysParams: (patch) =>
     set((s) => ({ godRaysParams: normalizeGodRaysParams({ ...s.godRaysParams, ...patch }) })),

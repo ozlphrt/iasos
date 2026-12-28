@@ -42,9 +42,9 @@ export function normalizeNormalParams(
   patch: Partial<NormalMapParams> = DEFAULT_NORMAL_PARAMS
 ): NormalMapParams {
   return {
-    normalIntensity: clampFinite(patch.normalIntensity, 0.0, 2.0, DEFAULT_NORMAL_PARAMS.normalIntensity),
-    detailScale: clampFinite(patch.detailScale, 0.5, 2.5, DEFAULT_NORMAL_PARAMS.detailScale),
-    detailBlend: clampFinite(patch.detailBlend, 0.0, 1.5, DEFAULT_NORMAL_PARAMS.detailBlend),
+    normalIntensity: clampFinite(patch.normalIntensity, 0.0, 6.0, DEFAULT_NORMAL_PARAMS.normalIntensity),
+    detailScale: clampFinite(patch.detailScale, 0.5, 7.5, DEFAULT_NORMAL_PARAMS.detailScale),
+    detailBlend: clampFinite(patch.detailBlend, 0.0, 4.5, DEFAULT_NORMAL_PARAMS.detailBlend),
   };
 }
 

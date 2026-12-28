@@ -26,15 +26,15 @@ describe('Layered deterministic 3-scale procedural noise system', () => {
       amplitude: -1.0,
       octaves: 12,
       persistence: 0.99,
-      domainWarp: 5.0,
+      domainWarp: 99,
       variationIntensity: Number.NaN,
     });
     expect(clamped.seed).toBe(2027);
-    expect(clamped.frequency).toBe(2.2);
+    expect(clamped.frequency).toBe(6.6);
     expect(clamped.amplitude).toBe(0.0);
     expect(clamped.octaves).toBe(5);
-    expect(clamped.persistence).toBe(0.75);
-    expect(clamped.domainWarp).toBe(2.0);
+    expect(clamped.persistence).toBe(0.95);
+    expect(clamped.domainWarp).toBe(6.0);
     expect(clamped.variationIntensity).toBe(DEFAULT_NOISE_PARAMS.variationIntensity);
   });
 

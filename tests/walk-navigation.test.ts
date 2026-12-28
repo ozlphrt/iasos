@@ -4,7 +4,9 @@ import {
   buildSceneColliders,
   PLAYER_PARAMS,
   resolveSafePositionAfterLayerSwap,
+  stepDroneVelocity,
   stepKinematicCapsule,
+  stepVerticalJump,
   type PlayerState,
 } from '../src/navigation/collisionEngine.ts';
 import { architecturalSolids } from '../src/navigation/cameraClearance.ts';
@@ -344,5 +346,45 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
     expect(cur.z).toBeLessThan(-10);
     expect(cur.y).toBeCloseTo(3.0, 2);
     expect(cur.blockedReason).toBeNull();
+  });
+
+  it('WALK-JUMP: Space jump rises, resists double-jump midair, and lands back at offsetY=0', () => {
+    let state = { offsetY: 0, velY: 0, grounded: true };
+    let peak = 0;
+    state = stepVerticalJump(state.offsetY, state.velY, true, DT);
+    expect(state.grounded).toBe(false);
+    expect(state.offsetY).toBeGreaterThan(0);
+
+    // Midair jump press must not boost upward velocity
+    const midAir = stepVerticalJump(state.offsetY, 1.0, true, DT);
+    expect(midAir.velY).toBeLessThan(1.0);
+
+    for (let i = 0; i < 120; i++) {
+      state = stepVerticalJump(state.offsetY, state.velY, false, DT);
+      if (state.offsetY > peak) peak = state.offsetY;
+      if (state.grounded) break;
+    }
+    expect(peak).toBeGreaterThan(1.1);
+    expect(state.offsetY).toBe(0);
+    expect(state.velY).toBe(0);
+    expect(state.grounded).toBe(true);
+  });
+
+  it('DRONE-FLIGHT: Q elevates, E descends, WASD flies along heading, boost speeds up, release damps', () => {
+    const up = stepDroneVelocity({ x: 0, y: 0, z: 0 }, { forward: 0, right: 0, vertical: 1, boost: false }, 0, 10, 0.2);
+    const down = stepDroneVelocity({ x: 0, y: 0, z: 0 }, { forward: 0, right: 0, vertical: -1, boost: false }, 0, 10, 0.2);
+    expect(up.y).toBeGreaterThan(5);
+    expect(down.y).toBeLessThan(-5);
+
+    const north = stepDroneVelocity({ x: 0, y: 0, z: 0 }, { forward: 1, right: 0, vertical: 0, boost: false }, 0, 10, 0.2);
+    const northBoost = stepDroneVelocity({ x: 0, y: 0, z: 0 }, { forward: 1, right: 0, vertical: 0, boost: true }, 0, 10, 0.2);
+    expect(north.z).toBeLessThan(0);
+    expect(northBoost.z).toBeLessThan(north.z);
+
+    let damped = northBoost;
+    for (let i = 0; i < 30; i++) {
+      damped = stepDroneVelocity(damped, { forward: 0, right: 0, vertical: 0, boost: false }, 0, 10, 0.05);
+    }
+    expect(Math.hypot(damped.x, damped.y, damped.z)).toBeLessThan(0.5);
   });
 });
