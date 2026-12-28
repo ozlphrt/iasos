@@ -141,6 +141,7 @@ export interface IasosState {
   godRaysParams: GodRaysParams;
   normalParams: NormalMapParams;
   noiseParams: LayeredNoiseParams;
+  lastCopiedSettingsJson: string;
   perfStats: PerfStats;
   benchmark: {
     running: boolean;
@@ -198,6 +199,7 @@ export interface IasosState {
   resetNormalParams: () => void;
   updateNoiseParams: (patch: Partial<LayeredNoiseParams>) => void;
   resetNoiseParams: () => void;
+  markSettingsCopied: () => void;
   setPerfStats: (stats: PerfStats) => void;
 }
 
@@ -222,6 +224,100 @@ function settingsSnapshot(s: Partial<IasosState>) {
     godRaysParams: normalizeGodRaysParams(s.godRaysParams),
     normalParams: normalizeNormalParams(s.normalParams),
     noiseParams: normalizeNoiseParams(s.noiseParams),
+  };
+}
+
+export interface UncopiedSettingsMarks {
+  quality: boolean;
+  agora: boolean;
+  sun: boolean;
+  godRays: boolean;
+  camera: boolean;
+  houses: boolean;
+  vegetation: boolean;
+  geometry: boolean;
+  materials: boolean;
+  shoreline: boolean;
+  normals: boolean;
+  noise: boolean;
+  seed: boolean;
+  diagnostics: boolean;
+  any: boolean;
+}
+
+export function getUncopiedSettingsMarks(
+  state: Partial<IasosState> & { lastCopiedSettingsJson?: string }
+): UncopiedSettingsMarks {
+  const cur = settingsSnapshot(state);
+  let base = cur;
+  if (state.lastCopiedSettingsJson) {
+    try {
+      base = settingsSnapshot(JSON.parse(state.lastCopiedSettingsJson));
+    } catch {
+      base = cur;
+    }
+  }
+  const curMat = { ...cur.textureParams, seed: 0 };
+  const baseMat = { ...base.textureParams, seed: 0 };
+
+  const quality = cur.qualityPreset !== base.qualityPreset;
+  const agora = JSON.stringify(cur.agoraFinishes) !== JSON.stringify(base.agoraFinishes);
+  const sun =
+    cur.lightingPreset !== base.lightingPreset ||
+    cur.giEnabled !== base.giEnabled ||
+    cur.giIntensity !== base.giIntensity;
+  const godRays = JSON.stringify(cur.godRaysParams) !== JSON.stringify(base.godRaysParams);
+  const camera = JSON.stringify(cur.settings) !== JSON.stringify(base.settings);
+  const houses =
+    cur.proceduralRules.houseSpacingM !== base.proceduralRules.houseSpacingM ||
+    cur.proceduralRules.houseScale !== base.proceduralRules.houseScale;
+  const vegetation =
+    cur.proceduralRules.vegetationDensity !== base.proceduralRules.vegetationDensity ||
+    cur.proceduralRules.rockDensity !== base.proceduralRules.rockDensity;
+  const geometry =
+    cur.procGeometry !== base.procGeometry ||
+    JSON.stringify(cur.geoParams) !== JSON.stringify(base.geoParams);
+  const materials = JSON.stringify(curMat) !== JSON.stringify(baseMat);
+  const shoreline = cur.shorelineMode !== base.shorelineMode;
+  const normals = JSON.stringify(cur.normalParams) !== JSON.stringify(base.normalParams);
+  const noise = JSON.stringify(cur.noiseParams) !== JSON.stringify(base.noiseParams);
+  const seed =
+    cur.proceduralRules.seed !== base.proceduralRules.seed ||
+    cur.proceduralRules.variation !== base.proceduralRules.variation ||
+    cur.textureParams.seed !== base.textureParams.seed;
+  const diagnostics = cur.showDevOverlay !== base.showDevOverlay;
+  const any =
+    quality ||
+    agora ||
+    sun ||
+    godRays ||
+    camera ||
+    houses ||
+    vegetation ||
+    geometry ||
+    materials ||
+    shoreline ||
+    normals ||
+    noise ||
+    seed ||
+    diagnostics;
+
+  return {
+    quality,
+    agora,
+    sun,
+    godRays,
+    camera,
+    houses,
+    vegetation,
+    geometry,
+    materials,
+    shoreline,
+    normals,
+    noise,
+    seed,
+    diagnostics,
+    any,
   };
 }
 
@@ -254,18 +350,43 @@ function loadDefaults() {
   }
 }
 
+const INITIAL_SETTINGS_STATE: Partial<IasosState> = {
+  qualityPreset: 'balanced',
+  lightingPreset: 'late_afternoon',
+  shorelineMode: 'modern_approx',
+  showDevOverlay: false,
+  settings: defaultSettings,
+  proceduralRules: DEFAULT_PROCEDURAL_RULES,
+  textureParams: DEFAULT_TEXTURE_PARAMS,
+  geoParams: DEFAULT_GEO_PARAMS,
+  procGeometry:
+    typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('geo') !== 'legacy',
+  giEnabled:
+    typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('gi') !== 'off',
+  giIntensity: 1.0,
+  godRaysParams: {
+    ...DEFAULT_GOD_RAYS_PARAMS,
+    enabled:
+      typeof window === 'undefined'
+        ? true
+        : new URLSearchParams(window.location.search).get('godrays') !== 'off',
+  },
+  normalParams: DEFAULT_NORMAL_PARAMS,
+  noiseParams: DEFAULT_NOISE_PARAMS,
+  agoraFinishes: normalizeAgora(),
+  ...loadDefaults(),
+};
+
+const INITIAL_COPIED_SETTINGS_JSON = JSON.stringify(settingsSnapshot(INITIAL_SETTINGS_STATE));
+
 export const useIasosStore = create<IasosState>((set, get) => ({
   started: true,
   cameraMode: 'walk',
   historicalLayer: 'roman_150ce',
   evidenceOverlay: 'off',
-  qualityPreset: 'balanced',
   perfLevel: 0,
-  lightingPreset: 'late_afternoon',
-  shorelineMode: 'modern_approx',
   showMap: false,
   showSettings: false,
-  showDevOverlay: false,
   selectedFeatureId: null,
   tooltipFeature: null,
   lastDismissedUiAt: 0,
@@ -287,29 +408,25 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   },
   virtualMove: { forward: 0, right: 0 },
   lookDelta: { dx: 0, dy: 0 },
-  settings: defaultSettings,
-  proceduralRules: DEFAULT_PROCEDURAL_RULES,
-  textureParams: DEFAULT_TEXTURE_PARAMS,
-  geoParams: DEFAULT_GEO_PARAMS,
-  procGeometry:
-    typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('geo') !== 'legacy',
-  giEnabled:
-    typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('gi') !== 'off',
-  giIntensity: 1.0,
-  godRaysParams: {
-    ...DEFAULT_GOD_RAYS_PARAMS,
-    enabled:
-      typeof window === 'undefined'
-        ? true
-        : new URLSearchParams(window.location.search).get('godrays') !== 'off',
-  },
-  normalParams: DEFAULT_NORMAL_PARAMS,
-  noiseParams: DEFAULT_NOISE_PARAMS,
-  agoraFinishes: normalizeAgora(),
+  qualityPreset: INITIAL_SETTINGS_STATE.qualityPreset!,
+  lightingPreset: INITIAL_SETTINGS_STATE.lightingPreset!,
+  shorelineMode: INITIAL_SETTINGS_STATE.shorelineMode!,
+  showDevOverlay: INITIAL_SETTINGS_STATE.showDevOverlay!,
+  settings: INITIAL_SETTINGS_STATE.settings!,
+  proceduralRules: INITIAL_SETTINGS_STATE.proceduralRules!,
+  textureParams: INITIAL_SETTINGS_STATE.textureParams!,
+  geoParams: INITIAL_SETTINGS_STATE.geoParams!,
+  procGeometry: INITIAL_SETTINGS_STATE.procGeometry!,
+  giEnabled: INITIAL_SETTINGS_STATE.giEnabled!,
+  giIntensity: INITIAL_SETTINGS_STATE.giIntensity!,
+  godRaysParams: INITIAL_SETTINGS_STATE.godRaysParams!,
+  normalParams: INITIAL_SETTINGS_STATE.normalParams!,
+  noiseParams: INITIAL_SETTINGS_STATE.noiseParams!,
+  agoraFinishes: INITIAL_SETTINGS_STATE.agoraFinishes!,
+  lastCopiedSettingsJson: INITIAL_COPIED_SETTINGS_JSON,
   updateAgora: (group, patch) => set(s => ({
     agoraFinishes: normalizeAgora({ ...s.agoraFinishes, [group]: { ...s.agoraFinishes[group], ...patch } }),
   })),
-  ...loadDefaults(),
   perfStats: { fps: 60, frameMs: 16.6, drawCalls: 0, triangles: 0 },
   benchmark: { running: false, targetSec: 60, progressPct: 0, lastResult: null },
 
@@ -544,6 +661,9 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     set((s) => ({ noiseParams: normalizeNoiseParams({ ...s.noiseParams, ...patch }) })),
 
   resetNoiseParams: () => set({ noiseParams: DEFAULT_NOISE_PARAMS }),
+
+  markSettingsCopied: () =>
+    set((s) => ({ lastCopiedSettingsJson: JSON.stringify(settingsSnapshot(s)) })),
 
   setPerfStats: (stats) => set({ perfStats: stats }),
 }));

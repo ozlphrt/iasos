@@ -1,4 +1,4 @@
-import { useIasosStore, type CameraMode } from '../state/useIasosStore.ts';
+import { getUncopiedSettingsMarks, useIasosStore, type CameraMode } from '../state/useIasosStore.ts';
 import { compassCardinal } from '../world/coordinates.ts';
 
 function CogIcon() {
@@ -36,6 +36,7 @@ export function Hud() {
   const setCameraMode = useIasosStore((s) => s.setCameraMode);
   const setShowSettings = useIasosStore((s) => s.setShowSettings);
   const showSettings = useIasosStore((s) => s.showSettings);
+  const hasUncopiedChanges = useIasosStore((s) => getUncopiedSettingsMarks(s).any);
   const cancelBenchmark = useIasosStore((s) => s.cancelBenchmark);
   const setRecoveryNotice = useIasosStore((s) => s.setRecoveryNotice);
 
@@ -74,12 +75,13 @@ export function Hud() {
           <button
             className="hud-btn hud-icon-btn"
             onClick={() => setShowSettings(!showSettings)}
-            title="Settings"
-            aria-label="Settings"
+            title={hasUncopiedChanges ? 'Settings (uncopied changes)' : 'Settings'}
+            aria-label={hasUncopiedChanges ? 'Settings (uncopied changes)' : 'Settings'}
             aria-expanded={showSettings}
             aria-controls="settings-dock"
           >
             <CogIcon />
+            {hasUncopiedChanges && <span className="cog-dirty-dot" aria-hidden="true" />}
           </button>
         </div>
       </header>

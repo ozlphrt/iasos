@@ -1,3 +1,4 @@
+import { worldToCivicLocal } from './civicTransform.ts';
 import { createSeededRandom } from './coordinates.ts';
 import { domainWarpedFbm2D } from './seededNoise.ts';
 import { sampleTerrainHeight, SEA_LEVEL_Y } from './terrain.ts';
@@ -18,9 +19,9 @@ export interface RectZone {
 
 export const BUILDABLE_ZONES: RectZone[] = [
   // E10 #14–15: SE settlement terraces east of Acropolis & south of Theatre
-  { id: 'zone-se-terraces', minX: 235, maxX: 325, minZ: 215, maxZ: 345 },
+  { id: 'zone-se-terraces', minX: 235, maxX: 356, minZ: 195, maxZ: 385 },
   // E10 #18: South hillside settlement quarter above House of the Mosaics
-  { id: 'zone-south-quarter', minX: 112, maxX: 215, minZ: 405, maxZ: 482 },
+  { id: 'zone-south-quarter', minX: 96, maxX: 275, minZ: 368, maxZ: 492 },
   // Gentle eastern civic terrace between rotated Agora/Tripartite Building & Theatre / East Gate
   { id: 'zone-east-terrace', minX: 108, maxX: 162, minZ: 48, maxZ: 120 },
 ];
@@ -37,10 +38,42 @@ export const EXCLUSION_ZONES: RectZone[] = [
   { id: 'excl-theatre-ascent', minX: 210, maxX: 295, minZ: 36, maxZ: 148 },
 ];
 
-// Only true monument interiors/plazas exclude 3D wild maquis bushes — Acropolis flanks & hillsides grow naturally!
-const VEG_MONUMENT_EXCLUSIONS: RectZone[] = EXCLUSION_ZONES.filter((z) =>
-  ['excl-agora', 'excl-south-agora', 'excl-theatre', 'excl-mosaics-house', 'excl-demeter'].includes(z.id)
-);
+function signedDistBox2D(
+  x: number,
+  z: number,
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number
+): number {
+  const dx = Math.max(minX - x, 0, x - maxX);
+  const dz = Math.max(minZ - z, 0, z - maxZ);
+  if (dx > 0 || dz > 0) return Math.hypot(dx, dz);
+  return -Math.min(x - minX, maxX - x, z - minZ, maxZ - z);
+}
+
+/**
+ * Signed distance (meters) from a world-space point to the nearest tight monumental
+ * building footprint (negative inside, 0 on exterior wall, positive outside).
+ * Accounts for the rotated civic core transform so vegetation & stones naturally
+ * thin out near real walls instead of leaving giant sterile rectangular halos.
+ */
+export function signedDistanceToMonuments(wx: number, wz: number): number {
+  const cl = worldToCivicLocal(wx, wz);
+  const dAgora = signedDistBox2D(cl.x, cl.z, -20.5, 56.8, -80.8, 28.5);
+  const dPropylon = signedDistBox2D(cl.x, cl.z, 8.0, 28.0, -88.0, -79.5);
+  const dBoul = signedDistBox2D(cl.x, cl.z, -13.6, 13.6, 27.5, 48.0);
+  const dSouthAgora = signedDistBox2D(cl.x, cl.z, 15.5, 38.5, 38.5, 89.5);
+  const dTheatre = signedDistBox2D(wx, wz, 167, 237, 117, 183);
+  const dVilla = signedDistBox2D(wx, wz, 187, 227, 497, 551);
+  const dDemeter = signedDistBox2D(wx, wz, 147, 186, 557, 595);
+  return Math.min(dAgora, dPropylon, dBoul, dSouthAgora, dTheatre, dVilla, dDemeter);
+}
+
+function monSmoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
 
 export interface WallSegmentSpec {
   id: string;
@@ -140,6 +173,7 @@ export interface ProceduralRules {
   houseScale: number;
   variation: number;
   vegetationDensity: number;
+  rockDensity: number;
 }
 
 export const DEFAULT_PROCEDURAL_RULES: ProceduralRules = {
@@ -148,6 +182,7 @@ export const DEFAULT_PROCEDURAL_RULES: ProceduralRules = {
   houseScale: 1.0,
   variation: 1.0,
   vegetationDensity: 1.0,
+  rockDensity: 1.0,
 };
 
 export function normalizeProceduralRules(
@@ -164,11 +199,12 @@ export function normalizeProceduralRules(
     houseScale: Math.max(0.8, Math.min(3.54, r.houseScale ?? DEFAULT_PROCEDURAL_RULES.houseScale)),
     variation: Math.max(0, Math.min(4.5, r.variation ?? DEFAULT_PROCEDURAL_RULES.variation)),
     vegetationDensity: Math.max(0.35, Math.min(4.5, r.vegetationDensity ?? DEFAULT_PROCEDURAL_RULES.vegetationDensity)),
+    rockDensity: Math.max(0, Math.min(4.5, r.rockDensity ?? DEFAULT_PROCEDURAL_RULES.rockDensity)),
   };
 }
 
 function rulesCacheKey(r: ProceduralRules): string {
-  return `${r.seed}|${r.houseSpacingM.toFixed(2)}|${r.houseScale.toFixed(2)}|${r.variation.toFixed(2)}|${r.vegetationDensity.toFixed(2)}`;
+  return `${r.seed}|${r.houseSpacingM.toFixed(2)}|${r.houseScale.toFixed(2)}|${r.variation.toFixed(2)}|${r.vegetationDensity.toFixed(2)}|${r.rockDensity.toFixed(2)}`;
 }
 
 const houseCache = new Map<string, HousePlacement[]>();
@@ -180,13 +216,25 @@ export function getProceduralCacheStats() {
   return { ...cacheStats };
 }
 
+const ACROPOLIS_RADIAL_X = 148;
+const ACROPOLIS_RADIAL_Z = 284;
+
+function wrapAngleRad(angle: number): number {
+  let a = angle;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
 function canPlaceHouse(
   px: number,
   pz: number,
   halfX: number,
   halfZ: number,
+  rotationY: number,
   zone: RectZone
 ): boolean {
+  // Strict unrotated AABB inside assigned zone (invariant tested by GEO-05)
   if (
     px - halfX < zone.minX ||
     px + halfX > zone.maxX ||
@@ -195,9 +243,15 @@ function canPlaceHouse(
   ) {
     return false;
   }
+  const absCos = Math.abs(Math.cos(rotationY));
+  const absSin = Math.abs(Math.sin(rotationY));
+  const rotHalfX = absCos * halfX + absSin * halfZ;
+  const rotHalfZ = absSin * halfX + absCos * halfZ;
   if (
-    EXCLUSION_ZONES.some((ex) =>
-      overlapsRect(px - halfX, px + halfX, pz - halfZ, pz + halfZ, ex)
+    EXCLUSION_ZONES.some(
+      (ex) =>
+        overlapsRect(px - halfX, px + halfX, pz - halfZ, pz + halfZ, ex) ||
+        overlapsRect(px - rotHalfX, px + rotHalfX, pz - rotHalfZ, pz + rotHalfZ, ex)
     )
   ) {
     return false;
@@ -205,7 +259,96 @@ function canPlaceHouse(
   if (minDistanceToCityWalls(px, pz) < Math.hypot(halfX, halfZ) + 4.5) {
     return false;
   }
-  return sampleTerrainHeight(px, pz) >= SEA_LEVEL_Y + 2.5;
+  const cy = sampleTerrainHeight(px, pz);
+  if (cy < SEA_LEVEL_Y + 2.5) return false;
+  const c1 = sampleTerrainHeight(px - halfX, pz - halfZ);
+  const c2 = sampleTerrainHeight(px + halfX, pz - halfZ);
+  const c3 = sampleTerrainHeight(px - halfX, pz + halfZ);
+  const c4 = sampleTerrainHeight(px + halfX, pz + halfZ);
+  const minY = Math.min(cy, c1, c2, c3, c4);
+  const maxY = Math.max(cy, c1, c2, c3, c4);
+  // Avoid extreme cliffside drops that produce towering unnatural retaining plinths
+  if (maxY - minY > 6.4) return false;
+  return true;
+}
+
+function overlapsPlacedHouses(
+  px: number,
+  pz: number,
+  sizeX: number,
+  sizeZ: number,
+  existing: HousePlacement[],
+  laneGap: number
+): boolean {
+  const rNew = Math.hypot(sizeX * 0.5, sizeZ * 0.5);
+  for (const h of existing) {
+    const minDist = rNew + Math.hypot(h.sizeX * 0.5, h.sizeZ * 0.5) + laneGap;
+    if (Math.hypot(px - h.x, pz - h.z) < minDist) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function pickHouseFootprint(
+  rand: () => number,
+  sc: number,
+  v: number
+): { sizeX: number; sizeZ: number } {
+  const blend = Math.min(1.15, Math.max(0.25, v));
+  const roll = rand();
+  let bx: number;
+  let bz: number;
+  if (roll < 0.25) {
+    // Compact cottage
+    bx = 5.6 + rand() * 1.4;
+    bz = 4.9 + rand() * 1.1;
+  } else if (roll < 0.58) {
+    // Elongated terrace dwelling
+    bx = 8.0 + rand() * 2.2;
+    bz = 5.2 + rand() * 1.4;
+  } else if (roll < 0.84) {
+    // Courtyard dwelling
+    bx = 7.4 + rand() * 2.0;
+    bz = 6.6 + rand() * 1.8;
+  } else {
+    // Small workshop / outbuilding
+    bx = 5.4 + rand() * 1.2;
+    bz = 4.8 + rand() * 1.1;
+  }
+  const baseX = 7.2;
+  const baseZ = 6.2;
+  return {
+    sizeX: (baseX + (bx - baseX) * blend) * sc,
+    sizeZ: (baseZ + (bz - baseZ) * blend) * sc,
+  };
+}
+
+function computeOrganicRadialAngle(
+  px: number,
+  pz: number,
+  rand: () => number,
+  v: number,
+  style: 'terrace' | 'south'
+): number {
+  const radial = Math.atan2(pz - ACROPOLIS_RADIAL_Z, px - ACROPOLIS_RADIAL_X);
+  const radialContour = radial + Math.PI * 0.5;
+  const gx = sampleTerrainHeight(px + 2, pz) - sampleTerrainHeight(px - 2, pz);
+  const gz = sampleTerrainHeight(px, pz + 2) - sampleTerrainHeight(px, pz - 2);
+  let baseAngle = radialContour;
+  if (Math.hypot(gx, gz) > 0.08) {
+    const slopeContour = Math.atan2(gz, gx);
+    const delta = wrapAngleRad(slopeContour - radialContour);
+    baseAngle = radialContour + delta * 0.4;
+  }
+  const spread = Math.max(0.45, Math.min(2.0, v));
+  const randomSweep =
+    style === 'south'
+      ? (rand() - 0.5) * 2.5 * spread
+      : (rand() - 0.5) * 1.85 * spread;
+  const wingChance = style === 'south' ? 0.4 : 0.35;
+  const wingTurn = rand() < wingChance ? (rand() < 0.5 ? Math.PI * 0.5 : -Math.PI * 0.5) : 0;
+  return wrapAngleRad(baseAngle + randomSweep + wingTurn);
 }
 
 function buildHouseRecord(
@@ -260,100 +403,137 @@ function buildHouseRecord(
 }
 
 /**
- * Eastern slope contour-following terrace generator (Spanu 2017 p. 235, E32):
- * aligns each house parallel to the local topographic contour gradient with irregular terrace steps.
+ * Organic scattered hamlet & hillside homestead generator for c. 150 CE Iasos:
+ * replaces rigid Cartesian rows with seeded cluster nuclei, irregular noise-warped edges,
+ * varied ancient house proportions, and randomly radial orientations fanning around the Acropolis.
+ */
+function generateOrganicScatteredHouses(
+  zone: RectZone,
+  generatorKind: 'east_contour_terrace' | 'south_orthogonal',
+  rules: ProceduralRules,
+  rand: () => number,
+  counterRef: { value: number },
+  existingAll: HousePlacement[]
+): HousePlacement[] {
+  const out: HousePlacement[] = [];
+  const allPlaced: HousePlacement[] = [...existingAll];
+  const v = rules.variation;
+  const sc = rules.houseScale;
+  const spacingFactor = rules.houseSpacingM / 14.0;
+  const invSq = 1 / Math.max(0.25, spacingFactor * spacingFactor);
+
+  const area = (zone.maxX - zone.minX) * (zone.maxZ - zone.minZ);
+  const isSmallZone = zone.id === 'zone-east-terrace';
+  const baseTarget = isSmallZone ? 8 : Math.round(area / 840);
+  const target = isSmallZone
+    ? Math.max(3, Math.min(14, Math.round(baseTarget * invSq)))
+    : Math.max(4, Math.min(48, Math.round(baseTarget * invSq)));
+  const clusterTarget = Math.max(2, Math.round(target * 0.68));
+
+  const cx = (zone.minX + zone.maxX) * 0.5;
+  const cz = (zone.minZ + zone.maxZ) * 0.5;
+  const rx = (zone.maxX - zone.minX) * 0.5;
+  const rz = (zone.maxZ - zone.minZ) * 0.5;
+
+  // Seed 2–4 organic hamlet cluster nuclei inside the inner ~70% of the zone
+  const nucleusCount = isSmallZone ? 2 : 3 + (rand() > 0.45 ? 1 : 0);
+  const marginX = rx * 0.28;
+  const marginZ = rz * 0.28;
+  const nuclei: Array<{ x: number; z: number; radius: number }> = [];
+  const minNucleusSep = Math.min(rx, rz) * 0.42;
+  for (let attempt = 0; attempt < 80 && nuclei.length < nucleusCount; attempt++) {
+    const nx = zone.minX + marginX + rand() * Math.max(1, zone.maxX - zone.minX - marginX * 2);
+    const nz = zone.minZ + marginZ + rand() * Math.max(1, zone.maxZ - zone.minZ - marginZ * 2);
+    if (sampleTerrainHeight(nx, nz) < SEA_LEVEL_Y + 2.5) continue;
+    if (EXCLUSION_ZONES.some((ex) => overlapsRect(nx - 6, nx + 6, nz - 6, nz + 6, ex))) continue;
+    if (nuclei.some((n) => Math.hypot(nx - n.x, nz - n.z) < minNucleusSep)) continue;
+    nuclei.push({
+      x: nx,
+      z: nz,
+      radius: (isSmallZone ? 16 : 26) + rand() * (isSmallZone ? 10 : 18),
+    });
+  }
+  if (nuclei.length === 0) {
+    nuclei.push({ x: cx, z: cz, radius: Math.min(rx, rz) * 0.65 });
+  }
+
+  const style: 'terrace' | 'south' = generatorKind === 'south_orthogonal' ? 'south' : 'terrace';
+
+  const tryPlace = (px: number, pz: number, laneGap: number): boolean => {
+    const { sizeX, sizeZ } = pickHouseFootprint(rand, sc, v);
+    const rotY = computeOrganicRadialAngle(px, pz, rand, v, style);
+    if (!canPlaceHouse(px, pz, sizeX * 0.5, sizeZ * 0.5, rotY, zone)) return false;
+    if (overlapsPlacedHouses(px, pz, sizeX, sizeZ, allPlaced, laneGap)) return false;
+    const rec = buildHouseRecord(
+      `house-${zone.id}-${counterRef.value++}`,
+      zone.id,
+      px,
+      pz,
+      sizeX,
+      sizeZ,
+      rotY,
+      generatorKind,
+      rand,
+      v
+    );
+    out.push(rec);
+    allPlaced.push(rec);
+    return true;
+  };
+
+  // Phase A: Organic radial clusters around hamlet nuclei with narrow varied ancient lanes
+  const clusterAttempts = Math.max(60, target * 26);
+  for (let i = 0; i < clusterAttempts && out.length < clusterTarget; i++) {
+    const n = nuclei[Math.floor(rand() * nuclei.length)];
+    const theta = rand() * Math.PI * 2;
+    const dist = (5.5 + Math.pow(rand(), 0.72) * n.radius) * Math.min(1.6, spacingFactor);
+    const px = n.x + Math.cos(theta) * dist;
+    const pz = n.z + Math.sin(theta) * dist;
+    const laneGap = (1.6 + rand() * 2.4) * spacingFactor;
+    tryPlace(px, pz, laneGap);
+  }
+
+  // Phase B: Loose scattered homesteads inside a noise-warped irregular organic envelope
+  const scatterAttempts = Math.max(80, target * 24);
+  for (let i = 0; i < scatterAttempts && out.length < target; i++) {
+    const px = zone.minX + 4 + rand() * Math.max(1, zone.maxX - zone.minX - 8);
+    const pz = zone.minZ + 4 + rand() * Math.max(1, zone.maxZ - zone.minZ - 8);
+    const ellip = Math.hypot((px - cx) / rx, (pz - cz) / rz);
+    const edgeWarp = 0.92 + 0.22 * domainWarpedFbm2D(px * 0.022, pz * 0.022, rules.seed + 37, 2, 0.5, 0.25);
+    if (ellip > edgeWarp) continue;
+    const laneGap = (3.4 + rand() * 4.4) * spacingFactor;
+    tryPlace(px, pz, laneGap);
+  }
+
+  return out;
+}
+
+/**
+ * Eastern slope terrace neighbourhoods (Spanu 2017 p. 235, E32):
+ * scattered contour-following & radially fanned ancient clusters.
  */
 function generateEasternTerraceHouses(
   zone: RectZone,
   rules: ProceduralRules,
   rand: () => number,
-  counterRef: { value: number }
+  counterRef: { value: number },
+  existingAll: HousePlacement[] = []
 ): HousePlacement[] {
-  const out: HousePlacement[] = [];
-  const v = rules.variation;
-  const sc = rules.houseScale;
-  const stepX = rules.houseSpacingM;
-  const stepZ = rules.houseSpacingM * 1.04;
-  const cx = (zone.minX + zone.maxX) * 0.5;
-  const cz = (zone.minZ + zone.maxZ) * 0.5;
-  const rx = (zone.maxX - zone.minX) * 0.5;
-  const rz = (zone.maxZ - zone.minZ) * 0.5;
-  for (let x = zone.minX + 5; x <= zone.maxX - 5; x += stepX) {
-    const rowShift = ((Math.round((x - zone.minX) / stepX) % 2) * 2.2 - 1.1) * Math.min(1, v);
-    for (let z = zone.minZ + 5; z <= zone.maxZ - 5; z += stepZ) {
-      if (rand() < 0.22) continue;
-      const sizeX = (7.4 + (rand() - 0.5) * 2.6 * v) * sc;
-      const sizeZ = (6.4 + (rand() - 0.5) * 2.4 * v) * sc;
-      const px = x + (rand() - 0.5) * 1.8 * v;
-      const pz = z + rowShift + (rand() - 0.5) * 1.6 * v;
-      // Soften rigid rectangular edge with organic elliptical contour boundary
-      if (Math.hypot((px - cx) / rx, (pz - cz) / rz) > 0.96 + (rand() - 0.5) * 0.24) continue;
-      if (!canPlaceHouse(px, pz, sizeX / 2, sizeZ / 2, zone)) continue;
-      const gx = sampleTerrainHeight(px + 2, pz) - sampleTerrainHeight(px - 2, pz);
-      const gz = sampleTerrainHeight(px, pz + 2) - sampleTerrainHeight(px, pz - 2);
-      // Long axis runs along contour (perpendicular to steepest slope gradient)
-      const contourAngle = Math.hypot(gx, gz) > 0.08 ? Math.atan2(gz, gx) : 0;
-      const jitter = (rand() - 0.5) * 0.14 * v;
-      out.push(
-        buildHouseRecord(
-          `house-${zone.id}-${counterRef.value++}`,
-          zone.id,
-          px,
-          pz,
-          sizeX,
-          sizeZ,
-          contourAngle + jitter,
-          'east_contour_terrace',
-          rand,
-          v
-        )
-      );
-    }
-  }
-  return out;
+  return generateOrganicScatteredHouses(zone, 'east_contour_terrace', rules, rand, counterRef, existingAll);
 }
 
 /**
- * Southern orthogonal neighbourhood generator (Spanu 2017 p. 235, E32):
- * aligns plots orthogonally to the Villa I / southern sanctuary orientation (-20°).
+ * Southern hillside neighbourhood (Spanu 2017 p. 235, E32):
+ * scattered organic compounds with wide radial orientation diversity rather than rigid modern rows.
  */
 function generateSouthernOrthogonalHouses(
   zone: RectZone,
   rules: ProceduralRules,
   rand: () => number,
-  counterRef: { value: number }
+  counterRef: { value: number },
+  existingAll: HousePlacement[] = []
 ): HousePlacement[] {
-  const out: HousePlacement[] = [];
-  const v = rules.variation;
-  const sc = rules.houseScale;
-  const orthoRotY = (-20 * Math.PI) / 180; // aligned with Villa I / southern sanctuary axis
-  const stepX = rules.houseSpacingM;
-  const stepZ = rules.houseSpacingM * 0.96;
-  for (let x = zone.minX + 5; x <= zone.maxX - 5; x += stepX) {
-    for (let z = zone.minZ + 5; z <= zone.maxZ - 5; z += stepZ) {
-      if (rand() < 0.22) continue;
-      const sizeX = (7.0 + (rand() - 0.5) * 2.2 * v) * sc;
-      const sizeZ = (6.8 + (rand() - 0.5) * 2.2 * v) * sc;
-      const px = x + (rand() - 0.5) * 0.8 * v;
-      const pz = z + (rand() - 0.5) * 0.8 * v;
-      if (!canPlaceHouse(px, pz, sizeX / 2, sizeZ / 2, zone)) continue;
-      out.push(
-        buildHouseRecord(
-          `house-${zone.id}-${counterRef.value++}`,
-          zone.id,
-          px,
-          pz,
-          sizeX,
-          sizeZ,
-          orthoRotY + (rand() - 0.5) * 0.03 * v,
-          'south_orthogonal',
-          rand,
-          v
-        )
-      );
-    }
-  }
-  return out;
+  return generateOrganicScatteredHouses(zone, 'south_orthogonal', rules, rand, counterRef, existingAll);
 }
 
 export function getSeededHousePlacements(
@@ -371,9 +551,9 @@ export function getSeededHousePlacements(
 
   for (const zone of BUILDABLE_ZONES) {
     if (zone.id === 'zone-south-quarter') {
-      placements.push(...generateSouthernOrthogonalHouses(zone, rules, rand, counterRef));
+      placements.push(...generateSouthernOrthogonalHouses(zone, rules, rand, counterRef, placements));
     } else {
-      placements.push(...generateEasternTerraceHouses(zone, rules, rand, counterRef));
+      placements.push(...generateEasternTerraceHouses(zone, rules, rand, counterRef, placements));
     }
   }
 
@@ -383,10 +563,8 @@ export function getSeededHousePlacements(
 
 function overlapsAnyHouse(x: number, z: number, margin: number, houses: HousePlacement[]): boolean {
   for (const h of houses) {
-    if (
-      Math.abs(x - h.x) < h.sizeX / 2 + margin &&
-      Math.abs(z - h.z) < h.sizeZ / 2 + margin
-    ) {
+    const r = Math.hypot(h.sizeX * 0.5, h.sizeZ * 0.5) + margin;
+    if (Math.hypot(x - h.x, z - h.z) < r) {
       return true;
     }
   }
@@ -429,8 +607,11 @@ export function getSeededTreePlacements(
     const y = sampleTerrainHeight(x, z);
     if (y < SEA_LEVEL_Y + 2.0 || y > 66) continue;
 
-    if (VEG_MONUMENT_EXCLUSIONS.some((ex) => overlapsRect(x - 3.5, x + 3.5, z - 3.5, z + 3.5, ex))) {
-      continue;
+    const monDist = signedDistanceToMonuments(x, z);
+    if (monDist < 3.2) continue;
+    if (monDist < 22.0) {
+      const s = monSmoothstep(3.2, 22.0, monDist);
+      if (rand() >= 0.22 + 0.78 * s) continue;
     }
     if (Math.abs(x + 112) < 34 && Math.abs(z + 261) < 38) continue;
     if (minDistanceToCityWalls(x, z) < 5.0) continue;
@@ -469,75 +650,100 @@ export function getSeededGroundClutter(
   const rules = normalizeProceduralRules(input, 3030);
   const clutterSeed = isNum ? rules.seed : rules.seed + 1530;
   const houseRules = isNum ? 1500 : rules;
-  const key = `c:${clutterSeed}|h:${rulesCacheKey(normalizeProceduralRules(houseRules, 1500))}|d:${rules.vegetationDensity.toFixed(2)}|v:${rules.variation.toFixed(2)}`;
+  const key = `c:${clutterSeed}|h:${rulesCacheKey(normalizeProceduralRules(houseRules, 1500))}|d:${rules.vegetationDensity.toFixed(2)}|r:${rules.rockDensity.toFixed(2)}|v:${rules.variation.toFixed(2)}`;
   const hit = clutterCache.get(key);
   if (hit) return hit;
 
   cacheStats.clutterRebuilds += 1;
   const rand = createSeededRandom(clutterSeed);
+  const boulderRand = createSeededRandom(clutterSeed + 7919);
   const houses = getSeededHousePlacements(houseRules);
-  const maxClutter = Math.max(1200, Math.round(5400 * rules.vegetationDensity));
-  const maxAttempts = Math.round(7200 * Math.max(1, rules.vegetationDensity));
+  const maxScrubs = Math.max(800, Math.round(4500 * rules.vegetationDensity));
+  const scrubAttempts = Math.round(6200 * Math.max(1, rules.vegetationDensity));
+  const maxBoulders = Math.round(900 * rules.rockDensity);
+  const boulderAttempts = Math.round(2800 * Math.max(0.5, rules.rockDensity));
   const v = Math.max(0.2, Math.min(1.3, rules.variation));
   const clutter: ClutterPlacement[] = [];
 
-  for (let i = 0; i < maxAttempts; i++) {
+  // Pass 1: organic Mediterranean maquis scrub clusters driven by vegetationDensity
+  let scrubCount = 0;
+  for (let i = 0; i < scrubAttempts && scrubCount < maxScrubs; i++) {
     // 70% of candidates directly on the Iasos peninsula (so Acropolis & flanks stay lush), 30% mainland hills
-    const onPeninsula = rand() < 0.70;
+    const onPeninsula = rand() < 0.7;
     const x = onPeninsula ? -65 + rand() * 460 : -390 + rand() * 880;
     const z = onPeninsula ? -115 + rand() * 770 : -340 + rand() * 1080;
     const y = sampleTerrainHeight(x, z);
     if (y < SEA_LEVEL_Y + 0.8 || y > 68) continue;
-    if (VEG_MONUMENT_EXCLUSIONS.some((ex) => overlapsRect(x - 2.5, x + 2.5, z - 2.5, z + 2.5, ex))) {
-      continue;
+    const monDist = signedDistanceToMonuments(x, z);
+    if (monDist < 1.6) continue;
+    if (monDist < 18.0) {
+      const s = monSmoothstep(1.6, 18.0, monDist);
+      if (rand() >= 0.28 + 0.72 * s) continue;
     }
     if (minDistanceToCityWalls(x, z) < 3.5) continue;
     if (overlapsAnyHouse(x, z, 1.8, houses)) continue;
 
     const thicketDensity = domainWarpedFbm2D(x * 0.015, z * 0.015, clutterSeed + 109, 3, 0.52, 0.22);
-    const spawnScrubCluster = rand() < 0.52 + thicketDensity * 0.38;
+    if (rand() >= 0.52 + thicketDensity * 0.38) continue;
 
-    if (spawnScrubCluster) {
-      // Organic Mediterranean maquis cluster: 3-6 varied-size 3D bushes sharing a patch
-      const clusterSize = thicketDensity > 0.48 ? 3 + Math.floor(rand() * 4) : 1 + Math.floor(rand() * 3);
-      for (let c = 0; c < clusterSize; c++) {
-        const ang = rand() * Math.PI * 2;
-        const rad = c === 0 ? 0 : 0.8 + rand() * 2.8;
-        const bx = x + Math.cos(ang) * rad;
-        const bz = z + Math.sin(ang) * rad;
-        const by = sampleTerrainHeight(bx, bz);
-        if (by < SEA_LEVEL_Y + 0.8 || by > 68) continue;
-        if (VEG_MONUMENT_EXCLUSIONS.some((ex) => overlapsRect(bx - 1.6, bx + 1.6, bz - 1.6, bz + 1.6, ex))) continue;
-        if (minDistanceToCityWalls(bx, bz) < 3.0) continue;
-        if (overlapsAnyHouse(bx, bz, 1.6, houses)) continue;
+    const clusterSize = thicketDensity > 0.48 ? 3 + Math.floor(rand() * 4) : 1 + Math.floor(rand() * 3);
+    for (let c = 0; c < clusterSize && scrubCount < maxScrubs; c++) {
+      const ang = rand() * Math.PI * 2;
+      const rad = c === 0 ? 0 : 0.8 + rand() * 2.8;
+      const bx = x + Math.cos(ang) * rad;
+      const bz = z + Math.sin(ang) * rad;
+      const by = sampleTerrainHeight(bx, bz);
+      if (by < SEA_LEVEL_Y + 0.8 || by > 68) continue;
+      if (signedDistanceToMonuments(bx, bz) < 1.6) continue;
+      if (minDistanceToCityWalls(bx, bz) < 3.0) continue;
+      if (overlapsAnyHouse(bx, bz, 1.6, houses)) continue;
 
-        const base = 0.68 + rand() * 1.38 * Math.min(1.2, 0.55 + v * 0.45);
-        clutter.push({
-          x: bx,
-          y: by,
-          z: bz,
-          scaleX: base * (0.85 + rand() * 0.48 * v),
-          scaleY: base * (0.48 + rand() * 0.34 * v),
-          scaleZ: base * (0.85 + rand() * 0.48 * v),
-          rotY: rand() * Math.PI * 2,
-          kind: 'scrub',
-        });
-        if (clutter.length >= maxClutter) break;
+      const base = 0.68 + rand() * 1.38 * Math.min(1.2, 0.55 + v * 0.45);
+      clutter.push({
+        x: bx,
+        y: by,
+        z: bz,
+        scaleX: base * (0.85 + rand() * 0.48 * v),
+        scaleY: base * (0.48 + rand() * 0.34 * v),
+        scaleZ: base * (0.85 + rand() * 0.48 * v),
+        rotY: rand() * Math.PI * 2,
+        kind: 'scrub',
+      });
+      scrubCount += 1;
+    }
+  }
+
+  // Pass 2: weathered limestone boulders driven independently by rockDensity
+  if (maxBoulders > 0) {
+    let boulderCount = 0;
+    for (let i = 0; i < boulderAttempts && boulderCount < maxBoulders; i++) {
+      const onPeninsula = boulderRand() < 0.7;
+      const x = onPeninsula ? -65 + boulderRand() * 460 : -390 + boulderRand() * 880;
+      const z = onPeninsula ? -115 + boulderRand() * 770 : -340 + boulderRand() * 1080;
+      const y = sampleTerrainHeight(x, z);
+      if (y < SEA_LEVEL_Y + 0.8 || y > 68) continue;
+      const monDist = signedDistanceToMonuments(x, z);
+      if (monDist < 1.8) continue;
+      if (monDist < 18.0) {
+        const s = monSmoothstep(1.8, 18.0, monDist);
+        if (boulderRand() >= 0.28 + 0.72 * s) continue;
       }
-    } else if (rand() < 0.62) {
-      const base = 1.15 + (rand() - 0.5) * 1.25 * Math.min(1.25, v);
+      if (minDistanceToCityWalls(x, z) < 3.5) continue;
+      if (overlapsAnyHouse(x, z, 1.8, houses)) continue;
+
+      const base = 1.15 + (boulderRand() - 0.5) * 1.25 * Math.min(1.25, v);
       clutter.push({
         x,
         y,
         z,
-        scaleX: base * (0.9 + rand() * 0.45 * v),
-        scaleY: base * (0.45 + rand() * 0.35 * v),
-        scaleZ: base * (0.85 + rand() * 0.45 * v),
-        rotY: rand() * Math.PI * 2,
+        scaleX: base * (0.9 + boulderRand() * 0.45 * v),
+        scaleY: base * (0.45 + boulderRand() * 0.35 * v),
+        scaleZ: base * (0.85 + boulderRand() * 0.45 * v),
+        rotY: boulderRand() * Math.PI * 2,
         kind: 'boulder',
       });
+      boulderCount += 1;
     }
-    if (clutter.length >= maxClutter) break;
   }
 
   clutterCache.set(key, clutter);

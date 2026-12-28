@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { agoraControls, agoraGroups, finishKeys, groupKeys, normalizeAgora } from '../world/agoraFinishes.ts';
 import {
   formatSettingsSnapshotJson,
+  getUncopiedSettingsMarks,
   saveSettingsDefaults,
   useIasosStore,
   type EvidenceOverlay,
@@ -36,8 +37,20 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
-function SaveDefaults() {
+function DirtyMark({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <span
+      className="dirty-dot"
+      title="Changed — not copied to clipboard yet"
+      aria-label="Uncopied change"
+    />
+  );
+}
+
+function SaveDefaults({ dirty }: { dirty: boolean }) {
   const [message, setMessage] = useState('');
+  const markSettingsCopied = useIasosStore((s) => s.markSettingsCopied);
   useEffect(() => {
     if (!message) return;
     const timer = window.setTimeout(() => setMessage(''), 3500);
@@ -49,22 +62,34 @@ function SaveDefaults() {
         <button className="btn btn-primary" onClick={() => {
           setMessage(saveSettingsDefaults() ? 'Defaults saved in this browser.' : 'Could not save. Check browser storage permissions.');
         }}>Save as default</button>
-        <button className="btn" onClick={async () => {
-          const ok = await copyTextToClipboard(formatSettingsSnapshotJson());
-          setMessage(ok ? 'Settings copied to clipboard.' : 'Could not copy to clipboard.');
-        }}>Copy to clipboard</button>
+        <button
+          className={`btn ${dirty ? 'btn-uncopied' : ''}`}
+          onClick={async () => {
+            const ok = await copyTextToClipboard(formatSettingsSnapshotJson());
+            if (ok) markSettingsCopied();
+            setMessage(ok ? 'Settings copied to clipboard.' : 'Could not copy to clipboard.');
+          }}
+        >
+          Copy to clipboard
+          <DirtyMark show={dirty} />
+        </button>
       </div>
-      <small role="status">{message || 'Use these settings next time in this browser.'}</small>
+      <small role="status">
+        {message || (dirty ? 'Unsaved changes since last copy.' : 'Use these settings next time in this browser.')}
+      </small>
     </footer>
   );
 }
 
-function AgoraSettings() {
+function AgoraSettings({ dirty }: { dirty: boolean }) {
   const finishes = useIasosStore(s => s.agoraFinishes);
   const update = useIasosStore(s => s.updateAgora);
   return (
     <details className="asset-group">
-      <summary>Roman Agora</summary>
+      <summary>
+        Roman Agora
+        <DirtyMark show={dirty} />
+      </summary>
       <div className="asset-controls">
         <p>Local finishes for the Agora only. Crack visibility increases with weathering. Block size changes the pattern on the surface.</p>
         {groupKeys.map(group => (
@@ -139,7 +164,29 @@ export function SettingsModal() {
   const setShowMap = useIasosStore((s) => s.setShowMap);
   const resetToNearestSafeWaypoint = useIasosStore((s) => s.resetToNearestSafeWaypoint);
 
+  const agoraFinishes = useIasosStore((s) => s.agoraFinishes);
+  const lastCopiedSettingsJson = useIasosStore((s) => s.lastCopiedSettingsJson);
+
   if (!showSettings) return null;
+
+  const marks = getUncopiedSettingsMarks({
+    settings,
+    qualityPreset,
+    lightingPreset,
+    shorelineMode,
+    showDevOverlay,
+    procGeometry,
+    giEnabled,
+    giIntensity,
+    proceduralRules,
+    textureParams,
+    agoraFinishes,
+    geoParams,
+    godRaysParams,
+    normalParams,
+    noiseParams,
+    lastCopiedSettingsJson,
+  });
 
   return (
       <aside className="settings-dock" id="settings-dock" aria-labelledby="settings-title">
@@ -156,7 +203,10 @@ export function SettingsModal() {
 
         <div className="settings-body">
           <label className="setting-row">
-            <span>Graphics Quality (does not alter geometry or collision)</span>
+            <span>
+              Graphics Quality (does not alter geometry or collision)
+              <DirtyMark show={marks.quality} />
+            </span>
             <select
               value={qualityPreset}
               onChange={(e) => setQualityPreset(e.target.value as QualityPreset)}
@@ -208,9 +258,12 @@ export function SettingsModal() {
             </div>
           </details>
 
-          <AgoraSettings />
+          <AgoraSettings dirty={marks.agora} />
           <details className="asset-group" open>
-            <summary>Sun &amp; reflected light</summary>
+            <summary>
+              Sun &amp; reflected light
+              <DirtyMark show={marks.sun} />
+            </summary>
             <div className="asset-controls">
               <p>The preset changes the whole scene. Reflected light fills shaded walls, porticoes and interiors.</p>
               <label className="setting-row">
@@ -247,7 +300,10 @@ export function SettingsModal() {
           </details>
 
           <details className="asset-group">
-            <summary>Sunbeams &amp; haze</summary>
+            <summary>
+              Sunbeams &amp; haze
+              <DirtyMark show={marks.godRays} />
+            </summary>
             <div className="asset-controls">
               <p>Adjust shafts of light through openings and around columns. Availability depends on graphics quality.</p>
               <label className="setting-check">
@@ -334,7 +390,10 @@ export function SettingsModal() {
           </details>
 
           <details className="asset-group">
-            <summary>Camera &amp; movement</summary>
+            <summary>
+              Camera &amp; movement
+              <DirtyMark show={marks.camera} />
+            </summary>
             <div className="asset-controls">
               <p>Adjust the view, walking controls and harbour camera.</p>
               <label className="setting-row">
@@ -404,7 +463,10 @@ export function SettingsModal() {
           </details>
 
           <details className="asset-group">
-            <summary>Houses &amp; terraces</summary>
+            <summary>
+              Houses &amp; terraces
+              <DirtyMark show={marks.houses} />
+            </summary>
             <div className="asset-controls">
               <p>Spacing and size affect reconstructed homes. Monument dimensions stay fixed.</p>
               <label className="setting-row">
@@ -433,7 +495,10 @@ export function SettingsModal() {
           </details>
 
           <details className="asset-group">
-            <summary>Trees, shrubs &amp; ground cover</summary>
+            <summary>
+              Trees, shrubs &amp; ground cover
+              <DirtyMark show={marks.vegetation} />
+            </summary>
             <div className="asset-controls">
               <p>Density changes the number of plants and scattered rocks on the landscape.</p>
               <label className="setting-row">
@@ -447,11 +512,25 @@ export function SettingsModal() {
                   onChange={(e) => updateProceduralRules({ vegetationDensity: Number(e.target.value) })}
                 />
               </label>
+              <label className="setting-row">
+                <span>Boulders &amp; Rocks Density ({Math.round(proceduralRules.rockDensity * 100)}%)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={4.5}
+                  step={0.05}
+                  value={proceduralRules.rockDensity}
+                  onChange={(e) => updateProceduralRules({ rockDensity: Number(e.target.value) })}
+                />
+              </label>
             </div>
           </details>
 
           <details className="asset-group">
-            <summary>Walls, houses &amp; boulders</summary>
+            <summary>
+              Walls, houses &amp; boulders
+              <DirtyMark show={marks.geometry} />
+            </summary>
             <div className="asset-controls">
               <p>Control stone shapes and how far detailed geometry remains visible.</p>
               <label className="setting-check">
@@ -500,7 +579,10 @@ export function SettingsModal() {
           </details>
 
           <details className="asset-group">
-            <summary>Stone, paving &amp; roof tiles</summary>
+            <summary>
+              Stone, paving &amp; roof tiles
+              <DirtyMark show={marks.materials} />
+            </summary>
             <div className="asset-controls">
               <p>Shared material controls also affect timber and plaster. Weathering adds stains, worn joints and fine cracks to masonry, seats and pillars.</p>
               <label className="setting-row">
@@ -573,7 +655,10 @@ export function SettingsModal() {
           </details>
 
           <details className="asset-group">
-            <summary>Shoreline &amp; sea level</summary>
+            <summary>
+              Shoreline &amp; sea level
+              <DirtyMark show={marks.shoreline} />
+            </summary>
             <div className="asset-controls">
               <p>Compare the modern shoreline with hypothetical water levels.</p>
               <label className="setting-row">
@@ -591,7 +676,10 @@ export function SettingsModal() {
           </details>
 
           <details className="asset-group">
-            <summary>Shared surface relief</summary>
+            <summary>
+              Shared surface relief
+              <DirtyMark show={marks.normals} />
+            </summary>
             <div className="asset-controls">
               <p>Change how strongly light reveals fine bumps on terrain, masonry, wood and other materials. Shapes stay fixed.</p>
               <label className="setting-row">
@@ -634,7 +722,10 @@ export function SettingsModal() {
           </details>
 
           <details className="asset-group">
-            <summary>Shared landscape &amp; material patterns</summary>
+            <summary>
+              Shared landscape &amp; material patterns
+              <DirtyMark show={marks.noise} />
+            </summary>
             <div className="asset-controls">
               <p>These settings change the natural variation in ground cover, rock, stone and wood across the scene.</p>
               <label className="setting-row">
@@ -722,7 +813,10 @@ export function SettingsModal() {
           </details>
 
           <details className="asset-group">
-            <summary>Shared layout &amp; material seed</summary>
+            <summary>
+              Shared layout &amp; material seed
+              <DirtyMark show={marks.seed} />
+            </summary>
             <div className="asset-controls">
               <p>The seed changes house placement, vegetation and textures together. Layout variation affects houses and ground clutter.</p>
               <label className="setting-row">
@@ -755,7 +849,10 @@ export function SettingsModal() {
           </details>
 
           <details className="asset-group">
-            <summary>Performance &amp; diagnostics</summary>
+            <summary>
+              Performance &amp; diagnostics
+              <DirtyMark show={marks.diagnostics} />
+            </summary>
             <div className="asset-controls">
               <p>Check frame rate, run a benchmark or inspect measurements.</p>
               <label className="setting-check">
@@ -836,7 +933,7 @@ export function SettingsModal() {
             </div>
           </details>
         </div>
-        <SaveDefaults />
+        <SaveDefaults dirty={marks.any} />
       </aside>
   );
 }

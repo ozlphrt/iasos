@@ -233,12 +233,41 @@ body,
 }
 
 .hud-icon-btn {
+  position: relative;
   width: 36px;
   min-width: 36px;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.cog-dirty-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 0 1.5px rgba(22, 18, 12, 0.85), 0 0 6px rgba(245, 158, 11, 0.75);
+  pointer-events: none;
+}
+
+.dirty-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.65);
+  vertical-align: middle;
+}
+
+.btn-uncopied {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
 }
 
 .hud-icon-btn[aria-expanded="true"] {

@@ -1059,10 +1059,10 @@ export function bakeFiredTerracottaClay(
         (isGrogPit ? 0.88 : 1.0) *
         (1 - craze * 0.14);
 
-      const baseR = (182 + tWarm * 110) * lum;
-      const baseG = (106 + tWarm * 42) * lum;
-      const baseB = (74 + tWarm * 24) * lum;
-      const eMix = clamp01(efflor * 0.34);
+      const baseR = (174 + tWarm * 44) * lum;
+      const baseG = (136 + tWarm * 28) * lum;
+      const baseB = (116 + tWarm * 20) * lum;
+      const eMix = clamp01(efflor * 0.42);
       const rCol = (baseR * (1 - eMix) + 216 * eMix) * (1 - mossMask) + 114 * mossMask;
       const gCol = (baseG * (1 - eMix) + 206 * eMix) * (1 - mossMask) + 118 * mossMask;
       const bCol = (baseB * (1 - eMix) + 188 * eMix) * (1 - mossMask) + 84 * mossMask;
@@ -1570,21 +1570,21 @@ export function bakeRomanTegulaImbrexRoof(opts: MultilayerBakeOpts): MultilayerP
   const sD = clamp(surfaceDetail, 0.4, 1.8);
   const wAmt = clamp(weathering, 0.0, 2.0);
 
-  // Cohesive sun-baked Aegean kiln-fired terracotta clay palette (linear-friendly sRGB midtones)
+  // Cohesive sun-bleached Aegean kiln-fired terracotta clay palette (muted sRGB midtones)
   const tegulaPalette: Array<[number, number, number]> = [
-    [176, 108, 82],  // warm terracotta
-    [186, 122, 92],  // sun-baked clay
-    [182, 134, 106], // dusty buff-sienna
-    [164, 98, 74],   // muted brick-red
-    [178, 116, 88],  // aged clay sienna
-    [188, 128, 98],  // pale fired terracotta
+    [178, 140, 120], // sun-bleached terracotta
+    [184, 150, 128], // dusty ochre-clay
+    [180, 154, 136], // pale buff-sienna
+    [168, 132, 114], // weathered muted clay
+    [176, 144, 124], // aged Aegean tile
+    [188, 158, 138], // calcareous pale clay
   ];
   const imbrexPalette: Array<[number, number, number]> = [
-    [184, 118, 92],
-    [194, 136, 106],
-    [188, 144, 116],
-    [172, 108, 82],
-    [186, 126, 96],
+    [184, 148, 128],
+    [192, 160, 138],
+    [188, 164, 146],
+    [174, 140, 120],
+    [186, 154, 134],
   ];
 
   const aData = imgA.data;

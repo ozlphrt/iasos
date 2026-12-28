@@ -39,11 +39,14 @@ import { FORTIFICATION_METRICS, HARBOUR_MOLE_METRICS } from '../src/world/Fortif
 import {
   BUILDABLE_ZONES,
   EXCLUSION_ZONES,
+  getSeededGroundClutter,
   getSeededHousePlacements,
   getSeededTreePlacements,
   minDistanceToCityWalls,
   overlapsRect,
+  signedDistanceToMonuments,
 } from '../src/world/cityBlockouts.ts';
+import { getUncopiedSettingsMarks, useIasosStore } from '../src/state/useIasosStore.ts';
 import waypointsJson from '../data/site/waypoints.json';
 import spatialRefJson from '../data/site/spatial-reference.json';
 import type { SpatialReference } from '../src/data/schemas.ts';
@@ -166,6 +169,48 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
       ).toBeGreaterThanOrEqual(Math.hypot(h.sizeX / 2, h.sizeZ / 2) + 4.0);
     }
 
+    // Verify zero pairwise overlap between placed houses
+    for (let i = 0; i < runA.length; i++) {
+      const a = runA[i];
+      const rA = Math.hypot(a.sizeX / 2, a.sizeZ / 2);
+      for (let j = i + 1; j < runA.length; j++) {
+        const b = runA[j];
+        const rB = Math.hypot(b.sizeX / 2, b.sizeZ / 2);
+        expect(
+          Math.hypot(a.x - b.x, a.z - b.z),
+          `houses ${a.id} and ${b.id} overlap`
+        ).toBeGreaterThanOrEqual(rA + rB + 1.0);
+      }
+    }
+
+    // Anti-grid: strong orientation diversity (doubled-angle circular dispersion 1 - R > 0.25)
+    const circularDispersion = (list: typeof runA) => {
+      let cx = 0;
+      let sy = 0;
+      for (const h of list) {
+        cx += Math.cos(2 * h.rotationY);
+        sy += Math.sin(2 * h.rotationY);
+      }
+      const r = Math.hypot(cx / list.length, sy / list.length);
+      return 1 - r;
+    };
+    expect(circularDispersion(runA)).toBeGreaterThan(0.25);
+    const southQuarter = runA.filter((h) => h.zoneId === 'zone-south-quarter');
+    expect(southQuarter.length).toBeGreaterThan(5);
+    expect(circularDispersion(southQuarter)).toBeGreaterThan(0.25);
+
+    // Anti-grid: non-uniform nearest-neighbor distances (organic clusters + open yards)
+    const nnDists = runA.map((a, i) => {
+      let best = Infinity;
+      for (let j = 0; j < runA.length; j++) {
+        if (i === j) continue;
+        const d = Math.hypot(a.x - runA[j].x, a.z - runA[j].z);
+        if (d < best) best = d;
+      }
+      return best;
+    });
+    expect(Math.max(...nnDists) - Math.min(...nnDists)).toBeGreaterThan(4.0);
+
     // Verify seeded trees keep clearance from city walls and all placed houses
     const trees = getSeededTreePlacements(2026);
     expect(trees.length).toBeGreaterThan(100);
@@ -177,6 +222,62 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
           Math.abs(t.z - h.z) < h.sizeZ / 2 + 1.8;
         expect(inside, `tree overlaps house ${h.id}`).toBe(false);
       }
+    }
+  });
+
+  it('GEO-10: rockDensity independently controls boulders, monument falloff keeps sparse edges, and uncopied marks track edits', () => {
+    const noRocks = getSeededGroundClutter({ seed: 1500, rockDensity: 0 });
+    expect(noRocks.filter((c) => c.kind === 'boulder').length).toBe(0);
+    expect(noRocks.filter((c) => c.kind === 'scrub').length).toBeGreaterThan(200);
+
+    const lowRocks = getSeededGroundClutter({ seed: 1500, rockDensity: 0.5 }).filter((c) => c.kind === 'boulder').length;
+    const highRocks = getSeededGroundClutter({ seed: 1500, rockDensity: 2.5 }).filter((c) => c.kind === 'boulder').length;
+    expect(highRocks).toBeGreaterThan(lowRocks);
+
+    // Monument proximity falloff: strictly clear inside, some sparse cover just outside
+    expect(signedDistanceToMonuments(40, -10)).toBeLessThan(0);
+    const defaultClutter = getSeededGroundClutter({ seed: 1500, vegetationDensity: 1.0, rockDensity: 1.0 });
+    const defaultTrees = getSeededTreePlacements({ seed: 1500, vegetationDensity: 1.0, rockDensity: 1.0 });
+    for (const c of defaultClutter) {
+      expect(signedDistanceToMonuments(c.x, c.z)).toBeGreaterThan(0);
+    }
+    for (const t of defaultTrees) {
+      expect(signedDistanceToMonuments(t.x, t.z)).toBeGreaterThan(0);
+    }
+    const nearMonumentClutter = defaultClutter.filter((c) => {
+      const d = signedDistanceToMonuments(c.x, c.z);
+      return d >= 1.5 && d <= 20;
+    });
+    expect(nearMonumentClutter.length).toBeGreaterThan(0);
+
+    // Uncopied settings marks
+    const prevState = useIasosStore.getState();
+    const prevRules = prevState.proceduralRules;
+    const prevGi = prevState.giIntensity;
+    const prevCopied = prevState.lastCopiedSettingsJson;
+    try {
+      expect(getUncopiedSettingsMarks(useIasosStore.getState()).any).toBe(false);
+      useIasosStore.getState().updateProceduralRules({ rockDensity: 2.0 });
+      let marks = getUncopiedSettingsMarks(useIasosStore.getState());
+      expect(marks.any).toBe(true);
+      expect(marks.vegetation).toBe(true);
+      expect(marks.sun).toBe(false);
+
+      useIasosStore.getState().setGiIntensity(2.2);
+      marks = getUncopiedSettingsMarks(useIasosStore.getState());
+      expect(marks.sun).toBe(true);
+
+      useIasosStore.getState().markSettingsCopied();
+      marks = getUncopiedSettingsMarks(useIasosStore.getState());
+      expect(marks.any).toBe(false);
+      expect(marks.vegetation).toBe(false);
+      expect(marks.sun).toBe(false);
+    } finally {
+      useIasosStore.setState({
+        proceduralRules: prevRules,
+        giIntensity: prevGi,
+        lastCopiedSettingsJson: prevCopied,
+      });
     }
   });
 

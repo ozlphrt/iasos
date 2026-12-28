@@ -2684,10 +2684,10 @@ export function createMaterialKit(
       map: domOchre.map, roughnessMap: domOchre.roughnessMap, normalMap: domOchre.normalMap, normalScale: new THREE.Vector2(0.95, 0.95), roughness: 1.0, metalness: 0.0, envMapIntensity: 0.46,
     })),
     terracottaRoof: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: roof.map, roughnessMap: roof.roughnessMap, color: '#f2e8dc',
+      map: roof.map, roughnessMap: roof.roughnessMap, color: '#eeebe6',
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.42,
     }), {
-      key: 'terracotta-roof-v7-tegula',
+      key: 'terracotta-roof-v8-tegula',
       stoneWear: true,
       worldBox: { tileMeters: 2.4, normalMap: roof.normalMap, normalStrength: 1.35, patinaStrength: 0.14, minRoughness: 0.74, normalFadeRange },
       detailNormal: { map: detailNormals.terracottaClay, tileMeters: 0.65, strength: 0.45 },
@@ -2894,10 +2894,10 @@ export function createMaterialKit(
       woodAniso: true,
     })),
     houseRoof: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: firedClay.map, roughnessMap: firedClay.roughnessMap, color: '#d9b8a2', vertexColors: true,
+      map: firedClay.map, roughnessMap: firedClay.roughnessMap, color: '#ece8e2', vertexColors: true,
       roughness: 0.94, metalness: 0.0, envMapIntensity: 0.58,
     }), {
-      key: 'house-roof-vc-v2',
+      key: 'house-roof-vc-v3',
       stoneWear: true,
       worldBox: { tileMeters: 1.2, normalMap: firedClay.normalMap, normalStrength: 1.0, patinaStrength: 0.14, minRoughness: 0.66, normalFadeRange },
       detailNormal: { map: detailNormals.terracottaClay, tileMeters: 0.55, strength: 0.54 },
