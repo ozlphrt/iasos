@@ -82,16 +82,44 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
     }
   });
 
-  it('builds a valid smooth Grand Tour covering every key Iasos landmark', () => {
-    expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(10);
-    expect(IASOS_GRAND_TOUR_FLIGHT[0].label).toBe('Mausoleum & Isthmus');
-    expect(IASOS_GRAND_TOUR_FLIGHT[IASOS_GRAND_TOUR_FLIGHT.length - 1].label).toBe(
-      'Western Harbour Gate'
-    );
+  it('builds a valid smooth undulating Grand Tour covering every key Iasos landmark', () => {
+    expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(12);
+    const first = IASOS_GRAND_TOUR_FLIGHT[0];
+    const last = IASOS_GRAND_TOUR_FLIGHT[IASOS_GRAND_TOUR_FLIGHT.length - 1];
+    expect(first.label).toBe('Mausoleum & Isthmus');
+    expect(last.label).toBe('Western Harbour Panorama');
+
+    // Verify genuine undulating climbs and descents (>= 30 m vertical range)
+    const elevations = IASOS_GRAND_TOUR_FLIGHT.map((w) => w.position.y);
+    expect(Math.max(...elevations) - Math.min(...elevations)).toBeGreaterThanOrEqual(30);
+    let climbs = 0;
+    let descents = 0;
+    for (let i = 1; i < elevations.length; i++) {
+      if (elevations[i] > elevations[i - 1] + 5) climbs++;
+      if (elevations[i] < elevations[i - 1] - 5) descents++;
+    }
+    expect(climbs).toBeGreaterThanOrEqual(3);
+    expect(descents).toBeGreaterThanOrEqual(3);
 
     const flight = buildSmoothDroneFlight(IASOS_GRAND_TOUR_FLIGHT);
     expect(flight).not.toBeNull();
-    expect(flight!.durationSec).toBeGreaterThan(30);
+    expect(flight!.durationSec).toBeGreaterThan(60);
+
+    const start = flight!.sample(0);
+    expect(start.position.x).toBeCloseTo(first.position.x, 1);
+    expect(start.position.y).toBeCloseTo(first.position.y, 1);
+    expect(start.position.z).toBeCloseTo(first.position.z, 1);
+    expect(start.target.x).toBeCloseTo(first.target.x, 1);
+    expect(start.target.y).toBeCloseTo(first.target.y, 1);
+    expect(start.target.z).toBeCloseTo(first.target.z, 1);
+
+    const end = flight!.sample(1);
+    expect(end.position.x).toBeCloseTo(last.position.x, 1);
+    expect(end.position.y).toBeCloseTo(last.position.y, 1);
+    expect(end.position.z).toBeCloseTo(last.position.z, 1);
+    expect(end.target.x).toBeCloseTo(last.target.x, 1);
+    expect(end.target.y).toBeCloseTo(last.target.y, 1);
+    expect(end.target.z).toBeCloseTo(last.target.z, 1);
 
     for (const u of [0, 0.25, 0.5, 0.75, 1]) {
       const s = flight!.sample(u);

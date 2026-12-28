@@ -56,6 +56,8 @@ export function PlayerController({
     [droneWaypoints]
   );
   const flightElapsedRef = useRef(0);
+  const flightSmoothPosRef = useRef<THREE.Vector3 | null>(null);
+  const flightSmoothTargetRef = useRef<THREE.Vector3 | null>(null);
   const prevFlightStatusRef = useRef(droneFlightStatus);
   const prevWaypointsRef = useRef(droneWaypoints);
   const lastHandledCaptureSeqRef = useRef(0);
@@ -372,6 +374,8 @@ export function PlayerController({
           st.droneWaypoints !== prevWaypointsRef.current)
       ) {
         flightElapsedRef.current = 0;
+        flightSmoothPosRef.current = null;
+        flightSmoothTargetRef.current = null;
       }
       prevFlightStatusRef.current = st.droneFlightStatus;
       prevWaypointsRef.current = st.droneWaypoints;
@@ -393,11 +397,13 @@ export function PlayerController({
         );
         if (req.kind === 'finish') {
           flightElapsedRef.current = 0;
+          flightSmoothPosRef.current = null;
+          flightSmoothTargetRef.current = null;
         }
         st.commitDroneWaypoint(wp, req.kind);
       }
 
-      // Smooth Catmull-Rom autopilot playback once Finish has been recorded
+      // Smooth Catmull-Rom autopilot playback with virtual 3-axis gimbal damping
       const activeSt = useIasosStore.getState();
       if (activeSt.droneFlightStatus === 'playing' && smoothFlight) {
         droneVelRef.current = { x: 0, y: 0, z: 0 };
@@ -409,10 +415,34 @@ export function PlayerController({
         const minY = Math.max(surface(sample.position.x, sample.position.z), 0) + 1.8;
         const safeY = Math.max(sample.position.y, minY);
 
-        dronePosRef.current.set(sample.position.x, safeY, sample.position.z);
-        droneLookRef.current = { yawDeg: sample.yawDeg, pitchDeg: sample.pitchDeg };
+        if (flightSmoothPosRef.current === null || flightSmoothTargetRef.current === null) {
+          flightSmoothPosRef.current = new THREE.Vector3(sample.position.x, safeY, sample.position.z);
+          flightSmoothTargetRef.current = new THREE.Vector3(
+            sample.target.x,
+            sample.target.y,
+            sample.target.z
+          );
+        } else if (!paused) {
+          const sp = flightSmoothPosRef.current;
+          const stgt = flightSmoothTargetRef.current;
+          sp.x = THREE.MathUtils.damp(sp.x, sample.position.x, 6.5, dt);
+          sp.y = Math.max(minY, THREE.MathUtils.damp(sp.y, safeY, 6.5, dt));
+          sp.z = THREE.MathUtils.damp(sp.z, sample.position.z, 6.5, dt);
+          stgt.x = THREE.MathUtils.damp(stgt.x, sample.target.x, 4.2, dt);
+          stgt.y = THREE.MathUtils.damp(stgt.y, sample.target.y, 4.2, dt);
+          stgt.z = THREE.MathUtils.damp(stgt.z, sample.target.z, 4.2, dt);
+        }
+
+        const curPos = flightSmoothPosRef.current;
+        const curTgt = flightSmoothTargetRef.current;
+        dronePosRef.current.copy(curPos);
+        droneLookRef.current = yawPitchFromLook(
+          curTgt.x - curPos.x,
+          curTgt.y - curPos.y,
+          curTgt.z - curPos.z
+        );
         camera.position.copy(dronePosRef.current);
-        camera.lookAt(sample.target.x, sample.target.y, sample.target.z);
+        camera.lookAt(curTgt.x, curTgt.y, curTgt.z);
 
         lastSyncRef.current += rawDelta;
         if (lastSyncRef.current >= 0.065 || u >= 1) {
@@ -422,8 +452,8 @@ export function PlayerController({
             x: dronePosRef.current.x,
             y: dronePosRef.current.y,
             z: dronePosRef.current.z,
-            yawDeg: sample.yawDeg,
-            pitchDeg: sample.pitchDeg,
+            yawDeg: droneLookRef.current.yawDeg,
+            pitchDeg: droneLookRef.current.pitchDeg,
           });
         }
         if (u >= 1) {

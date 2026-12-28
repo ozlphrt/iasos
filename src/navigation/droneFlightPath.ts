@@ -120,57 +120,65 @@ export function createTargetedWaypoint(
   };
 }
 
-/** Curated 13-landmark aerial tour visiting every key monument across ancient Iasos. */
+/**
+ * Curated 15-landmark continuous clockwise aerial tour with graceful undulating
+ * altitude sweeps (48 ↓ 19 ↓ 14 → 16 ↑ 32 ↑ 66 ↓ 42 ↓ 20 ↓ 18 ↑ 84 ↓ 46 ↓ 33 ↓ 24 ↓ 17 ↑ 58 m)
+ * and zero 180° hairpins across ancient Iasos.
+ */
 export const IASOS_GRAND_TOUR_FLIGHT: DroneFlightWaypoint[] = [
-  createTargetedWaypoint(1, 'Mausoleum & Isthmus', { x: -72, y: 26, z: -210 }, { x: -112, y: 8, z: -261 }),
-  createTargetedWaypoint(2, 'North Propylon', { x: 106, y: 20, z: -104 }, { x: 56, y: 8, z: -58 }),
-  createTargetedWaypoint(3, 'Roman Agora & Naiskos', { x: 58, y: 17, z: -42 }, { x: 28, y: 7, z: -14 }),
-  createTargetedWaypoint(4, 'Agora South Stoa', { x: 30, y: 15, z: 16 }, { x: 6, y: 8, z: 34 }),
-  createTargetedWaypoint(5, 'Bouleuterion', { x: -18, y: 22, z: 28 }, { x: -5, y: 8, z: 37 }),
-  createTargetedWaypoint(6, 'South Agora & Temple', { x: -8, y: 24, z: 78 }, { x: 10, y: 9, z: 66 }),
-  createTargetedWaypoint(7, 'Eastern Harbour', { x: 432, y: 30, z: 48 }, { x: 356, y: 6, z: 26 }),
-  createTargetedWaypoint(8, 'East Gate & Zeus', { x: 316, y: 22, z: 36 }, { x: 280, y: 10, z: 20 }),
-  createTargetedWaypoint(9, 'Theatre', { x: 252, y: 54, z: 104 }, { x: 201, y: 32, z: 150 }),
-  createTargetedWaypoint(10, 'Acropolis & Houses', { x: 246, y: 74, z: 272 }, { x: 158, y: 46, z: 286 }),
-  createTargetedWaypoint(11, 'House of the Mosaics', { x: 244, y: 44, z: 514 }, { x: 207, y: 25, z: 518 }),
-  createTargetedWaypoint(12, 'Demeter & South Cape', { x: 192, y: 38, z: 622 }, { x: 165, y: 16, z: 576 }),
-  createTargetedWaypoint(13, 'Western Harbour Gate', { x: 8, y: 36, z: 658 }, { x: 4, y: 8, z: 578 }),
+  createTargetedWaypoint(1, 'Mausoleum & Isthmus', { x: -88, y: 48, z: -210 }, { x: -112, y: 8, z: -261 }),
+  createTargetedWaypoint(2, 'North Propylon', { x: 96, y: 19, z: -118 }, { x: 52, y: 8, z: -62 }),
+  createTargetedWaypoint(3, 'Roman Agora & Naiskos', { x: 64, y: 14, z: -36 }, { x: 24, y: 6, z: -12 }),
+  createTargetedWaypoint(4, 'Agora South Stoa & Bouleuterion', { x: 12, y: 16, z: 26 }, { x: -4, y: 8, z: 37 }),
+  createTargetedWaypoint(5, 'South Agora & Temple', { x: -26, y: 32, z: 76 }, { x: 12, y: 9, z: 64 }),
+  createTargetedWaypoint(6, 'Civic Core Panorama', { x: 112, y: 66, z: 98 }, { x: 120, y: 14, z: 30 }),
+  createTargetedWaypoint(7, 'Theatre', { x: 268, y: 42, z: 114 }, { x: 201, y: 30, z: 150 }),
+  createTargetedWaypoint(8, 'East Gate & Zeus', { x: 322, y: 20, z: 42 }, { x: 278, y: 10, z: 22 }),
+  createTargetedWaypoint(9, 'Eastern Harbour', { x: 438, y: 18, z: 48 }, { x: 356, y: 6, z: 26 }),
+  createTargetedWaypoint(10, 'Acropolis & Peninsula Summit', { x: 345, y: 84, z: 245 }, { x: 175, y: 42, z: 278 }),
+  createTargetedWaypoint(11, 'Hillside Settlement', { x: 252, y: 46, z: 392 }, { x: 176, y: 32, z: 428 }),
+  createTargetedWaypoint(12, 'House of the Mosaics', { x: 242, y: 33, z: 514 }, { x: 207, y: 25, z: 518 }),
+  createTargetedWaypoint(13, 'Demeter & South Cape', { x: 196, y: 24, z: 628 }, { x: 165, y: 16, z: 576 }),
+  createTargetedWaypoint(14, 'Western Harbour Gate', { x: 22, y: 17, z: 672 }, { x: -28, y: 7, z: 576 }),
+  createTargetedWaypoint(15, 'Western Harbour Panorama', { x: -128, y: 58, z: 390 }, { x: 45, y: 16, z: 175 }),
 ];
 
 /**
- * C1 smooth cruise timing: gentle cosine ease-in over the first 12%, steady cruise
- * across the middle, and gentle cosine ease-out over the final 12%.
+ * C2-smooth cruise timing: gentle quintic ease-in over the first 8%, steady cruise
+ * across the middle, and gentle quintic ease-out over the final 8% (zero jerk at ends).
  */
 function easeCruise(u: number): number {
   const t = Math.max(0, Math.min(1, u));
-  const ramp = 0.12;
+  const ramp = 0.08;
   const vMax = 1 / (1 - ramp);
   if (t < ramp) {
     const p = t / ramp;
-    return vMax * ramp * 0.5 * (p - Math.sin(Math.PI * p) / Math.PI);
+    // Exact integral of quintic smoothstep velocity: C2 match to cruise (zero accel/jerk at ends)
+    return vMax * ramp * (p * p * p * p * (p * p - 3 * p + 2.5));
   }
   if (t > 1 - ramp) {
     const rem = (1 - t) / ramp;
-    return 1 - vMax * ramp * 0.5 * (rem - Math.sin(Math.PI * rem) / Math.PI);
+    return 1 - vMax * ramp * (rem * rem * rem * rem * (rem * rem - 3 * rem + 2.5));
   }
   return vMax * (t - ramp * 0.5);
 }
 
 /**
  * Builds an arc-length parameterized smooth centripetal Catmull-Rom flight path
- * interpolating both camera position and look-at target across recorded waypoints.
+ * interpolating both camera position and look-at target synchronously along the spline.
  */
 export function buildSmoothDroneFlight(
   waypoints: DroneFlightWaypoint[],
   speedMps?: number
 ): SmoothDroneFlight | null {
   if (waypoints.length < 2) return null;
-  const effSpeed = speedMps ?? (waypoints.length >= 6 ? 18 : 22);
+  const effSpeed = speedMps ?? (waypoints.length >= 6 ? 15 : 22);
   const posPts = waypoints.map((w) => new Vector3(w.position.x, w.position.y, w.position.z));
   const tgtPts = waypoints.map((w) => new Vector3(w.target.x, w.target.y, w.target.z));
 
   const positionCurve = new CatmullRomCurve3(posPts, false, 'centripetal');
   const targetCurve = new CatmullRomCurve3(tgtPts, false, 'centripetal');
+  positionCurve.arcLengthDivisions = Math.max(300, waypoints.length * 48);
   const totalLength = positionCurve.getLength();
   if (!Number.isFinite(totalLength) || totalLength < 0.05) return null;
 
@@ -183,8 +191,10 @@ export function buildSmoothDroneFlight(
     durationSec,
     sample(u: number): DroneFlightSample {
       const s = easeCruise(u);
-      const p = positionCurve.getPointAt(s);
-      const t = targetCurve.getPointAt(s);
+      // Synchronize camera position & look-at target at the exact same spline parameter
+      const uCurve = positionCurve.getUtoTmapping(s, s * totalLength);
+      const p = positionCurve.getPoint(uCurve);
+      const t = targetCurve.getPoint(uCurve);
       const dx = t.x - p.x;
       const dy = t.y - p.y;
       const dz = t.z - p.z;
