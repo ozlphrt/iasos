@@ -86,8 +86,10 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
     expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(15);
     const first = IASOS_GRAND_TOUR_FLIGHT[0];
     const last = IASOS_GRAND_TOUR_FLIGHT[IASOS_GRAND_TOUR_FLIGHT.length - 1];
-    expect(first.label).toBe('Peninsula High Approach');
-    expect(last.label).toBe('Western Harbour Panorama');
+    expect(first.label).toBe('Peninsula Start');
+    expect(last.label).toBe('Peninsula Start');
+    expect(last.position).toEqual(first.position);
+    expect(last.target).toEqual(first.target);
 
     // Verify genuine undulating climbs and descents (>= 30 m vertical range)
     const elevations = IASOS_GRAND_TOUR_FLIGHT.map((w) => w.position.y);

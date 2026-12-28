@@ -87,4 +87,43 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(getChapterIndexAtTime(ch2.startSec + 0.5)).toBe(1);
     expect(getChapterIndexAtTime(HISTORIAN_TOUR_TOTAL_SEC + 10)).toBe(11);
   });
+
+  it('closes the loop at the exact start pose with zero back-and-forth reversals', () => {
+    const first = HISTORIAN_TOUR_FLIGHT[0];
+    const last = HISTORIAN_TOUR_FLIGHT[HISTORIAN_TOUR_FLIGHT.length - 1];
+    expect(last.position).toEqual(first.position);
+    expect(last.target).toEqual(first.target);
+
+    for (let i = 1; i < HISTORIAN_TOUR_FLIGHT.length - 1; i++) {
+      const a = HISTORIAN_TOUR_FLIGHT[i - 1].position;
+      const b = HISTORIAN_TOUR_FLIGHT[i].position;
+      const c = HISTORIAN_TOUR_FLIGHT[i + 1].position;
+      const dxPrev = b.x - a.x;
+      const dzPrev = b.z - a.z;
+      const dxNext = c.x - b.x;
+      const dzNext = c.z - b.z;
+      const dot = dxPrev * dxNext + dzPrev * dzNext;
+      expect(dot, `Waypoint ${i} (${HISTORIAN_TOUR_FLIGHT[i].label}) reverses direction (dot=${dot.toFixed(1)})`).toBeGreaterThan(0);
+    }
+
+    const flight = buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS)!;
+    let prevDist = 0;
+    const startSample = flight.sample(0);
+    const endSample = flight.sample(1);
+    expect(endSample.position.x).toBeCloseTo(startSample.position.x, 2);
+    expect(endSample.position.y).toBeCloseTo(startSample.position.y, 2);
+    expect(endSample.position.z).toBeCloseTo(startSample.position.z, 2);
+    expect(endSample.target.x).toBeCloseTo(startSample.target.x, 2);
+    expect(endSample.target.y).toBeCloseTo(startSample.target.y, 2);
+    expect(endSample.target.z).toBeCloseTo(startSample.target.z, 2);
+
+    let prevS = -1;
+    for (let i = 0; i <= 100; i++) {
+      const s = flight.sample(i / 100);
+      expect(s.s).toBeGreaterThan(prevS);
+      prevS = s.s;
+      prevDist += 1;
+    }
+    expect(prevDist).toBe(101);
+  });
 });

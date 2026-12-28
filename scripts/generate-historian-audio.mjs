@@ -128,7 +128,7 @@ const CHAPTERS = [
     era: 'Interactive Free Exploration',
     featureIds: [],
     waypointStart: 16,
-    waypointEnd: 17,
+    waypointEnd: 18,
     narrationText:
       'As we rise above the Western Harbour for a final look across ancient Iasos, the peninsula is now yours to explore. Now get into Drone mode, fly over to the monuments and artifacts, walk inside the buildings, and listen to their stories.',
   },

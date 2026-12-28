@@ -169,6 +169,11 @@ class HistorianAudioController {
   private gapTimer: number | null = null;
   private wallStartMs = 0;
   private pausedElapsedSec = 0;
+  private inGap = false;
+  private gapStartMs = 0;
+  private gapFromSec = 0;
+  private gapToSec = 0;
+  private maxElapsedSec = 0;
   private unlockListenersBound = false;
   private speechActive = false;
 
@@ -342,14 +347,21 @@ class HistorianAudioController {
     }
 
     this.ambient.setDucked(false);
+    const prevCh = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx];
+    const nextCh = HISTORIAN_TOUR_CHAPTERS[nextIdx];
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.inGap = true;
+    this.gapStartMs = nowMs;
+    this.gapFromSec = prevCh ? prevCh.endSec : this.maxElapsedSec;
+    this.gapToSec = nextCh.startSec;
     this.chapterIdx = nextIdx;
     useIasosStore.getState().setHistorianChapterIndex(nextIdx);
-    this.wallStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    this.pausedElapsedSec = HISTORIAN_TOUR_CHAPTERS[nextIdx].startSec;
+    this.wallStartMs = nowMs;
 
     if (typeof window !== 'undefined') {
       this.gapTimer = window.setTimeout(() => {
         if (this.mode !== 'tour' || this.paused) return;
+        this.inGap = false;
         this.playCurrentChapter(0);
       }, 550);
     }
@@ -362,6 +374,8 @@ class HistorianAudioController {
     this.mode = 'tour';
     this.paused = false;
     this.chapterIdx = Math.max(0, Math.min(HISTORIAN_TOUR_CHAPTERS.length - 1, chapterIndex));
+    this.inGap = false;
+    this.maxElapsedSec = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx].startSec;
     this.muted = useIasosStore.getState().historianMuted;
     useIasosStore.getState().setHistorianFeatureAudioId(null);
     useIasosStore.getState().setHistorianTourActive(true);
@@ -421,6 +435,8 @@ class HistorianAudioController {
     }
     this.chapterIdx = clamped;
     this.paused = false;
+    this.inGap = false;
+    this.maxElapsedSec = HISTORIAN_TOUR_CHAPTERS[clamped].startSec;
     useIasosStore.getState().setDroneFlightStatus('playing');
     this.playCurrentChapter(0);
   }
@@ -453,19 +469,31 @@ class HistorianAudioController {
     useIasosStore.getState().setHistorianMuted(muted);
   }
 
-  /** Continuous monotonic tour clock in seconds synchronized with the active chapter audio. */
+  /** Continuous strictly monotonic tour clock in seconds synchronized with the active chapter audio. */
   getTourElapsedSec(): number {
     const ch = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx];
     if (!ch) return 0;
     if (this.paused || this.mode !== 'tour') return this.pausedElapsedSec;
 
-    if (this.audio && !this.audio.paused && !this.blocked && Number.isFinite(this.audio.currentTime)) {
-      const t = Math.min(ch.endSec, ch.startSec + this.audio.currentTime);
+    if (this.inGap) {
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const frac = Math.max(0, Math.min(1, (nowMs - this.gapStartMs) / 550));
+      let t = this.gapFromSec + (this.gapToSec - this.gapFromSec) * frac;
+      t = Math.max(this.maxElapsedSec, t);
+      this.maxElapsedSec = t;
       this.pausedElapsedSec = t;
       return t;
     }
 
-    // Wall-clock fallback while autoplay is blocked or during brief chapter breath gap
+    if (this.audio && !this.audio.paused && !this.blocked && Number.isFinite(this.audio.currentTime)) {
+      let t = Math.min(ch.endSec, ch.startSec + this.audio.currentTime);
+      t = Math.max(this.maxElapsedSec, t);
+      this.maxElapsedSec = t;
+      this.pausedElapsedSec = t;
+      return t;
+    }
+
+    // Wall-clock fallback while autoplay is blocked
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const dt = Math.max(0, (nowMs - this.wallStartMs) / 1000);
     if (this.blocked && dt >= ch.durationSec + 0.55) {
@@ -473,12 +501,15 @@ class HistorianAudioController {
       useIasosStore.getState().setHistorianChapterIndex(this.chapterIdx);
       this.wallStartMs = nowMs;
       if (this.chapterIdx === HISTORIAN_TOUR_CHAPTERS.length - 1 && ch.index === this.chapterIdx) {
+        this.maxElapsedSec = HISTORIAN_TOUR_TOTAL_SEC;
         this.pausedElapsedSec = HISTORIAN_TOUR_TOTAL_SEC;
         return HISTORIAN_TOUR_TOTAL_SEC;
       }
     }
     const curCh = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx] ?? ch;
-    const t = Math.min(curCh.endSec, curCh.startSec + Math.max(0, (nowMs - this.wallStartMs) / 1000));
+    let t = Math.min(curCh.endSec, curCh.startSec + Math.max(0, (nowMs - this.wallStartMs) / 1000));
+    t = Math.max(this.maxElapsedSec, t);
+    this.maxElapsedSec = t;
     this.pausedElapsedSec = t;
     return t;
   }
