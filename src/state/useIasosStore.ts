@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
 import type { BenchmarkResult } from '../navigation/benchmarkStats.ts';
-import type { DroneFlightWaypoint } from '../navigation/droneFlightPath.ts';
+import { HISTORIAN_TOUR_FLIGHT, type DroneFlightWaypoint } from '../navigation/droneFlightPath.ts';
 import { WAYPOINTS, WAYPOINT_BY_ID } from '../data/siteData.ts';
 import { inferDistrictAt, sampleWalkFloorHeight } from '../world/terrain.ts';
 import { normalizeAgora, type AgoraFinishes, type AgoraGroup, type Finish } from '../world/agoraFinishes.ts';
@@ -156,6 +156,11 @@ export interface IasosState {
   droneWaypoints: DroneFlightWaypoint[];
   droneFlightProgress: number;
   droneCaptureRequest: DroneCaptureRequest | null;
+  historianTourActive: boolean;
+  historianMuted: boolean;
+  historianAudioBlocked: boolean;
+  historianChapterIndex: number;
+  historianFeatureAudioId: string | null;
   perfStats: PerfStats;
   benchmark: {
     running: boolean;
@@ -221,6 +226,11 @@ export interface IasosState {
   setDroneFlightProgress: (progress: number) => void;
   replayDroneFlight: () => void;
   clearDroneFlight: () => void;
+  setHistorianTourActive: (active: boolean) => void;
+  setHistorianMuted: (muted: boolean) => void;
+  setHistorianAudioBlocked: (blocked: boolean) => void;
+  setHistorianChapterIndex: (idx: number) => void;
+  setHistorianFeatureAudioId: (id: string | null) => void;
   setPerfStats: (stats: PerfStats) => void;
 }
 
@@ -402,7 +412,7 @@ const INITIAL_COPIED_SETTINGS_JSON = JSON.stringify(settingsSnapshot(INITIAL_SET
 
 export const useIasosStore = create<IasosState>((set, get) => ({
   started: true,
-  cameraMode: 'walk',
+  cameraMode: 'drone',
   historicalLayer: 'roman_150ce',
   evidenceOverlay: 'off',
   perfLevel: 0,
@@ -446,10 +456,15 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   agoraFinishes: INITIAL_SETTINGS_STATE.agoraFinishes!,
   lastCopiedSettingsJson: INITIAL_COPIED_SETTINGS_JSON,
   droneRecorderOpen: false,
-  droneFlightStatus: 'idle',
-  droneWaypoints: [],
+  droneFlightStatus: 'playing',
+  droneWaypoints: HISTORIAN_TOUR_FLIGHT,
   droneFlightProgress: 0,
   droneCaptureRequest: null,
+  historianTourActive: true,
+  historianMuted: false,
+  historianAudioBlocked: false,
+  historianChapterIndex: 0,
+  historianFeatureAudioId: null,
   updateAgora: (group, patch) => set(s => ({
     agoraFinishes: normalizeAgora({ ...s.agoraFinishes, [group]: { ...s.agoraFinishes[group], ...patch } }),
   })),
@@ -462,6 +477,8 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       cameraMode: 'walk',
       showMap: false,
       showSettings: false,
+      historianTourActive: false,
+      droneFlightStatus: 'idle',
     }),
 
   openOverview: () =>
@@ -470,6 +487,11 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       cameraMode: 'drone',
       showMap: false,
       pointerLocked: false,
+      droneWaypoints: HISTORIAN_TOUR_FLIGHT,
+      droneFlightProgress: 0,
+      droneFlightStatus: 'playing',
+      historianTourActive: true,
+      historianChapterIndex: 0,
     }),
 
   setCameraMode: (mode) =>
@@ -478,8 +500,9 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       tooltipFeature: null,
       virtualMove: { forward: 0, right: 0, vertical: 0 },
       pointerLocked: mode === 'walk' ? s.pointerLocked : false,
+      historianTourActive: mode !== 'drone' ? false : s.historianTourActive,
       droneFlightStatus:
-        mode !== 'drone' && s.droneFlightStatus === 'playing' ? 'paused' : s.droneFlightStatus,
+        mode !== 'drone' && s.droneFlightStatus === 'playing' ? 'idle' : s.droneFlightStatus,
     })),
 
   setHistoricalLayer: (layer) =>
@@ -548,6 +571,8 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       cameraMode: 'walk',
       showMap: false,
       tooltipFeature: null,
+      historianTourActive: false,
+      droneFlightStatus: 'idle',
       poseVersion: state.poseVersion + 1,
       blockedCue: null,
       playerPose: {
@@ -610,6 +635,8 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       cameraMode: enterWalk ? 'walk' : state.cameraMode,
       showMap: false,
       tooltipFeature: null,
+      historianTourActive: enterWalk ? false : state.historianTourActive,
+      droneFlightStatus: enterWalk ? 'idle' : state.droneFlightStatus,
       activeWaypointId: wp.id,
       poseVersion: state.poseVersion + 1,
       blockedCue: null,
@@ -787,7 +814,14 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       droneFlightStatus: 'idle',
       droneFlightProgress: 0,
       droneCaptureRequest: null,
+      historianTourActive: false,
     }),
+
+  setHistorianTourActive: (active) => set({ historianTourActive: active }),
+  setHistorianMuted: (muted) => set({ historianMuted: muted }),
+  setHistorianAudioBlocked: (blocked) => set({ historianAudioBlocked: blocked }),
+  setHistorianChapterIndex: (idx) => set({ historianChapterIndex: Math.max(0, idx) }),
+  setHistorianFeatureAudioId: (id) => set({ historianFeatureAudioId: id }),
 
   setPerfStats: (stats) => set({ perfStats: stats }),
 }));

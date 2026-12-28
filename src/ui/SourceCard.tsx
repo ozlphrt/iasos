@@ -2,6 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 import { useIasosStore } from '../state/useIasosStore.ts';
 import { CITATION_BY_ID, FEATURE_BY_ID, WAYPOINTS } from '../data/siteData.ts';
 import { getConfidenceMeta } from '../data/schemas.ts';
+import { historianAudio } from '../audio/historianAudio.ts';
+
+function ListenIcon() {
+  return (
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M18.8 5.2a9 9 0 0 1 0 13.6" />
+    </svg>
+  );
+}
 
 function WalkIcon() {
   return (
@@ -81,6 +102,7 @@ export function SourceCard() {
   const selectFeature = useIasosStore((s) => s.selectFeature);
   const clearFeatureTooltip = useIasosStore((s) => s.clearFeatureTooltip);
   const teleportToWaypoint = useIasosStore((s) => s.teleportToWaypoint);
+  const historianFeatureAudioId = useIasosStore((s) => s.historianFeatureAudioId);
   const [tab, setTab] = useState<DrawerTab>('overview');
   const cardRef = useRef<HTMLElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
@@ -173,6 +195,26 @@ export function SourceCard() {
             <WalkIcon />
           </button>
         )}
+        <button
+          type="button"
+          className={`fg-tooltip-listen ${historianFeatureAudioId === tipFeat.id ? 'active' : ''}`}
+          title={
+            historianFeatureAudioId === tipFeat.id
+              ? `Stop audio for ${tipFeat.label}`
+              : `Listen to historian about ${tipFeat.label}`
+          }
+          aria-label={`Listen about ${tipFeat.label}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (historianFeatureAudioId === tipFeat.id) {
+              historianAudio.stopFeatureNarration();
+            } else {
+              historianAudio.playFeatureNarration(tipFeat.id, tipFeat.summary);
+            }
+          }}
+        >
+          <ListenIcon />
+        </button>
       </div>
     );
   }
@@ -193,6 +235,20 @@ export function SourceCard() {
             {feature.bilingualLabel ? `${feature.bilingualLabel} · ` : ''}
             {feature.phaseInterval.label}
           </div>
+          <button
+            type="button"
+            className={`fg-listen-btn ${historianFeatureAudioId === feature.id ? 'active' : ''}`}
+            onClick={() => {
+              if (historianFeatureAudioId === feature.id) {
+                historianAudio.stopFeatureNarration();
+              } else {
+                historianAudio.playFeatureNarration(feature.id, feature.summary);
+              }
+            }}
+          >
+            <ListenIcon />
+            {historianFeatureAudioId === feature.id ? 'Stop Audio' : 'Listen to Historian'}
+          </button>
         </div>
         <button
           className="fg-close"

@@ -2822,10 +2822,10 @@ export function createMaterialKit(
     })),
     foliageCanopy: trackMat(new THREE.MeshStandardMaterial({ color: '#536841', roughness: 0.9, metalness: 0.0, envMapIntensity: 0.45 })),
     foliageOliveSprite: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: oliveSprite, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.34,
+      map: oliveSprite, color: '#cfd6c7', vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.44,
     }), {
       key: 'olive-sss-v6',
-      sss: { color: [0.42, 0.52, 0.28], strength: 0.14 },
+      sss: { color: [0.56, 0.62, 0.48], strength: 0.18 },
     })),
     foliageCypress: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: oliveSprite, color: '#4d6b40', alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.36,
@@ -2834,10 +2834,10 @@ export function createMaterialKit(
       sss: { color: [0.36, 0.48, 0.24], strength: 0.14 },
     })),
     foliageScrub: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: oliveSprite, color: '#d4dec8', vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.44,
+      map: oliveSprite, color: '#ccd4c4', vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.44,
     }), {
       key: 'scrub-sss-v1',
-      sss: { color: [0.46, 0.58, 0.30], strength: 0.16 },
+      sss: { color: [0.50, 0.56, 0.40], strength: 0.15 },
     })),
     foliageTrunk: trackMat(new THREE.MeshStandardMaterial({
       map: oliveBark.map, color: '#ffffff',
@@ -2851,7 +2851,7 @@ export function createMaterialKit(
       sss: { color: [0.85, 0.84, 0.42], strength: 0.45 },
     })),
     ledgeRock: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      color: '#a3a9ad', vertexColors: true, roughness: 0.96, metalness: 0, envMapIntensity: 0.36,
+      color: '#b4b5b0', vertexColors: true, roughness: 0.96, metalness: 0, envMapIntensity: 0.36,
     }), {
       key: 'ledge-triplanar',
       triplanarRock: true,
@@ -2903,7 +2903,7 @@ export function createMaterialKit(
       detailNormal: { map: detailNormals.terracottaClay, tileMeters: 0.55, strength: 0.54 },
     })),
     fracturedRock: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: rock.map, roughnessMap: rock.roughnessMap, color: '#dad2c2', vertexColors: true,
+      map: rock.map, roughnessMap: rock.roughnessMap, color: '#c8c7c1', vertexColors: true,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.64,
     }), {
       key: 'fractured-rock-vc-v2',

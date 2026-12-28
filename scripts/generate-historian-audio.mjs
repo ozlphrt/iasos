@@ -1,0 +1,293 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const ROOT = process.cwd();
+const OUT_DIR = path.join(ROOT, 'public', 'audio', 'tour');
+const MANIFEST_PATH = path.join(ROOT, 'src', 'data', 'historianTourChapters.json');
+const TTS_SCRATCH =
+  process.env.TTS_TOOLS_DIR ||
+  'C:/Users/ozalp/.gemini/antigravity/brain/07dc32b4-04ff-4ab8-bc51-6cf915948087/scratch/tts-tools';
+const GAP_SEC = 0.55;
+
+const CHAPTERS = [
+  {
+    id: 'ch01-peninsula',
+    title: 'The Peninsula of Iasos',
+    era: 'Bronze Age – 150 CE',
+    featureIds: ['acropolis-ridge'],
+    waypointStart: 0,
+    waypointEnd: 1,
+    narrationText:
+      'Welcome to Iasos, a maritime city of ancient Caria on the southwestern coast of Türkiye, seen here at its Roman Imperial height around the year one hundred and fifty of the Common Era. Originally an island settled since the Bronze Age, the rocky peninsula was linked to the mainland by a narrow isthmus and flanked by two sheltered bays.',
+  },
+  {
+    id: 'ch02-mausoleum',
+    title: 'Mainland Mausoleum (Balık Pazarı)',
+    era: '1st–2nd c. CE',
+    featureIds: ['mausoleum-fish-market', 'aqueduct-north', 'chamber-tombs'],
+    waypointStart: 1,
+    waypointEnd: 3,
+    narrationText:
+      'Here on the mainland stands the second-century Roman Mausoleum, long nicknamed Balik Pazari—the Fish Market. Inside its four-sided arcaded courtyard rises a stepped podium and East-facing Corinthian temple tomb, standing beside fragments of the first-century Roman aqueduct.',
+  },
+  {
+    id: 'ch03-agora',
+    title: 'North Propylon & Roman Agora',
+    era: '135–139 CE',
+    featureIds: ['agora', 'agora-naiskos'],
+    waypointStart: 3,
+    waypointEnd: 5,
+    narrationText:
+      'Entering through the North Propylon, we glide into the monumental Roman Agora. Built over a fourth-century BCE civic square, its sixty-two by eighty-two meter marble courtyard was framed by Corinthian porticoes dedicated under Emperors Hadrian and Antoninus Pius between one thirty-five and one thirty-nine CE. At its heart stands a small Late Hellenistic marble shrine, or naiskos.',
+  },
+  {
+    id: 'ch04-bouleuterion',
+    title: 'Bouleuterion (Council Hall)',
+    era: '4th c. BCE; 1st c. CE',
+    featureIds: ['bouleuterion'],
+    waypointStart: 5,
+    waypointEnd: 6,
+    narrationText:
+      "Just behind the southwest portico lies the Bouleuterion, the city's council hall. Founded in the fourth century BCE and remodeled in the first century CE, its stepped semicircular seating hosted Iasos's civic assembly and today serves as the most precisely laser-surveyed architectural anchor of the entire site.",
+  },
+  {
+    id: 'ch05-south-agora',
+    title: 'South Agora Precinct',
+    era: '4th c. BCE – Roman',
+    featureIds: ['south-agora'],
+    waypointStart: 6,
+    waypointEnd: 7,
+    narrationText:
+      'Immediately south opens the elongated South Agora sanctuary, built around a fourth-century BCE Hecatomnid temple and enclosed by Roman Imperial porticoes. Traditionally linked to Artemis Astias, its exact civic and sacred identity remains a lively debate among archaeologists.',
+  },
+  {
+    id: 'ch06-theatre',
+    title: 'The Hillside Theatre',
+    era: 'Hellenistic – Roman',
+    featureIds: ['theatre'],
+    waypointStart: 7,
+    waypointEnd: 9,
+    narrationText:
+      'Carved directly into the eastern slope of the acropolis sits the Hellenistic Theatre, later adapted in the Roman era. Its dressed stone seating terraces overlooked the eastern bay, allowing thousands of citizens to enjoy drama, civic assemblies, and festivals above the Aegean.',
+  },
+  {
+    id: 'ch07-east-gate',
+    title: 'East Gate, Walls & Zeus Precinct',
+    era: '4th c. BCE – Roman',
+    featureIds: ['east-gate', 'walls-peninsula', 'zeus-precinct'],
+    waypointStart: 9,
+    waypointEnd: 10,
+    narrationText:
+      'Descending to the East Gate, we pass the sacred precinct of Zeus Megistos and the fourth-century BCE peninsula fortification walls. Built in fitted ashlar and polygonal courses following the natural coastal ridges, these walls protected Iasos for centuries.',
+  },
+  {
+    id: 'ch08-east-harbour',
+    title: 'Eastern Harbour',
+    era: 'Commercial Anchorage',
+    featureIds: ['harbour-east'],
+    waypointStart: 10,
+    waypointEnd: 11,
+    narrationText:
+      'Beyond the gate stretches the Eastern Harbour—a broad, natural commercial anchorage where merchant vessels loaded famed Carian red-veined marble, olive oil, and salted fish for trade across the Roman Mediterranean.',
+  },
+  {
+    id: 'ch09-acropolis-housing',
+    title: 'Acropolis & Residential Terraces',
+    era: 'Hellenistic – Roman',
+    featureIds: ['housing-se', 'housing-south'],
+    waypointStart: 11,
+    waypointEnd: 13,
+    narrationText:
+      "Climbing high above the rocky Acropolis summit—still clear of the later medieval fortress—we look across Iasos's residential quarters. Hellenistic and Roman courtyard houses step organically along the hillside contours, framed by olive groves and fragrant Mediterranean maquis.",
+  },
+  {
+    id: 'ch10-mosaics-house',
+    title: 'House of the Mosaics (Villa I)',
+    era: 'Late 1st c. BCE – 3rd c. CE',
+    featureIds: ['mosaics-house'],
+    waypointStart: 13,
+    waypointEnd: 14,
+    narrationText:
+      'On the southern slope sits Villa One, known as the House of the Mosaics. First built in the late first century BCE around a columned peristyle courtyard, this prosperous Roman townhouse was later adorned with elaborate geometric and figured mosaics in the late second and third centuries.',
+  },
+  {
+    id: 'ch11-west-harbour',
+    title: 'Demeter & Western Harbour Gate',
+    era: 'Hellenistic – Early Imperial',
+    featureIds: ['demeter-kore', 'harbour-west'],
+    waypointStart: 14,
+    waypointEnd: 16,
+    narrationText:
+      'Rounding the southern sanctuary of Demeter and Kore, we skim toward the sheltered Western Harbour—a five-hundred-seventy-five-meter artificial basin protected by twin stone breakwaters and a narrow fifty-four-meter sea entrance, guarded by harbour towers.',
+  },
+  {
+    id: 'ch12-finale',
+    title: 'Explore Ancient Iasos',
+    era: 'Interactive Free Exploration',
+    featureIds: [],
+    waypointStart: 16,
+    waypointEnd: 17,
+    narrationText:
+      'As we rise above the Western Harbour for a final look across ancient Iasos, the peninsula is now yours to explore. Now get into Drone mode, fly over to the monuments and artifacts, walk inside the buildings, and listen to their stories.',
+  },
+];
+
+function getWavDurationSec(filePath) {
+  const buf = fs.readFileSync(filePath);
+  if (buf.length < 44) return 0;
+  let offset = 12;
+  let byteRate = 0;
+  let dataSize = 0;
+  while (offset + 8 <= buf.length) {
+    const id = buf.toString('ascii', offset, offset + 4);
+    const size = buf.readUInt32LE(offset + 4);
+    if (id === 'fmt ') byteRate = buf.readUInt32LE(offset + 16);
+    if (id === 'data') {
+      dataSize = size;
+      break;
+    }
+    offset += 8 + size + (size % 2);
+  }
+  if (!byteRate || !dataSize) return 0;
+  return Number((dataSize / byteRate).toFixed(2));
+}
+
+function getMp348kDurationSec(filePath) {
+  const buf = fs.readFileSync(filePath);
+  // 48 kbps CBR MP3 => 6000 bytes/sec (skip ID3v2 header if present)
+  let start = 0;
+  if (buf.length >= 10 && buf.toString('ascii', 0, 3) === 'ID3') {
+    const tagSize =
+      ((buf[6] & 0x7f) << 21) |
+      ((buf[7] & 0x7f) << 14) |
+      ((buf[8] & 0x7f) << 7) |
+      (buf[9] & 0x7f);
+    start = 10 + tagSize;
+  }
+  const bytes = Math.max(0, buf.length - start);
+  return Number((bytes / 6000).toFixed(2));
+}
+
+async function generateWithEdgeTts() {
+  const req = createRequire(import.meta.url);
+  const pkgPath = path.join(TTS_SCRATCH, 'node_modules', 'msedge-tts');
+  const { MsEdgeTTS, OUTPUT_FORMAT } = req(pkgPath);
+  const results = [];
+  for (const ch of CHAPTERS) {
+    const outFile = `${ch.id}.mp3`;
+    const outPath = path.join(OUT_DIR, outFile);
+    const tts = new MsEdgeTTS();
+    await tts.setMetadata(
+      'en-GB-SoniaNeural',
+      OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3
+    );
+    const { audioStream } = tts.toStream(ch.narrationText, { rate: '-5%' });
+    await new Promise((resolve, reject) => {
+      const ws = fs.createWriteStream(outPath);
+      audioStream.pipe(ws);
+      ws.on('finish', resolve);
+      ws.on('error', reject);
+      audioStream.on('error', reject);
+    });
+    const stat = fs.statSync(outPath);
+    if (stat.size < 10000) {
+      throw new Error(`Generated MP3 too small: ${outFile} (${stat.size} bytes)`);
+    }
+    const dur = getMp348kDurationSec(outPath);
+    console.log(`[edge-tts] ${outFile}: ${stat.size} bytes, ${dur}s`);
+    results.push({ ...ch, audioFile: outFile, durationSec: dur });
+    if (typeof tts.close === 'function') tts.close();
+  }
+  return results;
+}
+
+function generateWithWindowsSapi() {
+  const results = [];
+  for (const ch of CHAPTERS) {
+    const outFile = `${ch.id}.wav`;
+    const outPath = path.join(OUT_DIR, outFile);
+    const escapedText = ch.narrationText.replace(/'/g, "''");
+    const escapedOut = outPath.replace(/'/g, "''");
+    const ps = `
+      Add-Type -AssemblyName System.Speech;
+      $s = New-Object System.Speech.Synthesis.SpeechSynthesizer;
+      $s.SelectVoice('Microsoft Zira Desktop');
+      $s.Rate = -1;
+      $s.Volume = 100;
+      $s.SetOutputToWaveFile('${escapedOut}');
+      $s.Speak('${escapedText}');
+      $s.Dispose();
+    `;
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+      stdio: 'inherit',
+    });
+    const stat = fs.statSync(outPath);
+    if (stat.size < 10000) {
+      throw new Error(`Generated WAV too small: ${outFile} (${stat.size} bytes)`);
+    }
+    const dur = getWavDurationSec(outPath);
+    console.log(`[sapi-zira] ${outFile}: ${stat.size} bytes, ${dur}s`);
+    results.push({ ...ch, audioFile: outFile, durationSec: dur });
+  }
+  return results;
+}
+
+async function main() {
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  fs.mkdirSync(path.dirname(MANIFEST_PATH), { recursive: true });
+  // Remove stale files from prior engine runs
+  for (const existing of fs.readdirSync(OUT_DIR)) {
+    if (existing.endsWith('.mp3') || existing.endsWith('.wav')) {
+      fs.unlinkSync(path.join(OUT_DIR, existing));
+    }
+  }
+
+  let items;
+  let engine = 'edge-tts (en-GB-SoniaNeural)';
+  try {
+    items = await generateWithEdgeTts();
+  } catch (err) {
+    console.warn(`msedge-tts failed (${err.message}); falling back to Windows SAPI (Microsoft Zira Desktop).`);
+    for (const existing of fs.readdirSync(OUT_DIR)) {
+      if (existing.endsWith('.mp3') || existing.endsWith('.wav')) {
+        fs.unlinkSync(path.join(OUT_DIR, existing));
+      }
+    }
+    engine = 'windows-sapi (Microsoft Zira Desktop)';
+    items = generateWithWindowsSapi();
+  }
+
+  let cursor = 0;
+  const manifest = items.map((item, idx) => {
+    const startSec = Number(cursor.toFixed(2));
+    const endSec = Number((cursor + item.durationSec).toFixed(2));
+    cursor = endSec + (idx < items.length - 1 ? GAP_SEC : 0);
+    return {
+      id: item.id,
+      index: idx,
+      title: item.title,
+      era: item.era,
+      featureIds: item.featureIds,
+      audioFile: item.audioFile,
+      durationSec: item.durationSec,
+      startSec,
+      endSec,
+      narrationText: item.narrationText,
+      waypointStart: item.waypointStart,
+      waypointEnd: item.waypointEnd,
+    };
+  });
+
+  fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + '\n', 'utf-8');
+  console.log(
+    `Wrote ${manifest.length} chapters via ${engine}; total duration ${cursor.toFixed(2)}s -> ${MANIFEST_PATH}`
+  );
+  process.exit(0);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

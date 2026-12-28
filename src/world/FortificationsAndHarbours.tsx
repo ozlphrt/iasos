@@ -7,13 +7,17 @@ import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import {
   createAmphoraGeometry,
+  createAtticBaseGeometry,
   createBillowingSailGeometry,
   createBrazierCoalBedGeometry,
   createBronzeBrazierGeometry,
+  createCorinthianCapitalGeometry,
+  createEntasisColumnShaftGeometry,
   createPedimentTriangleGeometry,
   createPitchedGableRoofGeometry,
   createRomanArchBayGeometry,
   createRomanShipHullGeometry,
+  createShedRoofGeometry,
   createTerrainConformingWallGeometry,
   createTrapezoidalMoleGeometry,
 } from './architecturalGeometries.ts';
@@ -419,10 +423,91 @@ export function FortificationsAndHarbours({
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
   const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
-  const mausRoofGeo = useMemo(() => createPitchedGableRoofGeometry(10.6, 7.6, 2.2, 0.4), []);
-  const mausPedGeo = useMemo(() => createPedimentTriangleGeometry(10.2, 2.1, 0.5), []);
+  const mausRoofGeo = useMemo(() => createPitchedGableRoofGeometry(8.0, 10.8, 2.0, 0.42), []);
+  const mausPedGeo = useMemo(() => createPedimentTriangleGeometry(7.7, 1.9, 0.48), []);
+  const mausColBaseGeo = useMemo(() => createAtticBaseGeometry(), []);
+  const mausColShaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.4), []);
+  const mausColCapGeo = useMemo(() => createCorinthianCapitalGeometry(0.46), []);
+  const mausPorticoRoofNS = useMemo(() => createShedRoofGeometry(40.4, 4.6, 1.05, 0.35), []);
+  const mausPorticoRoofEW = useMemo(() => createShedRoofGeometry(40.0, 4.6, 1.05, 0.35), []);
   const aqArchGeo = useMemo(() => createRomanArchBayGeometry(9.0, 2.0, 7.4, 9.2, 1.6), []);
   const mausArchGeo = useMemo(() => createRomanArchBayGeometry(4.0, 0.85, 2.85, 3.55, 0.72), []);
+
+  // Instanced 4-sided inner courtyard arches (35 bays in 1 draw call) & 6 Corinthian columns (3 draw calls)
+  const mausArchRef = useRef<THREE.InstancedMesh>(null);
+  const mausBaseRef = useRef<THREE.InstancedMesh>(null);
+  const mausShaftRef = useRef<THREE.InstancedMesh>(null);
+  const mausCapRef = useRef<THREE.InstancedMesh>(null);
+
+  const mausArchTransforms = useMemo(() => {
+    const list: Array<{ x: number; z: number; rotY: number }> = [];
+    for (let i = 0; i < 9; i++) list.push({ x: -16 + i * 4, z: -19.4, rotY: 0 });
+    for (let i = 0; i < 9; i++) list.push({ x: -16 + i * 4, z: 19.4, rotY: 0 });
+    for (let i = 0; i < 9; i++) list.push({ x: -15.4, z: -16 + i * 4, rotY: Math.PI / 2 });
+    for (const bz of [-16, -12, -8, -4, 4, 8, 12, 16]) {
+      list.push({ x: 15.4, z: bz, rotY: Math.PI / 2 });
+    }
+    return list;
+  }, []);
+
+  const mausColPositions = useMemo(
+    () => [
+      { x: 4.4, z: -2.7 },
+      { x: 4.4, z: -0.9 },
+      { x: 4.4, z: 0.9 },
+      { x: 4.4, z: 2.7 },
+      { x: 2.4, z: -2.7 },
+      { x: 2.4, z: 2.7 },
+    ],
+    []
+  );
+
+  useEffect(() => {
+    const dummy = new THREE.Object3D();
+    if (mausArchRef.current) {
+      mausArchTransforms.forEach((t, i) => {
+        dummy.position.set(t.x, 0.16, t.z);
+        dummy.rotation.set(0, t.rotY, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        mausArchRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      mausArchRef.current.instanceMatrix.needsUpdate = true;
+      mausArchRef.current.computeBoundingSphere();
+    }
+    const baseM = mausBaseRef.current;
+    const shaftM = mausShaftRef.current;
+    const capM = mausCapRef.current;
+    mausColPositions.forEach((c, i) => {
+      if (baseM) {
+        dummy.position.set(c.x, 2.16, c.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(0.86, 1, 0.86);
+        dummy.updateMatrix();
+        baseM.setMatrixAt(i, dummy.matrix);
+      }
+      if (shaftM) {
+        dummy.position.set(c.x, 2.46, c.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(0.86, 1, 0.86);
+        dummy.updateMatrix();
+        shaftM.setMatrixAt(i, dummy.matrix);
+      }
+      if (capM) {
+        dummy.position.set(c.x, 5.86, c.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(0.88, 1, 0.88);
+        dummy.updateMatrix();
+        capM.setMatrixAt(i, dummy.matrix);
+      }
+    });
+    for (const m of [baseM, shaftM, capM]) {
+      if (m) {
+        m.instanceMatrix.needsUpdate = true;
+        m.computeBoundingSphere();
+      }
+    }
+  }, [mausArchTransforms, mausColPositions, isRoman]);
   const eastMoleGeo = useMemo(
     () =>
       createTrapezoidalMoleGeometry(
@@ -481,6 +566,11 @@ export function FortificationsAndHarbours({
       coalBedGeo.dispose();
       mausRoofGeo.dispose();
       mausPedGeo.dispose();
+      mausColBaseGeo.dispose();
+      mausColShaftGeo.dispose();
+      mausColCapGeo.dispose();
+      mausPorticoRoofNS.dispose();
+      mausPorticoRoofEW.dispose();
       aqArchGeo.dispose();
       mausArchGeo.dispose();
       eastMoleGeo.dispose();
@@ -500,6 +590,11 @@ export function FortificationsAndHarbours({
     coalBedGeo,
     mausRoofGeo,
     mausPedGeo,
+    mausColBaseGeo,
+    mausColShaftGeo,
+    mausColCapGeo,
+    mausPorticoRoofNS,
+    mausPorticoRoofEW,
     aqArchGeo,
     mausArchGeo,
     eastMoleGeo,
@@ -956,70 +1051,207 @@ export function FortificationsAndHarbours({
         )}
       </group>
 
-      {/* Mainland Roman Mausoleum (OSM way 1165379133: -112, -261) */}
+      {/* Mainland Roman Mausoleum / Balık Pazarı (OSM way 1165379133: -112, -261) — East-facing Corinthian temple-tomb inside 4-sided arcaded portico courtyard */}
       {isRoman && (
         <group name="feature-mausoleum" position={[-112, 2.8, -261]} onClick={select('mausoleum-fish-market')}>
+          {/* Stepped marble-paved temenos courtyard */}
           <mesh position={[0, -0.04, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
-            <BeveledBox args={[40, 0.4, 48]} />
+            <BeveledBox args={[40.4, 0.4, 48.4]} />
           </mesh>
-          {/* Documented arcaded courtyard enclosure (E15, Parapetti p. 121): semicircular Roman stone arches */}
-          <group name="mausoleum-arcade-north" position={[0, 0.16, -23.6]}>
-            {Array.from({ length: 10 }, (_, i) => -18 + i * 4).map((bx, i) => (
-              <mesh key={`man-${i}`} position={[bx, 0, 0]} geometry={mausArchGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
-            ))}
-            <mesh position={[0, 3.68, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <BeveledBox args={[40.4, 0.26, 0.96]} />
-            </mesh>
-          </group>
-          <group name="mausoleum-arcade-west" position={[-19.6, 0.16, 0]}>
-            {Array.from({ length: 11 }, (_, i) => -20 + i * 4).map((bz, i) => (
-              <mesh key={`maw-${i}`} position={[0, 0, bz]} rotation={[0, Math.PI / 2, 0]} geometry={mausArchGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
-            ))}
-            <mesh position={[0, 3.68, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <BeveledBox args={[0.96, 0.26, 44.4]} />
-            </mesh>
-          </group>
-          <group name="mausoleum-arcade-east" position={[19.6, 0.16, 0]}>
-            {[-18, -14, -10, -6, 6, 10, 14, 18].map((bz, i) => (
-              <mesh key={`mae-${i}`} position={[0, 0, bz]} rotation={[0, Math.PI / 2, 0]} geometry={mausArchGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
-            ))}
-            <mesh position={[0, 3.68, -12]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <BeveledBox args={[0.96, 0.26, 16.4]} />
-            </mesh>
-            <mesh position={[0, 3.68, 12]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <BeveledBox args={[0.96, 0.26, 16.4]} />
-            </mesh>
-          </group>
-          <mesh position={[0, 2.36, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[10, 4.4, 7]} />
+          <mesh position={[0, 0.14, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[31.4, 0.12, 39.4]} />
           </mesh>
-          <mesh position={[0, 4.66, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[10.5, 0.24, 7.5]} />
-          </mesh>
-          {[-3.2, -1.1, 1.1, 3.2].map((cx, i) => (
-            <mesh key={`mt-${i}`} position={[cx, 3.3, 3.7]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-              <cylinderGeometry args={[0.24, 0.28, 2.6, 24]} />
-            </mesh>
-          ))}
-          <mesh position={[0, 4.78, 3.5]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-          <mesh position={[0, 4.78, -3.5]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-          <mesh position={[0, 4.78, 0]} geometry={mausRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
 
-          {/* Source B pp. 122-123: Western barrel-vaulted superstructure chamber & Eastern monumental entry portal */}
-          <mesh
-            position={[-7.8, 2.2, 0]}
-            rotation={[0, 0, Math.PI / 2]}
+          {/* 4-sided outer ashlar enclosure walls (3.9 m high) */}
+          <mesh position={[0, 2.1, -23.8]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[40.4, 3.9, 0.78]} />
+          </mesh>
+          <mesh position={[0, 2.1, 23.8]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[40.4, 3.9, 0.78]} />
+          </mesh>
+          <mesh position={[-19.8, 2.1, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[0.78, 3.9, 48.0]} />
+          </mesh>
+          <mesh position={[19.8, 2.1, -13.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[0.78, 3.9, 21.6]} />
+          </mesh>
+          <mesh position={[19.8, 2.1, 13.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[0.78, 3.9, 21.6]} />
+          </mesh>
+
+          {/* Instanced 4-sided inner courtyard arches (35 bays, 1 draw call) */}
+          <instancedMesh
+            ref={mausArchRef}
+            args={[mausArchGeo, undefined, mausArchTransforms.length]}
             castShadow
             receiveShadow
             material={mat(kit.limestoneWall, 'C')}
-          >
-            <cylinderGeometry args={[2.6, 2.6, 5.2, 32, 1, false, 0, Math.PI]} />
+          />
+
+          {/* Entablature / cornice beams crowning inner courtyard arcades */}
+          <mesh position={[0, 3.84, -19.4]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[36.4, 0.28, 1.0]} />
           </mesh>
-          <mesh position={[19.6, 2.2, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[1.4, 4.4, 5.8]} />
+          <mesh position={[0, 3.84, 19.4]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[36.4, 0.28, 1.0]} />
           </mesh>
-          <mesh position={[19.6, 1.5, 0]} material={kit.darkRecess}>
-            <boxGeometry args={[1.5, 3.0, 2.6]} />
+          <mesh position={[-15.4, 3.84, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[1.0, 0.28, 39.2]} />
+          </mesh>
+          <mesh position={[15.4, 3.84, -11.0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[1.0, 0.28, 17.6]} />
+          </mesh>
+          <mesh position={[15.4, 3.84, 11.0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[1.0, 0.28, 17.6]} />
+          </mesh>
+
+          {/* 4 pitched terracotta portico roofs draining inward over the covered ambulatories */}
+          <mesh position={[0, 3.92, -21.7]} rotation={[0, Math.PI, 0]} geometry={mausPorticoRoofNS} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[0, 3.92, 21.7]} geometry={mausPorticoRoofNS} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[-17.7, 3.92, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[17.7, 3.92, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+
+          {/* Monumental Eastern Entry Portal (stepped threshold, twin piers, pedimented crown) */}
+          <group name="mausoleum-east-portal" position={[19.8, 0.16, 0]}>
+            <mesh position={[0.45, 0.12, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+              <BeveledBox args={[2.6, 0.24, 6.8]} />
+            </mesh>
+            {[-2.35, 2.35].map((pz, i) => (
+              <group key={`mp-pier-${i}`} position={[0, 0, pz]}>
+                <mesh position={[0, 2.15, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+                  <BeveledBox args={[1.55, 4.3, 1.35]} />
+                </mesh>
+                <mesh position={[0, 4.42, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <BeveledBox args={[1.82, 0.28, 1.62]} />
+                </mesh>
+              </group>
+            ))}
+            <mesh position={[0, 4.68, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+              <BeveledBox args={[1.9, 0.42, 6.9]} />
+            </mesh>
+            <mesh position={[0, 4.89, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          </group>
+
+          {/* Flanking funerary altars along eastern processional axis */}
+          {[-4.2, 4.2].map((az, i) => (
+            <group key={`maus-altar-${i}`} position={[10.8, 0.2, az]}>
+              <mesh position={[0, 0.18, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                <BeveledBox args={[1.35, 0.36, 1.35]} />
+              </mesh>
+              <mesh position={[0, 0.68, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+                <BeveledBox args={[0.96, 0.72, 0.96]} />
+              </mesh>
+              <mesh position={[0, 1.14, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+                <BeveledBox args={[1.28, 0.24, 1.28]} />
+              </mesh>
+            </group>
+          ))}
+
+          {/* High moulded Roman Podium (y = 0.16..2.16) */}
+          <mesh position={[0, 0.38, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[12.2, 0.44, 8.6]} />
+          </mesh>
+          <mesh position={[0, 1.22, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[11.4, 1.3, 7.8]} />
+          </mesh>
+          <mesh position={[0, 2.02, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[12.0, 0.28, 8.4]} />
+          </mesh>
+
+          {/* West rear hypogeum crypt doorway */}
+          <group position={[-5.75, 0.2, 0]}>
+            <mesh position={[0, 0.95, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+              <BeveledBox args={[0.38, 1.9, 2.05]} />
+            </mesh>
+            <mesh position={[-0.08, 0.85, 0]} castShadow receiveShadow material={mat(kit.timberDark, 'C')}>
+              <BeveledBox args={[0.18, 1.54, 1.32]} />
+            </mesh>
+            <mesh position={[-0.18, 0.85, 0]} castShadow material={kit.bronzeHardware}>
+              <BeveledBox args={[0.04, 0.09, 1.18]} />
+            </mesh>
+          </group>
+
+          {/* Grand 8-step Eastern staircase with moulded parotid cheek walls */}
+          <group name="mausoleum-east-stairs">
+            {Array.from({ length: 8 }, (_, i) => {
+              const stepY = 0.26 + i * 0.24;
+              const stepX = 8.45 - i * 0.38;
+              return (
+                <mesh key={`ms-step-${i}`} position={[stepX, stepY, 0]} castShadow receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
+                  <BeveledBox args={[0.42, 0.24, 6.8]} />
+                </mesh>
+              );
+            })}
+            {[-3.8, 3.8].map((cz, i) => (
+              <mesh key={`ms-cheek-${i}`} position={[7.1, 1.12, cz]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+                <BeveledBox args={[3.1, 1.92, 0.72]} />
+              </mesh>
+            ))}
+          </group>
+
+          {/* East-facing Temple-Form Cella (x in [-5.0, +1.0], z in [-3.1, +3.1], y = 2.16..6.16) */}
+          <mesh position={[-2.0, 4.16, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[6.0, 4.0, 6.2]} />
+          </mesh>
+          {/* 4 corner pilasters */}
+          {[-4.95, 0.95].map((px) =>
+            [-3.05, 3.05].map((pz) => (
+              <mesh key={`mc-pil-${px}-${pz}`} position={[px, 4.16, pz]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+                <BeveledBox args={[0.52, 4.02, 0.52]} />
+              </mesh>
+            ))
+          )}
+          {/* Moulded East cella doorway + dark interior recess */}
+          <mesh position={[1.05, 3.65, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[0.38, 3.0, 2.55]} />
+          </mesh>
+          <mesh position={[1.06, 5.24, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[0.52, 0.34, 3.0]} />
+          </mesh>
+          {/* Paneled double Roman timber doors with bronze strap hardware */}
+          <mesh position={[1.14, 3.55, -0.47]} castShadow receiveShadow material={mat(kit.timberDark, 'C')}>
+            <BeveledBox args={[0.16, 2.74, 0.88]} />
+          </mesh>
+          <mesh position={[1.14, 3.55, 0.47]} castShadow receiveShadow material={mat(kit.timberDark, 'C')}>
+            <BeveledBox args={[0.16, 2.74, 0.88]} />
+          </mesh>
+          <mesh position={[1.22, 3.55, 0]} material={kit.darkRecess}>
+            <boxGeometry args={[0.04, 2.74, 0.04]} />
+          </mesh>
+          {[2.95, 3.65, 4.35].map((by) => (
+            <mesh key={`md-bar-${by}`} position={[1.23, by, 0]} castShadow material={kit.bronzeHardware}>
+              <BeveledBox args={[0.04, 0.08, 1.72]} />
+            </mesh>
+          ))}
+
+          {/* Instanced 6 Corinthian temple columns (4 front tetrastyle + 2 pronaos returns) */}
+          <instancedMesh ref={mausBaseRef} args={[mausColBaseGeo, undefined, mausColPositions.length]} castShadow material={mat(kit.agoraMarbleColumn, 'C')} />
+          <instancedMesh ref={mausShaftRef} args={[mausColShaftGeo, undefined, mausColPositions.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')} />
+          <instancedMesh ref={mausCapRef} args={[mausColCapGeo, undefined, mausColPositions.length]} castShadow material={mat(kit.agoraMarbleColumn, 'C')} />
+
+          {/* Full entablature (architrave + frieze + projecting cornice) */}
+          <mesh position={[0, 6.40, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[10.4, 0.32, 6.9]} />
+          </mesh>
+          <mesh position={[0, 6.66, 0]} castShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[10.2, 0.24, 6.7]} />
+          </mesh>
+          <mesh position={[0, 6.86, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[10.9, 0.22, 7.6]} />
+          </mesh>
+
+          {/* East & West triangular pediments, pitched terracotta roof & 3 acroteria */}
+          <mesh position={[5.05, 6.97, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          <mesh position={[-5.05, 6.97, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          <mesh position={[0, 6.97, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[5.15, 9.05, 0]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+            <BeveledBox args={[0.38, 0.56, 0.44]} />
+          </mesh>
+          <mesh position={[5.15, 7.22, -3.72]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+            <BeveledBox args={[0.34, 0.46, 0.34]} />
+          </mesh>
+          <mesh position={[5.15, 7.22, 3.72]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+            <BeveledBox args={[0.34, 0.46, 0.34]} />
           </mesh>
         </group>
       )}

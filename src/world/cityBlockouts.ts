@@ -71,7 +71,8 @@ export function signedDistanceToMonuments(wx: number, wz: number): number {
   const vl = invRotatePointAround(wx, wz, 207, 517, VILLA_ROT_Y);
   const dVilla = signedDistBox2D(vl.x - 207, vl.z - 517, -10.3, 8.8, -11.5, 15.6);
   const dDemeter = signedDistBox2D(wx, wz, 147, 186, 557, 595);
-  return Math.min(dAgora, dPropylon, dNorthCauseway, dTripartite, dBoul, dSouthAgora, dTheatre, dVilla, dDemeter);
+  const dMausoleum = signedDistBox2D(wx, wz, -133, -91, -286, -236);
+  return Math.min(dAgora, dPropylon, dNorthCauseway, dTripartite, dBoul, dSouthAgora, dTheatre, dVilla, dDemeter, dMausoleum);
 }
 
 /**

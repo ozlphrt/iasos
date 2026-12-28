@@ -378,37 +378,37 @@ export function useTriplanarTerrainMaterial(
              0.0,
              1.0
            );
-           // Physically calibrated LINEAR weathered Carian grey-ochre limestone (NOT raw sRGB!)
-           vec3 _tKarstCool = vec3(0.24, 0.22, 0.19);
-           vec3 _tKarstWarm = vec3(0.33, 0.29, 0.23);
+           // Physically calibrated LINEAR weathered silver-grey Carian limestone (matched to Iasos photo)
+           vec3 _tKarstCool = vec3(0.32, 0.32, 0.30);
+           vec3 _tKarstWarm = vec3(0.44, 0.43, 0.40);
            vec3 _tRockMod = mix(vec3(0.82), vec3(1.16), _tRockTex);
            vec3 _tKarstCol = mix(_tKarstCool, _tKarstWarm, _tStrata * 0.65 + _tRidge * 0.35) * _tRockMod;
            _tKarstCol *= mix(0.88, 1.06, _tStrata * 0.55 + _tRidge * 0.45);
-           _tKarstCol *= (1.0 - _tCrack * 0.34 * _tContrast);
+           _tKarstCol *= (1.0 - _tCrack * 0.42 * _tContrast);
 
-           // Biome 1: Pale dusty Carian calcareous taupe-tan earth (matched to real Iasos satellite imagery)
+           // Biome 1: Pale dusty Carian calcareous earth
            float _tChannel = smoothstep(0.42, 0.76, lnRidged(_tWp.xz * 0.020 * _tScale * _tNFreq + vec2(3.1, 8.4), uNoiseSeed + 83.0, min(3, _tLodOct), _tNPers));
            vec3 _tSoilTexMod = mix(vec3(0.84), vec3(1.18), _tSoilTex);
-           vec3 _tBuffEarth = vec3(0.39, 0.34, 0.27) * _tSoilTexMod;
-           vec3 _tTerraRossa = vec3(0.31, 0.26, 0.20) * _tSoilTexMod;
+           vec3 _tBuffEarth = vec3(0.42, 0.38, 0.32) * _tSoilTexMod;
+           vec3 _tTerraRossa = vec3(0.33, 0.29, 0.24) * _tSoilTexMod;
            vec3 _tEarthCol = mix(_tBuffEarth, _tTerraRossa, _tChannel * 0.50 * _tVar) * mix(1.03, 0.90, _tMoisture * 0.42 * _tNVar);
 
-           // Biome 2: Lush multi-tone Mediterranean greens across hillsides with natural dirt patches peeking through
+           // Biome 2: Muted natural Mediterranean silver-olive & dry hill grass (matched to Iasos photo)
            float _tNorthFace = smoothstep(-0.25, 0.60, -_tWn.z) * smoothstep(0.02, 0.20, _tSlope);
            float _tWindDrift = lnDirectional(_tWp.xz * 0.020 * _tNFreq + vec2(_tMacro * 1.6, -_tMid * 1.4), uNoiseSeed + 127.0, vec2(0.86, 0.50), 1.35);
-           float _tGrassMask = smoothstep(0.20, 0.58, _tMacro * 0.48 + _tMid * 0.34 + _tMoisture * 0.22 + _tNorthFace * 0.18) * smoothstep(1.2, 3.8, _tElev) * (1.0 - smoothstep(0.28, 0.46, _tSlope));
+           float _tGrassMask = smoothstep(0.26, 0.64, _tMacro * 0.48 + _tMid * 0.34 + _tMoisture * 0.22 + _tNorthFace * 0.18) * smoothstep(1.2, 3.8, _tElev) * (1.0 - smoothstep(0.28, 0.46, _tSlope));
            float _tGarrigueMask = smoothstep(0.30, 0.68, _tMid * 0.46 + (1.0 - _tRidge) * 0.28 + _tWindDrift * 0.26 + _tNorthFace * 0.22)
              * smoothstep(1.8, 6.0, _tElev) * (1.0 - smoothstep(0.32, 0.48, _tSlope));
            float _tMeadowTone = mix(0.84, 1.18, _tMid * 0.55 + _tMacro * 0.45);
-           vec3 _tDryStraw = mix(vec3(0.165, 0.215, 0.095), _tGrassTex * vec3(0.84, 1.02, 0.56), 0.50) * _tMeadowTone;
-           vec3 _tOliveSage = mix(vec3(0.105, 0.158, 0.082), _tGrassTex * vec3(0.62, 0.84, 0.48), 0.50) * _tMeadowTone;
-           vec3 _tLowland = mix(_tEarthCol, _tDryStraw, _tGrassMask * 0.78);
-           _tLowland = mix(_tLowland, _tOliveSage, _tGarrigueMask * 0.66);
+           vec3 _tDryStraw = mix(vec3(0.175, 0.195, 0.125), _tGrassTex * vec3(0.84, 0.92, 0.64), 0.48) * _tMeadowTone;
+           vec3 _tOliveSage = mix(vec3(0.130, 0.158, 0.105), _tGrassTex * vec3(0.68, 0.80, 0.56), 0.48) * _tMeadowTone;
+           vec3 _tLowland = mix(_tEarthCol, _tDryStraw, _tGrassMask * 0.58);
+           _tLowland = mix(_tLowland, _tOliveSage, _tGarrigueMask * 0.48);
 
            // Biome 3: Karst limestone outcrops, contour ribs & rocky coastal headlands
            float _tShoreNoise = snTwoScale(_tWp.xz, uNoiseSeed + 19.0, 0.022 * _tScale, 0.09 * _tScale, 0.42);
            float _tCoveSand = (1.0 - smoothstep(0.15, 1.35 + (_tShoreNoise - 0.5) * 1.1, _tElev)) * smoothstep(0.46, 0.72, _tShoreNoise);
-           // Broken exposures on steep flanks, with soil pockets between beds.
+           // Broken weathered limestone exposures on steep flanks, with soil pockets between beds.
            float _tExposure = _tMid * 0.48 + _tRidge * 0.32 + _tStrata * 0.20;
            float _tSlopeRock = smoothstep(0.045, 0.20, _tSlope + (_tExposure - 0.5) * 0.16)
                              * smoothstep(1.8, 6.0, _tElev);
@@ -416,7 +416,7 @@ export function useTriplanarTerrainMaterial(
            float _tStrataRib = smoothstep(0.68, 0.92, _tStrata) * smoothstep(0.06, 0.18, _tSlope) * smoothstep(3.0, 10.0, _tElev);
            float _tSummitKarst = smoothstep(26.0, 52.0, _tElev) * smoothstep(0.45, 0.78, _tMid + 0.12);
            float _tCoastalRock = (1.0 - smoothstep(0.3, 2.2 + (_tShoreNoise - 0.5) * 1.2, _tElev)) * smoothstep(-0.35, 0.15, _tElev) * (1.0 - _tCoveSand * 0.85);
-           float _tRockMask = clamp(max(max(_tSlopeRock * 0.92, _tOutcrop * 0.42), max(max(_tStrataRib * 0.40, _tSummitKarst * 0.32), _tCoastalRock * 0.55)), 0.0, 1.0);
+           float _tRockMask = clamp(max(max(_tSlopeRock * 0.96, _tOutcrop * 0.54), max(max(_tStrataRib * 0.44, _tSummitKarst * 0.44), _tCoastalRock * 0.55)), 0.0, 1.0);
 
            // Wet-rock waterline darkening (shared with bush mask)
            float _tWetBand = 1.0 - smoothstep(-0.15, 0.95 + (_tShoreNoise - 0.5) * 0.35, _tElev);

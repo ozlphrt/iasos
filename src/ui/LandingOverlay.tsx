@@ -29,11 +29,11 @@ export function LandingOverlay() {
         </p>
 
         <div className="landing-actions">
-          <button className="btn btn-primary" onClick={startCity}>
-            Enter City (Walk)
+          <button className="btn btn-primary" onClick={openOverview}>
+            ▶ Begin Narrated Tour
           </button>
-          <button className="btn btn-secondary" onClick={openOverview}>
-            View Overview
+          <button className="btn btn-secondary" onClick={startCity}>
+            Enter City (Walk)
           </button>
           <button className="btn btn-ghost" onClick={() => setShowSettings(true)}>
             Settings

@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Euler, Vector3 } from 'three';
 import { DEG2RAD, RAD2DEG, normalizeHeadingDeg } from '../world/coordinates.ts';
+import historianTourChaptersJson from '../data/historianTourChapters.json';
 
 export interface DroneFlightWaypoint {
   id: number;
@@ -26,6 +27,42 @@ export interface SmoothDroneFlight {
   totalLength: number;
   durationSec: number;
   sample: (u: number) => DroneFlightSample;
+}
+
+export interface HistorianTourChapter {
+  id: string;
+  index: number;
+  title: string;
+  era: string;
+  featureIds: string[];
+  audioFile: string;
+  durationSec: number;
+  startSec: number;
+  endSec: number;
+  narrationText: string;
+  waypointStart: number;
+  waypointEnd: number;
+}
+
+export const HISTORIAN_TOUR_CHAPTERS = historianTourChaptersJson as HistorianTourChapter[];
+export const HISTORIAN_TOUR_TOTAL_SEC =
+  HISTORIAN_TOUR_CHAPTERS.length > 0
+    ? HISTORIAN_TOUR_CHAPTERS[HISTORIAN_TOUR_CHAPTERS.length - 1].endSec
+    : 0;
+
+export function findChapterForFeature(featureId: string): HistorianTourChapter | undefined {
+  return HISTORIAN_TOUR_CHAPTERS.find((ch) => ch.featureIds.includes(featureId));
+}
+
+export function getChapterIndexAtTime(
+  tSec: number,
+  chapters: HistorianTourChapter[] = HISTORIAN_TOUR_CHAPTERS
+): number {
+  if (chapters.length === 0) return 0;
+  for (let i = 0; i < chapters.length; i++) {
+    if (tSec <= chapters[i].endSec) return i;
+  }
+  return chapters.length - 1;
 }
 
 function round2(n: number): number {
@@ -121,31 +158,35 @@ export function createTargetedWaypoint(
 }
 
 /**
- * Curated 15-landmark continuous clockwise aerial tour with graceful undulating
- * altitude sweeps (48 ↓ 19 ↓ 14 → 16 ↑ 32 ↑ 66 ↓ 42 ↓ 20 ↓ 18 ↑ 84 ↓ 46 ↓ 33 ↓ 24 ↓ 17 ↑ 58 m)
- * and zero 180° hairpins across ancient Iasos.
+ * Curated 18-waypoint continuous clockwise aerial loop synchronized with the 12-chapter
+ * female-historian narration, featuring intimate close-ups of Balık Pazarı (East Portal &
+ * arcaded courtyard), graceful panoramic climbs, and low architectural passes.
  */
 export const IASOS_GRAND_TOUR_FLIGHT: DroneFlightWaypoint[] = [
-  createTargetedWaypoint(1, 'Mausoleum & Isthmus', { x: -88, y: 48, z: -210 }, { x: -112, y: 8, z: -261 }),
-  createTargetedWaypoint(2, 'North Propylon', { x: 96, y: 19, z: -118 }, { x: 52, y: 8, z: -62 }),
-  createTargetedWaypoint(3, 'Roman Agora & Naiskos', { x: 64, y: 14, z: -36 }, { x: 24, y: 6, z: -12 }),
-  createTargetedWaypoint(4, 'Agora South Stoa & Bouleuterion', { x: 12, y: 16, z: 26 }, { x: -4, y: 8, z: 37 }),
-  createTargetedWaypoint(5, 'South Agora & Temple', { x: -26, y: 32, z: 76 }, { x: 12, y: 9, z: 64 }),
-  createTargetedWaypoint(6, 'Civic Core Panorama', { x: 112, y: 66, z: 98 }, { x: 120, y: 14, z: 30 }),
-  createTargetedWaypoint(7, 'Theatre', { x: 268, y: 42, z: 114 }, { x: 201, y: 30, z: 150 }),
-  createTargetedWaypoint(8, 'East Gate & Zeus', { x: 322, y: 20, z: 42 }, { x: 278, y: 10, z: 22 }),
-  createTargetedWaypoint(9, 'Eastern Harbour', { x: 438, y: 18, z: 48 }, { x: 356, y: 6, z: 26 }),
-  createTargetedWaypoint(10, 'Acropolis & Peninsula Summit', { x: 345, y: 84, z: 245 }, { x: 175, y: 42, z: 278 }),
-  createTargetedWaypoint(11, 'Hillside Settlement', { x: 252, y: 46, z: 392 }, { x: 176, y: 32, z: 428 }),
-  createTargetedWaypoint(12, 'House of the Mosaics', { x: 242, y: 33, z: 514 }, { x: 207, y: 25, z: 518 }),
-  createTargetedWaypoint(13, 'Demeter & South Cape', { x: 196, y: 24, z: 628 }, { x: 165, y: 16, z: 576 }),
-  createTargetedWaypoint(14, 'Western Harbour Gate', { x: 22, y: 17, z: 672 }, { x: -28, y: 7, z: 576 }),
-  createTargetedWaypoint(15, 'Western Harbour Panorama', { x: -128, y: 58, z: 390 }, { x: 45, y: 16, z: 175 }),
+  createTargetedWaypoint(1, 'Peninsula High Approach', { x: -118, y: 62, z: -265 }, { x: 28, y: 12, z: -30 }),
+  createTargetedWaypoint(2, 'Mausoleum East Portal', { x: -64, y: 18, z: -254 }, { x: -112, y: 7.5, z: -261 }),
+  createTargetedWaypoint(3, 'Mausoleum Courtyard', { x: -92, y: 13, z: -238 }, { x: -110, y: 6.5, z: -264 }),
+  createTargetedWaypoint(4, 'Aqueduct & North Approach', { x: 48, y: 26, z: -142 }, { x: 44, y: 8, z: -68 }),
+  createTargetedWaypoint(5, 'North Propylon', { x: 96, y: 19, z: -112 }, { x: 50, y: 8, z: -58 }),
+  createTargetedWaypoint(6, 'Roman Agora & Naiskos', { x: 64, y: 14, z: -36 }, { x: 26, y: 6, z: -16 }),
+  createTargetedWaypoint(7, 'Agora South Stoa & Bouleuterion', { x: 10, y: 17, z: 26 }, { x: -4, y: 8, z: 37 }),
+  createTargetedWaypoint(8, 'South Agora & Temple', { x: -26, y: 32, z: 76 }, { x: 12, y: 9, z: 64 }),
+  createTargetedWaypoint(9, 'Civic Core Panorama', { x: 112, y: 66, z: 98 }, { x: 145, y: 22, z: 80 }),
+  createTargetedWaypoint(10, 'Theatre', { x: 266, y: 40, z: 114 }, { x: 201, y: 30, z: 150 }),
+  createTargetedWaypoint(11, 'East Gate & Zeus', { x: 322, y: 20, z: 42 }, { x: 278, y: 10, z: 22 }),
+  createTargetedWaypoint(12, 'Eastern Harbour', { x: 438, y: 18, z: 48 }, { x: 356, y: 6, z: 26 }),
+  createTargetedWaypoint(13, 'Acropolis & Peninsula Summit', { x: 345, y: 84, z: 245 }, { x: 175, y: 42, z: 278 }),
+  createTargetedWaypoint(14, 'Hillside Settlement', { x: 252, y: 44, z: 392 }, { x: 176, y: 32, z: 428 }),
+  createTargetedWaypoint(15, 'House of the Mosaics', { x: 242, y: 32, z: 514 }, { x: 207, y: 25, z: 518 }),
+  createTargetedWaypoint(16, 'Demeter & South Cape', { x: 196, y: 24, z: 628 }, { x: 165, y: 16, z: 576 }),
+  createTargetedWaypoint(17, 'Western Harbour Gate', { x: 22, y: 17, z: 672 }, { x: -28, y: 7, z: 576 }),
+  createTargetedWaypoint(18, 'Western Harbour Panorama', { x: -128, y: 58, z: 390 }, { x: 45, y: 16, z: 175 }),
 ];
 
+export const HISTORIAN_TOUR_FLIGHT: DroneFlightWaypoint[] = IASOS_GRAND_TOUR_FLIGHT;
+
 /**
- * C2-smooth cruise timing: gentle quintic ease-in over the first 8%, steady cruise
- * across the middle, and gentle quintic ease-out over the final 8% (zero jerk at ends).
+ * C2-smooth cruise timing: exact integral of quintic smoothstep velocity over the first/last 8%.
  */
 function easeCruise(u: number): number {
   const t = Math.max(0, Math.min(1, u));
@@ -153,7 +194,6 @@ function easeCruise(u: number): number {
   const vMax = 1 / (1 - ramp);
   if (t < ramp) {
     const p = t / ramp;
-    // Exact integral of quintic smoothstep velocity: C2 match to cruise (zero accel/jerk at ends)
     return vMax * ramp * (p * p * p * p * (p * p - 3 * p + 2.5));
   }
   if (t > 1 - ramp) {
@@ -161,6 +201,28 @@ function easeCruise(u: number): number {
     return 1 - vMax * ramp * (rem * rem * rem * rem * (rem * rem - 3 * rem + 2.5));
   }
   return vMax * (t - ramp * 0.5);
+}
+
+function sampleCurvesAtParam(
+  positionCurve: CatmullRomCurve3,
+  targetCurve: CatmullRomCurve3,
+  uCurve: number,
+  s: number
+): DroneFlightSample {
+  const uc = Math.max(0, Math.min(1, uCurve));
+  const p = positionCurve.getPoint(uc);
+  const t = targetCurve.getPoint(uc);
+  const dx = t.x - p.x;
+  const dy = t.y - p.y;
+  const dz = t.z - p.z;
+  const len = Math.hypot(dx, dy, dz) || 1;
+  return {
+    position: { x: p.x, y: p.y, z: p.z },
+    target: { x: t.x, y: t.y, z: t.z },
+    yawDeg: normalizeHeadingDeg(Math.atan2(dx / len, -dz / len) * RAD2DEG),
+    pitchDeg: Math.max(-85, Math.min(85, Math.asin(Math.max(-1, Math.min(1, dy / len))) * RAD2DEG)),
+    s,
+  };
 }
 
 /**
@@ -191,21 +253,54 @@ export function buildSmoothDroneFlight(
     durationSec,
     sample(u: number): DroneFlightSample {
       const s = easeCruise(u);
-      // Synchronize camera position & look-at target at the exact same spline parameter
       const uCurve = positionCurve.getUtoTmapping(s, s * totalLength);
-      const p = positionCurve.getPoint(uCurve);
-      const t = targetCurve.getPoint(uCurve);
-      const dx = t.x - p.x;
-      const dy = t.y - p.y;
-      const dz = t.z - p.z;
-      const len = Math.hypot(dx, dy, dz) || 1;
-      return {
-        position: { x: p.x, y: p.y, z: p.z },
-        target: { x: t.x, y: t.y, z: t.z },
-        yawDeg: normalizeHeadingDeg(Math.atan2(dx / len, -dz / len) * RAD2DEG),
-        pitchDeg: Math.max(-85, Math.min(85, Math.asin(Math.max(-1, Math.min(1, dy / len))) * RAD2DEG)),
-        s,
-      };
+      return sampleCurvesAtParam(positionCurve, targetCurve, uCurve, s);
+    },
+  };
+}
+
+/**
+ * Builds a chapter-synchronized spline flight whose exact playback time matches the
+ * female historian's voice chapters (smooth glide across each chapter's waypoint range).
+ */
+export function buildTimedHistorianFlight(
+  waypoints: DroneFlightWaypoint[],
+  chapters: HistorianTourChapter[]
+): SmoothDroneFlight | null {
+  if (waypoints.length < 2 || chapters.length === 0) return null;
+  const posPts = waypoints.map((w) => new Vector3(w.position.x, w.position.y, w.position.z));
+  const tgtPts = waypoints.map((w) => new Vector3(w.target.x, w.target.y, w.target.z));
+
+  const positionCurve = new CatmullRomCurve3(posPts, false, 'centripetal');
+  const targetCurve = new CatmullRomCurve3(tgtPts, false, 'centripetal');
+  positionCurve.arcLengthDivisions = Math.max(800, waypoints.length * 48);
+  const totalLength = positionCurve.getLength();
+  const durationSec = chapters[chapters.length - 1].endSec;
+  if (!Number.isFinite(totalLength) || !Number.isFinite(durationSec) || durationSec <= 0) {
+    return null;
+  }
+
+  const maxIdx = waypoints.length - 1;
+
+  return {
+    positionCurve,
+    targetCurve,
+    totalLength,
+    durationSec,
+    sample(u: number): DroneFlightSample {
+      const clampedU = Math.max(0, Math.min(1, u));
+      const tSec = clampedU * durationSec;
+      const idx = getChapterIndexAtTime(tSec, chapters);
+      const ch = chapters[idx];
+      const nextCh = chapters[idx + 1];
+      const spanEnd = nextCh ? nextCh.startSec : ch.endSec;
+      const span = Math.max(0.01, spanEnd - ch.startSec);
+      const localP = Math.max(0, Math.min(1, (tSec - ch.startSec) / span));
+      // Subtle cosine easing within the chapter keeps transitions liquid-smooth
+      const smoothP = localP * 0.65 + (0.5 - 0.5 * Math.cos(Math.PI * localP)) * 0.35;
+      const wpPos = ch.waypointStart + smoothP * (ch.waypointEnd - ch.waypointStart);
+      const uCurve = wpPos / maxIdx;
+      return sampleCurvesAtParam(positionCurve, targetCurve, uCurve, clampedU);
     },
   };
 }

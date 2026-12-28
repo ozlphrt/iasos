@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { getUncopiedSettingsMarks, useIasosStore, type CameraMode } from '../state/useIasosStore.ts';
 import {
-  IASOS_GRAND_TOUR_FLIGHT,
+  HISTORIAN_TOUR_CHAPTERS,
+  HISTORIAN_TOUR_FLIGHT,
   type DroneFlightWaypoint,
 } from '../navigation/droneFlightPath.ts';
+import { historianAudio } from '../audio/historianAudio.ts';
 import { compassCardinal } from '../world/coordinates.ts';
 
 const SAVED_FLIGHT_KEY = 'iasos150ce.savedDroneFlight.v1';
@@ -73,17 +75,7 @@ async function copyFlightJson(waypoints: DroneFlightWaypoint[]): Promise<boolean
 
 function WalkIcon() {
   return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="13" cy="4.5" r="2" />
       <path d="M9.5 11.5l3-3 2.5 2.5 3.5 1" />
       <path d="M12.5 8.5L11 14l-3.5 6" />
@@ -94,17 +86,7 @@ function WalkIcon() {
 
 function DroneIcon() {
   return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="9" y="9" width="6" height="6" rx="1.5" />
       <path d="M9 10L6 7M15 10l3-3M9 14l-3 3M15 14l3 3" />
       <circle cx="5" cy="6" r="2.2" />
@@ -117,17 +99,7 @@ function DroneIcon() {
 
 function BoatIcon() {
   return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 4v11" />
       <path d="M12 5l6 7h-6" />
       <path d="M3 16h18l-2 4H5l-2-4Z" />
@@ -137,17 +109,7 @@ function BoatIcon() {
 
 function CogIcon() {
   return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="3.2" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
     </svg>
@@ -175,6 +137,11 @@ export function Hud() {
   const droneFlightStatus = useIasosStore((s) => s.droneFlightStatus);
   const droneWaypoints = useIasosStore((s) => s.droneWaypoints);
   const droneFlightProgress = useIasosStore((s) => s.droneFlightProgress);
+  const historianTourActive = useIasosStore((s) => s.historianTourActive);
+  const historianMuted = useIasosStore((s) => s.historianMuted);
+  const historianAudioBlocked = useIasosStore((s) => s.historianAudioBlocked);
+  const historianChapterIndex = useIasosStore((s) => s.historianChapterIndex);
+  const historianFeatureAudioId = useIasosStore((s) => s.historianFeatureAudioId);
   const setDroneRecorderOpen = useIasosStore((s) => s.setDroneRecorderOpen);
   const requestDroneCapture = useIasosStore((s) => s.requestDroneCapture);
   const setDroneFlightStatus = useIasosStore((s) => s.setDroneFlightStatus);
@@ -196,7 +163,7 @@ export function Hud() {
   useEffect(() => {
     if (
       droneWaypoints.length >= 2 &&
-      droneWaypoints !== IASOS_GRAND_TOUR_FLIGHT &&
+      droneWaypoints !== HISTORIAN_TOUR_FLIGHT &&
       savedFlight.length < 2
     ) {
       if (persistSavedDroneFlight(droneWaypoints)) {
@@ -207,20 +174,30 @@ export function Hud() {
 
   const savedFlightAvailable =
     savedFlight.length >= 2 ||
-    (droneWaypoints.length >= 2 && droneWaypoints !== IASOS_GRAND_TOUR_FLIGHT);
+    (droneWaypoints.length >= 2 && droneWaypoints !== HISTORIAN_TOUR_FLIGHT);
   const savedFlightCount =
     savedFlight.length >= 2 ? savedFlight.length : droneWaypoints.length;
-  const isFlyingTour =
-    cameraMode === 'drone' &&
-    droneFlightStatus === 'playing' &&
-    droneWaypoints === IASOS_GRAND_TOUR_FLIGHT;
+  const isTourActive =
+    historianTourActive ||
+    (cameraMode === 'drone' &&
+      droneFlightStatus === 'playing' &&
+      droneWaypoints === HISTORIAN_TOUR_FLIGHT);
   const isFlyingSaved =
+    !isTourActive &&
     cameraMode === 'drone' &&
     droneFlightStatus === 'playing' &&
-    droneWaypoints !== IASOS_GRAND_TOUR_FLIGHT;
+    droneWaypoints !== HISTORIAN_TOUR_FLIGHT;
+
+  const toggleMode = (m: CameraMode) => {
+    if (m !== 'drone' && historianTourActive) {
+      historianAudio.stopAll();
+    }
+    setCameraMode(m);
+  };
 
   const launchGrandTour = () => {
-    if (isFlyingTour) {
+    if (isTourActive) {
+      historianAudio.stopAll();
       useIasosStore.getState().setDroneFlightStatus('idle');
       return;
     }
@@ -230,18 +207,21 @@ export function Hud() {
       showMap: false,
       selectedFeatureId: null,
       tooltipFeature: null,
-      droneWaypoints: IASOS_GRAND_TOUR_FLIGHT,
+      droneWaypoints: HISTORIAN_TOUR_FLIGHT,
       droneFlightProgress: 0,
       droneFlightStatus: 'playing',
+      historianTourActive: true,
+      historianChapterIndex: 0,
       recoveryNotice: null,
     });
+    historianAudio.startTour(0);
   };
 
   const launchSavedFlight = () => {
     const path =
       savedFlight.length >= 2
         ? savedFlight
-        : droneWaypoints !== IASOS_GRAND_TOUR_FLIGHT
+        : droneWaypoints !== HISTORIAN_TOUR_FLIGHT
           ? droneWaypoints
           : [];
     if (path.length < 2) return;
@@ -249,6 +229,7 @@ export function Hud() {
       useIasosStore.getState().setDroneFlightStatus('idle');
       return;
     }
+    historianAudio.stopAll();
     useIasosStore.setState({
       started: true,
       cameraMode: 'drone',
@@ -258,16 +239,22 @@ export function Hud() {
       droneWaypoints: path,
       droneFlightProgress: 0,
       droneFlightStatus: 'playing',
+      historianTourActive: false,
       recoveryNotice: null,
     });
   };
+
+  const activeChapter = HISTORIAN_TOUR_CHAPTERS[historianChapterIndex] ?? null;
+  const showHistorianBar = Boolean(
+    activeChapter && (historianTourActive || historianFeatureAudioId)
+  );
+  const isTourPaused = historianTourActive && droneFlightStatus === 'paused';
 
   const cardinal = compassCardinal(playerPose.yawDeg);
   const headingInt = Math.round(playerPose.yawDeg);
 
   return (
     <>
-      {/* Minimal Top Bar: location pill on left, Walk/Drone/Boat + Settings cog on right */}
       <header className="hud-top">
         <div className="hud-pill hud-location">
           <span className="hud-period">
@@ -290,7 +277,7 @@ export function Hud() {
                   key={m}
                   type="button"
                   className={`seg-btn seg-icon-btn ${cameraMode === m ? 'active' : ''}`}
-                  onClick={() => setCameraMode(m)}
+                  onClick={() => toggleMode(m)}
                   title={label}
                   aria-label={label}
                   aria-pressed={cameraMode === m}
@@ -303,15 +290,15 @@ export function Hud() {
 
           <button
             type="button"
-            className={`hud-btn hud-fly-btn ${isFlyingTour ? 'active' : ''}`}
+            className={`hud-btn hud-fly-btn ${isTourActive ? 'active' : ''}`}
             onClick={launchGrandTour}
             title={
-              isFlyingTour
-                ? 'Stop Grand Tour flight'
-                : `Fly curated Grand Tour across ${IASOS_GRAND_TOUR_FLIGHT.length} landmarks`
+              isTourActive
+                ? 'Stop narrated historian tour'
+                : 'Start narrated historian tour across ancient & Byzantine Iasos'
             }
           >
-            {isFlyingTour ? '■ Stop' : '▶ Tour'}
+            {isTourActive ? '■ Stop' : '▶ Tour'}
           </button>
 
           {savedFlightAvailable && (
@@ -343,7 +330,6 @@ export function Hud() {
         </div>
       </header>
 
-      {/* Compact Drone Flight Path Recorder panel */}
       {cameraMode === 'drone' && droneRecorderOpen && (
         <section className="drone-recorder-panel" aria-label="Drone flight recorder">
           <div className="drone-rec-header">
@@ -421,44 +407,24 @@ export function Hud() {
               </div>
               <div className="drone-rec-actions">
                 {droneFlightStatus === 'playing' ? (
-                  <button
-                    type="button"
-                    className="drone-rec-btn"
-                    onClick={() => setDroneFlightStatus('paused')}
-                  >
+                  <button type="button" className="drone-rec-btn" onClick={() => setDroneFlightStatus('paused')}>
                     Pause
                   </button>
                 ) : droneFlightStatus === 'paused' ? (
-                  <button
-                    type="button"
-                    className="drone-rec-btn primary"
-                    onClick={() => setDroneFlightStatus('playing')}
-                  >
+                  <button type="button" className="drone-rec-btn primary" onClick={() => setDroneFlightStatus('playing')}>
                     Resume
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    className="drone-rec-btn primary"
-                    onClick={replayDroneFlight}
-                  >
+                  <button type="button" className="drone-rec-btn primary" onClick={replayDroneFlight}>
                     {droneFlightStatus === 'finished' ? 'Replay' : 'Fly Path'}
                   </button>
                 )}
                 {(droneFlightStatus === 'playing' || droneFlightStatus === 'paused') && (
-                  <button
-                    type="button"
-                    className="drone-rec-btn"
-                    onClick={() => setDroneFlightStatus('idle')}
-                  >
+                  <button type="button" className="drone-rec-btn" onClick={() => setDroneFlightStatus('idle')}>
                     Stop
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="drone-rec-btn"
-                  onClick={clearDroneFlight}
-                >
+                <button type="button" className="drone-rec-btn" onClick={clearDroneFlight}>
                   Clear
                 </button>
               </div>
@@ -490,40 +456,27 @@ export function Hud() {
         </section>
       )}
 
-      {/* Center subtle reticle in walk mode */}
       {cameraMode === 'walk' && (
         <div className="hud-reticle" aria-hidden="true">
           <div className="reticle-dot" />
         </div>
       )}
 
-      {/* Confidence Legend when active */}
       {evidenceOverlay === 'confidence' && (
         <aside className="hud-legend" aria-label="Evidence confidence legend">
           <div className="legend-title">Confidence (A–D)</div>
-          <div className="legend-row">
-            <span className="swatch swatch-a" /> A · Measured
-          </div>
-          <div className="legend-row">
-            <span className="swatch swatch-b" /> B · Supported
-          </div>
-          <div className="legend-row">
-            <span className="swatch swatch-c" /> C · Plausible
-          </div>
-          <div className="legend-row">
-            <span className="swatch swatch-d" /> D · Hypothetical
-          </div>
+          <div className="legend-row"><span className="swatch swatch-a" /> A · Measured</div>
+          <div className="legend-row"><span className="swatch swatch-b" /> B · Supported</div>
+          <div className="legend-row"><span className="swatch swatch-c" /> C · Plausible</div>
+          <div className="legend-row"><span className="swatch swatch-d" /> D · Hypothetical</div>
         </aside>
       )}
 
-      {/* Bottom status / interpretive notices */}
       <footer className="hud-bottom">
         {benchmark.running && (
           <div className="hud-notice amber">
             <span>PERF-01 Benchmark ({benchmark.targetSec}s): {benchmark.progressPct}%</span>
-            <button className="notice-close" onClick={cancelBenchmark} aria-label="Cancel benchmark">
-              ×
-            </button>
+            <button className="notice-close" onClick={cancelBenchmark} aria-label="Cancel benchmark">×</button>
           </div>
         )}
         {historicalLayer === 'evidence_now' && (
@@ -540,10 +493,105 @@ export function Hud() {
         {recoveryNotice && (
           <div className="hud-notice">
             <span>{recoveryNotice}</span>
-            <button className="notice-close" onClick={() => setRecoveryNotice(null)}>
-              ×
-            </button>
+            <button className="notice-close" onClick={() => setRecoveryNotice(null)}>×</button>
           </div>
+        )}
+
+        {showHistorianBar && activeChapter && (
+          <section className="historian-bar" aria-label="Historian audio guide">
+            <div className="historian-bar-top">
+              <div className="historian-meta">
+                <span className="historian-index">
+                  {historianTourActive
+                    ? `${activeChapter.index + 1}/${HISTORIAN_TOUR_CHAPTERS.length}`
+                    : 'GUIDE'}
+                </span>
+                <span className="historian-title">{activeChapter.title}</span>
+                <span className="historian-era">{activeChapter.era}</span>
+              </div>
+              <div className="historian-controls">
+                {historianAudioBlocked && (
+                  <button
+                    type="button"
+                    className="historian-unlock-btn"
+                    onClick={() => historianAudio.unlockAudio()}
+                  >
+                    🔊 Tap to enable narration
+                  </button>
+                )}
+                {historianTourActive && (
+                  <>
+                    <button
+                      type="button"
+                      className="historian-ctrl-btn"
+                      disabled={activeChapter.index <= 0}
+                      onClick={() => historianAudio.jumpToChapter(activeChapter.index - 1)}
+                      title="Previous chapter"
+                      aria-label="Previous chapter"
+                    >
+                      ‹
+                    </button>
+                    <button
+                      type="button"
+                      className="historian-ctrl-btn"
+                      onClick={() => {
+                        if (isTourPaused) {
+                          setDroneFlightStatus('playing');
+                          historianAudio.resumeTour();
+                        } else {
+                          setDroneFlightStatus('paused');
+                          historianAudio.pauseTour();
+                        }
+                      }}
+                      title={isTourPaused ? 'Resume tour' : 'Pause tour'}
+                      aria-label={isTourPaused ? 'Resume tour' : 'Pause tour'}
+                    >
+                      {isTourPaused ? '▶' : '❚❚'}
+                    </button>
+                    <button
+                      type="button"
+                      className="historian-ctrl-btn"
+                      disabled={activeChapter.index >= HISTORIAN_TOUR_CHAPTERS.length - 1}
+                      onClick={() => historianAudio.jumpToChapter(activeChapter.index + 1)}
+                      title="Next chapter"
+                      aria-label="Next chapter"
+                    >
+                      ›
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="historian-ctrl-btn"
+                  onClick={() => historianAudio.setMuted(!historianMuted)}
+                  title={historianMuted ? 'Unmute audio' : 'Mute audio'}
+                  aria-label={historianMuted ? 'Unmute audio' : 'Mute audio'}
+                >
+                  {historianMuted ? '🔇' : '🔊'}
+                </button>
+                <button
+                  type="button"
+                  className="historian-ctrl-btn"
+                  onClick={() => {
+                    historianAudio.stopAll();
+                    if (historianTourActive) setDroneFlightStatus('idle');
+                  }}
+                  title="Stop audio guide"
+                  aria-label="Stop audio guide"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            {historianTourActive && (
+              <div className="historian-progress" aria-hidden="true">
+                <div
+                  className="historian-progress-fill"
+                  style={{ width: `${Math.round(droneFlightProgress * 100)}%` }}
+                />
+              </div>
+            )}
+          </section>
         )}
 
         <div className="hud-bottom-row">

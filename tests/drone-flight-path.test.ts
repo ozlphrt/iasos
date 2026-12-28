@@ -83,10 +83,10 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
   });
 
   it('builds a valid smooth undulating Grand Tour covering every key Iasos landmark', () => {
-    expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(12);
+    expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(15);
     const first = IASOS_GRAND_TOUR_FLIGHT[0];
     const last = IASOS_GRAND_TOUR_FLIGHT[IASOS_GRAND_TOUR_FLIGHT.length - 1];
-    expect(first.label).toBe('Mausoleum & Isthmus');
+    expect(first.label).toBe('Peninsula High Approach');
     expect(last.label).toBe('Western Harbour Panorama');
 
     // Verify genuine undulating climbs and descents (>= 30 m vertical range)

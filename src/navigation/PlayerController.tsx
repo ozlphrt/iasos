@@ -13,8 +13,12 @@ import {
 } from './collisionEngine.ts';
 import {
   buildSmoothDroneFlight,
+  buildTimedHistorianFlight,
   createDroneWaypoint,
+  HISTORIAN_TOUR_CHAPTERS,
+  HISTORIAN_TOUR_FLIGHT,
 } from './droneFlightPath.ts';
+import { historianAudio } from '../audio/historianAudio.ts';
 import { sampleWalkFloorHeight } from '../world/terrain.ts';
 import { DEG2RAD, RAD2DEG, normalizeHeadingDeg } from '../world/coordinates.ts';
 import { FEATURES, WAYPOINTS } from '../data/siteData.ts';
@@ -55,6 +59,10 @@ export function PlayerController({
     () => buildSmoothDroneFlight(droneWaypoints),
     [droneWaypoints]
   );
+  const timedHistorianFlight = useMemo(
+    () => buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS),
+    []
+  );
   const flightElapsedRef = useRef(0);
   const flightSmoothPosRef = useRef<THREE.Vector3 | null>(null);
   const flightSmoothTargetRef = useRef<THREE.Vector3 | null>(null);
@@ -91,16 +99,33 @@ export function PlayerController({
 
   // Dev/QA helper: ?cam=x,y,z,tx,ty,tz enters Drone mode aimed at exact world coordinates
   useEffect(() => {
-    const rawCam = new URLSearchParams(window.location.search).get('cam');
-    if (!rawCam) return;
-    const parts = rawCam.split(',').map(Number);
-    if (parts.length !== 6 || !parts.every((n) => Number.isFinite(n))) return;
-    const [cx, cy, cz, tx, ty, tz] = parts;
-    dronePosRef.current.set(cx, cy, cz);
-    droneLookRef.current = yawPitchFromLook(tx - cx, ty - cy, tz - cz);
-    droneVelRef.current = { x: 0, y: 0, z: 0 };
-    prevModeRef.current = 'drone';
-    useIasosStore.setState({ started: true, cameraMode: 'drone', showMap: false });
+    const params = new URLSearchParams(window.location.search);
+    const rawCam = params.get('cam');
+    const rawShot = params.get('shot');
+    if (rawCam) {
+      const parts = rawCam.split(',').map(Number);
+      if (parts.length !== 6 || !parts.every((n) => Number.isFinite(n))) return;
+      const [cx, cy, cz, tx, ty, tz] = parts;
+      dronePosRef.current.set(cx, cy, cz);
+      droneLookRef.current = yawPitchFromLook(tx - cx, ty - cy, tz - cz);
+      droneVelRef.current = { x: 0, y: 0, z: 0 };
+      prevModeRef.current = 'drone';
+      historianAudio.stopAll();
+      useIasosStore.setState({
+        started: true,
+        cameraMode: 'drone',
+        showMap: false,
+        historianTourActive: false,
+        droneFlightStatus: 'idle',
+      });
+      return;
+    }
+    if (!rawShot && useIasosStore.getState().historianTourActive) {
+      historianAudio.startTour(0);
+    }
+    return () => {
+      historianAudio.stopAll();
+    };
   }, []);
 
   // Sync walk pose whenever teleport / waypoint jump triggers
@@ -405,13 +430,19 @@ export function PlayerController({
 
       // Smooth Catmull-Rom autopilot playback with virtual 3-axis gimbal damping
       const activeSt = useIasosStore.getState();
-      if (activeSt.droneFlightStatus === 'playing' && smoothFlight) {
+      const useHistorianSync =
+        activeSt.historianTourActive && timedHistorianFlight !== null;
+      const activeFlight = useHistorianSync ? timedHistorianFlight : smoothFlight;
+      if (activeSt.droneFlightStatus === 'playing' && activeFlight) {
         droneVelRef.current = { x: 0, y: 0, z: 0 };
         if (!paused) {
           flightElapsedRef.current += dt;
         }
-        const u = Math.min(1, flightElapsedRef.current / smoothFlight.durationSec);
-        const sample = smoothFlight.sample(u);
+        const rawSec = useHistorianSync
+          ? historianAudio.getTourElapsedSec()
+          : flightElapsedRef.current;
+        const u = Math.min(1, rawSec / activeFlight.durationSec);
+        const sample = activeFlight.sample(u);
         const minY = Math.max(surface(sample.position.x, sample.position.z), 0) + 1.8;
         const safeY = Math.max(sample.position.y, minY);
 
@@ -456,7 +487,7 @@ export function PlayerController({
             pitchDeg: droneLookRef.current.pitchDeg,
           });
         }
-        if (u >= 1) {
+        if (u >= 1 && !useHistorianSync) {
           activeSt.setDroneFlightStatus('finished');
         }
         return;
