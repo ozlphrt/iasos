@@ -1,5 +1,72 @@
+import { useEffect, useState } from 'react';
 import { getUncopiedSettingsMarks, useIasosStore, type CameraMode } from '../state/useIasosStore.ts';
+import type { DroneFlightWaypoint } from '../navigation/droneFlightPath.ts';
 import { compassCardinal } from '../world/coordinates.ts';
+
+const SAVED_FLIGHT_KEY = 'iasos150ce.savedDroneFlight.v1';
+
+function isValidWaypoint(w: unknown): w is DroneFlightWaypoint {
+  if (!w || typeof w !== 'object') return false;
+  const wp = w as Partial<DroneFlightWaypoint>;
+  const okVec = (v: unknown) =>
+    !!v &&
+    typeof v === 'object' &&
+    typeof (v as { x?: unknown }).x === 'number' &&
+    Number.isFinite((v as { x: number }).x) &&
+    typeof (v as { y?: unknown }).y === 'number' &&
+    Number.isFinite((v as { y: number }).y) &&
+    typeof (v as { z?: unknown }).z === 'number' &&
+    Number.isFinite((v as { z: number }).z);
+  return okVec(wp.position) && okVec(wp.target);
+}
+
+function loadSavedDroneFlight(): DroneFlightWaypoint[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(SAVED_FLIGHT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length < 2) return [];
+    return parsed.every(isValidWaypoint) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedDroneFlight(waypoints: DroneFlightWaypoint[]): boolean {
+  try {
+    window.localStorage.setItem(SAVED_FLIGHT_KEY, JSON.stringify(waypoints));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function copyFlightJson(waypoints: DroneFlightWaypoint[]): Promise<boolean> {
+  const text = JSON.stringify(waypoints, null, 2);
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', 'true');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 function CogIcon() {
   return (
@@ -49,6 +116,48 @@ export function Hud() {
   const cancelBenchmark = useIasosStore((s) => s.cancelBenchmark);
   const setRecoveryNotice = useIasosStore((s) => s.setRecoveryNotice);
 
+  const [savedFlight, setSavedFlight] = useState<DroneFlightWaypoint[]>(() => loadSavedDroneFlight());
+  const [flightNotice, setFlightNotice] = useState('');
+
+  useEffect(() => {
+    if (!flightNotice) return;
+    const t = window.setTimeout(() => setFlightNotice(''), 3000);
+    return () => window.clearTimeout(t);
+  }, [flightNotice]);
+
+  // Auto-rescue any live recorded flight path into localStorage so reloads keep it
+  useEffect(() => {
+    if (droneWaypoints.length >= 2 && savedFlight.length < 2) {
+      if (persistSavedDroneFlight(droneWaypoints)) {
+        setSavedFlight(droneWaypoints);
+      }
+    }
+  }, [droneWaypoints, savedFlight.length]);
+
+  const savedFlightAvailable = savedFlight.length >= 2 || droneWaypoints.length >= 2;
+  const savedFlightCount = savedFlight.length >= 2 ? savedFlight.length : droneWaypoints.length;
+  const isFlyingSaved = cameraMode === 'drone' && droneFlightStatus === 'playing';
+
+  const launchSavedFlight = () => {
+    const path = savedFlight.length >= 2 ? savedFlight : droneWaypoints;
+    if (path.length < 2) return;
+    if (cameraMode === 'drone' && droneFlightStatus === 'playing') {
+      useIasosStore.getState().setDroneFlightStatus('idle');
+      return;
+    }
+    useIasosStore.setState({
+      started: true,
+      cameraMode: 'drone',
+      showMap: false,
+      selectedFeatureId: null,
+      tooltipFeature: null,
+      droneWaypoints: path,
+      droneFlightProgress: 0,
+      droneFlightStatus: 'playing',
+      recoveryNotice: null,
+    });
+  };
+
   const cardinal = compassCardinal(playerPose.yawDeg);
   const headingInt = Math.round(playerPose.yawDeg);
 
@@ -80,6 +189,21 @@ export function Hud() {
               </button>
             ))}
           </div>
+
+          {savedFlightAvailable && (
+            <button
+              type="button"
+              className={`hud-btn hud-fly-btn ${isFlyingSaved ? 'active' : ''}`}
+              onClick={launchSavedFlight}
+              title={
+                isFlyingSaved
+                  ? 'Stop flying saved drone path'
+                  : `Fly saved drone path (${savedFlightCount} points)`
+              }
+            >
+              {isFlyingSaved ? '■ Stop Flight' : '▶ Fly Path'}
+            </button>
+          )}
 
           {cameraMode === 'drone' && (
             <button
@@ -116,15 +240,16 @@ export function Hud() {
           <div className="drone-rec-header">
             <strong>Drone Path</strong>
             <span className="drone-rec-status">
-              {droneFlightStatus === 'recording'
-                ? `Recording (${droneWaypoints.length})`
-                : droneFlightStatus === 'playing'
-                  ? `Flying ${Math.round(droneFlightProgress * 100)}%`
-                  : droneFlightStatus === 'paused'
-                    ? 'Paused'
-                    : droneFlightStatus === 'finished'
-                      ? 'Finished'
-                      : 'Ready'}
+              {flightNotice ||
+                (droneFlightStatus === 'recording'
+                  ? `Recording (${droneWaypoints.length})`
+                  : droneFlightStatus === 'playing'
+                    ? `Flying ${Math.round(droneFlightProgress * 100)}%`
+                    : droneFlightStatus === 'paused'
+                      ? 'Paused'
+                      : droneFlightStatus === 'finished'
+                        ? 'Finished'
+                        : 'Ready')}
             </span>
           </div>
 
@@ -217,6 +342,29 @@ export function Hud() {
                   onClick={clearDroneFlight}
                 >
                   Clear
+                </button>
+              </div>
+              <div className="drone-rec-actions">
+                <button
+                  type="button"
+                  className="drone-rec-btn"
+                  onClick={() => {
+                    const ok = persistSavedDroneFlight(droneWaypoints);
+                    if (ok) setSavedFlight(droneWaypoints);
+                    setFlightNotice(ok ? 'Path saved.' : 'Could not save path.');
+                  }}
+                >
+                  Save Path
+                </button>
+                <button
+                  type="button"
+                  className="drone-rec-btn"
+                  onClick={async () => {
+                    const ok = await copyFlightJson(droneWaypoints);
+                    setFlightNotice(ok ? 'Path JSON copied.' : 'Copy failed.');
+                  }}
+                >
+                  Copy JSON
                 </button>
               </div>
             </>

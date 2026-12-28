@@ -270,6 +270,16 @@ body,
   box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
 }
 
+.hud-fly-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hud-fly-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #16120c;
+}
 .hud-rec-btn {
   display: inline-flex;
   align-items: center;
