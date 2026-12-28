@@ -44,6 +44,7 @@ import { useTriplanarTerrainMaterial } from './TerrainSurface.tsx';
 import { HouseInstances } from './HouseInstances.tsx';
 import { ProceduralHouses, ProceduralRocks } from './ProceduralGeometry.tsx';
 import { TiledVegetation } from './TiledVegetation.tsx';
+import { SmallFeatureCuller } from './SmallFeatureCuller.tsx';
 import { SceneLighting } from './SceneLighting.tsx';
 import { AtmosphericEffects } from './AtmosphericEffects.tsx';
 import { AtmosphericParticles } from './AtmosphericParticles.tsx';
@@ -330,6 +331,7 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   }, [grassTuftsAll, qualityPreset]);
 
   const perfAccumRef = useRef({ frames: 0, time: 0 });
+  const worldRootRef = useRef<THREE.Group>(null);
   // Post-processing renders several passes per frame; accumulate render info across them
   // so the HUD reports real draw calls / triangles instead of just the final composite pass.
   useEffect(() => {
@@ -361,7 +363,8 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   });
 
   return (
-    <group name="iasos-world">
+    <group name="iasos-world" ref={worldRootRef}>
+      <SmallFeatureCuller root={worldRootRef} />
       <SceneLighting
         lightingPreset={lightingPreset}
         qualityPreset={qualityPreset}

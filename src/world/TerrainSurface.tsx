@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLSL_LAYERED_NOISE, GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
 import { GLSL_MEDITERRANEAN_BUSH } from './mediterraneanBushTexture.ts';
+import { createMaquisFieldBaker } from './maquisFieldBake.ts';
 import { GLSL_RNM_NORMAL_BLENDING } from './normalMapping.ts';
 import {
   enhContrast,
@@ -61,7 +63,8 @@ function loadSet(name: string, anisotropy: number) {
 export function useTriplanarTerrainMaterial(
   qualityPreset: QualityPreset = 'balanced'
 ): THREE.MeshStandardMaterial {
-  const { material, textures } = useMemo(() => {
+  const gl = useThree((s) => s.gl);
+  const { material, textures, baker } = useMemo(() => {
     const aniso = qualityPreset === 'low' ? 2 : qualityPreset === 'high' ? 16 : 8;
     const [fadeStart, fadeEnd] =
       qualityPreset === 'low' ? [35, 110] : qualityPreset === 'high' ? [75, 235] : [55, 180];
@@ -70,6 +73,13 @@ export function useTriplanarTerrainMaterial(
     const sand = loadSet('Ground080', aniso);
     const rock = loadSet('Rock051', aniso);
     const uTime = { value: 0 };
+
+    // One-time GPU bake of the low-frequency maquis density (re-baked only when the noise seed changes)
+    const baker = createMaquisFieldBaker(gl, qualityPreset === 'low' ? 1024 : 2048);
+    baker.bake(enhNoiseSeed.value);
+    const mbFieldU = { value: baker.texture };
+    const mbRectU = { value: baker.rect };
+    const mbOnU = { value: 1 };
 
     const mat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
@@ -113,6 +123,9 @@ export function useTriplanarTerrainMaterial(
       shader.uniforms.uRockMap = { value: rock.map };
       shader.uniforms.uRockNormal = { value: rock.normalMap };
       shader.uniforms.uRockRough = { value: rock.roughnessMap };
+      shader.uniforms.uMbField = mbFieldU;
+      shader.uniforms.uMbRect = mbRectU;
+      shader.uniforms.uMbOn = mbOnU;
 
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -135,6 +148,9 @@ export function useTriplanarTerrainMaterial(
           `#include <common>
            uniform float uCausticTime;
            uniform vec3 uEnhSunDir;
+           uniform sampler2D uMbField;
+           uniform vec4 uMbRect;
+           uniform float uMbOn;
            uniform float uPatternScale;
            uniform float uPatternVariation;
            uniform float uNoiseSeed;
@@ -320,7 +336,15 @@ export function useTriplanarTerrainMaterial(
            // Procedural 3-scale organic fractal Mediterranean maquis thicket field (shared with roughness & normal stages)
            float _mbInterior = 0.0;
            float _mbMacroDens = clamp(_tMacro * 0.55 + _tMoisture * 0.28 + _tNorthFace * 0.25 - _mbPath * 0.42, 0.0, 1.0);
-           vec4 _mbRes = mbEvaluateField(_tP, _tElev, _tSlope, _tCamDist, _mbMacroDens, uNoiseSeed, _mbInterior);
+           vec2 _mbUv = (_tP - uMbRect.xy) * uMbRect.zw;
+           bool _mbIn = uMbOn > 0.5 && _mbUv.x > 0.004 && _mbUv.y > 0.004 && _mbUv.x < 0.996 && _mbUv.y < 0.996;
+           // Taps live at main() scope (uniform control flow) so mip derivatives stay valid
+           float _mbBk0 = texture2D(uMbField, clamp(_mbUv, 0.004, 0.996)).r;
+           vec2 _mbSd = uEnhSunDir.xz;
+           float _mbSl = length(_mbSd);
+           vec2 _mbShUv = _mbUv + (_mbSl > 1e-4 ? (_mbSd / _mbSl) * 1.15 * uMbRect.zw : vec2(0.0));
+           float _mbBk1 = texture2D(uMbField, clamp(_mbShUv, 0.004, 0.996)).r;
+           vec4 _mbRes = mbEvaluateField(_tP, _tElev, _tSlope, _tCamDist, _mbMacroDens, uNoiseSeed, _mbInterior, _mbIn ? _mbBk0 : -1.0, _mbIn ? _mbBk1 : -1.0);
            float _mbMask = _mbRes.x * (1.0 - _tRockMask * 0.85) * (1.0 - _tCoveSand) * (1.0 - _tWetBand);
            float _mbCanopyH = _mbRes.y;
            float _mbShadow = mix(1.0, _mbRes.w, (1.0 - _tRockMask * 0.65) * (1.0 - _tCoveSand));
@@ -451,22 +475,28 @@ export function useTriplanarTerrainMaterial(
         );
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v16-green-maquis-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v17-baked-maquis-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap, grass.roughnessMap,
       soil.map, soil.normalMap, soil.roughnessMap,
       sand.map, sand.normalMap, sand.roughnessMap,
       rock.map, rock.normalMap, rock.roughnessMap,
     ];
-    return { material: mat, textures: all };
-  }, [qualityPreset]);
+    return { material: mat, textures: all, baker };
+  }, [qualityPreset, gl]);
+
+  // Re-bake the maquis density only if the user changes the procedural noise seed
+  useFrame(() => {
+    if (baker.seed !== enhNoiseSeed.value) baker.bake(enhNoiseSeed.value);
+  });
 
   useEffect(
     () => () => {
       textures.forEach((t) => t.dispose());
+      baker.dispose();
       material.dispose();
     },
-    [material, textures]
+    [material, textures, baker]
   );
 
   return material;

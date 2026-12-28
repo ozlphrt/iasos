@@ -5,6 +5,7 @@ import type { ClutterPlacement, TreePlacement } from './cityBlockouts.ts';
 import type { FractalTreeGeometries } from './fractalTrees.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import type { QualityPreset } from '../state/useIasosStore.ts';
+import { useIasosStore } from '../state/useIasosStore.ts';
 import { groupInstancesIntoSpatialTiles, VEG_TILE_SIZE } from './vegetationTiles.ts';
 import { twoScaleNoise2D } from './seededNoise.ts';
 
@@ -32,6 +33,9 @@ interface TiledVegetationProps {
 
 const GRASS_CULL_DIST_SQ = 190 * 190;
 const SCRUB_CULL_DIST_SQ = 260 * 260;
+// Shadow-casting range: only tiles whose centre is within this distance render into the shadow map.
+const TREE_SHADOW_DIST_SQ = 150 * 150;
+const SCRUB_SHADOW_DIST_SQ = 95 * 95;
 
 const SCRUB_PALETTE: ReadonlyArray<[number, number, number]> = [
   [0.92, 1.06, 0.80], // bright olive-sage
@@ -187,15 +191,16 @@ export function TiledVegetation({
         bounds: THREE.Box3;
         center: THREE.Vector3;
         cullDistSq: number;
+        shadowDistSq: number;
       }
     >
   >(new Map());
 
   const makeRegister =
-    (key: string, bounds: THREE.Box3, center: THREE.Vector3, cullDistSq = 0) =>
+    (key: string, bounds: THREE.Box3, center: THREE.Vector3, cullDistSq = 0, shadowDistSq = 0) =>
     (group: THREE.Group | null) => {
       if (group) {
-        entriesRef.current.set(key, { group, bounds, center, cullDistSq });
+        entriesRef.current.set(key, { group, bounds, center, cullDistSq, shadowDistSq });
       } else {
         entriesRef.current.delete(key);
       }
@@ -209,16 +214,26 @@ export function TiledVegetation({
     projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projScreenMatrix);
     const camPos = camera.position;
+    // Vegetation shadows are only visible at walking range; skip them from the air / boat view
+    // and when the adaptive frame-time monitor has stepped quality down.
+    const st = useIasosStore.getState();
+    const shadowsAllowed = castTreeShadows && st.cameraMode === 'walk' && st.perfLevel < 2;
 
     for (const entry of entriesRef.current.values()) {
-      if (entry.cullDistSq > 0) {
-        const dx = entry.center.x - camPos.x;
-        const dy = entry.center.y - camPos.y;
-        const dz = entry.center.z - camPos.z;
-        if (dx * dx + dy * dy + dz * dz > entry.cullDistSq) {
-          entry.group.visible = false;
-          continue;
+      const dx = entry.center.x - camPos.x;
+      const dy = entry.center.y - camPos.y;
+      const dz = entry.center.z - camPos.z;
+      const distSq = dx * dx + dy * dy + dz * dz;
+      if (entry.shadowDistSq > 0) {
+        const mesh = entry.group.children[0] as THREE.Mesh | undefined;
+        if (mesh) {
+          const want = shadowsAllowed && distSq < entry.shadowDistSq;
+          if (mesh.castShadow !== want) mesh.castShadow = want;
         }
+      }
+      if (entry.cullDistSq > 0 && distSq > entry.cullDistSq) {
+        entry.group.visible = false;
+        continue;
       }
       entry.group.visible = frustum.intersectsBox(entry.bounds);
     }
@@ -282,7 +297,7 @@ export function TiledVegetation({
             tintBase={baseTint}
             tintSpread={0.07}
             configure={configOlive}
-            register={makeRegister(`ot-${tile.key}`, tile.bounds, tile.center, 0)}
+            register={makeRegister(`ot-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ)}
           />
           <TileInstancedLayer
             items={tile.items}
@@ -297,7 +312,7 @@ export function TiledVegetation({
             tintSpread={0.10}
             palette={OLIVE_PALETTE}
             configure={configOlive}
-            register={makeRegister(`oc-${tile.key}`, tile.bounds, tile.center, 0)}
+            register={makeRegister(`oc-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ)}
           />
         </group>
       ))}
@@ -315,7 +330,7 @@ export function TiledVegetation({
             tintBase={baseTint}
             tintSpread={0.06}
             configure={configCypress}
-            register={makeRegister(`ct-${tile.key}`, tile.bounds, tile.center, 0)}
+            register={makeRegister(`ct-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ)}
           />
           <TileInstancedLayer
             items={tile.items}
@@ -329,7 +344,7 @@ export function TiledVegetation({
             tintBase={baseTint}
             tintSpread={0.12}
             configure={configCypress}
-            register={makeRegister(`cc-${tile.key}`, tile.bounds, tile.center, 0)}
+            register={makeRegister(`cc-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ)}
           />
         </group>
       ))}
@@ -350,7 +365,7 @@ export function TiledVegetation({
           tintSpread={0.12}
           palette={SCRUB_PALETTE}
           configure={configScrub}
-          register={makeRegister(`sc-${tile.key}`, tile.bounds, tile.center, SCRUB_CULL_DIST_SQ)}
+          register={makeRegister(`sc-${tile.key}`, tile.bounds, tile.center, SCRUB_CULL_DIST_SQ, SCRUB_SHADOW_DIST_SQ)}
         />
       ))}
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { PerformanceMonitor } from '@react-three/drei';
 import { Bloom, EffectComposer, GodRays, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
@@ -19,6 +20,8 @@ import { computeEffectiveGodRaysConfig } from './world/godRaysMath.ts';
 export function App() {
   const started = useIasosStore((s) => s.started);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
+  const perfLevel = useIasosStore((s) => s.perfLevel);
+  const setPerfLevel = useIasosStore((s) => s.setPerfLevel);
   const lightingPreset = useIasosStore((s) => s.lightingPreset);
   const godRaysParams = useIasosStore((s) => s.godRaysParams);
   const contextLost = useIasosStore((s) => s.contextLost);
@@ -39,8 +42,13 @@ export function App() {
     new URLSearchParams(window.location.search).get('rawGeo') === '1';
   const useComposer = qualityPreset !== 'low' && !rawGeo;
   const grCfg = computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset);
+  // Adaptive resolution: lower pixel ratio as the frame-time monitor steps the perf level down.
+  const baseDpr: [number, number] =
+    qualityPreset === 'low' ? [1, 1.0] : qualityPreset === 'balanced' ? [1, 1.25] : [1, 1.75];
   const maxDpr: [number, number] =
-    qualityPreset === 'low' ? [1, 1.0] : qualityPreset === 'balanced' ? [1, 1.5] : [1, 1.75];
+    perfLevel >= 3 ? [0.8, 0.8] : perfLevel >= 1 ? [1, Math.min(1.0, baseDpr[1])] : baseDpr;
+  const aoOn = perfLevel < 2;
+  const godRaysOn = perfLevel < 2;
 
   return (
     <div className="app-shell">
@@ -74,20 +82,34 @@ export function App() {
           <CameraRig />
           <BenchmarkRunner />
 
+          {/* Adaptive quality: step down when sustained fps < 30, step back up when stable > 55 */}
+          <PerformanceMonitor
+            ms={300}
+            iterations={6}
+            flipflops={4}
+            bounds={() => [30, 55]}
+            onDecline={() => setPerfLevel(useIasosStore.getState().perfLevel + 1)}
+            onIncline={() => setPerfLevel(useIasosStore.getState().perfLevel - 1)}
+          />
+
           {useComposer && (
             <EffectComposer
-              multisampling={4}
+              multisampling={qualityPreset === 'high' ? 4 : 0}
             >
-              {/* #16 Ground-Truth Ambient Occlusion at full-res (prevents 2x2 blocky contact stair-stepping) */}
-              <N8AO
-                aoRadius={qualityPreset === 'high' ? 0.88 : 0.72}
-                distanceFalloff={qualityPreset === 'high' ? 0.62 : 0.55}
-                intensity={qualityPreset === 'high' ? 1.15 : 0.95}
-                aoSamples={qualityPreset === 'high' ? 12 : 4}
-                denoiseSamples={qualityPreset === 'high' ? 5 : 3}
-                denoiseRadius={qualityPreset === 'high' ? 7 : 4}
-                halfRes={false}
-              />
+              {/* #16 Ground-Truth Ambient Occlusion (half-res on Balanced; dropped by adaptive level 2) */}
+              {aoOn ? (
+                <N8AO
+                  aoRadius={qualityPreset === 'high' ? 0.88 : 0.72}
+                  distanceFalloff={qualityPreset === 'high' ? 0.62 : 0.55}
+                  intensity={qualityPreset === 'high' ? 1.15 : 0.95}
+                  aoSamples={qualityPreset === 'high' ? 12 : 4}
+                  denoiseSamples={qualityPreset === 'high' ? 5 : 3}
+                  denoiseRadius={qualityPreset === 'high' ? 7 : 4}
+                  halfRes={qualityPreset !== 'high'}
+                />
+              ) : (
+                <></>
+              )}
               {/* #20 Bloom only on High: narrow halo around bright braziers and sun disc */}
               {qualityPreset === 'high' ? (
                 <Bloom
@@ -101,7 +123,7 @@ export function App() {
                 <></>
               )}
               {/* #27 Depth-aware screen-space god rays synchronized with volumetric light shafts */}
-              {sunMesh && grCfg.screenSpaceEnabled ? (
+              {sunMesh && grCfg.screenSpaceEnabled && godRaysOn ? (
                 <GodRays
                   sun={sunMesh}
                   samples={grCfg.samples}

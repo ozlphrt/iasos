@@ -4,6 +4,7 @@ import { compassCardinal } from '../world/coordinates.ts';
 
 export function Hud() {
   const cameraMode = useIasosStore((s) => s.cameraMode);
+  const perfLevel = useIasosStore((s) => s.perfLevel);
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
   const playerPose = useIasosStore((s) => s.playerPose);
@@ -189,6 +190,7 @@ export function Hud() {
             <span>{perfStats.fps} fps</span>
             <span>{perfStats.frameMs} ms</span>
             <span>{perfStats.drawCalls} dc</span>
+            {perfLevel > 0 && <span title="Adaptive quality lowered to hold frame rate">Q-{perfLevel}</span>}
           </div>
         </div>
       </footer>

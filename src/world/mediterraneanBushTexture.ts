@@ -137,11 +137,38 @@ export function evalMaquisThicketField(
 }
 
 /**
+ * Low-frequency maquis density (macro belt + two meso clump layers) — everything except the cheap
+ * per-pixel micro ruffle. Pure function of world position + seed, so it can be baked once into a
+ * world-space texture (see `maquisFieldBake.ts`) and sampled with a single tap at runtime.
+ * Range is [0, 1] (weights sum to 1.0). Requires `GLSL_SEEDED_TWO_SCALE_NOISE` + `GLSL_LAYERED_NOISE`.
+ */
+export const GLSL_MB_BASE_FIELD = /* glsl */ `
+float mbBaseAnalytic(vec2 wp, float seed) {
+  // Macro belt (0.015 m^-1 warped ±12 m): big dusty clearings vs sprawling maquis thickets
+  vec2 macroWarp = lnDomainWarp(wp * 0.015, seed + 307.0, 0.18);
+  float macroBelt = lnFbm(macroWarp, seed + 307.0, 3, 0.52);
+
+  // Meso clumps: two rotated domain-warped fBM layers (0.085 & 0.21 m^-1, warp ±2.4 m)
+  vec2 w = vec2(
+    lnFbm(wp * 0.065 + vec2(4.3, -7.1), seed + 409.0, 2, 0.5) - 0.5,
+    lnFbm(wp * 0.065 + vec2(-9.2, 2.7), seed + 503.0, 2, 0.5) - 0.5
+  ) * 4.8;
+  vec2 p = wp + w;
+  float clumpA = lnFbm(p * 0.085, seed + 601.0, 3, 0.55);
+  vec2 pRot = vec2(p.x * 0.7986355 - p.y * 0.6018150, p.x * 0.6018150 + p.y * 0.7986355);
+  float clumpB = lnFbm(pRot * 0.21 + vec2(13.7, -8.3), seed + 887.0, 2, 0.52);
+  return clamp(macroBelt * 0.42 + clumpA * 0.36 + clumpB * 0.22, 0.0, 1.0);
+}
+`;
+
+/**
  * Shared GLSL snippet providing the 3-scale organic fractal Mediterranean maquis field
  * for `TerrainSurface.tsx`. Requires `GLSL_SEEDED_TWO_SCALE_NOISE`, `GLSL_LAYERED_NOISE`,
- * and `uniform vec3 uEnhSunDir;`.
+ * and `uniform vec3 uEnhSunDir;`. The low-frequency base is supplied by the caller as a baked
+ * texture tap (`bakedBase` >= 0) or computed analytically when `bakedBase` < 0.
  */
 export const GLSL_MEDITERRANEAN_BUSH = /* glsl */ `
+${GLSL_MB_BASE_FIELD}
 float mbExclusionMask(vec2 wp) {
   // Civic Core rotated plateau (inverse CIVIC_ROT_Y = -28.9 deg around (0, 28))
   float cdx = wp.x;
@@ -161,20 +188,8 @@ float mbExclusionMask(vec2 wp) {
 }
 
 // 3-scale strongly domain-warped organic fractal maquis thicket density (NO grid dots!)
-vec3 mbSampleFieldRaw(vec2 wp, float seed, float camDist) {
-  // Macro belt (0.015 m^-1 warped ±12 m): big dusty clearings vs sprawling maquis thickets
-  vec2 macroWarp = lnDomainWarp(wp * 0.015, seed + 307.0, 0.18);
-  float macroBelt = lnFbm(macroWarp, seed + 307.0, 3, 0.52);
-
-  // Meso clumps: two rotated domain-warped fBM layers (0.085 & 0.21 m^-1, warp ±2.4 m)
-  vec2 w = vec2(
-    lnFbm(wp * 0.065 + vec2(4.3, -7.1), seed + 409.0, 2, 0.5) - 0.5,
-    lnFbm(wp * 0.065 + vec2(-9.2, 2.7), seed + 503.0, 2, 0.5) - 0.5
-  ) * 4.8;
-  vec2 p = wp + w;
-  float clumpA = lnFbm(p * 0.085, seed + 601.0, camDist > 260.0 ? 2 : 3, 0.55);
-  vec2 pRot = vec2(p.x * 0.7986355 - p.y * 0.6018150, p.x * 0.6018150 + p.y * 0.7986355);
-  float clumpB = lnFbm(pRot * 0.21 + vec2(13.7, -8.3), seed + 887.0, 2, 0.52);
+vec3 mbSampleFieldRaw(vec2 wp, float seed, float camDist, float bakedBase) {
+  float base = bakedBase >= 0.0 ? bakedBase : mbBaseAnalytic(wp, seed);
 
   // Micro cauliflower margin ruffle (faded past 260 m to prevent distant aliasing)
   float microFade = 1.0 - smoothstep(180.0, 340.0, camDist);
@@ -182,7 +197,7 @@ vec3 mbSampleFieldRaw(vec2 wp, float seed, float camDist) {
   float mB = camDist < 120.0 ? snValue2(wp * 2.1 + vec2(5.1, -3.7), seed + 971.0) : mA;
   float ruffle = ((mA - 0.5) * 0.16 + (mB - 0.5) * 0.08) * (0.35 + 0.65 * microFade);
 
-  float field = clamp(macroBelt * 0.42 + clumpA * 0.36 + clumpB * 0.22 + ruffle, 0.0, 1.0);
+  float field = clamp(base + ruffle, 0.0, 1.0);
   float lobe = clamp(mA * 0.62 + mB * 0.38, 0.0, 1.0);
   float species = snValue2(wp * 0.055 + vec2(-3.1, 8.4), seed + 211.0);
   return vec3(field, lobe, species);
@@ -196,7 +211,9 @@ vec4 mbEvaluateField(
   float camDist,
   float macroDens,
   float seed,
-  out float outInterior
+  out float outInterior,
+  float bakedBase,
+  float bakedBaseShadow
 ) {
   float excl = mbExclusionMask(wp);
   float elevOk = smoothstep(1.6, 4.2, elev) * (1.0 - 0.35 * smoothstep(46.0, 68.0, elev));
@@ -207,7 +224,7 @@ vec4 mbEvaluateField(
     return vec4(0.0, 0.0, 0.0, 1.0);
   }
 
-  vec3 s = mbSampleFieldRaw(wp, seed, camDist);
+  vec3 s = mbSampleFieldRaw(wp, seed, camDist, bakedBase);
   float thresh = mix(0.51, 0.40, clamp(macroDens, 0.0, 1.0));
   float edgeW = mix(0.042, 0.075, smoothstep(160.0, 420.0, camDist));
   float bushMask = smoothstep(thresh - edgeW, thresh + edgeW, s.x) * siteMask;
@@ -220,7 +237,7 @@ vec4 mbEvaluateField(
     vec2 sDir = uEnhSunDir.xz;
     float sLen = length(sDir);
     if (sLen > 1e-4) {
-      vec3 shS = mbSampleFieldRaw(wp + (sDir / sLen) * 1.15, seed, camDist);
+      vec3 shS = mbSampleFieldRaw(wp + (sDir / sLen) * 1.15, seed, camDist, bakedBaseShadow);
       float shCov = smoothstep(thresh - 0.05, thresh + 0.06, shS.x) * siteMask;
       float shFade = 1.0 - smoothstep(260.0, 380.0, camDist);
       shMask = 1.0 - shCov * 0.42 * shFade;

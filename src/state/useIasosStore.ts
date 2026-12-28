@@ -159,6 +159,9 @@ export interface IasosState {
   setHistoricalLayer: (layer: HistoricalLayer) => void;
   setEvidenceOverlay: (overlay: EvidenceOverlay) => void;
   setQualityPreset: (preset: QualityPreset) => void;
+  /** Adaptive performance level 0 (full quality) .. 3 (lowest), driven by a frame-time monitor. */
+  perfLevel: number;
+  setPerfLevel: (level: number) => void;
   setLightingPreset: (preset: LightingPreset) => void;
   setShorelineMode: (mode: ShorelineMode) => void;
   startBenchmark: (targetSec: number) => void;
@@ -208,6 +211,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   historicalLayer: 'roman_150ce',
   evidenceOverlay: 'off',
   qualityPreset: 'balanced',
+  perfLevel: 0,
   lightingPreset: 'late_afternoon',
   shorelineMode: 'modern_approx',
   showMap: false,
@@ -288,7 +292,8 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     }),
 
   setEvidenceOverlay: (overlay) => set({ evidenceOverlay: overlay }),
-  setQualityPreset: (preset) => set({ qualityPreset: preset }),
+  setQualityPreset: (preset) => set({ qualityPreset: preset, perfLevel: 0 }),
+  setPerfLevel: (level) => set({ perfLevel: Math.max(0, Math.min(3, Math.round(level))) }),
   setLightingPreset: (preset) => set({ lightingPreset: preset }),
   setShorelineMode: (mode) => set({ shorelineMode: mode }),
   startBenchmark: (targetSec) =>
