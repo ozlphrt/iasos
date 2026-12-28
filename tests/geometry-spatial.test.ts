@@ -40,6 +40,7 @@ import { FORTIFICATION_METRICS, HARBOUR_MOLE_METRICS } from '../src/world/Fortif
 import {
   BUILDABLE_ZONES,
   EXCLUSION_ZONES,
+  PENINSULA_WALL_SEGMENTS,
   getSeededGroundClutter,
   getSeededHousePlacements,
   getSeededTreePlacements,
@@ -425,7 +426,12 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
 
   it('GEO-08: distant terrain mesh never pokes through the entire near peninsula grid (N/E/S/W & both harbours)', () => {
     const geo = buildDistantTerrainGeometry();
-    const pos = geo.attributes.position as { getX: (i: number) => number; getY: (i: number) => number; getZ: (i: number) => number };
+    const pos = geo.attributes.position as {
+      count: number;
+      getX: (i: number) => number;
+      getY: (i: number) => number;
+      getZ: (i: number) => number;
+    };
     const idx = geo.index!;
     for (let i = 0; i < idx.count; i += 3) {
       const pts = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)].map((k) => [
@@ -458,6 +464,34 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
           }
         }
       }
+    }
+    // Border-aligned stitch: every vertex on all 4 edges matches sampleTerrainHeight with upward normals
+    const normAttr = geo.attributes.normal as { getY: (i: number) => number };
+    const sides = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const onMinX = Math.abs(x - TERRAIN_MIN_X) < 1e-3 && z >= TERRAIN_MIN_Z - 1e-3 && z <= TERRAIN_MAX_Z + 1e-3;
+      const onMaxX = Math.abs(x - TERRAIN_MAX_X) < 1e-3 && z >= TERRAIN_MIN_Z - 1e-3 && z <= TERRAIN_MAX_Z + 1e-3;
+      const onMinZ = Math.abs(z - TERRAIN_MIN_Z) < 1e-3 && x >= TERRAIN_MIN_X - 1e-3 && x <= TERRAIN_MAX_X + 1e-3;
+      const onMaxZ = Math.abs(z - TERRAIN_MAX_Z) < 1e-3 && x >= TERRAIN_MIN_X - 1e-3 && x <= TERRAIN_MAX_X + 1e-3;
+      if (onMinX || onMaxX || onMinZ || onMaxZ) {
+        if (onMinX) sides.minX++;
+        if (onMaxX) sides.maxX++;
+        if (onMinZ) sides.minZ++;
+        if (onMaxZ) sides.maxZ++;
+        expect(Math.abs(y - sampleTerrainHeight(x, z))).toBeLessThan(0.05);
+        expect(normAttr.getY(i)).toBeGreaterThan(0);
+      }
+    }
+    expect(sides.minX).toBeGreaterThan(10);
+    expect(sides.maxX).toBeGreaterThan(10);
+    expect(sides.minZ).toBeGreaterThan(10);
+    expect(sides.maxZ).toBeGreaterThan(10);
+    // Keep fortification circuit organic — no long >80 m straight walls
+    for (const seg of PENINSULA_WALL_SEGMENTS) {
+      expect(Math.hypot(seg.x2 - seg.x1, seg.z2 - seg.z1), `wall ${seg.id} too straight`).toBeLessThanOrEqual(80);
     }
     geo.dispose();
   });

@@ -255,24 +255,46 @@ export function useTriplanarTerrainMaterial(
                dFdx(uv), dFdy(uv), w/(w.x+w.y+w.z));
            }
            vec4 groundSample(sampler2D tex, vec2 uv, GroundPatch g) {
-             mat2 rA = gpRot(g.angles.x);
-             mat2 rB = gpRot(g.angles.y);
-             mat2 rC = gpRot(g.angles.z);
-             return textureGrad(tex, rA*uv+g.a, rA*g.dx, rA*g.dy)*g.weights.x
-                  + textureGrad(tex, rB*uv+g.b, rB*g.dx, rB*g.dy)*g.weights.y
-                  + textureGrad(tex, rC*uv+g.c, rC*g.dx, rC*g.dy)*g.weights.z;
+             vec4 sum = vec4(0.0);
+             float wSum = 0.0;
+             if (g.weights.x > 0.02) {
+               mat2 rA = gpRot(g.angles.x);
+               sum += textureGrad(tex, rA*uv+g.a, rA*g.dx, rA*g.dy)*g.weights.x;
+               wSum += g.weights.x;
+             }
+             if (g.weights.y > 0.02) {
+               mat2 rB = gpRot(g.angles.y);
+               sum += textureGrad(tex, rB*uv+g.b, rB*g.dx, rB*g.dy)*g.weights.y;
+               wSum += g.weights.y;
+             }
+             if (g.weights.z > 0.02) {
+               mat2 rC = gpRot(g.angles.z);
+               sum += textureGrad(tex, rC*uv+g.c, rC*g.dx, rC*g.dy)*g.weights.z;
+               wSum += g.weights.z;
+             }
+             return wSum > 0.0 ? sum / wSum : vec4(0.5);
            }
            vec3 groundSampleNormal(sampler2D tex, vec2 uv, GroundPatch g) {
-             mat2 rA = gpRot(g.angles.x);
-             mat2 rB = gpRot(g.angles.y);
-             mat2 rC = gpRot(g.angles.z);
-             vec3 nA = textureGrad(tex, rA*uv+g.a, rA*g.dx, rA*g.dy).xyz * 2.0 - 1.0;
-             vec3 nB = textureGrad(tex, rB*uv+g.b, rB*g.dx, rB*g.dy).xyz * 2.0 - 1.0;
-             vec3 nC = textureGrad(tex, rC*uv+g.c, rC*g.dx, rC*g.dy).xyz * 2.0 - 1.0;
-             nA.xy = gpRot(-g.angles.x) * nA.xy;
-             nB.xy = gpRot(-g.angles.y) * nB.xy;
-             nC.xy = gpRot(-g.angles.z) * nC.xy;
-             return normalize(nA*g.weights.x + nB*g.weights.y + nC*g.weights.z);
+             vec3 sum = vec3(0.0);
+             if (g.weights.x > 0.02) {
+               mat2 rA = gpRot(g.angles.x);
+               vec3 nA = textureGrad(tex, rA*uv+g.a, rA*g.dx, rA*g.dy).xyz * 2.0 - 1.0;
+               nA.xy = gpRot(-g.angles.x) * nA.xy;
+               sum += nA * g.weights.x;
+             }
+             if (g.weights.y > 0.02) {
+               mat2 rB = gpRot(g.angles.y);
+               vec3 nB = textureGrad(tex, rB*uv+g.b, rB*g.dx, rB*g.dy).xyz * 2.0 - 1.0;
+               nB.xy = gpRot(-g.angles.y) * nB.xy;
+               sum += nB * g.weights.y;
+             }
+             if (g.weights.z > 0.02) {
+               mat2 rC = gpRot(g.angles.z);
+               vec3 nC = textureGrad(tex, rC*uv+g.c, rC*g.dx, rC*g.dy).xyz * 2.0 - 1.0;
+               nC.xy = gpRot(-g.angles.z) * nC.xy;
+               sum += nC * g.weights.z;
+             }
+             return dot(sum, sum) > 1e-6 ? normalize(sum) : vec3(0.0, 0.0, 1.0);
            }`
         )
         .replace(
@@ -334,16 +356,20 @@ export function useTriplanarTerrainMaterial(
            GroundPatch soilPatch = groundPatch(soilUV);
            GroundPatch grassPatch = groundPatch(grassUV);
            GroundPatch rockPatch = groundPatch(rockUV);
-           vec3 _tSoilTex = mix(vec3(0.5), groundSample(uSoilMap, soilUV, soilPatch).rgb, _tPhotoFade);
-           vec3 _tGrassTex = mix(vec3(0.5), groundSample(uGrassMap, grassUV, grassPatch).rgb, _tPhotoFade);
-           vec3 _tSandTex = mix(vec3(0.55), texture2D(uSandMap, _tUvA * 1.08).rgb, _tPhotoFade);
-
-           // Angular Carian karst limestone bedrock (#ccc5b5–#e2dac9) with contour strata & fracture crevices
-           vec3 _tRockTex = mix(vec3(0.5), groundSample(uRockMap, rockUV, rockPatch).rgb, _tPhotoFade);
-           if (_tSlope > 0.24 && _tPhotoFade > 0.02) {
-             vec2 _tSideUv = (abs(_tWn.x) > abs(_tWn.z) ? _tWp.zy : _tWp.xy) / 5.4 * _tScale + _tWarp * 0.12;
-             vec3 _tSideRock = texture2D(uRockMap, _tSideUv).rgb;
-             _tRockTex = mix(_tRockTex, mix(vec3(0.5), _tSideRock, _tPhotoFade), smoothstep(0.24, 0.50, _tSlope));
+           vec3 _tSoilTex = vec3(0.5);
+           vec3 _tGrassTex = vec3(0.5);
+           vec3 _tSandTex = vec3(0.55);
+           vec3 _tRockTex = vec3(0.5);
+           if (_tPhotoFade > 0.01) {
+             _tSoilTex = mix(vec3(0.5), groundSample(uSoilMap, soilUV, soilPatch).rgb, _tPhotoFade);
+             _tGrassTex = mix(vec3(0.5), groundSample(uGrassMap, grassUV, grassPatch).rgb, _tPhotoFade);
+             _tSandTex = mix(vec3(0.55), texture2D(uSandMap, _tUvA * 1.08).rgb, _tPhotoFade);
+             _tRockTex = mix(vec3(0.5), groundSample(uRockMap, rockUV, rockPatch).rgb, _tPhotoFade);
+             if (_tSlope > 0.24) {
+               vec2 _tSideUv = (abs(_tWn.x) > abs(_tWn.z) ? _tWp.zy : _tWp.xy) / 5.4 * _tScale + _tWarp * 0.12;
+               vec3 _tSideRock = texture2D(uRockMap, _tSideUv).rgb;
+               _tRockTex = mix(_tRockTex, mix(vec3(0.5), _tSideRock, _tPhotoFade), smoothstep(0.24, 0.50, _tSlope));
+             }
            }
            float _tStrata = sin(_tElev * 0.62 + _tMacro * 3.8 + _tRidge * 2.4) * 0.5 + 0.5;
            float _tCrack = clamp(
@@ -456,10 +482,16 @@ export function useTriplanarTerrainMaterial(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
            {
-             float _rSoil = mix(0.5, groundSample(uSoilRough, soilUV, soilPatch).g, _tPhotoFade);
-             float _rGrass = mix(0.5, groundSample(uGrassRough, grassUV, grassPatch).g, _tPhotoFade);
-             float _rSand = mix(0.5, texture2D(uSandRough, _tUvA * 1.08).g, _tPhotoFade);
-             float _rRock = mix(0.5, groundSample(uRockRough, rockUV, rockPatch).g, _tPhotoFade);
+             float _rSoil = 0.5;
+             float _rGrass = 0.5;
+             float _rSand = 0.5;
+             float _rRock = 0.5;
+             if (_tPhotoFade > 0.01) {
+               _rSoil = mix(0.5, groundSample(uSoilRough, soilUV, soilPatch).g, _tPhotoFade);
+               if (_tGrassMask > 0.02) _rGrass = mix(0.5, groundSample(uGrassRough, grassUV, grassPatch).g, _tPhotoFade);
+               if (_tCoveSand > 0.02) _rSand = mix(0.5, texture2D(uSandRough, _tUvA * 1.08).g, _tPhotoFade);
+               if (_tRockMask > 0.02) _rRock = mix(0.5, groundSample(uRockRough, rockUV, rockPatch).g, _tPhotoFade);
+             }
              float _rBase = mix(mix(0.90, 0.97, _rSoil), mix(0.84, 0.94, _rGrass), _tGrassMask * 0.52);
              _rBase = mix(_rBase, mix(0.95, 0.74, smoothstep(0.15, 0.85, _mbCanopyH)), _mbMask);
              _rBase = mix(_rBase, mix(0.70, 0.90, _rSand), _tCoveSand * 0.88);
@@ -477,10 +509,10 @@ export function useTriplanarTerrainMaterial(
              float _nFade = (1.0 - smoothstep(${fadeStart.toFixed(1)}, ${fadeEnd.toFixed(1)}, _nCamDist)) * _tPhotoFade;
              if (_nFade > 0.01) {
                vec3 _sn = groundSampleNormal(uSoilNormal, soilUV, soilPatch);
-               vec3 _gn = groundSampleNormal(uGrassNormal, grassUV, grassPatch);
-               vec3 _sdn = texture2D(uSandNormal, _tUvA * 1.08).xyz * 2.0 - 1.0;
-               vec3 _rn = groundSampleNormal(uRockNormal, rockUV, rockPatch);
-               if (_tSlope > 0.24) {
+               vec3 _gn = _tGrassMask > 0.02 ? groundSampleNormal(uGrassNormal, grassUV, grassPatch) : vec3(0.0, 0.0, 1.0);
+               vec3 _sdn = _tCoveSand > 0.02 ? (texture2D(uSandNormal, _tUvA * 1.08).xyz * 2.0 - 1.0) : vec3(0.0, 0.0, 1.0);
+               vec3 _rn = _tRockMask > 0.02 ? groundSampleNormal(uRockNormal, rockUV, rockPatch) : vec3(0.0, 0.0, 1.0);
+               if (_tSlope > 0.24 && _tRockMask > 0.02) {
                  vec2 _sUv = (abs(_tWn.x) > abs(_tWn.z) ? _tWp.zy : _tWp.xy) / 5.4 * _tScale + _tWarp * 0.12;
                  vec3 _rnS = texture2D(uRockNormal, _sUv).xyz * 2.0 - 1.0;
                  _rn = normalize(mix(_rn, _rnS, smoothstep(0.24, 0.50, _tSlope)));
@@ -545,7 +577,7 @@ export function useTriplanarTerrainMaterial(
         );
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v20-zero-pattern-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v21-fast-zero-pattern-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap, grass.roughnessMap,
       soil.map, soil.normalMap, soil.roughnessMap,

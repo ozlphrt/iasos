@@ -150,10 +150,10 @@ interface Props {
 // WAL-10 (Berti 2012/2024, Curti 2013): historic "18 towers" belongs to mainland circuit, NOT evenly spaced
 // peninsula bastions. Keep only 4 historically noted, phase-uncertain headland watchtowers (D-mode only).
 const UNCERTAIN_HEADLAND_WATCHTOWERS: Array<[number, number]> = [
-  [384, 180],
-  [242, 625],
-  [118, 605],
-  [-36, 180],
+  [392, 152],
+  [254, 608],
+  [194, 650],
+  [118, 602],
 ];
 
 /**
