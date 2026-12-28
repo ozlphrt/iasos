@@ -1,5 +1,5 @@
 import { ROUTES } from '../data/siteData.ts';
-import { worldToCivicLocal } from './civicTransform.ts';
+import { invRotatePointAround, VILLA_ROT_Y, worldToCivicLocal } from './civicTransform.ts';
 import { createSeededRandom } from './coordinates.ts';
 import { domainWarpedFbm2D } from './seededNoise.ts';
 import { sampleTerrainHeight, SEA_LEVEL_Y } from './terrain.ts';
@@ -68,7 +68,8 @@ export function signedDistanceToMonuments(wx: number, wz: number): number {
   const dBoul = signedDistBox2D(cl.x, cl.z, -13.6, 13.6, 27.5, 48.0);
   const dSouthAgora = signedDistBox2D(cl.x, cl.z, 15.5, 38.5, 38.5, 89.5);
   const dTheatre = signedDistBox2D(wx, wz, 167, 237, 117, 183);
-  const dVilla = signedDistBox2D(wx, wz, 187, 227, 497, 551);
+  const vl = invRotatePointAround(wx, wz, 207, 517, VILLA_ROT_Y);
+  const dVilla = signedDistBox2D(vl.x - 207, vl.z - 517, -10.3, 8.8, -11.5, 15.6);
   const dDemeter = signedDistBox2D(wx, wz, 147, 186, 557, 595);
   return Math.min(dAgora, dPropylon, dNorthCauseway, dTripartite, dBoul, dSouthAgora, dTheatre, dVilla, dDemeter);
 }

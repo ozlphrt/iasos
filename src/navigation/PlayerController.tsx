@@ -57,6 +57,7 @@ export function PlayerController({
   );
   const flightElapsedRef = useRef(0);
   const prevFlightStatusRef = useRef(droneFlightStatus);
+  const prevWaypointsRef = useRef(droneWaypoints);
   const lastHandledCaptureSeqRef = useRef(0);
 
   const keysRef = useRef<Set<string>>(new Set());
@@ -363,15 +364,17 @@ export function PlayerController({
       eyeFloor.current = null;
       const st = useIasosStore.getState();
 
-      // Track transitions into 'playing' to start spline playback cleanly from t = 0
+      // Track transitions into 'playing' or waypoint swaps to start spline playback cleanly from t = 0
       if (
         st.droneFlightStatus === 'playing' &&
         (prevFlightStatusRef.current !== 'playing' && prevFlightStatusRef.current !== 'paused' ||
-          st.droneFlightProgress === 0)
+          st.droneFlightProgress === 0 ||
+          st.droneWaypoints !== prevWaypointsRef.current)
       ) {
         flightElapsedRef.current = 0;
       }
       prevFlightStatusRef.current = st.droneFlightStatus;
+      prevWaypointsRef.current = st.droneWaypoints;
 
       // Capture exact live camera position, elevation & sightline target when requested
       const req = st.droneCaptureRequest;

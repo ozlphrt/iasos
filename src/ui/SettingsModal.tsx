@@ -163,6 +163,11 @@ export function SettingsModal() {
   const setEvidenceOverlay = useIasosStore((s) => s.setEvidenceOverlay);
   const setShowMap = useIasosStore((s) => s.setShowMap);
   const resetToNearestSafeWaypoint = useIasosStore((s) => s.resetToNearestSafeWaypoint);
+  const cameraMode = useIasosStore((s) => s.cameraMode);
+  const droneRecorderOpen = useIasosStore((s) => s.droneRecorderOpen);
+  const droneFlightStatus = useIasosStore((s) => s.droneFlightStatus);
+  const setDroneRecorderOpen = useIasosStore((s) => s.setDroneRecorderOpen);
+  const setCameraMode = useIasosStore((s) => s.setCameraMode);
 
   const agoraFinishes = useIasosStore((s) => s.agoraFinishes);
   const lastCopiedSettingsJson = useIasosStore((s) => s.lastCopiedSettingsJson);
@@ -221,6 +226,30 @@ export function SettingsModal() {
                 : '2048 PCSS shadows (14 samples), full GTAO, bloom and volumetric clouds'}
             </small>
           </label>
+
+          <button
+            type="button"
+            className="shot-btn"
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            onClick={() => {
+              const isOpen = cameraMode === 'drone' && droneRecorderOpen;
+              if (isOpen) {
+                setDroneRecorderOpen(false);
+              } else {
+                setCameraMode('drone');
+                setDroneRecorderOpen(true);
+                setShowSettings(false);
+              }
+            }}
+          >
+            <span
+              className={`rec-dot ${droneFlightStatus === 'recording' ? 'recording' : droneFlightStatus === 'playing' ? 'playing' : ''}`}
+              aria-hidden="true"
+            />
+            {cameraMode === 'drone' && droneRecorderOpen
+              ? 'Hide Drone Recorder'
+              : 'Record Drone Path'}
+          </button>
 
           <details className="asset-group">
             <summary>View &amp; Evidence</summary>

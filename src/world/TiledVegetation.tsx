@@ -218,6 +218,9 @@ export function TiledVegetation({
     // and when the adaptive frame-time monitor has stepped quality down.
     const st = useIasosStore.getState();
     const shadowsAllowed = castTreeShadows && st.cameraMode === 'walk' && st.perfLevel < 2;
+    const highDensity = olives.length > 1500 || scrubs.length > 6000;
+    const cullScale = st.perfLevel >= 2 ? 0.55 : st.perfLevel >= 1 || highDensity ? 0.72 : 1.0;
+    const shadowScale = st.perfLevel >= 1 || highDensity ? 0.55 : 1.0;
 
     for (const entry of entriesRef.current.values()) {
       const dx = entry.center.x - camPos.x;
@@ -227,11 +230,11 @@ export function TiledVegetation({
       if (entry.shadowDistSq > 0) {
         const mesh = entry.group.children[0] as THREE.Mesh | undefined;
         if (mesh) {
-          const want = shadowsAllowed && distSq < entry.shadowDistSq;
+          const want = shadowsAllowed && distSq < entry.shadowDistSq * shadowScale;
           if (mesh.castShadow !== want) mesh.castShadow = want;
         }
       }
-      if (entry.cullDistSq > 0 && distSq > entry.cullDistSq) {
+      if (entry.cullDistSq > 0 && distSq > entry.cullDistSq * cullScale) {
         entry.group.visible = false;
         continue;
       }

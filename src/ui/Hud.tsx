@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { getUncopiedSettingsMarks, useIasosStore, type CameraMode } from '../state/useIasosStore.ts';
-import type { DroneFlightWaypoint } from '../navigation/droneFlightPath.ts';
+import {
+  IASOS_GRAND_TOUR_FLIGHT,
+  type DroneFlightWaypoint,
+} from '../navigation/droneFlightPath.ts';
 import { compassCardinal } from '../world/coordinates.ts';
 
 const SAVED_FLIGHT_KEY = 'iasos150ce.savedDroneFlight.v1';
@@ -68,6 +71,70 @@ async function copyFlightJson(waypoints: DroneFlightWaypoint[]): Promise<boolean
   }
 }
 
+function WalkIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="13" cy="4.5" r="2" />
+      <path d="M9.5 11.5l3-3 2.5 2.5 3.5 1" />
+      <path d="M12.5 8.5L11 14l-3.5 6" />
+      <path d="M11 14l4 2.5L16.5 20" />
+    </svg>
+  );
+}
+
+function DroneIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="9" y="9" width="6" height="6" rx="1.5" />
+      <path d="M9 10L6 7M15 10l3-3M9 14l-3 3M15 14l3 3" />
+      <circle cx="5" cy="6" r="2.2" />
+      <circle cx="19" cy="6" r="2.2" />
+      <circle cx="5" cy="18" r="2.2" />
+      <circle cx="19" cy="18" r="2.2" />
+    </svg>
+  );
+}
+
+function BoatIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 4v11" />
+      <path d="M12 5l6 7h-6" />
+      <path d="M3 16h18l-2 4H5l-2-4Z" />
+    </svg>
+  );
+}
+
 function CogIcon() {
   return (
     <svg
@@ -125,23 +192,60 @@ export function Hud() {
     return () => window.clearTimeout(t);
   }, [flightNotice]);
 
-  // Auto-rescue any live recorded flight path into localStorage so reloads keep it
+  // Auto-rescue any live custom recorded flight path into localStorage so reloads keep it
   useEffect(() => {
-    if (droneWaypoints.length >= 2 && savedFlight.length < 2) {
+    if (
+      droneWaypoints.length >= 2 &&
+      droneWaypoints !== IASOS_GRAND_TOUR_FLIGHT &&
+      savedFlight.length < 2
+    ) {
       if (persistSavedDroneFlight(droneWaypoints)) {
         setSavedFlight(droneWaypoints);
       }
     }
   }, [droneWaypoints, savedFlight.length]);
 
-  const savedFlightAvailable = savedFlight.length >= 2 || droneWaypoints.length >= 2;
-  const savedFlightCount = savedFlight.length >= 2 ? savedFlight.length : droneWaypoints.length;
-  const isFlyingSaved = cameraMode === 'drone' && droneFlightStatus === 'playing';
+  const savedFlightAvailable =
+    savedFlight.length >= 2 ||
+    (droneWaypoints.length >= 2 && droneWaypoints !== IASOS_GRAND_TOUR_FLIGHT);
+  const savedFlightCount =
+    savedFlight.length >= 2 ? savedFlight.length : droneWaypoints.length;
+  const isFlyingTour =
+    cameraMode === 'drone' &&
+    droneFlightStatus === 'playing' &&
+    droneWaypoints === IASOS_GRAND_TOUR_FLIGHT;
+  const isFlyingSaved =
+    cameraMode === 'drone' &&
+    droneFlightStatus === 'playing' &&
+    droneWaypoints !== IASOS_GRAND_TOUR_FLIGHT;
+
+  const launchGrandTour = () => {
+    if (isFlyingTour) {
+      useIasosStore.getState().setDroneFlightStatus('idle');
+      return;
+    }
+    useIasosStore.setState({
+      started: true,
+      cameraMode: 'drone',
+      showMap: false,
+      selectedFeatureId: null,
+      tooltipFeature: null,
+      droneWaypoints: IASOS_GRAND_TOUR_FLIGHT,
+      droneFlightProgress: 0,
+      droneFlightStatus: 'playing',
+      recoveryNotice: null,
+    });
+  };
 
   const launchSavedFlight = () => {
-    const path = savedFlight.length >= 2 ? savedFlight : droneWaypoints;
+    const path =
+      savedFlight.length >= 2
+        ? savedFlight
+        : droneWaypoints !== IASOS_GRAND_TOUR_FLIGHT
+          ? droneWaypoints
+          : [];
     if (path.length < 2) return;
-    if (cameraMode === 'drone' && droneFlightStatus === 'playing') {
+    if (isFlyingSaved) {
       useIasosStore.getState().setDroneFlightStatus('idle');
       return;
     }
@@ -179,16 +283,36 @@ export function Hud() {
 
         <div className="hud-controls">
           <div className="segmented" role="group" aria-label="Camera mode">
-            {(['walk', 'drone', 'boat'] as CameraMode[]).map((m) => (
-              <button
-                key={m}
-                className={`seg-btn ${cameraMode === m ? 'active' : ''}`}
-                onClick={() => setCameraMode(m)}
-              >
-                {m === 'walk' ? 'Walk' : m === 'drone' ? 'Drone' : 'Boat'}
-              </button>
-            ))}
+            {(['walk', 'drone', 'boat'] as CameraMode[]).map((m) => {
+              const label = m === 'walk' ? 'Walk mode' : m === 'drone' ? 'Drone mode' : 'Boat cruise';
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  className={`seg-btn seg-icon-btn ${cameraMode === m ? 'active' : ''}`}
+                  onClick={() => setCameraMode(m)}
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={cameraMode === m}
+                >
+                  {m === 'walk' ? <WalkIcon /> : m === 'drone' ? <DroneIcon /> : <BoatIcon />}
+                </button>
+              );
+            })}
           </div>
+
+          <button
+            type="button"
+            className={`hud-btn hud-fly-btn ${isFlyingTour ? 'active' : ''}`}
+            onClick={launchGrandTour}
+            title={
+              isFlyingTour
+                ? 'Stop Grand Tour flight'
+                : `Fly curated Grand Tour across ${IASOS_GRAND_TOUR_FLIGHT.length} landmarks`
+            }
+          >
+            {isFlyingTour ? '■ Stop' : '▶ Tour'}
+          </button>
 
           {savedFlightAvailable && (
             <button
@@ -201,22 +325,7 @@ export function Hud() {
                   : `Fly saved drone path (${savedFlightCount} points)`
               }
             >
-              {isFlyingSaved ? '■ Stop Flight' : '▶ Fly Path'}
-            </button>
-          )}
-
-          {cameraMode === 'drone' && (
-            <button
-              className={`hud-btn hud-rec-btn ${droneRecorderOpen ? 'active' : ''}`}
-              onClick={() => setDroneRecorderOpen(!droneRecorderOpen)}
-              title="Record smooth drone flight path"
-              aria-expanded={droneRecorderOpen}
-            >
-              <span
-                className={`rec-dot ${droneFlightStatus === 'recording' ? 'recording' : droneFlightStatus === 'playing' ? 'playing' : ''}`}
-                aria-hidden="true"
-              />
-              Record
+              {isFlyingSaved ? '■ Stop' : '▶ My Path'}
             </button>
           )}
 
@@ -251,6 +360,15 @@ export function Hud() {
                         ? 'Finished'
                         : 'Ready')}
             </span>
+            <button
+              type="button"
+              className="drone-rec-close"
+              onClick={() => setDroneRecorderOpen(false)}
+              aria-label="Close drone path recorder"
+              title="Close recorder"
+            >
+              ×
+            </button>
           </div>
 
           <div className="drone-rec-actions">

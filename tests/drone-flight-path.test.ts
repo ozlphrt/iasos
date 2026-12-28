@@ -4,6 +4,7 @@ import {
   computeCameraTarget,
   createDroneWaypoint,
   forwardFromYawPitch,
+  IASOS_GRAND_TOUR_FLIGHT,
 } from '../src/navigation/droneFlightPath.ts';
 import { useIasosStore } from '../src/state/useIasosStore.ts';
 
@@ -78,6 +79,30 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       expect(useIasosStore.getState().droneWaypoints.length).toBe(0);
     } finally {
       useIasosStore.getState().clearDroneFlight();
+    }
+  });
+
+  it('builds a valid smooth Grand Tour covering every key Iasos landmark', () => {
+    expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(10);
+    expect(IASOS_GRAND_TOUR_FLIGHT[0].label).toBe('Mausoleum & Isthmus');
+    expect(IASOS_GRAND_TOUR_FLIGHT[IASOS_GRAND_TOUR_FLIGHT.length - 1].label).toBe(
+      'Western Harbour Gate'
+    );
+
+    const flight = buildSmoothDroneFlight(IASOS_GRAND_TOUR_FLIGHT);
+    expect(flight).not.toBeNull();
+    expect(flight!.durationSec).toBeGreaterThan(30);
+
+    for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+      const s = flight!.sample(u);
+      expect(Number.isFinite(s.position.x)).toBe(true);
+      expect(Number.isFinite(s.position.y)).toBe(true);
+      expect(Number.isFinite(s.position.z)).toBe(true);
+      expect(Number.isFinite(s.target.x)).toBe(true);
+      expect(Number.isFinite(s.target.y)).toBe(true);
+      expect(Number.isFinite(s.target.z)).toBe(true);
+      expect(Number.isFinite(s.yawDeg)).toBe(true);
+      expect(Number.isFinite(s.pitchDeg)).toBe(true);
     }
   });
 });

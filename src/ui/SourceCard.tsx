@@ -1,7 +1,53 @@
 import { useEffect, useRef, useState } from 'react';
 import { useIasosStore } from '../state/useIasosStore.ts';
-import { CITATION_BY_ID, FEATURE_BY_ID } from '../data/siteData.ts';
+import { CITATION_BY_ID, FEATURE_BY_ID, WAYPOINTS } from '../data/siteData.ts';
 import { getConfidenceMeta } from '../data/schemas.ts';
+
+function WalkIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="13" cy="4.5" r="1.8" />
+      <path d="M9.5 21 11 14.5l3 2.5V21" />
+      <path d="M7.5 11.5 11 9l3.5 1.5 2.5 2.5" />
+      <path d="M11 9l-1 5.5" />
+    </svg>
+  );
+}
+
+function findWalkWaypointForFeature(
+  featureId: string,
+  center: { x: number; z: number },
+  layer: string
+) {
+  const exact = WAYPOINTS.find(
+    (w) => w.featureId === featureId && w.sceneLayers.includes(layer as 'roman_150ce' | 'evidence_now')
+  );
+  if (exact) return exact;
+  const pool = WAYPOINTS.filter((w) =>
+    w.sceneLayers.includes(layer as 'roman_150ce' | 'evidence_now')
+  );
+  const candidates = pool.length > 0 ? pool : WAYPOINTS;
+  let best = candidates[0];
+  let bestD = Infinity;
+  for (const w of candidates) {
+    const d = Math.hypot(w.position.x - center.x, w.position.z - center.z);
+    if (d < bestD) {
+      bestD = d;
+      best = w;
+    }
+  }
+  return best;
+}
 
 type DrawerTab = 'overview' | 'evidence' | 'sources';
 
@@ -31,11 +77,13 @@ const HERITAGE_BADGE_COLORS: Record<string, string> = {
 export function SourceCard() {
   const selectedFeatureId = useIasosStore((s) => s.selectedFeatureId);
   const tooltipFeature = useIasosStore((s) => s.tooltipFeature);
+  const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const selectFeature = useIasosStore((s) => s.selectFeature);
   const clearFeatureTooltip = useIasosStore((s) => s.clearFeatureTooltip);
+  const teleportToWaypoint = useIasosStore((s) => s.teleportToWaypoint);
   const [tab, setTab] = useState<DrawerTab>('overview');
   const cardRef = useRef<HTMLElement>(null);
-  const tooltipRef = useRef<HTMLButtonElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setTab('overview');
@@ -85,25 +133,47 @@ export function SourceCard() {
   if (!selectedFeatureId && tooltipFeature) {
     const tipFeat = FEATURE_BY_ID.get(tooltipFeature.id);
     if (!tipFeat) return null;
-    const left = Math.max(12, Math.min(window.innerWidth - 282, tooltipFeature.x - 135));
+    const walkTarget = findWalkWaypointForFeature(tipFeat.id, tipFeat.center, historicalLayer);
+    const left = Math.max(12, Math.min(window.innerWidth - 296, tooltipFeature.x - 142));
     const top = Math.max(68, Math.min(window.innerHeight - 110, tooltipFeature.y - 84));
     return (
-      <button
+      <div
         ref={tooltipRef}
-        type="button"
         className="fg-tooltip"
         style={{ left: `${left}px`, top: `${top}px` }}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          selectFeature(tooltipFeature.id);
-        }}
-        aria-label={`Open Field Guide for ${tipFeat.label}`}
+        role="group"
+        aria-label={`${tipFeat.label} quick actions`}
       >
-        <span className="fg-tooltip-kicker">{tipFeat.district}</span>
-        <span className="fg-tooltip-title">{tipFeat.label}</span>
-        <span className="fg-tooltip-cta">Tap for Field Guide ›</span>
-      </button>
+        <button
+          type="button"
+          className="fg-tooltip-main"
+          onClick={(e) => {
+            e.stopPropagation();
+            selectFeature(tooltipFeature.id);
+          }}
+          aria-label={`Open Field Guide for ${tipFeat.label}`}
+        >
+          <span className="fg-tooltip-kicker">{tipFeat.district}</span>
+          <span className="fg-tooltip-title">{tipFeat.label}</span>
+          <span className="fg-tooltip-cta">Tap for Field Guide ›</span>
+        </button>
+        {walkTarget && (
+          <button
+            type="button"
+            className="fg-tooltip-walk"
+            title={`Walk to ${tipFeat.label}`}
+            aria-label={`Walk to ${tipFeat.label}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              teleportToWaypoint(walkTarget, true);
+              clearFeatureTooltip(tooltipFeature.id);
+            }}
+          >
+            <WalkIcon />
+          </button>
+        )}
+      </div>
     );
   }
 

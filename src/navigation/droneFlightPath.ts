@@ -96,6 +96,47 @@ export function createDroneWaypoint(
   };
 }
 
+export function createTargetedWaypoint(
+  id: number,
+  label: string,
+  position: { x: number; y: number; z: number },
+  target: { x: number; y: number; z: number }
+): DroneFlightWaypoint {
+  const dx = target.x - position.x;
+  const dy = target.y - position.y;
+  const dz = target.z - position.z;
+  const len = Math.hypot(dx, dy, dz) || 1;
+  const cleanPos = { x: round2(position.x), y: round2(position.y), z: round2(position.z) };
+  const cleanTarget = { x: round2(target.x), y: round2(target.y), z: round2(target.z) };
+  return {
+    id,
+    label,
+    position: cleanPos,
+    elevation: cleanPos.y,
+    agl: Math.max(0, round2(cleanPos.y - cleanTarget.y)),
+    yawDeg: round2(normalizeHeadingDeg(Math.atan2(dx / len, -dz / len) * RAD2DEG)),
+    pitchDeg: round2(Math.max(-85, Math.min(85, Math.asin(Math.max(-1, Math.min(1, dy / len))) * RAD2DEG))),
+    target: cleanTarget,
+  };
+}
+
+/** Curated 13-landmark aerial tour visiting every key monument across ancient Iasos. */
+export const IASOS_GRAND_TOUR_FLIGHT: DroneFlightWaypoint[] = [
+  createTargetedWaypoint(1, 'Mausoleum & Isthmus', { x: -72, y: 26, z: -210 }, { x: -112, y: 8, z: -261 }),
+  createTargetedWaypoint(2, 'North Propylon', { x: 106, y: 20, z: -104 }, { x: 56, y: 8, z: -58 }),
+  createTargetedWaypoint(3, 'Roman Agora & Naiskos', { x: 58, y: 17, z: -42 }, { x: 28, y: 7, z: -14 }),
+  createTargetedWaypoint(4, 'Agora South Stoa', { x: 30, y: 15, z: 16 }, { x: 6, y: 8, z: 34 }),
+  createTargetedWaypoint(5, 'Bouleuterion', { x: -18, y: 22, z: 28 }, { x: -5, y: 8, z: 37 }),
+  createTargetedWaypoint(6, 'South Agora & Temple', { x: -8, y: 24, z: 78 }, { x: 10, y: 9, z: 66 }),
+  createTargetedWaypoint(7, 'Eastern Harbour', { x: 432, y: 30, z: 48 }, { x: 356, y: 6, z: 26 }),
+  createTargetedWaypoint(8, 'East Gate & Zeus', { x: 316, y: 22, z: 36 }, { x: 280, y: 10, z: 20 }),
+  createTargetedWaypoint(9, 'Theatre', { x: 252, y: 54, z: 104 }, { x: 201, y: 32, z: 150 }),
+  createTargetedWaypoint(10, 'Acropolis & Houses', { x: 246, y: 74, z: 272 }, { x: 158, y: 46, z: 286 }),
+  createTargetedWaypoint(11, 'House of the Mosaics', { x: 244, y: 44, z: 514 }, { x: 207, y: 25, z: 518 }),
+  createTargetedWaypoint(12, 'Demeter & South Cape', { x: 192, y: 38, z: 622 }, { x: 165, y: 16, z: 576 }),
+  createTargetedWaypoint(13, 'Western Harbour Gate', { x: 8, y: 36, z: 658 }, { x: 4, y: 8, z: 578 }),
+];
+
 /**
  * C1 smooth cruise timing: gentle cosine ease-in over the first 12%, steady cruise
  * across the middle, and gentle cosine ease-out over the final 12%.
@@ -121,9 +162,10 @@ function easeCruise(u: number): number {
  */
 export function buildSmoothDroneFlight(
   waypoints: DroneFlightWaypoint[],
-  speedMps = 22
+  speedMps?: number
 ): SmoothDroneFlight | null {
   if (waypoints.length < 2) return null;
+  const effSpeed = speedMps ?? (waypoints.length >= 6 ? 18 : 22);
   const posPts = waypoints.map((w) => new Vector3(w.position.x, w.position.y, w.position.z));
   const tgtPts = waypoints.map((w) => new Vector3(w.target.x, w.target.y, w.target.z));
 
@@ -132,7 +174,7 @@ export function buildSmoothDroneFlight(
   const totalLength = positionCurve.getLength();
   if (!Number.isFinite(totalLength) || totalLength < 0.05) return null;
 
-  const durationSec = Math.max(3.5, totalLength / Math.max(1, speedMps));
+  const durationSec = Math.max(3.5, totalLength / Math.max(1, effSpeed));
 
   return {
     positionCurve,
