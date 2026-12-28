@@ -186,6 +186,20 @@ export const IASOS_GRAND_TOUR_FLIGHT: DroneFlightWaypoint[] = [
 
 export const HISTORIAN_TOUR_FLIGHT: DroneFlightWaypoint[] = IASOS_GRAND_TOUR_FLIGHT;
 
+function easeInToCruise(p: number, ramp = 0.35): number {
+  const t = Math.max(0, Math.min(1, p));
+  const vMax = 1 / (1 - 0.5 * ramp);
+  if (t < ramp) {
+    const q = t / ramp;
+    return vMax * ramp * (q * q * q * q * (q * q - 3 * q + 2.5));
+  }
+  return vMax * (t - 0.5 * ramp);
+}
+
+function easeOutFromCruise(p: number, ramp = 0.35): number {
+  return 1 - easeInToCruise(1 - p, ramp);
+}
+
 /**
  * C2-smooth cruise timing: exact integral of quintic smoothstep velocity over the first/last 8%.
  */
@@ -297,8 +311,14 @@ export function buildTimedHistorianFlight(
       const spanEnd = nextCh ? nextCh.startSec : ch.endSec;
       const span = Math.max(0.01, spanEnd - ch.startSec);
       const localP = Math.max(0, Math.min(1, (tSec - ch.startSec) / span));
-      // Continuous linear progression across chapter boundaries avoids start/stop pulsing
-      const wpPos = ch.waypointStart + localP * (ch.waypointEnd - ch.waypointStart);
+      // C2 quintic ease-in on chapter 1 and ease-out on finale; linear cruise across middle chapters
+      const shapedP =
+        idx === 0
+          ? easeInToCruise(localP, 0.35)
+          : idx === chapters.length - 1
+            ? easeOutFromCruise(localP, 0.4)
+            : localP;
+      const wpPos = ch.waypointStart + shapedP * (ch.waypointEnd - ch.waypointStart);
       const uCurve = wpPos / maxIdx;
       return sampleCurvesAtParam(positionCurve, targetCurve, uCurve, clampedU);
     },

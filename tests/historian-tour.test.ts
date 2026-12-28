@@ -125,5 +125,14 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       prevDist += 1;
     }
     expect(prevDist).toBe(101);
+
+    // Gentle C2 quintic ease-in at start and ease-out at end
+    const distBetween = (uA: number, uB: number) => {
+      const a = flight.sample(uA).position;
+      const b = flight.sample(uB).position;
+      return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+    };
+    expect(distBetween(0, 0.005)).toBeLessThan(distBetween(0.04, 0.045) * 0.35);
+    expect(distBetween(0.995, 1)).toBeLessThan(distBetween(0.955, 0.96) * 0.35);
   });
 });
