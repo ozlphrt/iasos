@@ -25,6 +25,23 @@ import {
   stepSunOcclusion,
   SUN_DISC_SAMPLE_OFFSETS,
 } from './godRaysMath.ts';
+import { sampleTerrainHeight } from './terrain.ts';
+
+const TERRAIN_RAY_STEPS = [4, 9, 16, 26, 40, 60, 88, 125, 175, 240, 330, 450, 620, 850, 1150, 1550];
+
+/** Fast 16-step analytical heightfield occlusion march (replaces 256k-tri terrain raycasts!). */
+function isTerrainBlockingSun(origin: THREE.Vector3, dir: THREE.Vector3): boolean {
+  if (dir.y >= 0.45) return false;
+  for (let i = 0; i < TERRAIN_RAY_STEPS.length; i++) {
+    const t = TERRAIN_RAY_STEPS[i];
+    const rx = origin.x + dir.x * t;
+    const ry = origin.y + dir.y * t;
+    const rz = origin.z + dir.z * t;
+    if (ry > 140) return false;
+    if (ry < sampleTerrainHeight(rx, rz) - 0.15) return true;
+  }
+  return false;
+}
 
 interface SceneLightingProps {
   lightingPreset: LightingPreset;
@@ -286,6 +303,9 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   const occTargetRef = useRef(1);
   const occSmoothRef = useRef(1);
   const lastCamPosRef = useRef(new THREE.Vector3(Infinity, Infinity, Infinity));
+  const lastRayCamRef = useRef(new THREE.Vector3(Infinity, Infinity, Infinity));
+  const lastRaySunRef = useRef(new THREE.Vector3(Infinity, Infinity, Infinity));
+  const rayAgeRef = useRef(1);
 
   useEffect(() => {
     onSunMeshReady?.(sunMeshRef.current);
@@ -348,18 +368,31 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       );
 
       const movedDistSq = camera.position.distanceToSquared(lastCamPosRef.current);
+      const movedSinceRaySq = camera.position.distanceToSquared(lastRayCamRef.current);
+      const sunChanged = sunDir.distanceToSquared(lastRaySunRef.current) > 1e-4;
+      rayAgeRef.current += delta;
+
       if (fade > 0.01 && godRaysCfg.screenSpaceEnabled) {
-        if (!raycasterRef.current) {
-          raycasterRef.current = new THREE.Raycaster();
-          raycasterRef.current.near = 0.45;
-          raycasterRef.current.far = 4500;
-        }
-        const occluders: THREE.Object3D[] = [];
-        for (const name of OCCLUDER_GROUP_NAMES) {
-          const obj = scene.getObjectByName(name);
-          if (obj && obj.visible) occluders.push(obj);
-        }
-        if (occluders.length > 0) {
+        // Throttle building raycasts: 0.00 ms when stationary unless sun changed or first mount
+        if (movedSinceRaySq > 0.04 || sunChanged || rayAgeRef.current > 0.4) {
+          lastRayCamRef.current.copy(camera.position);
+          lastRaySunRef.current.copy(sunDir);
+          rayAgeRef.current = 0;
+
+          if (!raycasterRef.current) {
+            raycasterRef.current = new THREE.Raycaster();
+            raycasterRef.current.near = 0.45;
+            raycasterRef.current.far = 360;
+          }
+          const nearTheatre = Math.hypot(camera.position.x - 201, camera.position.z - 150) < 95;
+          const occluders: THREE.Object3D[] = [];
+          for (const name of OCCLUDER_GROUP_NAMES) {
+            if (name === 'terrain-peninsula-glo30' || name === 'terrain-distant-glo30') continue;
+            if (name === 'feature-theatre' && !nearTheatre) continue;
+            const obj = scene.getObjectByName(name);
+            if (obj && obj.visible) occluders.push(obj);
+          }
+
           scratchSunRight.crossVectors(sunDir, scratchWorldUp);
           if (scratchSunRight.lengthSq() < 1e-6) scratchSunRight.set(1, 0, 0);
           scratchSunRight.normalize();
@@ -374,25 +407,29 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
               .addScaledVector(scratchSunRight, ox)
               .addScaledVector(scratchSunUp, oy)
               .normalize();
-            raycasterRef.current.set(camera.position, scratchRayDir);
-            const hits = raycasterRef.current.intersectObjects(occluders, true);
-            let blocked = false;
-            for (let i = 0; i < hits.length; i++) {
-              const hObj = hits[i].object;
-              if (!hObj.visible) continue;
-              if (hObj instanceof THREE.Mesh && isMaterialOpaque(hObj.material)) {
-                blocked = true;
-                break;
+
+            let blocked = isTerrainBlockingSun(camera.position, scratchRayDir);
+            if (!blocked && occluders.length > 0) {
+              raycasterRef.current.set(camera.position, scratchRayDir);
+              const hits = raycasterRef.current.intersectObjects(occluders, true);
+              for (let i = 0; i < hits.length; i++) {
+                const hObj = hits[i].object;
+                if (!hObj.visible) continue;
+                if (hObj instanceof THREE.Mesh && isMaterialOpaque(hObj.material)) {
+                  blocked = true;
+                  break;
+                }
               }
             }
-            if (oi === 0 && blocked) centerBlocked = true;
+            if (oi === 0 && blocked) {
+              centerBlocked = true;
+              break; // Early-out: center ray blocked means sun emitter is hidden
+            }
             if (!blocked) unblockedCount += 1;
           }
           occTargetRef.current = centerBlocked
             ? 0
             : unblockedCount / SUN_DISC_SAMPLE_OFFSETS.length;
-        } else {
-          occTargetRef.current = 1;
         }
       } else {
         occTargetRef.current = 0;

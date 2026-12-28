@@ -1,9 +1,13 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
+import { GLSL_RNM_NORMAL_BLENDING } from './normalMapping.ts';
 import {
   enhContrast,
+  enhDetailBlend,
+  enhDetailScale,
   enhNoiseSeed,
+  enhNormalIntensity,
   enhPatternScale,
   enhPatternVariation,
   enhSurfaceDetail,
@@ -75,6 +79,9 @@ export function useTriplanarTerrainMaterial(
       shader.uniforms.uContrast = enhContrast;
       shader.uniforms.uSurfaceDetail = enhSurfaceDetail;
       shader.uniforms.uWeathering = enhWeathering;
+      shader.uniforms.uNormalIntensity = enhNormalIntensity;
+      shader.uniforms.uDetailScale = enhDetailScale;
+      shader.uniforms.uDetailBlend = enhDetailBlend;
       shader.uniforms.uGiEnabled = giEnabled;
       shader.uniforms.uGiIntensity = giIntensity;
       shader.uniforms.uGiSunBounceCol = giSunBounceCol;
@@ -86,6 +93,7 @@ export function useTriplanarTerrainMaterial(
       shader.uniforms.uSoilNormal = { value: soil.normalMap };
       shader.uniforms.uSoilRough = { value: soil.roughnessMap };
       shader.uniforms.uSandMap = { value: sand.map };
+      shader.uniforms.uSandNormal = { value: sand.normalMap };
       shader.uniforms.uSandRough = { value: sand.roughnessMap };
       shader.uniforms.uRockMap = { value: rock.map };
       shader.uniforms.uRockNormal = { value: rock.normalMap };
@@ -117,6 +125,9 @@ export function useTriplanarTerrainMaterial(
            uniform float uContrast;
            uniform float uSurfaceDetail;
            uniform float uWeathering;
+           uniform float uNormalIntensity;
+           uniform float uDetailScale;
+           uniform float uDetailBlend;
            uniform float uGiEnabled;
            uniform float uGiIntensity;
            uniform vec3 uGiSunBounceCol;
@@ -128,6 +139,7 @@ export function useTriplanarTerrainMaterial(
            uniform sampler2D uSoilNormal;
            uniform sampler2D uSoilRough;
            uniform sampler2D uSandMap;
+           uniform sampler2D uSandNormal;
            uniform sampler2D uSandRough;
            uniform sampler2D uRockMap;
            uniform sampler2D uRockNormal;
@@ -135,6 +147,7 @@ export function useTriplanarTerrainMaterial(
            varying vec3 vTerrainWorldPos;
            varying vec3 vTerrainWorldNormal;
            ${GLSL_SEEDED_TWO_SCALE_NOISE}
+           ${GLSL_RNM_NORMAL_BLENDING}
 
            float tHash(vec2 p) {
              return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -306,30 +319,39 @@ export function useTriplanarTerrainMaterial(
              float _nFade = 1.0 - smoothstep(${fadeStart.toFixed(1)}, ${fadeEnd.toFixed(1)}, _nCamDist);
              if (_nFade > 0.01) {
                vec3 _sn = texAntiTile(uSoilNormal, _tUvA, _tUvB, _tBlend).xyz * 2.0 - 1.0;
-               vec3 _gn = texture2D(uGrassNormal, _tUvA * 0.88 + vec2(0.19, 0.43)).xyz * 2.0 - 1.0;
+               vec3 _gn = texAntiTile(uGrassNormal, _tUvA * 0.88 + vec2(0.19, 0.43), _tUvB * 0.94 + vec2(0.52, 0.17), _tBlend).xyz * 2.0 - 1.0;
+               vec3 _sdn = texture2D(uSandNormal, _tUvA * 1.08).xyz * 2.0 - 1.0;
                vec3 _rn = texAntiTile(uRockNormal, _tUvA * 0.82, _tUvB * 0.78, _tBlend).xyz * 2.0 - 1.0;
                if (_tSlope > 0.24) {
                  vec2 _sUv = (abs(_tWn.x) > abs(_tWn.z) ? _tWp.zy : _tWp.xy) / 5.4 * _tScale + _tWarp * 0.12;
                  vec3 _rnS = texture2D(uRockNormal, _sUv).xyz * 2.0 - 1.0;
                  _rn = normalize(mix(_rn, _rnS, smoothstep(0.24, 0.50, _tSlope)));
                }
-               vec3 _tn = mix(mix(_sn, _gn, _tGrassMask * 0.76), _rn, _tRockMask);
+               vec3 _tn = mix(mix(_sn, _gn, _tGrassMask * 0.76), _sdn, _tCoveSand * 0.80);
+               _tn = normalize(mix(_tn, _rn, _tRockMask));
+               float _nInt = max(0.0, uNormalIntensity) * max(0.25, _tDetail);
+               _tn.xy *= mix(0.92, 1.24, _tRockMask) * _nInt;
+               _tn = normalize(_tn);
 
-               // Fast analytical karst fracture & <24 m micro-grain normal relief
-               float _microFade = 1.0 - smoothstep(10.0, 24.0, _nCamDist);
+               // Reoriented Normal Mapping (RNM) micro-detail layer: karst fractures + fine mineral grit
+               vec3 _dN = vec3(0.0, 0.0, 1.0);
+               float _dScl = max(0.5, uDetailScale);
+               float _dFade = nmDetailDistanceFade(_nCamDist) * max(0.0, uDetailBlend) * max(0.0, uNormalIntensity);
                if (_tRockMask > 0.08 && _nCamDist < 90.0) {
                  float _rEps = 0.09;
-                 float _hC = tRidged2(_tP * 0.17 * _tScale) * _tRockMask * 0.55;
-                 float _hX = tRidged2((_tP + vec2(_rEps, 0.0)) * 0.17 * _tScale) * _tRockMask * 0.55;
-                 float _hZ = tRidged2((_tP + vec2(0.0, _rEps)) * 0.17 * _tScale) * _tRockMask * 0.55;
-                 _tn.xy += vec2(_hC - _hX, _hC - _hZ) * 2.1;
+                 float _rf = 0.17 * _tScale * _dScl;
+                 float _hC = tRidged2(_tP * _rf) * _tRockMask * 0.55;
+                 float _hX = tRidged2((_tP + vec2(_rEps, 0.0)) * _rf) * _tRockMask * 0.55;
+                 float _hZ = tRidged2((_tP + vec2(0.0, _rEps)) * _rf) * _tRockMask * 0.55;
+                 _dN.xy += vec2(_hC - _hX, _hC - _hZ) * 2.1 * max(0.0, uDetailBlend) * max(0.0, uNormalIntensity);
                }
-               if (_microFade > 0.01) {
-                 float _gX = tNoise(_tP * 4.2) - tNoise(_tP * 4.2 + vec2(0.14, 0.0));
-                 float _gZ = tNoise(_tP * 4.2) - tNoise(_tP * 4.2 + vec2(0.0, 0.14));
-                 _tn.xy += vec2(_gX, _gZ) * 0.42 * _microFade;
+               if (_dFade > 0.01) {
+                 float _gf = 4.2 * _dScl;
+                 float _gX = tNoise(_tP * _gf) - tNoise(_tP * _gf + vec2(0.14, 0.0));
+                 float _gZ = tNoise(_tP * _gf) - tNoise(_tP * _gf + vec2(0.0, 0.14));
+                 _dN.xy += vec2(_gX, _gZ) * 0.55 * _dFade;
                }
-               _tn.xy *= mix(0.88, 1.22, _tRockMask) * max(0.25, _tDetail);
+               _tn = rnmBlend(_tn, normalize(_dN));
 
                vec3 _wUp = abs(_tWn.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
                vec3 _wT = normalize(_wUp - _tWn * dot(_wUp, _tWn));
@@ -351,7 +373,7 @@ export function useTriplanarTerrainMaterial(
         );
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v11-linear-karst-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v12-rnm-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap, grass.roughnessMap,
       soil.map, soil.normalMap, soil.roughnessMap,

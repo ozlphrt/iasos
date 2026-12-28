@@ -13,7 +13,10 @@ import { createSeededRandom } from './coordinates.ts';
 import {
   createMaterialKit,
   enhContrast,
+  enhDetailBlend,
+  enhDetailScale,
   enhNoiseSeed,
+  enhNormalIntensity,
   enhPatternScale,
   enhPatternVariation,
   enhSurfaceDetail,
@@ -94,6 +97,7 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   const procGeometry = useIasosStore((s) => s.procGeometry);
   const giEnabled = useIasosStore((s) => s.giEnabled);
   const giIntensity = useIasosStore((s) => s.giIntensity);
+  const normalParams = useIasosStore((s) => s.normalParams);
   const selectFeature = useIasosStore((s) => s.selectFeature);
   const setPerfStats = useIasosStore((s) => s.setPerfStats);
   const { gl } = useThree();
@@ -140,6 +144,14 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   );
   useEffect(() => () => kit.dispose(), [kit]);
 
+  // Sync live normal-mapping intensity, detail scale, and RNM blend without rebuilding shaders
+  useEffect(() => {
+    enhNormalIntensity.value = normalParams.normalIntensity;
+    enhDetailScale.value = normalParams.detailScale;
+    enhDetailBlend.value = normalParams.detailBlend;
+    kit.setNormalIntensity(normalParams.normalIntensity);
+  }, [kit, normalParams.normalIntensity, normalParams.detailScale, normalParams.detailBlend]);
+
   const triplanarMat = useTriplanarTerrainMaterial(qualityPreset);
   const houseKit1 = useMemo(() => createGenericRomanHouseKit(1), []);
   const houseKit2 = useMemo(() => createGenericRomanHouseKit(2), []);
@@ -165,7 +177,7 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
     };
   }, [houseKit1, houseKit2, terraceBaseGeo, displacedBoulderGeo, grassTuftGeo, maquisGeo, fractalOlive, fractalCypress]);
 
-  const nearTerrainGeo = useMemo(() => buildPeninsulaTerrainGeometry(320, 380), []);
+  const nearTerrainGeo = useMemo(() => buildPeninsulaTerrainGeometry(224, 264), []);
   const distantTerrainGeo = useMemo(() => buildDistantTerrainGeometry(), []);
   useEffect(() => {
     return () => {

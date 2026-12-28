@@ -121,8 +121,8 @@ export function computeEffectiveGodRaysConfig(
     };
   }
 
-  const samples = tier === 'low' ? 10 : tier === 'medium' ? 16 : 28;
-  const resolutionScale = tier === 'low' ? 0.35 : tier === 'medium' ? 0.48 : 0.65;
+  const samples = tier === 'low' ? 10 : tier === 'medium' ? 12 : 24;
+  const resolutionScale = tier === 'low' ? 0.30 : tier === 'medium' ? 0.35 : 0.55;
   const noiseOctaves: 1 | 2 = tier === 'low' ? 1 : 2;
   const density = clamp(0.62 + 0.28 * p.atmosphericDensity, 0.50, 0.96);
   const decay = clamp(0.955 - 0.032 * p.falloff + 0.014 * (p.beamSoftness - 1.0), 0.84, 0.965);

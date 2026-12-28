@@ -29,6 +29,7 @@ export function SettingsModal() {
   const giEnabled = useIasosStore((s) => s.giEnabled);
   const giIntensity = useIasosStore((s) => s.giIntensity);
   const godRaysParams = useIasosStore((s) => s.godRaysParams);
+  const normalParams = useIasosStore((s) => s.normalParams);
   const updateGeoParams = useIasosStore((s) => s.updateGeoParams);
   const resetGeoParams = useIasosStore((s) => s.resetGeoParams);
   const setProcGeometry = useIasosStore((s) => s.setProcGeometry);
@@ -36,6 +37,8 @@ export function SettingsModal() {
   const setGiIntensity = useIasosStore((s) => s.setGiIntensity);
   const updateGodRaysParams = useIasosStore((s) => s.updateGodRaysParams);
   const resetGodRaysParams = useIasosStore((s) => s.resetGodRaysParams);
+  const updateNormalParams = useIasosStore((s) => s.updateNormalParams);
+  const resetNormalParams = useIasosStore((s) => s.resetNormalParams);
   const setQualityPreset = useIasosStore((s) => s.setQualityPreset);
   const setLightingPreset = useIasosStore((s) => s.setLightingPreset);
   const setShorelineMode = useIasosStore((s) => s.setShorelineMode);
@@ -222,6 +225,50 @@ export function SettingsModal() {
               </div>
             </div>
           )}
+
+          <details className="profile-box" style={{ fontSize: 11, lineHeight: 1.45 }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#f3c677' }}>
+              Normal Mapping &amp; Surface Relief
+            </summary>
+            <div style={{ marginTop: 8, display: 'grid', gap: 8 }}>
+              <label className="setting-row">
+                <span>Normal Intensity ({normalParams.normalIntensity.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={2}
+                  step={0.05}
+                  value={normalParams.normalIntensity}
+                  onChange={(e) => updateNormalParams({ normalIntensity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Detail Scale ({normalParams.detailScale.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2.5}
+                  step={0.05}
+                  value={normalParams.detailScale}
+                  onChange={(e) => updateNormalParams({ detailScale: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Detail Blending ({normalParams.detailBlend.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  value={normalParams.detailBlend}
+                  onChange={(e) => updateNormalParams({ detailBlend: Number(e.target.value) })}
+                />
+              </label>
+              <button className="shot-btn" onClick={resetNormalParams}>
+                Reset Normal Defaults
+              </button>
+            </div>
+          </details>
 
           <details className="profile-box" style={{ fontSize: 11, lineHeight: 1.45 }}>
             <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#f3c677' }}>

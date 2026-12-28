@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createSeededRandom } from './coordinates.ts';
+import { heightToNormalCanvasScharr } from './normalMapping.ts';
 
 /**
  * Reference-driven, multilayer procedural PBR texture generator.
@@ -220,48 +221,7 @@ export function voronoiTile(u: number, v: number, cells: number, seed: number): 
  * Matches existing proceduralMaterials.ts Sobel axis conventions (+X right, +Y up).
  */
 export function heightToNormalCanvas(heightCanvas: HTMLCanvasElement, strength = 2.4): HTMLCanvasElement {
-  const w = heightCanvas.width;
-  const h = heightCanvas.height;
-  const src = heightCanvas.getContext('2d')!.getImageData(0, 0, w, h).data;
-  const outCanvas = document.createElement('canvas');
-  outCanvas.width = w;
-  outCanvas.height = h;
-  const oCtx = outCanvas.getContext('2d')!;
-  const dst = oCtx.createImageData(w, h);
-
-  const safeStrength = Math.max(0.08, strength);
-  const invStrength = 1.0 / safeStrength;
-  const invSq = invStrength * invStrength;
-  const inv255 = 1 / 255;
-  const dstData = dst.data;
-
-  for (let y = 0; y < h; y++) {
-    const ym1 = (y === 0 ? h - 1 : y - 1) * w;
-    const y0 = y * w;
-    const yp1 = (y === h - 1 ? 0 : y + 1) * w;
-    for (let x = 0; x < w; x++) {
-      const xm1 = x === 0 ? w - 1 : x - 1;
-      const xp1 = x === w - 1 ? 0 : x + 1;
-      const tl = src[(ym1 + xm1) * 4] * inv255;
-      const t = src[(ym1 + x) * 4] * inv255;
-      const tr = src[(ym1 + xp1) * 4] * inv255;
-      const l = src[(y0 + xm1) * 4] * inv255;
-      const r = src[(y0 + xp1) * 4] * inv255;
-      const bl = src[(yp1 + xm1) * 4] * inv255;
-      const b = src[(yp1 + x) * 4] * inv255;
-      const br = src[(yp1 + xp1) * 4] * inv255;
-      const dx = (tr + 2 * r + br) - (tl + 2 * l + bl);
-      const dy = (bl + 2 * b + br) - (tl + 2 * t + tr);
-      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + invSq);
-      const idx = (y0 + x) * 4;
-      dstData[idx] = clampByte((-dx * invLen * 0.5 + 0.5) * 255);
-      dstData[idx + 1] = clampByte((dy * invLen * 0.5 + 0.5) * 255);
-      dstData[idx + 2] = clampByte((invStrength * invLen * 0.5 + 0.5) * 255);
-      dstData[idx + 3] = 255;
-    }
-  }
-  oCtx.putImageData(dst, 0, 0);
-  return outCanvas;
+  return heightToNormalCanvasScharr(heightCanvas, strength);
 }
 
 export function finalizeCanvasTexture(
@@ -276,6 +236,9 @@ export function finalizeCanvasTexture(
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = anisotropy;
   tex.needsUpdate = true;
   return tex;
@@ -1159,10 +1122,10 @@ export function bakeFlutedMarbleColumn(opts: MultilayerBakeOpts): MultilayerPbrM
       const arris = Math.abs(fPhase - 0.5) * 2;
       const fluteH = Math.pow(arris, 1.42) * fluteDepthJitter[fIdx];
 
-      const macro = fbmTile(u, v, 4, seed + 17, 3);
-      const veinRaw = ridgedFbmTile(u * 1.4 + macro * 0.25, v * 1.1, 4, seed + 73, 3);
+      const macro = fastFbm2(u, v, 4, seed + 17);
+      const veinRaw = fastRidged2(u * 1.4 + macro * 0.25, v * 1.1, 4, seed + 73);
       const vein = Math.pow(clamp01((veinRaw - 0.68) * 3.0), 1.9);
-      const crystal = tileNoise(u * 48, v * 48, 48, seed + 193);
+      const crystal = fastPow2Noise(u * 64, v * 64, 63, seed + 193);
 
       // ZERO baked shadow inside concave flutes: only subtle ivory drift & delicate warm dust in troughs
       const troughDust = (1 - fluteH) * 0.045 * weathering;
@@ -1216,10 +1179,10 @@ export function bakeCarvedMarbleTrim(opts: MultilayerBakeOpts): MultilayerPbrMap
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const bed = fbmTile(u * 0.9, v * 2.0, 5, seed, 3);
-      const veinRaw = ridgedFbmTile(u * 1.6 + bed * 0.3, v * 1.2, 5, seed + 29, 3);
+      const bed = fastFbm2(u * 0.9, v * 2.0, 4, seed);
+      const veinRaw = fastRidged2(u * 1.6 + bed * 0.3, v * 1.2, 4, seed + 29);
       const vein = Math.pow(clamp01((veinRaw - 0.68) * 3.1), 1.8);
-      const crystal = tileNoise(u * 48, v * 48, 48, seed + 137);
+      const crystal = fastPow2Noise(u * 64, v * 64, 63, seed + 137);
       const chisel = Math.sin((u * 0.7 + v * 0.3) * Math.PI * 2 * 38) * 0.015 * surfaceDetail;
 
       const shade =
@@ -1276,7 +1239,7 @@ export function bakeWovenFlaxLinen(opts: MultilayerBakeOpts): MultilayerPbrMaps 
       const wB = Math.sin(v * Math.PI * 2 * warpFreq);
       const checker = (Math.floor(u * warpFreq) + Math.floor(v * warpFreq)) % 2;
       const yarn = (checker === 0 ? wA * 0.65 - wB * 0.25 : wB * 0.65 - wA * 0.25) * surfaceDetail;
-      const slub = fbmTile(u, v, 8, seed, 3);
+      const slub = fastFbm2(u, v, 8, seed);
       const bleach = 1.0 - 0.14 * weathering * Math.hypot(u - 0.5, v - 0.5);
       const seamPos = Math.abs((u * panels) % 1 - 0.5);
       const seam = seamPos < 0.012 ? 0.88 : 1.0;
@@ -1335,7 +1298,7 @@ export function bakeCastOxidizedBronze(opts: MultilayerBakeOpts): MultilayerPbrM
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const macro = fbmTile(u, v, 5, seed, 3);
+      const macro = fastFbm2(u, v, 4, seed);
       const dimple = voronoiTile(u, v, dimpleCells, seed + 71);
       const castPit = hash2(Math.floor(u * 192), Math.floor(v * 192), seed + 37);
       const isPit = castPit < 0.045 * Math.max(0.4, surfaceDetail);
