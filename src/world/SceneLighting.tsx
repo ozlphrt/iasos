@@ -282,13 +282,23 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   useEffect(() => {
     const useComposer = qualityPreset !== 'low';
     gl.toneMapping = useComposer ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = isAfternoon ? 0.94 : 0.88;
+    gl.toneMappingExposure = isAfternoon ? 0.84 : 0.82;
   }, [gl, qualityPreset, isAfternoon]);
 
   const shadowMapSize = qualityPreset === 'low' ? 1024 : 2048;
   const skyMatRef = useRef<THREE.ShaderMaterial>(null);
+  const dirLightRef = useRef<THREE.DirectionalLight>(null);
+  const dirTargetRef = useRef<THREE.Object3D>(null);
+  const lastShadowFocusRef = useRef<[number, number]>([NaN, NaN]);
+  const lastShadowRadiusRef = useRef(120);
   const sunMeshRef = useRef<THREE.Mesh>(null);
   const sunMatRef = useRef<THREE.MeshBasicMaterial>(null);
+
+  useEffect(() => {
+    if (dirLightRef.current && dirTargetRef.current) {
+      dirLightRef.current.target = dirTargetRef.current;
+    }
+  }, []);
   const sunCoreColor = useMemo(
     () => (isAfternoon ? new THREE.Color(2.4, 2.15, 1.75) : new THREE.Color(2.6, 2.55, 2.4)),
     [isAfternoon]
@@ -350,9 +360,50 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     // Fade the additive HDR sun emitter smoothly as the sun approaches/exits the viewport
     // AND geometrically occlude it with a 5-ray sun-disc bundle whenever any opaque roof,
     // house, wall, or hillside sits along sunDir (even through instanced houses).
+    camera.getWorldDirection(scratchFwd);
+    // Altitude-scaled continuous directional shadow frustum: razor-sharp ±120 m in Walk mode,
+    // unbroken full-peninsula fortification-wall shadows when zoomed out in Overview!
+    const light = dirLightRef.current;
+    const target = dirTargetRef.current;
+    if (light && target) {
+      const camAlt = Math.max(0, camera.position.y - 14);
+      const radius = camAlt < 35 ? 120 : camAlt < 110 ? 240 : camAlt < 240 ? 380 : 520;
+      let rawFx: number;
+      let rawFz: number;
+      if (camAlt < 35) {
+        rawFx = camera.position.x + scratchFwd.x * 28;
+        rawFz = camera.position.z + scratchFwd.z * 28;
+      } else {
+        const tHit = scratchFwd.y < -0.08 ? Math.min(550, (14 - camera.position.y) / scratchFwd.y) : 140;
+        rawFx = camera.position.x + scratchFwd.x * tHit;
+        rawFz = camera.position.z + scratchFwd.z * tHit;
+      }
+      const snap = radius <= 120 ? 2 : radius <= 240 ? 4 : 8;
+      const fx = Math.round(rawFx / snap) * snap;
+      const fz = Math.round(rawFz / snap) * snap;
+      const radiusChanged = radius !== lastShadowRadiusRef.current;
+      if (radiusChanged) {
+        lastShadowRadiusRef.current = radius;
+        light.shadow.camera.left = -radius;
+        light.shadow.camera.right = radius;
+        light.shadow.camera.top = radius;
+        light.shadow.camera.bottom = -radius;
+        light.shadow.camera.near = 20;
+        light.shadow.camera.far = Math.max(460, radius * 3.1);
+        light.shadow.camera.updateProjectionMatrix();
+      }
+      if (radiusChanged || fx !== lastShadowFocusRef.current[0] || fz !== lastShadowFocusRef.current[1]) {
+        lastShadowFocusRef.current[0] = fx;
+        lastShadowFocusRef.current[1] = fz;
+        const lightDist = Math.max(210, radius * 1.45);
+        target.position.set(fx, 14, fz);
+        target.updateMatrixWorld();
+        light.position.set(fx + sunDir.x * lightDist, 14 + sunDir.y * lightDist, fz + sunDir.z * lightDist);
+      }
+    }
+
     const sunMat = sunMatRef.current;
     if (sunMat) {
-      camera.getWorldDirection(scratchFwd);
       // Anchor the emitter relative to the camera so it matches infinite sunDir (zero parallax vs. sky & raycaster!)
       scratchSunWorld.copy(camera.position).addScaledVector(sunDir, 3200);
       if (sunMeshRef.current) {
@@ -493,12 +544,12 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
 
       <fog attach="fog" args={[isAfternoon ? '#dbb592' : '#bad2e4', 440, 2650]} />
 
-      {/* Dynamic L2 SH light probe so moving boats, statues, braziers & foliage share bounced light */}
-      <lightProbe args={[giResult.probeSh, isAfternoon ? 0.42 : 0.46]} />
+      {/* Dynamic L2 SH light probe dialed down to avoid double-counting with IBL + GI volumes */}
+      <lightProbe args={[giResult.probeSh, isAfternoon ? 0.12 : 0.14]} />
 
-      {/* Scene-matched IBL rebalanced to avoid double-counting energy with multi-bounce GI */}
+      {/* Scene-matched IBL rebalanced to preserve crisp Aegean light-vs-shadow contrast */}
       {isAfternoon ? (
-        <Environment resolution={qualityPreset === 'high' ? 256 : 128} frames={1} environmentIntensity={0.68}>
+        <Environment resolution={qualityPreset === 'high' ? 256 : 128} frames={1} environmentIntensity={0.42}>
           <Lightformer
             form="ring"
             intensity={1.25}
@@ -525,7 +576,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
           />
           <Lightformer
             form="circle"
-            intensity={5.4}
+            intensity={3.0}
             color="#ffd699"
             position={[sunDir.x * 24, sunDir.y * 24, sunDir.z * 24]}
             scale={7.5}
@@ -550,27 +601,29 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         <Environment
           files={`${import.meta.env.BASE_URL}textures/sky_kloofendal_1k.hdr`}
           environmentRotation={[0, 1.15, 0]}
-          environmentIntensity={0.66}
+          environmentIntensity={0.44}
         />
       )}
 
-      {/* High-contrast Aegean daylight: rebalanced sky fill preventing GI double-counting */}
+      {/* High-contrast Aegean daylight: cool sky fill vs warm golden sun */}
       <hemisphereLight
-        args={[isAfternoon ? '#ffd6ad' : '#7db6eb', isAfternoon ? '#614933' : '#594632', isAfternoon ? 0.20 : 0.24]}
+        args={[isAfternoon ? '#9bb8d6' : '#7db6eb', isAfternoon ? '#4a3827' : '#4a3a2a', isAfternoon ? 0.12 : 0.14]}
       />
+      <object3D ref={dirTargetRef} position={[0, 14, 0]} />
       <directionalLight
+        ref={dirLightRef}
         position={[sunPos[0] + 18, sunPos[1], sunPos[2] - 18]}
-        intensity={isAfternoon ? 2.9 : 3.3}
+        intensity={isAfternoon ? 2.55 : 2.85}
         color={isAfternoon ? '#ffcb8c' : '#fff0d4'}
         castShadow
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}
-        shadow-camera-left={-105}
-        shadow-camera-right={105}
-        shadow-camera-top={105}
-        shadow-camera-bottom={-105}
-        shadow-camera-near={35}
-        shadow-camera-far={440}
+        shadow-camera-left={-120}
+        shadow-camera-right={120}
+        shadow-camera-top={120}
+        shadow-camera-bottom={-120}
+        shadow-camera-near={20}
+        shadow-camera-far={460}
         shadow-bias={-0.00035}
         shadow-normalBias={0.038}
       />

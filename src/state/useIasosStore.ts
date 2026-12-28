@@ -104,6 +104,12 @@ const defaultSettings: UserSettings = {
 
 const initialY = sampleWalkFloorHeight(DEFAULT_WP.position.x, DEFAULT_WP.position.z);
 
+export interface FeatureTooltipState {
+  id: string;
+  x: number;
+  y: number;
+}
+
 export interface IasosState {
   started: boolean;
   cameraMode: CameraMode;
@@ -116,6 +122,9 @@ export interface IasosState {
   showSettings: boolean;
   showDevOverlay: boolean;
   selectedFeatureId: string | null;
+  tooltipFeature: FeatureTooltipState | null;
+  lastDismissedUiAt: number;
+  lastDismissedTooltipId: string | null;
   hoveredFeatureId: string | null;
   pointerLocked: boolean;
   contextLost: boolean;
@@ -161,6 +170,8 @@ export interface IasosState {
   setShowDevOverlay: (open: boolean) => void;
   jumpToValidationShot: (shot: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G') => void;
   selectFeature: (id: string | null) => void;
+  showFeatureTooltip: (id: string, x: number, y: number) => void;
+  clearFeatureTooltip: (dismissedId?: string | null) => void;
   setHoveredFeature: (id: string | null) => void;
   setPointerLocked: (locked: boolean) => void;
   setContextLost: (lost: boolean) => void;
@@ -203,6 +214,9 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   showSettings: false,
   showDevOverlay: false,
   selectedFeatureId: null,
+  tooltipFeature: null,
+  lastDismissedUiAt: 0,
+  lastDismissedTooltipId: null,
   hoveredFeatureId: null,
   pointerLocked: false,
   contextLost: false,
@@ -260,6 +274,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   setCameraMode: (mode) =>
     set({
       cameraMode: mode,
+      tooltipFeature: null,
       pointerLocked: mode === 'walk' ? get().pointerLocked : false,
     }),
 
@@ -306,9 +321,10 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     set((s) => ({
       benchmark: { ...s.benchmark, running: false, progressPct: 0 },
     })),
-  setShowMap: (open) => set({ showMap: open, pointerLocked: open ? false : get().pointerLocked }),
+  setShowMap: (open) =>
+    set({ showMap: open, tooltipFeature: open ? null : get().tooltipFeature, pointerLocked: open ? false : get().pointerLocked }),
   setShowSettings: (open) =>
-    set({ showSettings: open, pointerLocked: open ? false : get().pointerLocked }),
+    set({ showSettings: open, tooltipFeature: open ? null : get().tooltipFeature, pointerLocked: open ? false : get().pointerLocked }),
   setShowDevOverlay: (open) => set({ showDevOverlay: open }),
   jumpToValidationShot: (shot) => {
     const shots: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G', { label: string; x: number; z: number; yawDeg: number; pitchDeg: number }> = {
@@ -326,6 +342,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       started: true,
       cameraMode: 'walk',
       showMap: false,
+      tooltipFeature: null,
       poseVersion: state.poseVersion + 1,
       blockedCue: null,
       playerPose: {
@@ -342,7 +359,22 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   selectFeature: (id) =>
     set({
       selectedFeatureId: id,
+      tooltipFeature: null,
+      lastDismissedUiAt: id === null ? (typeof performance !== 'undefined' ? performance.now() : Date.now()) : get().lastDismissedUiAt,
+      lastDismissedTooltipId: id === null ? null : get().lastDismissedTooltipId,
       pointerLocked: id !== null ? false : get().pointerLocked,
+    }),
+  showFeatureTooltip: (id, x, y) =>
+    set({
+      tooltipFeature: { id, x, y },
+      selectedFeatureId: null,
+      pointerLocked: false,
+    }),
+  clearFeatureTooltip: (dismissedId = null) =>
+    set({
+      tooltipFeature: null,
+      lastDismissedUiAt: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+      lastDismissedTooltipId: dismissedId ?? null,
     }),
   setHoveredFeature: (id) => set({ hoveredFeatureId: id }),
   setPointerLocked: (locked) => set({ pointerLocked: locked }),
@@ -372,6 +404,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       started: true,
       cameraMode: enterWalk ? 'walk' : state.cameraMode,
       showMap: false,
+      tooltipFeature: null,
       activeWaypointId: wp.id,
       poseVersion: state.poseVersion + 1,
       blockedCue: null,

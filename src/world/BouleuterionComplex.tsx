@@ -279,14 +279,14 @@ export function BouleuterionComplex({
         </group>
       )}
 
-      {/* Surviving lower walls (A - exact E02 k & doorway a = 1.614 m) */}
+      {/* Surviving lower walls (A - exact E02 k & doorway a = 1.614 m; unified pale ashlar in 150 CE Natural mode) */}
       {walls.map((w) => (
         <mesh
           key={`low-${w.id}`}
           position={[w.cx, m.baseY + w.lowerHeight / 2, w.cz]}
           castShadow
           receiveShadow
-          material={mat(kit.limestoneDark, 'A')}
+          material={mat(isRoman ? kit.limestoneWall : kit.limestoneDark, 'A')}
         >
           <BeveledBox args={[w.sizeX, w.lowerHeight, w.sizeZ]} />
         </mesh>

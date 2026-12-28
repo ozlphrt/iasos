@@ -105,9 +105,31 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   const giIntensity = useIasosStore((s) => s.giIntensity);
   const normalParams = useIasosStore((s) => s.normalParams);
   const noiseParams = useIasosStore((s) => s.noiseParams);
-  const selectFeature = useIasosStore((s) => s.selectFeature);
   const setPerfStats = useIasosStore((s) => s.setPerfStats);
   const { gl } = useThree();
+  const ptrRef = useRef({ downX: 0, downY: 0, upX: 0, upY: 0, dragDist: 0 });
+
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      ptrRef.current.downX = e.clientX;
+      ptrRef.current.downY = e.clientY;
+      ptrRef.current.dragDist = 0;
+    };
+    const onUp = (e: PointerEvent) => {
+      ptrRef.current.upX = e.clientX;
+      ptrRef.current.upY = e.clientY;
+      ptrRef.current.dragDist = Math.hypot(
+        e.clientX - ptrRef.current.downX,
+        e.clientY - ptrRef.current.downY
+      );
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+    };
+  }, []);
 
   useEffect(() => {
     giEnabledUniform.value = giEnabled ? 1.0 : 0.0;
@@ -217,18 +239,26 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   const isStrict = evidenceOverlay === 'strict';
   const showD = !isStrict && isRoman;
 
+  const handleBuildingTap = (id: string, delta?: number) => {
+    const st = useIasosStore.getState();
+    if (st.pointerLocked) return;
+    if (typeof delta === 'number' && delta > 5) return;
+    if (ptrRef.current.dragDist > 6) return;
+    if (st.selectedFeatureId !== null) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - st.lastDismissedUiAt < 280 && (!st.lastDismissedTooltipId || st.lastDismissedTooltipId === id)) {
+      return;
+    }
+    st.showFeatureTooltip(id, ptrRef.current.upX, ptrRef.current.upY);
+  };
+
   const clickFeature = (id: string) => (e: { stopPropagation: () => void; delta?: number }) => {
     e.stopPropagation();
-    const st = useIasosStore.getState();
-    if (st.cameraMode === 'walk') return;
-    if (typeof e.delta === 'number' && e.delta > 4) return;
-    selectFeature(id);
+    handleBuildingTap(id, e.delta);
   };
 
   const selectFromChild = (id: string) => {
-    const st = useIasosStore.getState();
-    if (st.cameraMode === 'walk') return;
-    selectFeature(id);
+    handleBuildingTap(id);
   };
 
   // Generic, unattested courtyard houses (confidence D): rebuilt only when proceduralRules change
@@ -480,7 +510,31 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
 
       {!isRoman && (
         <group name="feature-phase-late" onClick={clickFeature('phase-late')}>
-          <mesh position={[27, 7.0, 614]} material={kit.evidenceWire}><boxGeometry args={[10, 14, 10]} /></mesh>
+          {/* Measured Byzantine East Mole Tower (OSM way 361079721; E11 pp. 162-163, Figs. 11-16) */}
+          <group name="byzantine-harbour-tower-measured" position={[29.7, 0, 579.3]}>
+            {/* Rectangular two-storey core: 10.5 m (E-W) x 6.6 m surviving height x 9.5 m (N-S) */}
+            <mesh position={[0, 3.3, 0]} material={kit.evidenceWire}>
+              <boxGeometry args={[10.5, 6.6, 9.5]} />
+            </mesh>
+            {/* 4 north-face buttresses (0.75 m projection, 4.60 m high) */}
+            {[-3.7, -1.23, 1.23, 3.7].map((bx, i) => (
+              <mesh key={`bt-n-${i}`} position={[bx, 2.3, -5.125]} material={kit.evidenceWire}>
+                <boxGeometry args={[0.82, 4.6, 0.75]} />
+              </mesh>
+            ))}
+            {/* 3 west-face buttresses (0.75 m projection, 4.60 m high) */}
+            {[-2.4, 0, 2.4].map((bz, i) => (
+              <mesh key={`bt-w-${i}`} position={[-5.625, 2.3, bz]} material={kit.evidenceWire}>
+                <boxGeometry args={[0.75, 4.6, 0.82]} />
+              </mesh>
+            ))}
+            {/* 5 square bridge piers P1-P5 (1.0 x 1.0 m) east toward shore (E11 p. 162) */}
+            {[6.5, 13.1, 14.4, 18.3, 22.2].map((px, i) => (
+              <mesh key={`bt-pier-${i}`} position={[px, 1.15, 0]} material={kit.evidenceWire}>
+                <boxGeometry args={[1.0, 2.3, 1.0]} />
+              </mesh>
+            ))}
+          </group>
           <mesh position={[113, 55, 291]} material={kit.evidenceWire}><boxGeometry args={[42, 9, 52]} /></mesh>
           <mesh position={[-72, 6.2, -261]} material={kit.evidenceWire}><boxGeometry args={[28, 7, 15]} /></mesh>
         </group>

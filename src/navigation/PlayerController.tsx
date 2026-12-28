@@ -130,6 +130,8 @@ export function PlayerController() {
         const st = useIasosStore.getState();
         if (st.selectedFeatureId) {
           st.selectFeature(null);
+        } else if (st.tooltipFeature) {
+          st.clearFeatureTooltip(st.tooltipFeature.id);
         } else if (st.showMap) {
           st.setShowMap(false);
         } else if (st.showSettings) {

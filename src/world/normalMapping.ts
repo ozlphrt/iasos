@@ -406,30 +406,61 @@ export function bakeOliveBarkNormalKit(
   seed: number,
   size: number,
   aniso: number
-): { normalMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
   const heights = new Float32Array(size * size);
   const roughs = new Float32Array(size * size);
   const inv = 1 / size;
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const aCtx = albedoCanvas.getContext('2d')!;
+  const aImg = aCtx.createImageData(size, size);
 
   for (let y = 0; y < size; y++) {
     const v = y * inv;
     const row = y * size;
     for (let x = 0; x < size; x++) {
       const u = x * inv;
-      const warp = (periodicNoise(u, v, 4, seed + 13) - 0.5) * 0.10;
+      const warp = (periodicNoise(u, v, 4, seed + 13) - 0.5) * 0.12;
       const furrowA = periodicRidged(u + warp, v * 0.25, 16, seed + 29);
-      const furrowB = Math.sin((u + warp * 1.4) * Math.PI * 2 * 12) * 0.5 + 0.5;
+      const furrowB = Math.sin((u + warp * 1.4) * Math.PI * 2 * 10) * 0.5 + 0.5;
       const plate = periodicNoise(u * 2, v * 0.5, 8, seed + 53);
       const scaleH = (periodicNoise(u, v, 32, seed + 71) - 0.5) * 0.18;
+      const lichen = periodicNoise(u, v, 16, seed + 197);
       const h = clamp(0.18 + furrowA * 0.44 + furrowB * 0.18 + plate * 0.16 + scaleH, 0, 1);
       heights[row + x] = h;
-      // Cracked bark fissures trap dark matte dust (0.97) vs worn grey-brown ridges (0.82)
+      // Cracked bark fissures trap dark matte dust (0.97) vs worn silver-grey ridges (0.82)
       roughs[row + x] = clamp(0.97 - h * 0.15, 0.80, 0.98);
+
+      // Authentic weathered Mediterranean silver-grey olive bark (#5e564a fissures -> #9f9788 ridges + pale lichen flecks)
+      const t = clamp((h - 0.22) / 0.68, 0, 1);
+      let r = 94 + t * (162 - 94);
+      let g = 86 + t * (153 - 86);
+      let b = 74 + t * (138 - 74);
+      if (lichen > 0.72 && t > 0.45) {
+        const lm = clamp((lichen - 0.72) / 0.24, 0, 1) * 0.45;
+        r = r + (182 - r) * lm;
+        g = g + (176 - g) * lm;
+        b = b + (162 - b) * lm;
+      }
+      const pi = (row + x) * 4;
+      aImg.data[pi] = Math.round(clamp(r, 0, 255));
+      aImg.data[pi + 1] = Math.round(clamp(g, 0, 255));
+      aImg.data[pi + 2] = Math.round(clamp(b, 0, 255));
+      aImg.data[pi + 3] = 255;
     }
   }
+  aCtx.putImageData(aImg, 0, 0);
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = aniso;
+  map.needsUpdate = true;
 
   return {
-    normalMap: bakeNormalTextureFromHeights(heights, size, 2.0, aniso),
+    map,
+    normalMap: bakeNormalTextureFromHeights(heights, size, 1.85, aniso),
     roughnessMap: bakeLinearGrayTexture(roughs, size, aniso),
   };
 }

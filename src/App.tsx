@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { Bloom, EffectComposer, GodRays, N8AO, ToneMapping } from '@react-three/postprocessing';
+import { Bloom, EffectComposer, GodRays, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 import { IasosWorld } from './world/IasosWorld.tsx';
@@ -40,7 +40,7 @@ export function App() {
   const useComposer = qualityPreset !== 'low' && !rawGeo;
   const grCfg = computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset);
   const maxDpr: [number, number] =
-    qualityPreset === 'low' ? [1, 1.0] : qualityPreset === 'balanced' ? [1, 1.0] : [1, 1.5];
+    qualityPreset === 'low' ? [1, 1.0] : qualityPreset === 'balanced' ? [1, 1.5] : [1, 1.75];
 
   return (
     <div className="app-shell">
@@ -76,17 +76,17 @@ export function App() {
 
           {useComposer && (
             <EffectComposer
-              multisampling={qualityPreset === 'high' ? 4 : 0}
+              multisampling={4}
             >
-              {/* #16 Ground-Truth Ambient Occlusion tuned alongside multi-bounce GI (no dark contact halos) */}
+              {/* #16 Ground-Truth Ambient Occlusion at full-res (prevents 2x2 blocky contact stair-stepping) */}
               <N8AO
                 aoRadius={qualityPreset === 'high' ? 0.88 : 0.72}
                 distanceFalloff={qualityPreset === 'high' ? 0.62 : 0.55}
                 intensity={qualityPreset === 'high' ? 1.15 : 0.95}
                 aoSamples={qualityPreset === 'high' ? 12 : 4}
                 denoiseSamples={qualityPreset === 'high' ? 5 : 3}
-                denoiseRadius={qualityPreset === 'high' ? 7 : 5}
-                halfRes={qualityPreset !== 'high'}
+                denoiseRadius={qualityPreset === 'high' ? 7 : 4}
+                halfRes={false}
               />
               {/* #20 Bloom only on High: narrow halo around bright braziers and sun disc */}
               {qualityPreset === 'high' ? (
@@ -116,6 +116,8 @@ export function App() {
               ) : (
                 <></>
               )}
+              {/* Crisp subpixel morphological anti-aliasing on Balanced (High uses MSAA 4x, Low uses native AA) */}
+              {qualityPreset === 'balanced' ? <SMAA /> : <></>}
               {/* #21 Single-Pass ACES Filmic Tone Mapping (UI DOM stays outside Canvas!) */}
               <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
             </EffectComposer>

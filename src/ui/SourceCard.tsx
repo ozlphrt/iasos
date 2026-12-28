@@ -30,13 +30,36 @@ const HERITAGE_BADGE_COLORS: Record<string, string> = {
  */
 export function SourceCard() {
   const selectedFeatureId = useIasosStore((s) => s.selectedFeatureId);
+  const tooltipFeature = useIasosStore((s) => s.tooltipFeature);
   const selectFeature = useIasosStore((s) => s.selectFeature);
+  const clearFeatureTooltip = useIasosStore((s) => s.clearFeatureTooltip);
   const [tab, setTab] = useState<DrawerTab>('overview');
   const cardRef = useRef<HTMLElement>(null);
+  const tooltipRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setTab('overview');
   }, [selectedFeatureId]);
+
+  // Dismiss compact tooltip when tapping/clicking anywhere outside it
+  useEffect(() => {
+    if (!tooltipFeature || selectedFeatureId) return;
+    let active = false;
+    const raf = window.requestAnimationFrame(() => {
+      active = true;
+    });
+    const onPointerDown = (e: PointerEvent) => {
+      if (!active) return;
+      if (tooltipRef.current && !tooltipRef.current.contains(e.target as Node)) {
+        clearFeatureTooltip(tooltipFeature.id);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [tooltipFeature, selectedFeatureId, clearFeatureTooltip]);
 
   // Dismiss drawer when tapping/clicking anywhere outside it
   useEffect(() => {
@@ -57,6 +80,32 @@ export function SourceCard() {
       document.removeEventListener('pointerdown', onPointerDown);
     };
   }, [selectedFeatureId, selectFeature]);
+
+  // Step 1: compact building tooltip shown on tap (never auto-opens full Field Guide)
+  if (!selectedFeatureId && tooltipFeature) {
+    const tipFeat = FEATURE_BY_ID.get(tooltipFeature.id);
+    if (!tipFeat) return null;
+    const left = Math.max(12, Math.min(window.innerWidth - 282, tooltipFeature.x - 135));
+    const top = Math.max(68, Math.min(window.innerHeight - 110, tooltipFeature.y - 84));
+    return (
+      <button
+        ref={tooltipRef}
+        type="button"
+        className="fg-tooltip"
+        style={{ left: `${left}px`, top: `${top}px` }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          selectFeature(tooltipFeature.id);
+        }}
+        aria-label={`Open Field Guide for ${tipFeat.label}`}
+      >
+        <span className="fg-tooltip-kicker">{tipFeat.district}</span>
+        <span className="fg-tooltip-title">{tipFeat.label}</span>
+        <span className="fg-tooltip-cta">Tap for Field Guide ›</span>
+      </button>
+    );
+  }
 
   if (!selectedFeatureId) return null;
   const feature = FEATURE_BY_ID.get(selectedFeatureId);

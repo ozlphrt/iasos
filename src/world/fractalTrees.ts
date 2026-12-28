@@ -112,20 +112,66 @@ function finalizeBuilder(b: MeshBuilder): THREE.BufferGeometry {
 }
 
 /**
- * Low, dense Mediterranean maquis bush (lentisk / kermes oak / phrygana) built from
- * crossed alpha cards so one instanced draw call covers every shrub on the rocky slopes.
- * Origin at ground level, about 1.3 m tall and 1.8 m wide before instance scaling.
+ * Low, dense volumetric 3D Mediterranean maquis bush (lentisk / kermes oak / phrygana)
+ * built from 24 cupped V-fold sprig cards arranged in 3–4 irregular leafy mounds with
+ * smooth hemispherical radial normals and grounded AO vertex colors (~1.1–1.4 m tall,
+ * ~1.8–2.2 m wide before instance scaling).
  */
 export function createMaquisBushGeometry(seed = 303): THREE.BufferGeometry {
   const rand = createSeededRandom(seed);
   const b = createBuilder();
-  for (let i = 0; i < 11; i++) {
-    const a = (i / 11) * Math.PI * 2 + rand() * 0.5;
-    const r = 0.25 + rand() * 0.45;
-    const center = new THREE.Vector3(Math.cos(a) * r, 0.35 + rand() * 0.75, Math.sin(a) * r);
-    appendFoliageCrossCard(b, center, 1.15 + rand() * 0.6, 0.95 + rand() * 0.5, a + rand() * 1.2, (rand() - 0.5) * 0.9);
+  const colors: number[] = [];
+  const crownCenter = new THREE.Vector3(0, 0.42, 0);
+  const tint = new THREE.Color();
+
+  const moundCount = 4;
+  const baseAz = rand() * Math.PI * 2;
+  for (let m = 0; m < moundCount; m++) {
+    const a = baseAz + (m / moundCount) * Math.PI * 2 + (rand() - 0.5) * 0.55;
+    const dist = m === 0 ? 0.08 : 0.36 + rand() * 0.32;
+    const mx = Math.cos(a) * dist;
+    const mz = Math.sin(a) * dist;
+    const mh = m === 0 ? 0.68 + rand() * 0.22 : 0.42 + rand() * 0.26;
+    const cardsInMound = 6;
+
+    for (let c = 0; c < cardsInMound; c++) {
+      const ca = (c / cardsInMound) * Math.PI * 2 + rand() * 0.55;
+      const cr = 0.08 + rand() * 0.26;
+      const center = new THREE.Vector3(
+        mx + Math.cos(ca) * cr,
+        Math.max(0.28, mh + (rand() - 0.5) * 0.28),
+        mz + Math.sin(ca) * cr
+      );
+      // Sunlit Mediterranean bush AO: 0.68 interior/low -> 1.00 outer/top (never black blobs!)
+      const hNorm = Math.max(0, Math.min(1, center.y / 1.05));
+      const rNorm = Math.max(0, Math.min(1, Math.hypot(center.x, center.z) / 1.05));
+      const ao = 0.68 + hNorm * 0.18 + rNorm * 0.14 + (rand() - 0.5) * 0.06;
+      const cool = rand() > 0.5 ? 0.03 : -0.02;
+      tint.setRGB(
+        Math.max(0.62, Math.min(1.02, ao * (0.98 + cool * 0.4))),
+        Math.max(0.64, Math.min(1.02, ao * (1.02 + cool * 0.3))),
+        Math.max(0.60, Math.min(0.98, ao * (0.92 + cool * 0.7)))
+      );
+      appendCuppedSprigCard(
+        b,
+        colors,
+        center,
+        0.78 + rand() * 0.36,
+        0.66 + rand() * 0.32,
+        ca + Math.PI * 0.5 + (rand() - 0.5) * 0.7,
+        (c % 2 === 0 ? 0.32 : -0.26) + (rand() - 0.5) * 0.45,
+        (rand() - 0.5) * 0.36,
+        0.10 + rand() * 0.05,
+        crownCenter,
+        tint
+      );
+    }
   }
-  return finalizeBuilder(b);
+
+  const geo = finalizeBuilder(b);
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 export interface FractalTreeGeometries {
@@ -134,68 +180,307 @@ export interface FractalTreeGeometries {
 }
 
 /**
- * Generates a gnarled Mediterranean olive tree via 3-generation seeded recursive branching.
- * Origin at ground level (y = 0). Total height ~4.8 m before instance scaling.
+ * Watertight continuous parallel-transport spline tube sharing vertex rings seamlessly
+ * across all joints — eliminates horizontal gaps/slits on olive trunks and curved boughs!
+ */
+function appendContinuousSplineTube(
+  b: MeshBuilder,
+  points: THREE.Vector3[],
+  radii: number[],
+  radialSegs: number,
+  fluteAmp = 0,
+  twistOffset = 0,
+  vScale = 0.55
+) {
+  if (points.length < 2) return;
+  const ringCount = points.length;
+  const stride = radialSegs + 1;
+  const baseIdx = b.positions.length / 3;
+
+  const tangents: THREE.Vector3[] = [];
+  for (let i = 0; i < ringCount; i++) {
+    const t = new THREE.Vector3();
+    if (i === 0) t.subVectors(points[1], points[0]);
+    else if (i === ringCount - 1) t.subVectors(points[ringCount - 1], points[ringCount - 2]);
+    else t.subVectors(points[i + 1], points[i - 1]);
+    if (t.lengthSq() < 1e-6) t.set(0, 1, 0);
+    tangents.push(t.normalize());
+  }
+
+  let normal = new THREE.Vector3();
+  const ref = Math.abs(tangents[0].y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  normal.crossVectors(tangents[0], ref).normalize();
+  const binormal = new THREE.Vector3();
+  const qRot = new THREE.Quaternion();
+  const v = new THREE.Vector3();
+  const rn = new THREE.Vector3();
+  let accLen = 0;
+
+  for (let r = 0; r < ringCount; r++) {
+    if (r > 0) {
+      accLen += points[r].distanceTo(points[r - 1]);
+      qRot.setFromUnitVectors(tangents[r - 1], tangents[r]);
+      normal.applyQuaternion(qRot).normalize();
+    }
+    binormal.crossVectors(tangents[r], normal).normalize();
+    const center = points[r];
+    const baseR = radii[r];
+    const tw = twistOffset + r * 0.52;
+    const vCoord = accLen * vScale;
+    const fAmp = fluteAmp * (r === 0 ? 1.25 : 1 - r / (ringCount * 1.4));
+
+    for (let i = 0; i <= radialSegs; i++) {
+      const a = (i / radialSegs) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const flute =
+        fAmp > 0.002
+          ? 1 + fAmp * (Math.sin(a * 3 + tw) * 0.65 + Math.cos(a * 5 - tw * 1.3) * 0.35)
+          : 1;
+      rn.set(
+        normal.x * ca + binormal.x * sa,
+        normal.y * ca + binormal.y * sa,
+        normal.z * ca + binormal.z * sa
+      ).normalize();
+      v.copy(center).addScaledVector(rn, baseR * flute);
+      b.positions.push(v.x, v.y, v.z);
+      b.normals.push(rn.x, rn.y, rn.z);
+      b.uvs.push(i / radialSegs, vCoord);
+    }
+  }
+
+  for (let r = 0; r < ringCount - 1; r++) {
+    const r0 = baseIdx + r * stride;
+    const r1 = baseIdx + (r + 1) * stride;
+    for (let i = 0; i < radialSegs; i++) {
+      b.indices.push(r0 + i, r0 + i + 1, r1 + i, r0 + i + 1, r1 + i + 1, r1 + i);
+    }
+  }
+}
+
+/**
+ * Cupped V-fold olive sprig card (6 verts, 4 tris) with smooth radial crown normals
+ * and baked interior crown AO vertex colors (eliminates dark flat billboard X-creases!).
+ */
+function appendCuppedSprigCard(
+  b: MeshBuilder,
+  colors: number[],
+  center: THREE.Vector3,
+  width: number,
+  height: number,
+  yaw: number,
+  tilt: number,
+  roll: number,
+  cupDepth: number,
+  crownCenter: THREE.Vector3,
+  tintColor: THREE.Color
+) {
+  const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, yaw, roll, 'YXZ'));
+  const hw = width * 0.5;
+  const hh = height * 0.5;
+  const localPts = [
+    new THREE.Vector3(-hw, -hh, cupDepth),
+    new THREE.Vector3(0, -hh, -cupDepth * 0.45),
+    new THREE.Vector3(hw, -hh, cupDepth),
+    new THREE.Vector3(-hw, hh, cupDepth),
+    new THREE.Vector3(0, hh, -cupDepth * 0.45),
+    new THREE.Vector3(hw, hh, cupDepth),
+  ];
+  const uvs: Array<[number, number]> = [
+    [0, 0],
+    [0.5, 0],
+    [1, 0],
+    [0, 1],
+    [0.5, 1],
+    [1, 1],
+  ];
+  const baseIdx = b.positions.length / 3;
+  const nrm = new THREE.Vector3();
+  for (let i = 0; i < 6; i++) {
+    const p = localPts[i].applyQuaternion(quat).add(center);
+    b.positions.push(p.x, p.y, p.z);
+    // Smooth radial spherical crown normal blends cards together seamlessly under sunlight
+    nrm.set(p.x - crownCenter.x, p.y - crownCenter.y + 0.55, p.z - crownCenter.z);
+    if (nrm.lengthSq() < 1e-5) nrm.set(0, 1, 0);
+    nrm.normalize();
+    b.normals.push(nrm.x, nrm.y, nrm.z);
+    b.uvs.push(uvs[i][0], uvs[i][1]);
+    // Gentle vertical brightening from base to airy tips
+    const tipLift = i >= 3 ? 1.04 : 0.96;
+    colors.push(
+      Math.min(1.12, tintColor.r * tipLift),
+      Math.min(1.12, tintColor.g * tipLift),
+      Math.min(1.12, tintColor.b * tipLift)
+    );
+  }
+  b.indices.push(
+    baseIdx + 0, baseIdx + 1, baseIdx + 4,
+    baseIdx + 0, baseIdx + 4, baseIdx + 3,
+    baseIdx + 1, baseIdx + 2, baseIdx + 5,
+    baseIdx + 1, baseIdx + 5, baseIdx + 4
+  );
+}
+
+/**
+ * Generates an authentic Mediterranean olive tree (Olea europaea) modeled after
+ * real reference specimens:
+ *   - Gnarled fluted silver-grey trunk with root flare (y = 0..1.35 m)
+ *   - 4 sinuous wide-spreading vase-shaped primary scaffold boughs visible below the crown
+ *   - Secondary limbs & slender upturned tertiary shoots
+ *   - Airy rounded-vase crown of cupped lanceolate-leaf sprig cards with smooth radial normals,
+ *     baked interior AO vertex colors, wispy upward water-shoots, and dappled sky gaps.
+ * Origin at ground level (y = 0). Total height ~4.8–5.1 m, span ~4.5–5.0 m.
  */
 export function createFractalOliveTreeGeometries(seed = 101): FractalTreeGeometries {
   const rand = createSeededRandom(seed);
   const trunk = createBuilder();
   const canopy = createBuilder();
+  const canopyColors: number[] = [];
+  const crownCenter = new THREE.Vector3(0, 3.05, 0);
+  const tint = new THREE.Color();
 
-  const growBranch = (
-    start: THREE.Vector3,
-    dir: THREE.Vector3,
-    len: number,
-    radius: number,
-    depth: number
-  ) => {
-    const end = start.clone().addScaledVector(dir, len);
-    appendCylinderBranch(trunk, start, end, radius, radius * 0.66, depth === 0 ? 6 : 4);
+  const addCanopyCluster = (pos: THREE.Vector3, cardCount: number, sizeScale: number, waterShoot = false) => {
+    const distFromCenter = pos.distanceTo(crownCenter);
+    const heightNorm = Math.max(0, Math.min(1, (pos.y - 1.75) / 2.95));
+    const outerFactor = Math.max(0, Math.min(1, distFromCenter / 2.35));
+    // Grounded crown AO: inner/lower 0.50-0.62 -> mid 0.68-0.78 -> sunlit outer tips 0.80-0.88 (NO glowing yellow-green!)
+    const aoBase = 0.50 + heightNorm * 0.22 + outerFactor * 0.14;
 
-    if (depth >= 2) {
-      // Terminal foliage tuft: 3 intersecting angled leaf cards using alpha-masked olive texture
-      const cardSize = 1.9 + rand() * 0.9;
-      for (let c = 0; c < 3; c++) {
-        appendFoliageCrossCard(
+    for (let c = 0; c < cardCount; c++) {
+      const shade = aoBase + (rand() - 0.5) * 0.08;
+      // Slight per-cluster silvery-sage vs deeper olive variation
+      const silvery = rand() > 0.45 ? 0.04 : -0.02;
+      tint.setRGB(
+        Math.max(0.46, Math.min(0.88, shade * (0.96 + silvery * 0.5))),
+        Math.max(0.48, Math.min(0.90, shade * (1.00 + silvery * 0.4))),
+        Math.max(0.44, Math.min(0.86, shade * (0.94 + silvery * 0.85)))
+      );
+
+      if (waterShoot) {
+        appendCuppedSprigCard(
           canopy,
-          end.clone().add(new THREE.Vector3((rand() - 0.5) * 0.45, rand() * 0.35, (rand() - 0.5) * 0.45)),
-          cardSize,
-          cardSize * 0.84,
-          (c * Math.PI) / 3 + rand() * 0.6,
-          (c === 2 ? -0.58 : 0.16) + (rand() - 0.5) * 0.3
+          canopyColors,
+          pos.clone().add(new THREE.Vector3((rand() - 0.5) * 0.35, 0.22 + rand() * 0.35, (rand() - 0.5) * 0.35)),
+          0.85 * sizeScale,
+          1.32 * sizeScale,
+          rand() * Math.PI * 2,
+          (rand() - 0.5) * 0.32,
+          (rand() - 0.5) * 0.24,
+          0.11,
+          crownCenter,
+          tint
+        );
+      } else {
+        const w = (1.18 + rand() * 0.46) * sizeScale;
+        const h = w * (0.86 + rand() * 0.18);
+        appendCuppedSprigCard(
+          canopy,
+          canopyColors,
+          pos.clone().add(new THREE.Vector3((rand() - 0.5) * 0.55, (rand() - 0.5) * 0.36, (rand() - 0.5) * 0.55)),
+          w,
+          h,
+          (c / cardCount) * Math.PI + rand() * 0.85,
+          (c % 2 === 0 ? 0.24 : -0.34) + (rand() - 0.5) * 0.42,
+          (rand() - 0.5) * 0.36,
+          0.14 + rand() * 0.08,
+          crownCenter,
+          tint
         );
       }
-      return;
-    }
-
-    const children = depth === 0 ? 3 : 2 + (rand() > 0.45 ? 1 : 0);
-    const baseAzimuth = rand() * Math.PI * 2;
-    for (let i = 0; i < children; i++) {
-      const az = baseAzimuth + (i / children) * Math.PI * 2 + (rand() - 0.5) * 0.55;
-      const spread = (depth === 0 ? 0.52 : 0.68) + rand() * 0.28;
-      const childDir = new THREE.Vector3(
-        Math.sin(spread) * Math.cos(az),
-        Math.cos(spread) * 0.95 + 0.18,
-        Math.sin(spread) * Math.sin(az)
-      )
-        .addScaledVector(dir, 0.38)
-        .normalize();
-
-      // Slight intermediate gnarl on primary limbs
-      const mid = start.clone().lerp(end, 0.82 + rand() * 0.18);
-      growBranch(mid, childDir, len * (0.64 + rand() * 0.14), radius * 0.62, depth + 1);
     }
   };
 
-  // Gnarled double-segment base trunk curving gently skyward
-  const base0 = new THREE.Vector3(0, 0, 0);
-  const base1 = new THREE.Vector3((rand() - 0.5) * 0.28, 1.05, (rand() - 0.5) * 0.28);
-  appendCylinderBranch(trunk, base0, base1, 0.44, 0.32, 8);
-  growBranch(base1, new THREE.Vector3((rand() - 0.5) * 0.18, 1.0, (rand() - 0.5) * 0.18).normalize(), 1.35, 0.32, 0);
+  // Watertight gnarled fluted trunk with wide root flare (continuous parallel-transport spline tube — ZERO slits!)
+  const trunkPts = [
+    new THREE.Vector3(0, -0.06, 0),
+    new THREE.Vector3((rand() - 0.5) * 0.08, 0.28, (rand() - 0.5) * 0.08),
+    new THREE.Vector3((rand() - 0.5) * 0.16, 0.64, (rand() - 0.5) * 0.16),
+    new THREE.Vector3((rand() - 0.5) * 0.18, 1.00, (rand() - 0.5) * 0.18),
+    new THREE.Vector3((rand() - 0.5) * 0.14, 1.32, (rand() - 0.5) * 0.14),
+  ];
+  const trunkR = [0.35, 0.27, 0.23, 0.22, 0.20];
+  appendContinuousSplineTube(trunk, trunkPts, trunkR, 9, 0.15, 0, 0.55);
+
+  // 4 wide-spreading sinuous vase-shaped primary scaffold boughs (continuous tubes!)
+  const forkBase = trunkPts[trunkPts.length - 1];
+  const primaryCount = 4;
+  const baseAz = rand() * Math.PI * 2;
+  for (let p = 0; p < primaryCount; p++) {
+    const az = baseAz + (p / primaryCount) * Math.PI * 2 + (rand() - 0.5) * 0.42;
+    const outAngle = 0.78 + rand() * 0.24; // ~45°–58° wide sculptural flare
+    const sinA = Math.sin(outAngle);
+    const cosA = Math.cos(outAngle);
+    const dir0 = new THREE.Vector3(Math.cos(az) * sinA, cosA, Math.sin(az) * sinA).normalize();
+    const start = trunkPts[3].clone().lerp(forkBase, 0.35 + rand() * 0.45);
+    const p1 = start.clone().addScaledVector(dir0, 0.62 + rand() * 0.16);
+    const dir1 = new THREE.Vector3(Math.cos(az + (rand() - 0.5) * 0.25) * 0.70, 0.71, Math.sin(az + (rand() - 0.5) * 0.25) * 0.70).normalize();
+    const p2 = p1.clone().addScaledVector(dir1, 0.68 + rand() * 0.18);
+    const dir2 = new THREE.Vector3(Math.cos(az + (rand() - 0.5) * 0.28) * 0.48, 0.88, Math.sin(az + (rand() - 0.5) * 0.28) * 0.48).normalize();
+    const p3 = p2.clone().addScaledVector(dir2, 0.64 + rand() * 0.16);
+
+    appendContinuousSplineTube(trunk, [start, p1, p2, p3], [0.145, 0.115, 0.092, 0.072], 6, 0.07, p * 0.8, 0.65);
+
+    // 2–3 secondary limbs branching smoothly from upper bough
+    const secCount = p % 2 === 0 ? 3 : 2;
+    for (let s = 0; s < secCount; s++) {
+      const sAz = az + (s - (secCount - 1) * 0.5) * 0.92 + (rand() - 0.5) * 0.35;
+      const sStart = p2.clone().lerp(p3, s === 0 ? 0.35 : 0.88);
+      const sSpread = 0.56 + rand() * 0.32;
+      const sDir0 = new THREE.Vector3(
+        Math.cos(sAz) * Math.sin(sSpread),
+        Math.cos(sSpread) * 0.92 + 0.18,
+        Math.sin(sAz) * Math.sin(sSpread)
+      ).normalize();
+      const sMid = sStart.clone().addScaledVector(sDir0, 0.55 + rand() * 0.18);
+      const sDir1 = sDir0.clone().add(new THREE.Vector3(0, 0.34, 0)).normalize();
+      const sEnd = sMid.clone().addScaledVector(sDir1, 0.52 + rand() * 0.16);
+
+      appendContinuousSplineTube(trunk, [sStart, sMid, sEnd], [0.068, 0.048, 0.032], 4, 0, s, 0.75);
+
+      if (sEnd.y > 2.35) {
+        addCanopyCluster(sMid.clone().lerp(sEnd, 0.5), 2, 0.94, false);
+      }
+
+      // 2 slender upturned tertiary shoots per secondary limb
+      for (let t = 0; t < 2; t++) {
+        const tAz = sAz + (t === 0 ? -0.55 : 0.55) + (rand() - 0.5) * 0.35;
+        const tDir = new THREE.Vector3(
+          Math.cos(tAz) * 0.56,
+          0.80 + rand() * 0.25,
+          Math.sin(tAz) * 0.56
+        ).normalize();
+        const tEnd = sEnd.clone().addScaledVector(tDir, 0.46 + rand() * 0.22);
+        appendContinuousSplineTube(trunk, [sEnd, tEnd], [0.030, 0.014], 3, 0, t, 0.85);
+        addCanopyCluster(tEnd, 2, 1.0, false);
+      }
+
+      // Wispy vertical water-shoot rising along outer/upper crown rim
+      if (sEnd.y > 2.85 || rand() > 0.35) {
+        addCanopyCluster(sEnd.clone().add(new THREE.Vector3(0, 0.38, 0)), 1, 0.92 + rand() * 0.2, true);
+      }
+    }
+  }
+
+  // Unified central-vase crown fill (12 cards across inner/upper crown so canopy reads as ONE cohesive silhouette!)
+  for (let u = 0; u < 6; u++) {
+    const a = (u / 6) * Math.PI * 2 + rand() * 0.45;
+    const r = 0.22 + rand() * 0.68;
+    const posLow = new THREE.Vector3(Math.cos(a) * r * 0.85, 3.05 + rand() * 0.55, Math.sin(a) * r * 0.85);
+    const posTop = new THREE.Vector3(Math.cos(a + 0.3) * r, 3.72 + rand() * 0.55, Math.sin(a + 0.3) * r);
+    addCanopyCluster(posLow, 1, 1.08, false);
+    addCanopyCluster(posTop, 1, 1.06, false);
+    if (u < 4) {
+      addCanopyCluster(posTop.clone().add(new THREE.Vector3(0, 0.42, 0)), 1, 1.04, true);
+    }
+  }
+
+  const canopyGeo = finalizeBuilder(canopy);
+  canopyGeo.setAttribute('color', new THREE.Float32BufferAttribute(canopyColors, 3));
+  canopyGeo.computeBoundingSphere();
 
   return {
     trunkGeo: finalizeBuilder(trunk),
-    canopyGeo: finalizeBuilder(canopy),
+    canopyGeo,
   };
 }
 

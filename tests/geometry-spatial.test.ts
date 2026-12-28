@@ -259,10 +259,27 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
       expect(sampleTerrainHeight(wx, wz)).toBeLessThanOrEqual(THEATRE_ORCHESTRA_Y + 12.25);
     }
 
-    // Western Harbour dual moles (Baldıran & Görgülü 2023, E11)
+    // Western Harbour dual moles (Baldıran & Görgülü 2023, E11 Figs. 7 & 9, OSM way 361079721)
+    expect(HARBOUR_MOLE_METRICS.moleZ).toBeCloseTo(580, 0);
     expect(HARBOUR_MOLE_METRICS.eastMoleStartX - HARBOUR_MOLE_METRICS.eastMoleTipX).toBe(55); // HB-05
-    expect(HARBOUR_MOLE_METRICS.westMoleTipX - HARBOUR_MOLE_METRICS.westMoleStartX).toBe(115); // HB-09
+    const westLen = Math.hypot(
+      HARBOUR_MOLE_METRICS.westMoleTipX - HARBOUR_MOLE_METRICS.westMoleStartX,
+      HARBOUR_MOLE_METRICS.westMoleTipZ - HARBOUR_MOLE_METRICS.westMoleStartZ
+    );
+    expect(westLen).toBeCloseTo(115, 0); // HB-09
+    expect(HARBOUR_MOLE_METRICS.westMoleStartZ).toBeLessThan(HARBOUR_MOLE_METRICS.westMoleTipZ); // NW → SE
     expect(HARBOUR_MOLE_METRICS.eastMoleTipX - HARBOUR_MOLE_METRICS.westMoleTipX).toBe(54); // HB-04
+    // Verify Three.js Y-rotation maps westMole local endpoints exactly to (-137, 558) -> (-24, 580)
+    const dxW = HARBOUR_MOLE_METRICS.westMoleTipX - HARBOUR_MOLE_METRICS.westMoleStartX;
+    const dzW = HARBOUR_MOLE_METRICS.westMoleTipZ - HARBOUR_MOLE_METRICS.westMoleStartZ;
+    const westAngleY = -Math.atan2(dzW, dxW);
+    const westMidX = (HARBOUR_MOLE_METRICS.westMoleStartX + HARBOUR_MOLE_METRICS.westMoleTipX) * 0.5;
+    const westMidZ = (HARBOUR_MOLE_METRICS.westMoleStartZ + HARBOUR_MOLE_METRICS.westMoleTipZ) * 0.5;
+    const halfLen = westLen * 0.5;
+    const tipX = westMidX + halfLen * Math.cos(westAngleY);
+    const tipZ = westMidZ - halfLen * Math.sin(westAngleY);
+    expect(tipX).toBeCloseTo(HARBOUR_MOLE_METRICS.westMoleTipX, 5);
+    expect(tipZ).toBeCloseTo(HARBOUR_MOLE_METRICS.westMoleTipZ, 5);
 
     // Supplement 4: North Stoa (E34), Fortifications (E35), and Baldoni 2014 Tripartite Building (E36)
     expect(NORTH_STOA_METRICS.outerBlockL).toBeCloseTo(1.15, 2); // NST-02

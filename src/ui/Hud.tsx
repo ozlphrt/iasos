@@ -182,7 +182,7 @@ export function Hud() {
                 ? 'WASD move · Shift sprint · Esc release · E field guide · T mode · M map'
                 : 'WASD move · Shift sprint · Drag look · E field guide · T mode · M map'
               : cameraMode === 'overview'
-                ? 'Drag to orbit · Scroll to zoom · Click monument for Field Guide'
+                ? 'Drag to orbit · Scroll to zoom · Tap monument for tooltip'
                 : 'Boat-level harbour view · Switch to Walk anytime'}
           </div>
           <div className="hud-pill hud-stats">

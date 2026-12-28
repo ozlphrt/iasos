@@ -195,11 +195,41 @@ export function TheatreComplex({
             <BeveledBox args={[23.8, 3.58, sm.skeneWallThickness]} />
           </mesh>
 
-          {/* 3 recessed dark portal openings framed with dressed stone jambs & lintels */}
+          {/* 3 recessed double-leaf coffered cedar doors (valvae regiae & hospitalia) with bronze ring pulls & thresholds */}
           {[-dSpace, 0, dSpace].map((dx) => (
             <group key={`tdoor-${dx}`} position={[dx, 3.12, -2.2]}>
-              <mesh material={kit.darkRecess}>
-                <boxGeometry args={[dW, 3.6, 0.08]} />
+              {/* Thin center meeting-stile shadow gap behind leaves */}
+              <mesh position={[0, -0.02, -0.26]} material={kit.darkRecess}>
+                <boxGeometry args={[dW * 0.96, 3.50, 0.04]} />
+              </mesh>
+              {/* Left & right beveled cedar door leaves */}
+              {[-1, 1].map((side) => {
+                const leafW = dW * 0.485;
+                const leafX = side * (leafW * 0.5 + 0.008);
+                return (
+                  <group key={`leaf-${side}`} position={[leafX, -0.02, -0.18]}>
+                    <mesh castShadow receiveShadow material={mat(kit.timberDark, 'D')}>
+                      <BeveledBox args={[leafW, 3.50, 0.10]} bevel={0.014} />
+                    </mesh>
+                    {/* Molded upper, middle & lower horizontal cedar rails */}
+                    {[1.25, -0.10, -1.32].map((ry, ri) => (
+                      <mesh key={`rail-${ri}`} position={[0, ry, 0.055]} castShadow receiveShadow material={mat(kit.timberDark, 'D')}>
+                        <BeveledBox args={[leafW * 0.92, 0.14, 0.04]} bevel={0.008} />
+                      </mesh>
+                    ))}
+                    {/* Bronze backplate & cast ring pull on stage-facing side */}
+                    <mesh position={[-side * leafW * 0.30, -0.35, 0.062]} rotation={[Math.PI / 2, 0, 0]} material={kit.bronzeHardware}>
+                      <cylinderGeometry args={[0.055, 0.055, 0.018, 16]} />
+                    </mesh>
+                    <mesh position={[-side * leafW * 0.30, -0.39, 0.08]} material={kit.bronzeHardware}>
+                      <torusGeometry args={[0.065, 0.014, 10, 24]} />
+                    </mesh>
+                  </group>
+                );
+              })}
+              {/* Dressed stone threshold sill */}
+              <mesh position={[0, -1.78, 0]} castShadow receiveShadow material={mat(kit.theatreStone, 'D')}>
+                <BeveledBox args={[dW + 0.12, 0.10, sm.skeneWallThickness + 0.24]} />
               </mesh>
               <mesh position={[-(dW * 0.5 + 0.115), -0.01, 0]} castShadow material={mat(kit.theatreStone, 'D')}>
                 <BeveledBox args={[0.28, 3.58, sm.skeneWallThickness + 0.24]} />

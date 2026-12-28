@@ -31,6 +31,23 @@ interface TiledVegetationProps {
 }
 
 const GRASS_CULL_DIST_SQ = 190 * 190;
+const SCRUB_CULL_DIST_SQ = 260 * 260;
+
+const SCRUB_PALETTE: ReadonlyArray<[number, number, number]> = [
+  [0.92, 1.06, 0.80], // bright olive-sage
+  [0.76, 0.92, 0.78], // silvery-grey rosemary
+  [0.58, 0.78, 0.54], // deep evergreen kermes oak
+  [0.96, 0.98, 0.64], // golden-olive phrygana
+  [0.84, 0.80, 0.56], // tawny dry thyme
+  [0.70, 0.90, 0.62], // mid lentisk green
+];
+
+const OLIVE_PALETTE: ReadonlyArray<[number, number, number]> = [
+  [0.96, 1.04, 0.90],
+  [0.82, 0.94, 0.78],
+  [1.04, 1.08, 0.86],
+  [0.88, 0.98, 0.92],
+];
 
 interface SingleTileGroupProps<T extends { x: number; y: number; z: number }> {
   items: T[];
@@ -44,6 +61,7 @@ interface SingleTileGroupProps<T extends { x: number; y: number; z: number }> {
   noiseSeed: number;
   tintBase: [number, number, number];
   tintSpread: number;
+  palette?: ReadonlyArray<[number, number, number]>;
   configure: (dummy: THREE.Object3D, item: T, index: number) => void;
   register: (group: THREE.Group | null) => void;
 }
@@ -58,6 +76,7 @@ function TileInstancedLayer<T extends { x: number; y: number; z: number }>({
   noiseSeed,
   tintBase,
   tintSpread,
+  palette,
   configure,
   register,
 }: SingleTileGroupProps<T>) {
@@ -80,20 +99,30 @@ function TileInstancedLayer<T extends { x: number; y: number; z: number }>({
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
 
-      // Camera-invariant two-scale seeded color variation
+      // Camera-invariant two-scale seeded color variation + optional species palette
       const n = twoScaleNoise2D(it.x, it.z, noiseSeed, 0.032, 0.21, 0.38);
       const shift = (n - 0.5) * 2 * tintSpread;
+      let br = tintBase[0];
+      let bg = tintBase[1];
+      let bb = tintBase[2];
+      if (palette && palette.length > 0) {
+        const pn = twoScaleNoise2D(it.x + 37, it.z - 23, noiseSeed + 71, 0.048, 0.37, 0.52);
+        const pick = palette[Math.min(palette.length - 1, Math.floor(pn * palette.length))];
+        br = pick[0];
+        bg = pick[1];
+        bb = pick[2];
+      }
       color.setRGB(
-        Math.max(0.2, Math.min(1.25, tintBase[0] + shift)),
-        Math.max(0.2, Math.min(1.25, tintBase[1] + shift * 0.92)),
-        Math.max(0.2, Math.min(1.25, tintBase[2] + shift * 0.72))
+        Math.max(0.2, Math.min(1.25, br + shift)),
+        Math.max(0.2, Math.min(1.25, bg + shift * 0.92)),
+        Math.max(0.2, Math.min(1.25, bb + shift * 0.72))
       );
       mesh.setColorAt(i, color);
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [items, configure, noiseSeed, tintBase, tintSpread]);
+  }, [items, configure, noiseSeed, tintBase, tintSpread, palette]);
 
   if (items.length === 0) return null;
 
@@ -130,7 +159,7 @@ export function TiledVegetation({
   qualityPreset,
   noiseSeed,
 }: TiledVegetationProps) {
-  const castTreeShadows = qualityPreset === 'high';
+  const castTreeShadows = qualityPreset !== 'low';
 
   const oliveTiles = useMemo(
     () => groupInstancesIntoSpatialTiles(olives, VEG_TILE_SIZE, 10, 12),
@@ -157,16 +186,16 @@ export function TiledVegetation({
         group: THREE.Group;
         bounds: THREE.Box3;
         center: THREE.Vector3;
-        isGrass: boolean;
+        cullDistSq: number;
       }
     >
   >(new Map());
 
   const makeRegister =
-    (key: string, bounds: THREE.Box3, center: THREE.Vector3, isGrass: boolean) =>
+    (key: string, bounds: THREE.Box3, center: THREE.Vector3, cullDistSq = 0) =>
     (group: THREE.Group | null) => {
       if (group) {
-        entriesRef.current.set(key, { group, bounds, center, isGrass });
+        entriesRef.current.set(key, { group, bounds, center, cullDistSq });
       } else {
         entriesRef.current.delete(key);
       }
@@ -182,11 +211,11 @@ export function TiledVegetation({
     const camPos = camera.position;
 
     for (const entry of entriesRef.current.values()) {
-      if (entry.isGrass) {
+      if (entry.cullDistSq > 0) {
         const dx = entry.center.x - camPos.x;
         const dy = entry.center.y - camPos.y;
         const dz = entry.center.z - camPos.z;
-        if (dx * dx + dy * dy + dz * dz > GRASS_CULL_DIST_SQ) {
+        if (dx * dx + dy * dy + dz * dz > entry.cullDistSq) {
           entry.group.visible = false;
           continue;
         }
@@ -248,11 +277,12 @@ export function TiledVegetation({
             center={tile.center}
             geometry={fractalOlive.trunkGeo}
             material={kit.foliageTrunk}
+            castShadow={castTreeShadows}
             noiseSeed={noiseSeed + 5}
             tintBase={baseTint}
             tintSpread={0.07}
             configure={configOlive}
-            register={makeRegister(`ot-${tile.key}`, tile.bounds, tile.center, false)}
+            register={makeRegister(`ot-${tile.key}`, tile.bounds, tile.center, 0)}
           />
           <TileInstancedLayer
             items={tile.items}
@@ -264,9 +294,10 @@ export function TiledVegetation({
             castShadow={castTreeShadows}
             noiseSeed={noiseSeed + 11}
             tintBase={baseTint}
-            tintSpread={0.11}
+            tintSpread={0.10}
+            palette={OLIVE_PALETTE}
             configure={configOlive}
-            register={makeRegister(`oc-${tile.key}`, tile.bounds, tile.center, false)}
+            register={makeRegister(`oc-${tile.key}`, tile.bounds, tile.center, 0)}
           />
         </group>
       ))}
@@ -279,11 +310,12 @@ export function TiledVegetation({
             center={tile.center}
             geometry={fractalCypress.trunkGeo}
             material={kit.foliageTrunk}
+            castShadow={castTreeShadows}
             noiseSeed={noiseSeed + 13}
             tintBase={baseTint}
             tintSpread={0.06}
             configure={configCypress}
-            register={makeRegister(`ct-${tile.key}`, tile.bounds, tile.center, false)}
+            register={makeRegister(`ct-${tile.key}`, tile.bounds, tile.center, 0)}
           />
           <TileInstancedLayer
             items={tile.items}
@@ -295,9 +327,9 @@ export function TiledVegetation({
             castShadow={castTreeShadows}
             noiseSeed={noiseSeed + 17}
             tintBase={baseTint}
-            tintSpread={0.09}
+            tintSpread={0.12}
             configure={configCypress}
-            register={makeRegister(`cc-${tile.key}`, tile.bounds, tile.center, false)}
+            register={makeRegister(`cc-${tile.key}`, tile.bounds, tile.center, 0)}
           />
         </group>
       ))}
@@ -310,12 +342,15 @@ export function TiledVegetation({
           center={tile.center}
           geometry={maquisGeo}
           material={kit.foliageScrub}
+          customDepthMaterial={kit.scrubDepthMat}
+          castShadow={castTreeShadows}
           receiveShadow
           noiseSeed={noiseSeed + 29}
           tintBase={baseTint}
           tintSpread={0.12}
+          palette={SCRUB_PALETTE}
           configure={configScrub}
-          register={makeRegister(`sc-${tile.key}`, tile.bounds, tile.center, false)}
+          register={makeRegister(`sc-${tile.key}`, tile.bounds, tile.center, SCRUB_CULL_DIST_SQ)}
         />
       ))}
 
@@ -331,7 +366,7 @@ export function TiledVegetation({
           tintBase={baseTint}
           tintSpread={0.13}
           configure={configGrass}
-          register={makeRegister(`gr-${tile.key}`, tile.bounds, tile.center, true)}
+          register={makeRegister(`gr-${tile.key}`, tile.bounds, tile.center, GRASS_CULL_DIST_SQ)}
         />
       ))}
     </group>

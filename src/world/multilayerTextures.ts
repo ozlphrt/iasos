@@ -916,17 +916,19 @@ export function bakeAgedCedarTimber(
         imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = 68;
         imgH.data[idx + 3] = 255;
       } else {
-        // Cathedral growth rings (concentric distance from offset pith + knot warp)
-        const pithDist = Math.abs(pNormY - (0.5 + ringOff[pIdx] * 0.35)) * 2.2 + fiberWarp * 0.75 + knotWarp * 0.55;
-        const ring = Math.sin(pithDist * Math.PI * 2 * (ringFreq[pIdx] * 0.38)) * 0.5 + 0.5;
-        const latewood = smoothstep(0.58, 0.90, ring);
+        // Softened cathedral growth rings & stretched longitudinal cedar fiber variation
+        // (avoids zebra/corrugated striping on seasoned Anatolian cedar beams)
+        const pithDist = Math.abs(pNormY - (0.5 + ringOff[pIdx] * 0.35)) * 1.45 + fiberWarp * 0.95 + knotWarp * 0.45;
+        const ring = Math.sin(pithDist * Math.PI * 2 * (ringFreq[pIdx] * 0.24)) * 0.5 + 0.5;
+        const latewood = smoothstep(0.42, 0.92, ring);
+        const longStreak = fbmTile(u * 0.45, v * 12.0, 4, seed + 173 + pIdx * 19, 2);
 
         // Longitudinal drying check / split via stretched 2-octave ridged fBM
-        const checkRaw = ridgedFbmTile(u * 0.65, v * 9.0, 4, seed + 307 + pIdx * 13, 2);
-        const dryingCheck = Math.pow(clamp01((checkRaw - 0.84) * 6.0), 2.0) * clamp01(weathering);
+        const checkRaw = ridgedFbmTile(u * 0.55, v * 9.0, 4, seed + 307 + pIdx * 13, 2);
+        const dryingCheck = Math.pow(clamp01((checkRaw - 0.87) * 6.5), 2.0) * clamp01(weathering);
 
-        // Shallow adze-hewn scallops on solid beams
-        const adze = withPlanks ? 0 : (tileNoise(u * 9, v * 3.5, 10, seed + 79) - 0.5) * 0.08 * surfaceDetail;
+        // Very subtle hand-hewn adze scallops on solid beams
+        const adze = withPlanks ? 0 : (tileNoise(u * 7, v * 2.5, 8, seed + 79) - 0.5) * 0.04 * surfaceDetail;
 
         // Recessed wooden dowel pegs flanking plank butt joints
         let pegMask = 0;
@@ -940,44 +942,44 @@ export function bakeAgedCedarTimber(
 
         const heartwood = (useButt && x >= bx ? toneB[pIdx] : toneA[pIdx]) * colorVariation;
         const dustFade = withPlanks ? (1 - clamp01(edgeDist / (5.0 * scale))) * 0.14 * weathering : 0;
-        const ringContrast = applyContrast(latewood - 0.5, 0, contrast) * 0.16;
+        const ringContrast = applyContrast(latewood - 0.5, 0, contrast) * 0.072;
         const lum =
-          (1.0 + heartwood - ringContrast + (fiberFine - 0.5) * 0.10 * surfaceDetail + (macroWeather - 0.5) * 0.12 * weathering + adze) *
-          (1 - knotFactor * 0.26) *
-          (1 - dryingCheck * 0.30) *
-          (1 - pegMask * 0.18);
+          (1.0 + heartwood - ringContrast + (longStreak - 0.5) * 0.12 + (fiberFine - 0.5) * 0.055 * surfaceDetail + (macroWeather - 0.5) * 0.11 * weathering + adze) *
+          (1 - knotFactor * 0.20) *
+          (1 - dryingCheck * 0.22) *
+          (1 - pegMask * 0.14);
 
         // Subtle warm resin tint on latewood vs cooler silvered dusty highlights
-        const rC = rBase * lum * (1 + latewood * 0.03) * (1 - dustFade) + 146 * dustFade;
-        const gC = gBase * lum * (1 + latewood * 0.01) * (1 - dustFade) + 136 * dustFade;
-        const bC = bBase * lum * (1 - latewood * 0.02) * (1 - dustFade) + 122 * dustFade;
+        const rC = rBase * lum * (1 + latewood * 0.015) * (1 - dustFade) + 146 * dustFade;
+        const gC = gBase * lum * (1 + latewood * 0.005) * (1 - dustFade) + 136 * dustFade;
+        const bC = bBase * lum * (1 - latewood * 0.010) * (1 - dustFade) + 122 * dustFade;
         imgA.data[idx] = clampByte(rC);
         imgA.data[idx + 1] = clampByte(gC);
         imgA.data[idx + 2] = clampByte(bC);
         imgA.data[idx + 3] = 255;
 
-        // Resinous latewood (0.54-0.68) vs matte earlywood/checks/seams (0.78-0.96)
+        // Dry matte seasoned cedar roughness (0.72-0.95)
         const rv =
-          182 -
-          latewood * 32 * contrast +
-          (0.5 - fiberFine) * 28 * surfaceDetail +
-          knotFactor * 36 +
-          dryingCheck * 54 +
-          (withPlanks ? (1 - clamp01(edgeDist / (5 * scale))) * 34 : 0);
-        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = clampByte(clamp(rv, 134, 246));
+          208 -
+          latewood * 14 * contrast +
+          (0.5 - fiberFine) * 18 * surfaceDetail +
+          knotFactor * 24 +
+          dryingCheck * 36 +
+          (withPlanks ? (1 - clamp01(edgeDist / (5 * scale))) * 26 : 0);
+        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = clampByte(clamp(rv, 172, 248));
         imgR.data[idx + 3] = 255;
 
         const edgeBev = withPlanks ? clamp01(edgeDist / (4.5 * scale)) : 1.0;
         const hv =
-          142 +
-          edgeBev * 42 +
-          latewood * 16 * surfaceDetail +
-          adze * 260 +
-          (fiberFine - 0.5) * 18 * surfaceDetail -
-          knotFactor * 32 -
-          dryingCheck * 58 -
-          pegMask * 26;
-        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = clampByte(clamp(hv, 38, 248));
+          148 +
+          edgeBev * 36 +
+          latewood * 7 * surfaceDetail +
+          adze * 140 +
+          (fiberFine - 0.5) * 10 * surfaceDetail -
+          knotFactor * 20 -
+          dryingCheck * 36 -
+          pegMask * 20;
+        imgH.data[idx] = imgH.data[idx + 1] = imgH.data[idx + 2] = clampByte(clamp(hv, 56, 240));
         imgH.data[idx + 3] = 255;
       }
     }
@@ -986,7 +988,7 @@ export function bakeAgedCedarTimber(
   ctxA.putImageData(imgA, 0, 0);
   ctxR.putImageData(imgR, 0, 0);
   ctxH.putImageData(imgH, 0, 0);
-  return finalizePbrSet(cAlb, cRough, cH, (withPlanks ? 1.9 : 2.1) * surfaceDetail, aniso);
+  return finalizePbrSet(cAlb, cRough, cH, (withPlanks ? 1.0 : 1.15) * surfaceDetail, aniso);
 }
 
 /**
@@ -1539,4 +1541,179 @@ export function bakeCarianTheatreLimestone(
   ctxH.putImageData(imgH, 0, 0);
   const nStrength = (isDressed ? 1.35 : 1.75) * sD;
   return finalizePbrSet(cAlb, cRough, cH, nStrength, aniso);
+}
+
+/**
+ * 10. Ancient Roman Mediterranean *tegula + imbrex* terracotta roof tiles (tile = 2.4 × 2.4 m).
+ *
+ * Layout: 4 wide flat *tegula* pan columns (0.60 m pitch) bridged by raised semi-cylindrical
+ * *imbrex* cover-tile ridges (~0.16 m wide) across 4 stepped horizontal courses (0.60 m pitch)
+ * with subtle hand-molded edge irregularity and lap joints.
+ *
+ * Albedo carries ZERO directional lighting or baked cast shadows — only per-tile kiln-fired
+ * terracotta variation across muted Aegean clay tones, calcareous dust streaks in pan valleys,
+ * lime-mortar overlap traces, and fine sandy grog grain.
+ */
+export function bakeRomanTegulaImbrexRoof(opts: MultilayerBakeOpts): MultilayerPbrMaps {
+  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const [cAlb, ctxA] = makeCanvas(size);
+  const [cRough, ctxR] = makeCanvas(size);
+  const [cH, ctxH] = makeCanvas(size);
+  const imgA = ctxA.createImageData(size, size);
+  const imgR = ctxR.createImageData(size, size);
+  const imgH = ctxH.createImageData(size, size);
+
+  const cols = clamp(Math.round(4 * patternDensity), 3, 6);
+  const rows = clamp(Math.round(4 * patternDensity), 3, 6);
+  const cAmt = clamp(contrast, 0.5, 1.8);
+  const vAmt = clamp(colorVariation, 0.0, 2.0);
+  const sD = clamp(surfaceDetail, 0.4, 1.8);
+  const wAmt = clamp(weathering, 0.0, 2.0);
+
+  // Cohesive sun-baked Aegean kiln-fired terracotta clay palette (linear-friendly sRGB midtones)
+  const tegulaPalette: Array<[number, number, number]> = [
+    [176, 108, 82],  // warm terracotta
+    [186, 122, 92],  // sun-baked clay
+    [182, 134, 106], // dusty buff-sienna
+    [164, 98, 74],   // muted brick-red
+    [178, 116, 88],  // aged clay sienna
+    [188, 128, 98],  // pale fired terracotta
+  ];
+  const imbrexPalette: Array<[number, number, number]> = [
+    [184, 118, 92],
+    [194, 136, 106],
+    [188, 144, 116],
+    [172, 108, 82],
+    [186, 126, 96],
+  ];
+
+  const aData = imgA.data;
+  const rData = imgR.data;
+  const hData = imgH.data;
+  const invSize = 1 / size;
+
+  for (let y = 0; y < size; y++) {
+    const v = y * invSize;
+    for (let x = 0; x < size; x++) {
+      const u = x * invSize;
+
+      // Subtle hand-molded organic distortion so courses never read CAD-sterile
+      const warpU = (fastPow2Noise(u * 8, v * 8, 7, seed + 13) - 0.5) * 0.018;
+      const warpV = (fastPow2Noise(u * 8, v * 8, 7, seed + 41) - 0.5) * 0.014;
+      const uw = ((u + warpU) % 1 + 1) % 1;
+      const vw = ((v + warpV) % 1 + 1) % 1;
+
+      // Tegula grid coordinates
+      const gx = uw * cols;
+      const col = Math.floor(gx) % cols;
+      const fu = gx - Math.floor(gx); // 0..1 across one tegula column (imbrex sits centered at fu=0/1)
+
+      // Slight per-column row stagger offset (hand-laid overlap jitter)
+      const colStagger = (hash2(col, 17, seed + 67) - 0.5) * 0.04;
+      const gy = ((vw + colStagger) % 1 + 1) % 1 * rows;
+      const row = Math.floor(gy) % rows;
+      const fv = gy - Math.floor(gy); // 0..1 down-slope within course
+
+      // Distance from column boundary (0..0.5), where imbrex cover tile rides over flanges
+      const distEdge = Math.min(fu, 1.0 - fu);
+      const imbrexCol = fu < 0.5 ? col : (col + 1) % cols;
+      const imbStagger = (hash2(imbrexCol, 31, seed + 97) - 0.5) * 0.06;
+      const igy = ((vw + imbStagger) % 1 + 1) % 1 * rows;
+      const imbRow = Math.floor(igy) % rows;
+      const ifv = igy - Math.floor(igy);
+
+      // Imbrex half-width in column fractions (~0.135 each side => ~0.16 m total width at 0.60 m pitch)
+      const imbHalfW = 0.135 + (hash2(imbrexCol, imbRow, seed + 113) - 0.5) * 0.016;
+      const isImbrex = distEdge < imbHalfW;
+
+      // Raised side flange right beside imbrex edges (ancient tegula rain lip)
+      const flangeMask = !isImbrex ? smoothstep(imbHalfW + 0.055, imbHalfW, distEdge) : 0.0;
+
+      // Horizontal course-lap bevel/step near fv = 0 (top lip) and fv = 1 (bottom drip edge)
+      const tegLapT = smoothstep(0.0, 0.055, fv);
+      const tegEdgeDrop = 1.0 - smoothstep(0.94, 1.0, fv);
+      const imbLapT = smoothstep(0.0, 0.065, ifv);
+      const imbEdgeDrop = 1.0 - smoothstep(0.93, 1.0, ifv);
+
+      // Per-tile deterministic color selection & subtle tone drift
+      const tHash = hash2(col, row, seed + 211);
+      const iHash = hash2(imbrexCol, imbRow, seed + 307);
+      const palT = tegulaPalette[Math.floor(tHash * tegulaPalette.length) % tegulaPalette.length];
+      const palI = imbrexPalette[Math.floor(iHash * imbrexPalette.length) % imbrexPalette.length];
+
+      // Macro weathering & calcareous dust drift down the roof slope
+      const macroDust = fastFbm2(u, v, 4, seed + 503);
+      const rainStreak = fastPow2Noise(u * 16, v * 4, 15, seed + 613);
+      const grog = fastPow2Noise(u * 64, v * 64, 63, seed + 719) - 0.5;
+      const fineSand = fastPow2Noise(u * 128, v * 128, 127, seed + 829) - 0.5;
+      const kilnMottle = (fastPow2Noise(u * 16, v * 16, 15, seed + 911) - 0.5) * 2.0;
+
+      let r: number;
+      let g: number;
+      let b: number;
+      let hVal: number;
+      let roughVal: number;
+
+      if (isImbrex) {
+        const arcX = distEdge / imbHalfW; // 0 = ridge crest, 1 = edge meeting tegula
+        const arch = Math.sqrt(Math.max(0.0, 1.0 - arcX * arcX)); // true semi-cylindrical profile
+        const lapShade = 0.90 + 0.10 * imbLapT;
+        const tileShift = 1.0 + (iHash - 0.5) * 0.10 * vAmt + kilnMottle * 0.045 * cAmt;
+        const wash = (macroDust - 0.5) * 0.09 * wAmt + fineSand * 0.028 * sD + grog * 0.032 * sD;
+        // Subtle pale lime mortar / salt trace near lower imbrex overlaps
+        const limeTrace = smoothstep(0.0, 0.14, 1.0 - Math.min(ifv, 1.0 - ifv) * 6.0) * 0.08 * wAmt * Math.max(0, macroDust - 0.25);
+
+        r = palI[0] * tileShift * lapShade + wash * 28 + limeTrace * 44;
+        g = palI[1] * tileShift * lapShade + wash * 24 + limeTrace * 40;
+        b = palI[2] * tileShift * lapShade + wash * 20 + limeTrace * 34;
+
+        // Height: tall smooth convex imbrex arch with course-lap step
+        hVal = 112 + arch * 122 + (ifv - 0.5) * 14 + imbLapT * 10 - (1.0 - imbEdgeDrop) * 22 + grog * 10 * sD + fineSand * 6 * sD;
+        // Slightly smoother rain-washed crown (196..218), rougher edges (222..238)
+        roughVal = 200 + (1.0 - arch) * 26 + (macroDust - 0.3) * 14 * wAmt + grog * 16 * sD + fineSand * 10 * sD;
+      } else {
+        const tileShift = 1.0 + (tHash - 0.5) * 0.11 * vAmt + kilnMottle * 0.055 * cAmt;
+        const panCenter = 1.0 - Math.abs(fu - 0.5) * 2.0; // 1 in middle of pan, 0 at edge
+        // Calcareous ochre dust & slight darkening inside the rain-channel pan margins
+        const dustAccum = (0.35 + 0.65 * (1.0 - panCenter)) * Math.max(0.0, macroDust - 0.22) * wAmt;
+        const rainWash = (rainStreak - 0.5) * 0.08 * wAmt;
+        const lapShade = 0.88 + 0.12 * tegLapT;
+        // Slight mineral/mortar seam right along tile edges
+        const seamMask = smoothstep(0.06, 0.0, Math.min(fv, 1.0 - fv)) * 0.12 * wAmt;
+
+        r = palT[0] * tileShift * lapShade + (dustAccum * 18 + rainWash * 20 + grog * 22 * sD + fineSand * 14 * sD) - seamMask * 16;
+        g = palT[1] * tileShift * lapShade + (dustAccum * 18 + rainWash * 18 + grog * 19 * sD + fineSand * 12 * sD) - seamMask * 14;
+        b = palT[2] * tileShift * lapShade + (dustAccum * 16 + rainWash * 16 + grog * 16 * sD + fineSand * 10 * sD) - seamMask * 11;
+
+        // Height: broad flat pan (60..84) gently sloping per course with crisp overlap & flange lip
+        const panDish = (1.0 - panCenter) * 10;
+        hVal = 60 + panDish + flangeMask * 26 + (fv - 0.5) * 18 + tegLapT * 14 - (1.0 - tegEdgeDrop) * 26 + grog * 12 * sD + fineSand * 7 * sD;
+        // Matte unglazed terracotta (212..245), dustier in valleys and laps
+        roughVal = 216 + dustAccum * 24 + (1.0 - tegLapT) * 14 + grog * 18 * sD + fineSand * 10 * sD;
+      }
+
+      const idx = (y * size + x) * 4;
+      aData[idx] = clampByte(r);
+      aData[idx + 1] = clampByte(g);
+      aData[idx + 2] = clampByte(b);
+      aData[idx + 3] = 255;
+
+      const rv = clampByte(clamp(roughVal, 194, 248));
+      rData[idx] = rv;
+      rData[idx + 1] = rv;
+      rData[idx + 2] = rv;
+      rData[idx + 3] = 255;
+
+      const hb = clampByte(hVal);
+      hData[idx] = hb;
+      hData[idx + 1] = hb;
+      hData[idx + 2] = hb;
+      hData[idx + 3] = 255;
+    }
+  }
+
+  ctxA.putImageData(imgA, 0, 0);
+  ctxR.putImageData(imgR, 0, 0);
+  ctxH.putImageData(imgH, 0, 0);
+  return finalizePbrSet(cAlb, cRough, cH, 1.65 * sD, aniso);
 }

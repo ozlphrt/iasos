@@ -727,6 +727,28 @@ export function createBeveledBoxGeometry(
       ? Math.min(bevel, Math.min(w, h, d) * 0.22)
       : computeScaledBevel(w, h, d);
   const geo = new RoundedBoxGeometry(w, h, d, segments, b);
+  // Rewrite UVs in physical meters with U strictly aligned to each box's longest dimension
+  // so wood grain always runs longitudinally along beams, purlins, posts, and planks.
+  const posAttr = geo.attributes.position as THREE.BufferAttribute;
+  const nrmAttr = geo.attributes.normal as THREE.BufferAttribute;
+  const uvAttr = geo.attributes.uv as THREE.BufferAttribute;
+  const dims = [w, h, d];
+  const longAxis = w >= h && w >= d ? 0 : h >= d ? 1 : 2;
+  for (let i = 0; i < posAttr.count; i++) {
+    const px = posAttr.getX(i);
+    const py = posAttr.getY(i);
+    const pz = posAttr.getZ(i);
+    const coords = [px, py, pz];
+    const ax = Math.abs(nrmAttr.getX(i));
+    const ay = Math.abs(nrmAttr.getY(i));
+    const az = Math.abs(nrmAttr.getZ(i));
+    const nAxis = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
+    const tA = nAxis === 0 ? 1 : 0;
+    const tB = nAxis === 2 ? 1 : 2;
+    const swap = tB === longAxis || (nAxis === longAxis && dims[tB] > dims[tA]);
+    uvAttr.setXY(i, swap ? coords[tB] : coords[tA], swap ? coords[tA] : coords[tB]);
+  }
+  uvAttr.needsUpdate = true;
   geo.clearGroups(); // single-material mesh: 1 draw call instead of 6!
   geo.computeBoundingBox();
   geo.computeBoundingSphere();

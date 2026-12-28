@@ -26,20 +26,23 @@ import { useIasosStore, type LightingPreset, type QualityPreset } from '../state
 
 /**
  * Western Harbour published mole dimensions from Baldıran & Görgülü 2023 (Höyük 12,
- * E11 / docs/IASOS_HARBOUR_SOURCE_2023.pdf Figs. 7 & 9, HB-01..11).
+ * E11 / docs/IASOS_HARBOUR_SOURCE_2023.pdf Figs. 7 & 9, HB-01..11) aligned to
+ * OSM way 361079721 (East Mole tower center x ≈ 29.7, z ≈ 579.3).
  */
 export const HARBOUR_MOLE_METRICS = {
-  eastMoleStartX: 84,
-  eastMoleTipX: 29, // length = 55 m preserved above sea (HB-05)
+  eastMoleStartX: 85,
+  eastMoleTipX: 30, // length = 55 m preserved above sea (HB-05)
   eastMoleLengthAboveWater: 55, // HB-05
   eastMoleSeabedLength: 65, // HB-06
-  westMoleStartX: -140,
-  westMoleTipX: -25, // length = 115 m submerged mole (HB-09)
+  westMoleStartX: -137,
+  westMoleStartZ: 558, // angled NW→SE per E11 p. 162, Figs. 7 & 9
+  westMoleTipX: -24,
+  westMoleTipZ: 580, // Math.hypot(113, 22) ≈ 115.1 m (HB-09)
   westMoleLength: 115, // HB-09
   moleBaseWidth: 20, // HB-07 & HB-10
   eastMoleTopWidth: 5, // HB-08
-  entranceWidth: 54, // HB-04 (29 - (-25) = 54 m!)
-  moleZ: 615,
+  entranceWidth: 54, // HB-04 (30 - (-24) = 54 m!)
+  moleZ: 580,
 } as const;
 
 export const FORTIFICATION_METRICS = {
@@ -211,6 +214,142 @@ function AshlarWallLod({
 }
 
 /**
+ * Option B — Conjectural (Confidence D) Hellenistic/Roman Carian dressed ashlar
+ * harbour-gate watch & signal tower crowning each molehead (limen kleistos hypothesis).
+ * Distinct from the later medieval Byzantine buttressed rubble tower shown in Evidence Mode.
+ */
+function AncientHarbourMoleTower({
+  position,
+  rotationY = 0,
+  mat,
+  kit,
+  brazierGeo,
+  coalBedGeo,
+  withLight,
+  reducedMotion,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  mat: (normal: THREE.Material, conf: Confidence) => THREE.Material;
+  kit: MaterialKit;
+  brazierGeo: THREE.BufferGeometry;
+  coalBedGeo: THREE.BufferGeometry;
+  withLight: boolean;
+  reducedMotion: boolean;
+}) {
+  // Local +X faces INTO the mole, local -X faces the 54 m entrance channel!
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Battered dressed ashlar plinth (7.6 × 1.4 × 7.6 m) */}
+      <mesh position={[0, 0.7, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')}>
+        <BeveledBox args={[7.6, 1.4, 7.6]} />
+      </mesh>
+      {/* Main square dressed ashlar tower shaft (6.8 × 6.0 × 6.8 m) */}
+      <mesh position={[0, 4.4, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+        <BeveledBox args={[6.8, 6.0, 6.8]} />
+      </mesh>
+      {/* Mid-height stringcourse molding */}
+      <mesh position={[0, 4.5, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+        <BeveledBox args={[7.15, 0.24, 7.15]} />
+      </mesh>
+      {/* Top molded cornice */}
+      <mesh position={[0, 7.42, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+        <BeveledBox args={[7.45, 0.36, 7.45]} />
+      </mesh>
+      {/* Watch deck floor */}
+      <mesh position={[0, 7.66, 0]} receiveShadow material={mat(kit.quayStone, 'D')}>
+        <BeveledBox args={[6.6, 0.14, 6.6]} />
+      </mesh>
+      {/* Parapet walls around watch deck (4 sides + corner merlons) */}
+      <mesh position={[0, 8.15, -3.12]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+        <BeveledBox args={[7.0, 0.96, 0.52]} />
+      </mesh>
+      <mesh position={[0, 8.15, 3.12]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+        <BeveledBox args={[7.0, 0.96, 0.52]} />
+      </mesh>
+      <mesh position={[-3.12, 8.15, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+        <BeveledBox args={[0.52, 0.96, 5.76]} />
+      </mesh>
+      <mesh position={[3.12, 8.15, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+        <BeveledBox args={[0.52, 0.96, 5.76]} />
+      </mesh>
+      {[
+        [-3.12, -3.12],
+        [3.12, -3.12],
+        [-3.12, 3.12],
+        [3.12, 3.12],
+      ].map(([mx, mz], mi) => (
+        <mesh key={`mt-merl-${mi}`} position={[mx, 8.82, mz]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+          <BeveledBox args={[0.78, 0.42, 0.78]} />
+        </mesh>
+      ))}
+      {/* Channel-facing (local -X) narrow watch/signal embrasures */}
+      {[-1.55, 1.55].map((ez, ei) => (
+        <group key={`mt-emb-c-${ei}`} position={[-3.42, 5.9, ez]}>
+          <mesh material={kit.darkRecess}>
+            <boxGeometry args={[0.14, 1.25, 0.48]} />
+          </mesh>
+          <mesh position={[-0.04, 0.7, 0]} material={mat(kit.limestoneTrim, 'D')}>
+            <BeveledBox args={[0.24, 0.18, 0.72]} />
+          </mesh>
+          <mesh position={[-0.04, -0.7, 0]} material={mat(kit.limestoneTrim, 'D')}>
+            <BeveledBox args={[0.24, 0.18, 0.72]} />
+          </mesh>
+        </group>
+      ))}
+      {/* Seaward-facing (local +Z) signal embrasure */}
+      <group position={[0, 5.9, 3.42]}>
+        <mesh material={kit.darkRecess}>
+          <boxGeometry args={[0.56, 1.35, 0.14]} />
+        </mesh>
+        <mesh position={[0, 0.74, 0.04]} material={mat(kit.limestoneTrim, 'D')}>
+          <BeveledBox args={[0.82, 0.18, 0.24]} />
+        </mesh>
+      </group>
+      {/* Harbour-side / mole-facing entrance doorway (local +X) */}
+      <group position={[3.42, 2.55, 0]}>
+        <mesh material={kit.darkRecess}>
+          <boxGeometry args={[0.16, 2.3, 1.35]} />
+        </mesh>
+        <mesh position={[0.06, 0, -0.78]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+          <BeveledBox args={[0.26, 2.45, 0.24]} />
+        </mesh>
+        <mesh position={[0.06, 0, 0.78]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+          <BeveledBox args={[0.26, 2.45, 0.24]} />
+        </mesh>
+        <mesh position={[0.08, 1.28, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+          <BeveledBox args={[0.3, 0.26, 1.88]} />
+        </mesh>
+      </group>
+      {/* Low channel-facing cast-bronze chain-boom anchor ring & corbel (limen kleistos) */}
+      <group position={[-3.82, 1.15, 0]}>
+        <mesh castShadow material={mat(kit.limestoneTrim, 'D')}>
+          <BeveledBox args={[0.42, 0.65, 0.85]} />
+        </mesh>
+        <mesh position={[-0.24, -0.04, 0]} rotation={[0, Math.PI / 2, 0]} castShadow material={kit.bronzeHardware}>
+          <torusGeometry args={[0.34, 0.085, 12, 28]} />
+        </mesh>
+      </group>
+      {/* Stone beacon plinth + Roman navigation brazier crowning the watch deck */}
+      <mesh position={[-0.6, 8.0, 0.6]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+        <BeveledBox args={[1.55, 0.56, 1.55]} />
+      </mesh>
+      <RomanBrazier
+        position={[-0.6, 8.28, 0.6]}
+        scale={1.35}
+        kit={kit}
+        brazierGeo={brazierGeo}
+        coalBedGeo={coalBedGeo}
+        withLight={withLight}
+        lightIntensity={3.8}
+        lightDistance={14}
+        reducedMotion={reducedMotion}
+      />
+    </group>
+  );
+}
+
+/**
  * Terrain-conforming pale Carian limestone city walls with parapet & 8 pitched-roof bastion towers,
  * East Gate flanking towers, waterfront harbour quays seated directly on the smoothed 0.0 m waterline,
  * sculpted Roman oneraria merchant ships, pitched-roof Mainland Mausoleum, and northern aqueduct fragment.
@@ -290,18 +429,42 @@ export function FortificationsAndHarbours({
         HARBOUR_MOLE_METRICS.eastMoleLengthAboveWater,
         HARBOUR_MOLE_METRICS.moleBaseWidth,
         HARBOUR_MOLE_METRICS.eastMoleTopWidth,
-        4.6
+        4.65
+      ),
+    []
+  );
+  const eastMoleAbutGeo = useMemo(
+    () => createTrapezoidalMoleGeometry(24, HARBOUR_MOLE_METRICS.moleBaseWidth, HARBOUR_MOLE_METRICS.eastMoleTopWidth, 4.65),
+    []
+  );
+  const westMoleMarineLen = useMemo(
+    () =>
+      Math.hypot(
+        HARBOUR_MOLE_METRICS.westMoleTipX - HARBOUR_MOLE_METRICS.westMoleStartX,
+        HARBOUR_MOLE_METRICS.westMoleTipZ - HARBOUR_MOLE_METRICS.westMoleStartZ
+      ),
+    []
+  );
+  const westMoleAngleY = useMemo(
+    () =>
+      -Math.atan2(
+        HARBOUR_MOLE_METRICS.westMoleTipZ - HARBOUR_MOLE_METRICS.westMoleStartZ,
+        HARBOUR_MOLE_METRICS.westMoleTipX - HARBOUR_MOLE_METRICS.westMoleStartX
       ),
     []
   );
   const westMoleGeo = useMemo(
     () =>
       createTrapezoidalMoleGeometry(
-        HARBOUR_MOLE_METRICS.westMoleLength,
+        westMoleMarineLen,
         HARBOUR_MOLE_METRICS.moleBaseWidth,
         6.0,
-        3.2
+        4.65
       ),
+    [westMoleMarineLen]
+  );
+  const westMoleAbutGeo = useMemo(
+    () => createTrapezoidalMoleGeometry(32, HARBOUR_MOLE_METRICS.moleBaseWidth, 6.0, 4.65),
     []
   );
 
@@ -321,7 +484,9 @@ export function FortificationsAndHarbours({
       aqArchGeo.dispose();
       mausArchGeo.dispose();
       eastMoleGeo.dispose();
+      eastMoleAbutGeo.dispose();
       westMoleGeo.dispose();
+      westMoleAbutGeo.dispose();
     };
   }, [
     wallLowerGeos,
@@ -338,7 +503,9 @@ export function FortificationsAndHarbours({
     aqArchGeo,
     mausArchGeo,
     eastMoleGeo,
+    eastMoleAbutGeo,
     westMoleGeo,
+    westMoleAbutGeo,
   ]);
 
   return (
@@ -520,21 +687,125 @@ export function FortificationsAndHarbours({
 
       {/* Western Harbour: dual trapezoidal rubble-core moles framing EXACT 54 m entrance (HB-04..10, E11 Fig. 7 & Fig. 9) */}
       <group name="feature-harbour-west" onClick={select('harbour-west')}>
-        {/* Eastern mole: 55 m preserved above water, 20 m base tapering to 5 m top (NO Byzantine tower in 150 CE!) */}
-        <mesh
-          position={[(HARBOUR_MOLE_METRICS.eastMoleStartX + HARBOUR_MOLE_METRICS.eastMoleTipX) * 0.5, -3.2, HARBOUR_MOLE_METRICS.moleZ]}
-          geometry={eastMoleGeo}
-          castShadow
-          receiveShadow
-          material={mat(kit.quayStone, 'B')}
-        />
-        {/* Western submerged mole: 115 m long × 20 m base projecting toward tip x=-25 */}
-        <mesh
-          position={[(HARBOUR_MOLE_METRICS.westMoleStartX + HARBOUR_MOLE_METRICS.westMoleTipX) * 0.5, -3.45, HARBOUR_MOLE_METRICS.moleZ]}
-          geometry={westMoleGeo}
-          receiveShadow
-          material={mat(kit.limestoneDark, 'B')}
-        />
+        {(() => {
+          const eastY = isRoman ? -3.2 : -4.1; // +1.45 m deck in 150 CE, +0.55 m low ruin in Evidence Mode
+          const westY = isRoman ? -3.2 : -4.9; // +1.45 m deck in 150 CE, -0.25 m submerged in Evidence Mode
+          const moleTopY = 1.45;
+          const dxW = HARBOUR_MOLE_METRICS.westMoleTipX - HARBOUR_MOLE_METRICS.westMoleStartX;
+          const dzW = HARBOUR_MOLE_METRICS.westMoleTipZ - HARBOUR_MOLE_METRICS.westMoleStartZ;
+          const uxW = dxW / westMoleMarineLen;
+          const uzW = dzW / westMoleMarineLen;
+          const westMidX = (HARBOUR_MOLE_METRICS.westMoleStartX + HARBOUR_MOLE_METRICS.westMoleTipX) * 0.5;
+          const westMidZ = (HARBOUR_MOLE_METRICS.westMoleStartZ + HARBOUR_MOLE_METRICS.westMoleTipZ) * 0.5;
+          // Landward abutment extends back 32 m along exact NW vector (3 m overlap at start)
+          const westAbutX = HARBOUR_MOLE_METRICS.westMoleStartX - uxW * 13;
+          const westAbutZ = HARBOUR_MOLE_METRICS.westMoleStartZ - uzW * 13;
+          const towerLight = lightingPreset === 'late_afternoon' && qualityPreset !== 'low';
+          return (
+            <>
+              {/* Eastern mole: 55 m marine E–W (20 m base tapering to 5 m top) + seamless beach abutment */}
+              <mesh
+                position={[(HARBOUR_MOLE_METRICS.eastMoleStartX + HARBOUR_MOLE_METRICS.eastMoleTipX) * 0.5, eastY, HARBOUR_MOLE_METRICS.moleZ]}
+                geometry={eastMoleGeo}
+                castShadow
+                receiveShadow
+                material={mat(kit.quayStone, 'B')}
+              />
+              <mesh
+                position={[94, eastY, HARBOUR_MOLE_METRICS.moleZ]}
+                geometry={eastMoleAbutGeo}
+                castShadow
+                receiveShadow
+                material={mat(kit.quayStone, 'B')}
+              />
+              {/* Western mole: 115 m angled NW→SE (E11 p. 162, Figs. 7 & 9) + seamless mainland headland abutment */}
+              <mesh
+                position={[westMidX, westY, westMidZ]}
+                rotation={[0, westMoleAngleY, 0]}
+                geometry={westMoleGeo}
+                castShadow={isRoman}
+                receiveShadow
+                material={mat(isRoman ? kit.quayStone : kit.limestoneDark, 'B')}
+              />
+              <mesh
+                position={[westAbutX, westY, westAbutZ]}
+                rotation={[0, westMoleAngleY, 0]}
+                geometry={westMoleAbutGeo}
+                castShadow={isRoman}
+                receiveShadow
+                material={mat(isRoman ? kit.quayStone : kit.limestoneDark, 'B')}
+              />
+
+              {/* 150 CE dressed ashlar parapet curbs & flared molehead pier platforms */}
+              {isRoman && (
+                <>
+                  {/* East mole seaward parapet curb */}
+                  <mesh position={[64, moleTopY + 0.21, HARBOUR_MOLE_METRICS.moleZ + 2.15]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                    <BeveledBox args={[56, 0.42, 0.56]} />
+                  </mesh>
+                  {/* West mole seaward parapet curb (shifted NW so tip terminates flush at pier block) */}
+                  <mesh
+                    position={[westMidX - uxW * 10 - uzW * 2.55, moleTopY + 0.21, westMidZ - uzW * 10 + uxW * 2.55]}
+                    rotation={[0, westMoleAngleY, 0]}
+                    castShadow
+                    receiveShadow
+                    material={mat(kit.limestoneTrim, 'C')}
+                  >
+                    <BeveledBox args={[westMoleMarineLen + 14, 0.42, 0.56]} />
+                  </mesh>
+                  {/* Flared East & West ashlar molehead pier blocks seating towers cleanly */}
+                  <mesh position={[31.5, moleTopY - 2.325, HARBOUR_MOLE_METRICS.moleZ]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
+                    <BeveledBox args={[9.6, 4.65, 9.6]} />
+                  </mesh>
+                  <mesh position={[-25.5, moleTopY - 2.325, HARBOUR_MOLE_METRICS.moleZ]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
+                    <BeveledBox args={[9.6, 4.65, 9.6]} />
+                  </mesh>
+                </>
+              )}
+
+              {/* Option B: Paired conjectural ancient Carian ashlar molehead towers (Confidence D, hidden in Strict Mode) */}
+              {showD && (
+                <group name="harbour-west-gate-towers">
+                  <AncientHarbourMoleTower
+                    position={[31.5, moleTopY, HARBOUR_MOLE_METRICS.moleZ]}
+                    rotationY={0}
+                    mat={mat}
+                    kit={kit}
+                    brazierGeo={brazierGeo}
+                    coalBedGeo={coalBedGeo}
+                    withLight={towerLight}
+                    reducedMotion={reducedMotion}
+                  />
+                  <AncientHarbourMoleTower
+                    position={[-25.5, moleTopY, HARBOUR_MOLE_METRICS.moleZ]}
+                    rotationY={Math.PI}
+                    mat={mat}
+                    kit={kit}
+                    brazierGeo={brazierGeo}
+                    coalBedGeo={coalBedGeo}
+                    withLight={towerLight}
+                    reducedMotion={reducedMotion}
+                  />
+                </group>
+              )}
+
+              {/* Strict Evidence Mode fallback: lone low navigation beacon on East Mole tip */}
+              {isRoman && isStrict && (
+                <RomanBrazier
+                  position={[31.5, moleTopY, HARBOUR_MOLE_METRICS.moleZ]}
+                  scale={1.25}
+                  kit={kit}
+                  brazierGeo={brazierGeo}
+                  coalBedGeo={coalBedGeo}
+                  withLight={towerLight}
+                  lightIntensity={2.8}
+                  lightDistance={9}
+                  reducedMotion={reducedMotion}
+                />
+              )}
+            </>
+          );
+        })()}
 
         {/* Waterfront quay seated on exact OSM 0.0 m shoreline (x=-67 -> quay spans [-78, -64], top +1.35 m) */}
         <mesh position={[-71, -0.925, 110]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
@@ -555,20 +826,7 @@ export function FortificationsAndHarbours({
               <cylinderGeometry args={[0.26, 0.32, 0.72, 20]} />
             </mesh>
           ))}
-        {/* Oxidized Roman harbour navigation beacon brazier on eastern mole tip (NO Byzantine tower!) */}
-        {isRoman && (
-          <RomanBrazier
-            position={[31.0, 1.4, HARBOUR_MOLE_METRICS.moleZ]}
-            scale={1.25}
-            kit={kit}
-            brazierGeo={brazierGeo}
-            coalBedGeo={coalBedGeo}
-            withLight={lightingPreset === 'late_afternoon' && qualityPreset !== 'low'}
-            lightIntensity={2.8}
-            lightDistance={9}
-            reducedMotion={reducedMotion}
-          />
-        )}
+        {/* Molehead navigation braziers now crown the twin ancient towers (or east tip in Strict Mode) */}
 
         {/* #30 World Dressing: timber cargo crates, coiled mooring ropes & amphora clusters on W. Harbour quay */}
         {showD && (

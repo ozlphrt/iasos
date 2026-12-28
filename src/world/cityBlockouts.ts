@@ -1,4 +1,5 @@
 import { createSeededRandom } from './coordinates.ts';
+import { domainWarpedFbm2D } from './seededNoise.ts';
 import { sampleTerrainHeight, SEA_LEVEL_Y } from './terrain.ts';
 
 /**
@@ -35,6 +36,11 @@ export const EXCLUSION_ZONES: RectZone[] = [
   { id: 'excl-se-terrace-street', minX: 195, maxX: 255, minZ: 185, maxZ: 360 },
   { id: 'excl-theatre-ascent', minX: 210, maxX: 295, minZ: 36, maxZ: 148 },
 ];
+
+// Only true monument interiors/plazas exclude 3D wild maquis bushes — Acropolis flanks & hillsides grow naturally!
+const VEG_MONUMENT_EXCLUSIONS: RectZone[] = EXCLUSION_ZONES.filter((z) =>
+  ['excl-agora', 'excl-south-agora', 'excl-theatre', 'excl-mosaics-house', 'excl-demeter'].includes(z.id)
+);
 
 export interface WallSegmentSpec {
   id: string;
@@ -410,18 +416,20 @@ export function getSeededTreePlacements(
   cacheStats.treeRebuilds += 1;
   const rand = createSeededRandom(treeSeed);
   const houses = getSeededHousePlacements(houseRules);
-  const maxTrees = Math.max(120, Math.round(430 * rules.vegetationDensity));
-  const maxAttempts = Math.round(720 * Math.max(1, rules.vegetationDensity));
+  const maxTrees = Math.max(250, Math.round(950 * rules.vegetationDensity));
+  const maxAttempts = Math.round(2000 * Math.max(1, rules.vegetationDensity));
   const v = rules.variation;
   const trees: TreePlacement[] = [];
 
   for (let i = 0; i < maxAttempts; i++) {
-    const x = -390 + rand() * 880;
-    const z = -340 + rand() * 1080;
+    // 70% focused directly on the Iasos peninsula so hillsides hold rich olive & cypress groves
+    const onPeninsula = rand() < 0.70;
+    const x = onPeninsula ? -65 + rand() * 460 : -390 + rand() * 880;
+    const z = onPeninsula ? -115 + rand() * 770 : -340 + rand() * 1080;
     const y = sampleTerrainHeight(x, z);
-    if (y < SEA_LEVEL_Y + 2.0 || y > 52) continue;
+    if (y < SEA_LEVEL_Y + 2.0 || y > 66) continue;
 
-    if (EXCLUSION_ZONES.some((ex) => overlapsRect(x - 3.5, x + 3.5, z - 3.5, z + 3.5, ex))) {
+    if (VEG_MONUMENT_EXCLUSIONS.some((ex) => overlapsRect(x - 3.5, x + 3.5, z - 3.5, z + 3.5, ex))) {
       continue;
     }
     if (Math.abs(x + 112) < 34 && Math.abs(z + 261) < 38) continue;
@@ -434,7 +442,7 @@ export function getSeededTreePlacements(
       z,
       scale: 1.375 + (rand() - 0.5) * 1.05 * Math.min(1.25, v),
       rotY: rand() * Math.PI * 2,
-      kind: rand() > 0.93 ? 'cypress' : 'olive', // olive is the dominant tree of Iasos
+      kind: rand() > 0.90 ? 'cypress' : 'olive', // olive is the dominant tree of Iasos
     });
     if (trees.length >= maxTrees) break;
   }
@@ -468,37 +476,67 @@ export function getSeededGroundClutter(
   cacheStats.clutterRebuilds += 1;
   const rand = createSeededRandom(clutterSeed);
   const houses = getSeededHousePlacements(houseRules);
-  const maxClutter = Math.max(300, Math.round(1300 * rules.vegetationDensity));
-  const maxAttempts = Math.round(2400 * Math.max(1, rules.vegetationDensity));
+  const maxClutter = Math.max(1200, Math.round(5400 * rules.vegetationDensity));
+  const maxAttempts = Math.round(7200 * Math.max(1, rules.vegetationDensity));
   const v = Math.max(0.2, Math.min(1.3, rules.variation));
   const clutter: ClutterPlacement[] = [];
 
   for (let i = 0; i < maxAttempts; i++) {
-    const x = -390 + rand() * 880;
-    const z = -340 + rand() * 1080;
+    // 70% of candidates directly on the Iasos peninsula (so Acropolis & flanks stay lush), 30% mainland hills
+    const onPeninsula = rand() < 0.70;
+    const x = onPeninsula ? -65 + rand() * 460 : -390 + rand() * 880;
+    const z = onPeninsula ? -115 + rand() * 770 : -340 + rand() * 1080;
     const y = sampleTerrainHeight(x, z);
-    if (y < SEA_LEVEL_Y + 0.8 || y > 53) continue;
-    if (EXCLUSION_ZONES.some((ex) => overlapsRect(x - 2.5, x + 2.5, z - 2.5, z + 2.5, ex))) {
+    if (y < SEA_LEVEL_Y + 0.8 || y > 68) continue;
+    if (VEG_MONUMENT_EXCLUSIONS.some((ex) => overlapsRect(x - 2.5, x + 2.5, z - 2.5, z + 2.5, ex))) {
       continue;
     }
     if (minDistanceToCityWalls(x, z) < 3.5) continue;
     if (overlapsAnyHouse(x, z, 1.8, houses)) continue;
 
-    const kind: 'boulder' | 'scrub' = rand() > 0.54 ? 'scrub' : 'boulder';
-    const base =
-      kind === 'boulder'
-        ? 1.175 + (rand() - 0.5) * 1.25 * Math.min(1.25, v)
-        : 1.55 + (rand() - 0.5) * 1.4 * Math.min(1.25, v);
-    clutter.push({
-      x,
-      y,
-      z,
-      scaleX: base * (0.9 + rand() * 0.45 * v),
-      scaleY: kind === 'boulder' ? base * (0.45 + rand() * 0.35 * v) : base * (0.5 + rand() * 0.3 * v),
-      scaleZ: base * (0.85 + rand() * 0.45 * v),
-      rotY: rand() * Math.PI * 2,
-      kind,
-    });
+    const thicketDensity = domainWarpedFbm2D(x * 0.015, z * 0.015, clutterSeed + 109, 3, 0.52, 0.22);
+    const spawnScrubCluster = rand() < 0.52 + thicketDensity * 0.38;
+
+    if (spawnScrubCluster) {
+      // Organic Mediterranean maquis cluster: 3-6 varied-size 3D bushes sharing a patch
+      const clusterSize = thicketDensity > 0.48 ? 3 + Math.floor(rand() * 4) : 1 + Math.floor(rand() * 3);
+      for (let c = 0; c < clusterSize; c++) {
+        const ang = rand() * Math.PI * 2;
+        const rad = c === 0 ? 0 : 0.8 + rand() * 2.8;
+        const bx = x + Math.cos(ang) * rad;
+        const bz = z + Math.sin(ang) * rad;
+        const by = sampleTerrainHeight(bx, bz);
+        if (by < SEA_LEVEL_Y + 0.8 || by > 68) continue;
+        if (VEG_MONUMENT_EXCLUSIONS.some((ex) => overlapsRect(bx - 1.6, bx + 1.6, bz - 1.6, bz + 1.6, ex))) continue;
+        if (minDistanceToCityWalls(bx, bz) < 3.0) continue;
+        if (overlapsAnyHouse(bx, bz, 1.6, houses)) continue;
+
+        const base = 0.68 + rand() * 1.38 * Math.min(1.2, 0.55 + v * 0.45);
+        clutter.push({
+          x: bx,
+          y: by,
+          z: bz,
+          scaleX: base * (0.85 + rand() * 0.48 * v),
+          scaleY: base * (0.48 + rand() * 0.34 * v),
+          scaleZ: base * (0.85 + rand() * 0.48 * v),
+          rotY: rand() * Math.PI * 2,
+          kind: 'scrub',
+        });
+        if (clutter.length >= maxClutter) break;
+      }
+    } else if (rand() < 0.62) {
+      const base = 1.15 + (rand() - 0.5) * 1.25 * Math.min(1.25, v);
+      clutter.push({
+        x,
+        y,
+        z,
+        scaleX: base * (0.9 + rand() * 0.45 * v),
+        scaleY: base * (0.45 + rand() * 0.35 * v),
+        scaleZ: base * (0.85 + rand() * 0.45 * v),
+        rotY: rand() * Math.PI * 2,
+        kind: 'boulder',
+      });
+    }
     if (clutter.length >= maxClutter) break;
   }
 

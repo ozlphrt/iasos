@@ -1300,7 +1300,7 @@
   },
   {
     "id": "harbour-west",
-    "label": "Western Harbour (Byzantine tower excluded)",
+    "label": "Western Harbour (dual moles & conjectural gate towers)",
     "bilingualLabel": "Batı Limanı",
     "type": "harbour",
     "district": "Western Harbour",
@@ -1309,11 +1309,11 @@
     "conditionalInclusion": false,
     "overlapNote": null,
     "phaseInterval": {
-      "label": "Hellenistic–Early Imperial basin & breakwaters (12th–13th c. tower excluded)",
+      "label": "Hellenistic–Early Imperial basin & dual breakwaters (Byzantine East Mole tower excluded)",
       "earliestYearCE": -300,
       "latestYearCE": 150,
       "includes150CE": true,
-      "datingNote": "E11 dates western harbour traces to Early Imperial/Agora level and the standing tower to 12th–13th c. CE."
+      "datingNote": "E11 dates western harbour mole traces to Hellenistic/Early Imperial level and the standing buttressed East Mole tower to 7th–13th c. CE (excluded from 150 CE)."
     },
     "center": {
       "x": -52,
@@ -1367,7 +1367,7 @@
     "components": [
       {
         "id": "harbour-west-breakwater",
-        "label": "Early-phase eastern breakwater mole (no medieval tower)",
+        "label": "Early-phase eastern breakwater mole (55 m, E–W)",
         "assetRef": "procedural:harbour-west/breakwater",
         "geometryConfidence": "B",
         "appearanceConfidence": "C",
@@ -1375,7 +1375,31 @@
         "sourceIds": [
           "E11"
         ],
-        "rationale": "Submerged/low ashlar breakwater documented in E11 p. 161; Byzantine 12th-13th c. tower omitted from 150 CE."
+        "rationale": "Preserved 55 m E–W rubble-core ashlar mole (20 m base tapering to 5 m deck) documented in E11 p. 161, Figs. 7–10; aligned to OSM way 361079721 (z ≈ 580)."
+      },
+      {
+        "id": "harbour-west-mole-west",
+        "label": "Early-phase western breakwater mole (115 m, angled NW–SE)",
+        "assetRef": "procedural:harbour-west/west-mole",
+        "geometryConfidence": "B",
+        "appearanceConfidence": "C",
+        "layerVisibility": "both",
+        "sourceIds": [
+          "E11"
+        ],
+        "rationale": "115 m submerged mole (20 m base) projecting NW→SE from the mainland shore to narrow the entrance to 54 m (E11 p. 162, Figs. 7 & 9); shown above water in 150 CE (C) and submerged in Evidence Mode."
+      },
+      {
+        "id": "harbour-west-gate-towers",
+        "label": "Paired conjectural ancient harbour gate/signal towers (limen kleistos)",
+        "assetRef": "procedural:harbour-west/gate-towers",
+        "geometryConfidence": "D",
+        "appearanceConfidence": "D",
+        "layerVisibility": "roman_150ce",
+        "sourceIds": [
+          "E11"
+        ],
+        "rationale": "Conjectural Hellenistic/Roman ashlar watch & chain-boom towers reflecting the closable harbour (limen kleistos) hypothesis (Masturzo 1995; E11 pp. 162, 167–168). Zero underwater western tower blocks are attested; hidden in Strict Evidence mode."
       },
       {
         "id": "harbour-west-quay",
@@ -1397,17 +1421,19 @@
       "E29",
       "E37"
     ],
-    "summary": "Sheltered artificial western bay (~575 m long, ~54 m breakwater-narrowed entrance) serving trade and defense. Later Byzantine tower excluded per E11, E29 & Baldoni 2012 (E37).",
+    "summary": "Sheltered artificial western bay (~575 m long) closed by a 55 m E–W eastern mole and a 115 m angled NW–SE western mole framing a 54 m entrance. Paired ancient ashlar molehead towers are shown as conjectural (D); the standing buttressed Byzantine tower is excluded per E11, E29 & Baldoni 2012 (E37).",
     "knownFacts": [
       "E11 p. 161 reports a ~100,000 m² basin narrowed from ~240 m to ~54 m by two opposing breakwaters.",
-      "Dating debate on the standing eastern-breakwater tower: Baldıran & Görgülü 2023 (E11) date it to 12th–13th c. CE, whereas Serin 2023 (E29) argues for a 7th c. CE early phase. Both post-date 150 CE and are excluded from Roman mode.",
-      "HB-01..11 (E11, Fig. 7 & Fig. 9): basin 575 x 270 m, narrowed entrance 54 m, E mole 55 m above sea (65 m seabed, 20->5 m taper), W submerged mole ~115 m (20 m base)."
+      "Dating debate on the standing eastern-breakwater tower: Baldıran & Görgülü 2023 (E11) date it to 12th–13th c. CE (10th–11th c. parallels), whereas Serin 2023 (E29) argues for a 7th c. CE early phase. Both post-date 150 CE and are excluded from Roman mode.",
+      "HB-01..11 (E11, Fig. 7 & Fig. 9): basin 575 x 270 m, narrowed entrance 54 m, E mole 55 m above sea (65 m seabed, 20->5 m taper), W submerged mole ~115 m angled NW→SE (20 m base).",
+      "E11 p. 162 notes underwater surveys found zero blocks confirming a Byzantine-period western tower opposite the standing ruin."
     ],
     "conjecturalNotes": [
-      "Ancient sea level and seabed bathymetry are NOT established; current water plane (y=0) is a provisional approximation."
+      "Above-water 150 CE mole deck height (+1.45 m) is unpreserved and provisional; ancient sea level and seabed bathymetry are NOT established (y=0 water plane is approximate).",
+      "Paired Hellenistic/Roman Carian ashlar molehead towers with navigation braziers and chain rings (Confidence D) represent a conjectural limen kleistos closure and are hidden in Strict Evidence mode."
     ],
     "alternatives": [
-      "Byzantine tower outline is viewable in Evidence Mode."
+      "Measured standing Byzantine East Mole buttressed tower (9.50 × 10.50 m + P1–P5 piers) is viewable in Present Evidence Mode."
     ]
   },
   {
@@ -1769,8 +1795,8 @@
       "datingNote": "Christian basilicas (5th–6th c.), Byzantine western harbour tower (12th–13th c., E11), and medieval kastron."
     },
     "center": {
-      "x": 27,
-      "z": 614
+      "x": 29.7,
+      "z": 579.3
     },
     "footprintPolygon": null,
     "baseElevationMeters": 0,
@@ -1810,6 +1836,7 @@
     ],
     "summary": "Post-150 CE standing monuments intentionally hidden in Roman view and displayed as wireframe outlines in Present Evidence mode.",
     "knownFacts": [
+      "Standing Byzantine East Mole tower (OSM way 361079721): 9.50 × 10.50 m rectangular core, 6.60 m surviving height, 4 north & 3 west buttresses (0.75 m projection, 4.60 m high), and 5 square bridge piers P1–P5 (1 × 1 m) per E11 pp. 162–163, Figs. 11–16.",
       "Western harbour tower dating is debated between 7th c. CE early phase (Serin 2023, E29) and 12th–13th c. CE (Baldıran & Görgülü 2023, E11); both post-date 150 CE.",
       "Large Christian basilica fronts the Roman mausoleum (#4 in E03 Fig. 1).",
       "Medieval kastron crowns the acropolis summit (E10 #16)."
