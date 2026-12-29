@@ -1,6 +1,6 @@
 import { CatmullRomCurve3, Euler, Vector3 } from 'three';
 import { DEG2RAD, RAD2DEG, normalizeHeadingDeg } from '../world/coordinates.ts';
-import { civicLocalToWorld, worldToCivicLocal } from '../world/civicTransform.ts';
+import { civicLocalToWorld } from '../world/civicTransform.ts';
 import type { StaticCollider } from './collisionEngine.ts';
 import historianTourChaptersJson from '../data/historianTourChapters.json';
 
@@ -442,11 +442,11 @@ export function buildSmoothDroneFlight(
   };
 }
 
-function enforceObstacleClearance(
+function enforceBoxColliderClearance(
   p: Vector3,
   colliders: StaticCollider[],
   surface: (x: number, z: number) => number,
-  pad = 1.6
+  pad = 1.45
 ): void {
   const groundY = Math.max(0, surface(p.x, p.z));
   if (p.y < groundY + 0.35) p.y = groundY + 0.35;
@@ -475,76 +475,110 @@ function enforceObstacleClearance(
       }
     }
   }
-
-  // Monument roof envelopes (Agora colonnade, Balik Pazari portico/cella, Northern Aqueduct, Theatre skene)
-  const loc = worldToCivicLocal(p.x, p.z);
-  const inAgoraOuter = loc.x >= -21 && loc.x <= 57 && loc.z >= -82 && loc.z <= 29;
-  const inAgoraOpenCourt = loc.x >= -11.5 && loc.x <= 47.5 && loc.z >= -65.5 && loc.z <= 13.5;
-  if (inAgoraOuter && !inAgoraOpenCourt && p.y < 13.8) {
-    p.y = 13.8;
-  }
-
-  if (p.x >= -133 && p.x <= -90.5 && p.z >= -286 && p.z <= -236) {
-    const inInner = p.x >= -126 && p.x <= -98 && p.z >= -279 && p.z <= -243;
-    const inEastGateCorridor =
-      p.x >= -98 &&
-      p.x <= -90.5 &&
-      Math.abs(p.z - -261) < 1.25 &&
-      p.y >= 4.6 &&
-      p.y <= 6.5;
-    if (!inInner && !inEastGateCorridor && p.y < 9.4) {
-      p.y = 9.4;
-    }
-    if (p.x >= -119.5 && p.x <= -110.8 && p.z >= -266.5 && p.z <= -255.5 && p.y < 13.8) {
-      p.y = 13.8;
-    }
-  }
-
-  if (p.x >= -80.5 && p.x <= -75.5 && p.z >= -317 && p.z <= -279 && p.y < 12.8) {
-    p.y = 12.8;
-  }
-
-  const cosT = Math.cos(Math.PI * 0.25);
-  const sinT = Math.sin(Math.PI * 0.25);
-  const dxT = p.x - 201;
-  const dzT = p.z - 150;
-  const tLocalX = dxT * cosT - dzT * sinT;
-  const tLocalZ = dxT * sinT + dzT * cosT;
-  if (Math.abs(tLocalX) <= 13.5 && tLocalZ >= -16.8 && tLocalZ <= -7.6 && p.y < 39.0) {
-    p.y = 39.0;
-  }
 }
 
 /**
- * Blends obstacle/roof clearance smoothly from 0 at the pinned Start (u = 0) and Finish (u = 1)
- * endpoints up to full clearance over u ∈ [0.08, 0.92], while always enforcing ground clearance.
- * This preserves the user's exact recorded Start and Finish camera heights and positions.
+ * Pins every recorded waypoint (k / (waypointCount - 1)) untouched while smoothly blending
+ * solid-box collider clearance only mid-span between waypoints (dWp ∈ [0, 0.12]).
+ * Hard-coded monument roof envelopes are intentionally omitted so users can fly through
+ * gates, porticos, arches, and interiors at their exact recorded heights.
  */
-function applyEndpointBlendedClearance(
+function applyWaypointPinnedClearance(
   p: Vector3,
-  u: number,
+  uCurve: number,
+  waypointCount: number,
   colliders: StaticCollider[],
   surface: (x: number, z: number) => number,
-  pad = 1.6
+  pad = 1.45
 ): void {
   const groundY = Math.max(0, surface(p.x, p.z));
   if (p.y < groundY + 0.35) p.y = groundY + 0.35;
+  if (waypointCount < 2) return;
 
-  const rawT = Math.max(0, Math.min(1, Math.min(u, 1 - u) / 0.08));
+  const segPos = Math.max(0, Math.min(1, uCurve)) * (waypointCount - 1);
+  const localT = segPos >= waypointCount - 1 ? 0 : segPos - Math.floor(segPos);
+  const dWp = Math.min(localT, 1 - localT);
+  const rawT = Math.max(0, Math.min(1, dWp / 0.12));
   const blend = rawT * rawT * (3 - 2 * rawT);
   if (blend <= 1e-4) return;
 
   const cleared = p.clone();
-  enforceObstacleClearance(cleared, colliders, surface, pad);
+  enforceBoxColliderClearance(cleared, colliders, surface, pad);
   p.lerp(cleared, blend);
   if (p.y < groundY + 0.35) p.y = groundY + 0.35;
 }
 
 /**
- * Cinematic Director post-processor for user-recorded drone paths:
- * resamples the raw spline densely, clears all walls/box colliders/roofs/terrain,
- * applies 2-pass Gaussian position fairing + 5-tap sightline smoothing, and re-enforces
- * obstacle clearance so the resulting camera path flows like a cinema drone shot.
+ * Fritsch-Carlson monotone cubic Hermite (PCHIP) height evaluator over uniform knot
+ * parameter uCurve ∈ [0, 1]. Passes through every recorded waypoint height verbatim
+ * with zero vertical dip or overshoot between equal-height or monotonic segments.
+ */
+function buildPchipHeightEvaluator(pts: Vector3[]): (uCurve: number) => number {
+  const n = pts.length;
+  if (n < 2) return () => pts[0]?.y ?? 0;
+
+  const h: number[] = [];
+  const y: number[] = pts.map((pt) => pt.y);
+  const d: number[] = [];
+  for (let k = 0; k < n - 1; k++) {
+    const hk = Math.max(1e-4, pts[k + 1].distanceTo(pts[k]));
+    h.push(hk);
+    d.push((y[k + 1] - y[k]) / hk);
+  }
+
+  const m: number[] = new Array(n).fill(0);
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (let k = 1; k < n - 1; k++) {
+    if (d[k - 1] * d[k] <= 0) {
+      m[k] = 0;
+    } else {
+      const w1 = 2 * h[k] + h[k - 1];
+      const w2 = h[k] + 2 * h[k - 1];
+      m[k] = (w1 + w2) / (w1 / d[k - 1] + w2 / d[k]);
+    }
+  }
+
+  return (uCurve: number): number => {
+    const uc = Math.max(0, Math.min(1, uCurve));
+    if (uc <= 0) return y[0];
+    if (uc >= 1) return y[n - 1];
+    const segPos = uc * (n - 1);
+    const k = Math.min(n - 2, Math.floor(segPos));
+    const t = segPos - k;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const h00 = 2 * t3 - 3 * t2 + 1;
+    const h10 = t3 - 2 * t2 + t;
+    const h01 = -2 * t3 + 3 * t2;
+    const h11 = t3 - t2;
+    return h00 * y[k] + h10 * h[k] * m[k] + h01 * y[k + 1] + h11 * h[k] * m[k + 1];
+  };
+}
+
+function evaluateUserWaypointSpline(
+  posCurve: CatmullRomCurve3,
+  tgtCurve: CatmullRomCurve3,
+  evalY: (uCurve: number) => number,
+  uCurve: number,
+  waypointCount: number,
+  colliders: StaticCollider[],
+  surface: (x: number, z: number) => number,
+  pad = 1.45
+): { p: Vector3; t: Vector3 } {
+  const uc = Math.max(0, Math.min(1, uCurve));
+  const p = posCurve.getPoint(uc);
+  p.y = evalY(uc);
+  const t = tgtCurve.getPoint(uc);
+  applyWaypointPinnedClearance(p, uc, waypointCount, colliders, surface, pad);
+  return { p, t };
+}
+
+/**
+ * Waypoint-faithful post-processor for user-recorded drone paths:
+ * emits every recorded waypoint verbatim (exact x, y, z, height, and look target)
+ * while inserting smooth spline + PCHIP intermediate knots with solid-box clearance
+ * applied only mid-span between waypoints.
  */
 export function directCinematicDroneWaypoints(
   waypoints: DroneFlightWaypoint[],
@@ -552,103 +586,119 @@ export function directCinematicDroneWaypoints(
   surface: (x: number, z: number) => number
 ): DroneFlightWaypoint[] {
   if (waypoints.length < 2) return waypoints;
-  const posPts = waypoints.map((w) => new Vector3(w.position.x, w.position.y, w.position.z));
+  const n = waypoints.length;
+  const posPts = waypoints.map((w) => {
+    const minY = Math.max(0, surface(w.position.x, w.position.z)) + 0.35;
+    return new Vector3(w.position.x, Math.max(minY, w.position.y), w.position.z);
+  });
   const tgtPts = waypoints.map((w) => new Vector3(w.target.x, w.target.y, w.target.z));
   const posCurve = new CatmullRomCurve3(posPts, false, 'centripetal');
   const tgtCurve = new CatmullRomCurve3(tgtPts, false, 'centripetal');
-  const totalLen = posCurve.getLength();
-  if (!Number.isFinite(totalLen) || totalLen < 0.05) return waypoints;
+  const evalY = buildPchipHeightEvaluator(posPts);
 
-  const knotCount = Math.max(12, Math.min(140, Math.ceil(totalLen / 2.5) + 1));
-  const positions: Vector3[] = [];
-  const targets: Vector3[] = [];
-  for (let i = 0; i < knotCount; i++) {
-    const u = i / (knotCount - 1);
-    const p = posCurve.getPointAt(u);
-    const t = tgtCurve.getPoint(u);
-    applyEndpointBlendedClearance(p, u, colliders, surface);
-    positions.push(p);
-    targets.push(t);
-  }
-
-  // 2-pass Gaussian position fairing (endpoints pinned to cleared start/end)
-  for (let pass = 0; pass < 2; pass++) {
-    const nextPos = positions.map((p) => p.clone());
-    for (let i = 1; i < knotCount - 1; i++) {
-      nextPos[i]
-        .copy(positions[i - 1])
-        .multiplyScalar(0.25)
-        .addScaledVector(positions[i], 0.5)
-        .addScaledVector(positions[i + 1], 0.25);
-    }
-    for (let i = 1; i < knotCount - 1; i++) {
-      positions[i].copy(nextPos[i]);
-    }
-  }
-
-  // 5-tap Gaussian sightline smoothing so manual look turns become smooth cinema pans
-  const smoothTargets = targets.map((t) => t.clone());
-  const w5 = [0.08, 0.22, 0.40, 0.22, 0.08];
-  for (let i = 1; i < knotCount - 1; i++) {
-    const acc = new Vector3();
-    for (let k = -2; k <= 2; k++) {
-      const idx = Math.max(0, Math.min(knotCount - 1, i + k));
-      acc.addScaledVector(targets[idx], w5[k + 2]);
-    }
-    smoothTargets[i].copy(acc);
-  }
-
-  // Re-enforce clearance after fairing (2 passes handle corner intersections cleanly)
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < knotCount; i++) {
-      applyEndpointBlendedClearance(positions[i], i / (knotCount - 1), colliders, surface);
-    }
-  }
-
-  return positions.map((p, i) => {
-    const label =
-      i === 0 ? 'Director Start' : i === knotCount - 1 ? 'Director Finish' : `Dir ${i}`;
-    return createTargetedWaypoint(
-      i + 1,
-      label,
-      { x: p.x, y: p.y, z: p.z },
-      { x: smoothTargets[i].x, y: smoothTargets[i].y, z: smoothTargets[i].z }
+  const out: DroneFlightWaypoint[] = [];
+  for (let k = 0; k < n - 1; k++) {
+    const w = waypoints[k];
+    out.push(
+      createTargetedWaypoint(
+        out.length + 1,
+        k === 0 ? 'Director Start' : w.label,
+        { x: posPts[k].x, y: posPts[k].y, z: posPts[k].z },
+        { x: tgtPts[k].x, y: tgtPts[k].y, z: tgtPts[k].z }
+      )
     );
-  });
+    const segDist = posPts[k].distanceTo(posPts[k + 1]);
+    const subSteps = Math.max(1, Math.min(16, Math.ceil(segDist / 3.0)));
+    for (let s = 1; s < subSteps; s++) {
+      const uc = (k + s / subSteps) / (n - 1);
+      const { p, t } = evaluateUserWaypointSpline(
+        posCurve,
+        tgtCurve,
+        evalY,
+        uc,
+        n,
+        colliders,
+        surface,
+        1.45
+      );
+      out.push(
+        createTargetedWaypoint(
+          out.length + 1,
+          `Dir ${out.length}`,
+          { x: p.x, y: p.y, z: p.z },
+          { x: t.x, y: t.y, z: t.z }
+        )
+      );
+    }
+  }
+  out.push(
+    createTargetedWaypoint(
+      out.length + 1,
+      'Director Finish',
+      { x: posPts[n - 1].x, y: posPts[n - 1].y, z: posPts[n - 1].z },
+      { x: tgtPts[n - 1].x, y: tgtPts[n - 1].y, z: tgtPts[n - 1].z }
+    )
+  );
+  return out;
 }
 
 /**
- * Builds a collision-free, curvature- & altitude-paced cinematic spline flight from
- * user-recorded drone waypoints, easing gracefully out of Start (10%) and into Finish (14%).
+ * Builds a waypoint-faithful, curvature- & altitude-paced cinematic spline flight directly
+ * from user-recorded drone waypoints. Every recorded waypoint (x, y, z, height, look target)
+ * is hit verbatim with monotone PCHIP height interpolation, zero Gaussian fairing drift,
+ * synchronized pos/target parameter uc, and mid-span solid-box clearance only.
  */
 export function buildDirectedCinematicFlight(
   waypoints: DroneFlightWaypoint[],
   colliders: StaticCollider[],
   surface: (x: number, z: number) => number
 ): SmoothDroneFlight | null {
-  const directed = directCinematicDroneWaypoints(waypoints, colliders, surface);
-  if (directed.length < 2) return null;
-
-  const posPts = directed.map((w) => new Vector3(w.position.x, w.position.y, w.position.z));
-  const tgtPts = directed.map((w) => new Vector3(w.target.x, w.target.y, w.target.z));
+  if (waypoints.length < 2) return null;
+  const n = waypoints.length;
+  const posPts = waypoints.map((w) => {
+    const minY = Math.max(0, surface(w.position.x, w.position.z)) + 0.35;
+    return new Vector3(w.position.x, Math.max(minY, w.position.y), w.position.z);
+  });
+  const tgtPts = waypoints.map((w) => new Vector3(w.target.x, w.target.y, w.target.z));
   const positionCurve = new CatmullRomCurve3(posPts, false, 'centripetal');
   const targetCurve = new CatmullRomCurve3(tgtPts, false, 'centripetal');
-  positionCurve.arcLengthDivisions = Math.max(400, directed.length * 16);
-  const totalLength = positionCurve.getLength();
-  if (!Number.isFinite(totalLength) || totalLength < 0.05) return null;
+  const evalY = buildPchipHeightEvaluator(posPts);
+  positionCurve.arcLengthDivisions = Math.max(400, n * 48);
+  const approxLength = positionCurve.getLength();
+  if (!Number.isFinite(approxLength) || approxLength < 0.05) return null;
 
-  // Curvature- & altitude-paced monotonic time table
-  const segs = Math.max(60, Math.min(260, Math.ceil(totalLength / 2.0)));
+  // Curvature- & altitude-paced monotonic time table directly over uCurve ∈ [0, 1]
+  const segs = Math.max(80, Math.min(320, Math.ceil(approxLength / 1.5)));
   const cumTime: number[] = [0];
-  const cumLen: number[] = [0];
-  const pPrev = positionCurve.getPointAt(0);
-  const tPrev = positionCurve.getTangentAt(0);
+  let totalLength = 0;
+  let pPrev = evaluateUserWaypointSpline(
+    positionCurve,
+    targetCurve,
+    evalY,
+    0,
+    n,
+    colliders,
+    surface,
+    1.45
+  ).p;
+  let prevDir: Vector3 | null = null;
   for (let i = 1; i <= segs; i++) {
-    const u = i / segs;
-    const pCur = positionCurve.getPointAt(u);
-    const tCur = positionCurve.getTangentAt(u);
-    const dLen = pCur.distanceTo(pPrev);
-    const dot = Math.max(-1, Math.min(1, tPrev.dot(tCur)));
+    const uc = i / segs;
+    const pCur = evaluateUserWaypointSpline(
+      positionCurve,
+      targetCurve,
+      evalY,
+      uc,
+      n,
+      colliders,
+      surface,
+      1.45
+    ).p;
+    const stepVec = pCur.clone().sub(pPrev);
+    const dLen = stepVec.length();
+    const curDir: Vector3 | null =
+      dLen > 1e-5 ? stepVec.clone().multiplyScalar(1 / dLen) : prevDir;
+    const dot = prevDir && curDir ? Math.max(-1, Math.min(1, prevDir.dot(curDir))) : 1;
     const turnRad = Math.acos(dot);
     const agl = Math.max(0, pCur.y - Math.max(0, surface(pCur.x, pCur.z)));
 
@@ -658,19 +708,18 @@ export function buildDirectedCinematicFlight(
     const baseCruise = 14 + altFactor * 8;
     const targetSpeed = Math.max(6.5, baseCruise * (1 - curveFactor * 0.55) - (1 - altFactor) * 4.5);
 
-    cumLen.push(cumLen[i - 1] + dLen);
+    totalLength += dLen;
     cumTime.push(cumTime[i - 1] + dLen / Math.max(6.5, targetSpeed));
-    pPrev.copy(pCur);
-    tPrev.copy(tCur);
+    pPrev = pCur;
+    if (curDir) prevDir = curDir;
   }
   const rawDuration = Math.max(3.5, cumTime[segs]);
-  const durationSec = rawDuration / (1 - 0.5 * (0.10 + 0.14));
+  const durationSec = rawDuration / (1 - 0.5 * (0.08 + 0.12));
 
-  const totalChordLen = Math.max(1e-6, cumLen[segs]);
-  const timeToArcNorm = (uNorm: number): number => {
+  const timeToUCurve = (uNorm: number): number => {
     if (uNorm <= 0) return 0;
     if (uNorm >= 1) return 1;
-    const s = easeFlyover(uNorm, 0.10, 0.14);
+    const s = easeFlyover(uNorm, 0.08, 0.12);
     const targetT = s * cumTime[segs];
     let lo = 0;
     let hi = segs;
@@ -681,24 +730,37 @@ export function buildDirectedCinematicFlight(
     }
     const spanT = Math.max(1e-6, cumTime[hi] - cumTime[lo]);
     const frac = Math.max(0, Math.min(1, (targetT - cumTime[lo]) / spanT));
-    const len = cumLen[lo] + (cumLen[hi] - cumLen[lo]) * frac;
-    return Math.max(0, Math.min(1, len / totalChordLen));
+    return Math.max(0, Math.min(1, (lo + frac) / segs));
   };
 
   return {
     positionCurve,
     targetCurve,
-    totalLength,
+    totalLength: Math.max(approxLength, totalLength),
     durationSec,
     sample(u: number): DroneFlightSample {
-      const s = timeToArcNorm(u);
-      const uCurve = positionCurve.getUtoTmapping(s, s * totalLength);
-      const samp = sampleCurvesAtParam(positionCurve, targetCurve, uCurve, s);
-      // Guarantee even interpolated spline mid-spans stay safely clear of walls/terrain
-      const v = new Vector3(samp.position.x, samp.position.y, samp.position.z);
-      applyEndpointBlendedClearance(v, u, colliders, surface, 1.45);
-      samp.position = { x: v.x, y: v.y, z: v.z };
-      return samp;
+      const uc = timeToUCurve(u);
+      const { p, t } = evaluateUserWaypointSpline(
+        positionCurve,
+        targetCurve,
+        evalY,
+        uc,
+        n,
+        colliders,
+        surface,
+        1.45
+      );
+      const dx = t.x - p.x;
+      const dy = t.y - p.y;
+      const dz = t.z - p.z;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      return {
+        position: { x: p.x, y: p.y, z: p.z },
+        target: { x: t.x, y: t.y, z: t.z },
+        yawDeg: normalizeHeadingDeg(Math.atan2(dx / len, -dz / len) * RAD2DEG),
+        pitchDeg: Math.max(-85, Math.min(85, Math.asin(Math.max(-1, Math.min(1, dy / len))) * RAD2DEG)),
+        s: u,
+      };
     },
   };
 }

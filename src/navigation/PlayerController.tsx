@@ -603,7 +603,7 @@ export function PlayerController({
       if (
         st.droneFlightStatus === 'playing' &&
         ((prevFlightStatusRef.current !== 'playing' && prevFlightStatusRef.current !== 'paused') ||
-          st.droneFlightProgress === 0 ||
+          (st.droneFlightProgress === 0 && flightElapsedRef.current > 0.25) ||
           st.droneWaypoints !== prevWaypointsRef.current)
       ) {
         flightElapsedRef.current = 0;
@@ -683,6 +683,8 @@ export function PlayerController({
       const activeSt = useIasosStore.getState();
       const useHistorianSync =
         activeSt.historianTourActive && timedHistorianFlight !== null;
+      const isUserRecordedFlight =
+        !useHistorianSync && activeSt.droneWaypoints[0]?.label !== 'Flyover Start';
       const activeFlight = useHistorianSync ? timedHistorianFlight : smoothFlight;
       if (activeSt.droneFlightStatus === 'playing' && activeFlight) {
         droneVelRef.current = { x: 0, y: 0, z: 0 };
@@ -697,7 +699,15 @@ export function PlayerController({
         const minY = Math.max(surface(sample.position.x, sample.position.z), 0) + GROUND_LEVEL_CLEARANCE_M;
         const safeY = Math.max(sample.position.y, minY);
 
-        if (flightSmoothPosRef.current === null || flightSmoothTargetRef.current === null) {
+        if (isUserRecordedFlight) {
+          // Follow every user-recorded waypoint (location, height, look target) religiously with zero lag
+          flightSmoothPosRef.current = new THREE.Vector3(sample.position.x, safeY, sample.position.z);
+          flightSmoothTargetRef.current = new THREE.Vector3(
+            sample.target.x,
+            sample.target.y,
+            sample.target.z
+          );
+        } else if (flightSmoothPosRef.current === null || flightSmoothTargetRef.current === null) {
           flightSmoothPosRef.current = new THREE.Vector3(sample.position.x, safeY, sample.position.z);
           flightSmoothTargetRef.current = new THREE.Vector3(
             sample.target.x,
@@ -718,7 +728,7 @@ export function PlayerController({
         const curPos = flightSmoothPosRef.current;
         const curTgt = flightSmoothTargetRef.current;
         const breathY =
-          !settings.reducedMotion && !paused
+          !isUserRecordedFlight && !settings.reducedMotion && !paused
             ? Math.sin(flightElapsedRef.current * Math.PI * 2 * 0.17) * 0.07
             : 0;
         dronePosRef.current.set(curPos.x, Math.max(minY, curPos.y + breathY), curPos.z);
@@ -727,7 +737,7 @@ export function PlayerController({
           curTgt.y - dronePosRef.current.y,
           curTgt.z - dronePosRef.current.z
         );
-        if (!settings.reducedMotion && !paused) {
+        if (!isUserRecordedFlight && !settings.reducedMotion && !paused) {
           const prevYaw = flightPrevYawRef.current;
           let targetRoll = 0;
           if (prevYaw !== null && dt > 1e-4) {
