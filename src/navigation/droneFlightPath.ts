@@ -158,35 +158,42 @@ export function createTargetedWaypoint(
 }
 
 /**
- * Curated 23-waypoint strictly forward-flowing clockwise closed loop synchronized with
- * the 13-chapter female-historian narration (including the Bakdakhin / Horologhion tomb
- * in the northern mainland necropolis). Zero backtracking (positive forward dot product
- * at every interior waypoint), ending exactly at the starting pose & view.
+ * Curated 28-waypoint strictly forward-flowing clockwise closed loop synchronized with
+ * the 13-chapter female-historian narration. Opens dramatically at ground level behind the
+ * Bakdakhin / Horologhion Monumental Tomb silhouetted against the late-afternoon sun, pans
+ * sideways to reveal the sun halo and rises up along the northern shore toward Balık Pazarı,
+ * circles the peninsula monuments (including Villa I's courtyard and Demeter & Kore), and
+ * returns over the Western Harbour to Bakdakhin.
  */
 export const IASOS_GRAND_TOUR_FLIGHT: DroneFlightWaypoint[] = [
-  createTargetedWaypoint(1, 'Peninsula Start', { x: -128, y: 60, z: -140 }, { x: 40, y: 14, z: 40 }),
-  createTargetedWaypoint(2, 'Mausoleum West Approach', { x: -142, y: 26, z: -246 }, { x: -112, y: 7.5, z: -261 }),
-  createTargetedWaypoint(3, 'Mausoleum Courtyard', { x: -82, y: 18, z: -320 }, { x: -112, y: 7.0, z: -261 }),
-  createTargetedWaypoint(4, 'Northern Necropolis Approach', { x: 120, y: 42, z: -620 }, { x: 307.3, y: 13.0, z: -825.1 }),
-  createTargetedWaypoint(5, 'Bakdakhin South-West Facade', { x: 282, y: 16, z: -804 }, { x: 307.3, y: 12.6, z: -825.1 }),
-  createTargetedWaypoint(6, 'Bakdakhin South-East Arch View', { x: 326, y: 17, z: -812 }, { x: 307.3, y: 13.2, z: -825.1 }),
-  createTargetedWaypoint(7, 'Bakdakhin East Slope Turn', { x: 356, y: 28, z: -774 }, { x: 307.3, y: 12.8, z: -825.1 }),
-  createTargetedWaypoint(8, 'Northern Coast Return', { x: 300, y: 44, z: -460 }, { x: 120, y: 16, z: -120 }),
-  createTargetedWaypoint(9, 'North Propylon', { x: 96, y: 18, z: -120 }, { x: 50, y: 8, z: -58 }),
-  createTargetedWaypoint(10, 'Roman Agora & Naiskos', { x: 58, y: 14, z: -30 }, { x: 26, y: 6, z: -16 }),
-  createTargetedWaypoint(11, 'Agora South Stoa & Bouleuterion', { x: 18, y: 18, z: 22 }, { x: -4, y: 8, z: 37 }),
-  createTargetedWaypoint(12, 'South Agora & Temple', { x: 32, y: 30, z: 84 }, { x: 16, y: 9, z: 64 }),
-  createTargetedWaypoint(13, 'Civic Core & Theatre Approach', { x: 138, y: 54, z: 118 }, { x: 201, y: 30, z: 150 }),
-  createTargetedWaypoint(14, 'Theatre', { x: 248, y: 36, z: 92 }, { x: 204, y: 28, z: 145 }),
-  createTargetedWaypoint(15, 'East Gate & Zeus', { x: 338, y: 22, z: 48 }, { x: 278, y: 10, z: 22 }),
-  createTargetedWaypoint(16, 'Eastern Harbour', { x: 436, y: 20, z: 130 }, { x: 356, y: 6, z: 26 }),
-  createTargetedWaypoint(17, 'Acropolis & Peninsula Summit', { x: 376, y: 82, z: 232 }, { x: 175, y: 42, z: 278 }),
-  createTargetedWaypoint(18, 'Hillside Settlement', { x: 292, y: 46, z: 396 }, { x: 176, y: 32, z: 428 }),
-  createTargetedWaypoint(19, 'House of the Mosaics', { x: 244, y: 32, z: 518 }, { x: 207, y: 25, z: 518 }),
-  createTargetedWaypoint(20, 'Demeter & South Cape', { x: 176, y: 24, z: 638 }, { x: 165, y: 16, z: 576 }),
-  createTargetedWaypoint(21, 'Western Harbour Gate', { x: -24, y: 18, z: 648 }, { x: -10, y: 8, z: 576 }),
-  createTargetedWaypoint(22, 'Western Harbour Bay', { x: -142, y: 38, z: 290 }, { x: 25, y: 16, z: 210 }),
-  createTargetedWaypoint(23, 'Peninsula Start', { x: -128, y: 60, z: -140 }, { x: 40, y: 14, z: 40 }),
+  createTargetedWaypoint(1, 'Bakdakhin Start', { x: 320.5, y: 10.2, z: -833.4 }, { x: 307.3, y: 14.5, z: -825.1 }),
+  createTargetedWaypoint(2, 'Bakdakhin Sun Reveal', { x: 324.5, y: 10.8, z: -820.5 }, { x: 307.3, y: 14.2, z: -825.1 }),
+  createTargetedWaypoint(3, 'Bakdakhin Rising Ascent', { x: 314, y: 18.5, z: -805 }, { x: 307.3, y: 13.5, z: -825.1 }),
+  createTargetedWaypoint(4, 'Bakdakhin South-West Orbit', { x: 278, y: 24, z: -796 }, { x: 307.3, y: 12.8, z: -825.1 }),
+  createTargetedWaypoint(5, 'Northern Coast Sweep', { x: 105, y: 40, z: -560 }, { x: -112, y: 8.0, z: -261 }),
+  createTargetedWaypoint(6, 'Mausoleum North-East Approach', { x: -64, y: 21, z: -292 }, { x: -112, y: 7.5, z: -261 }),
+  createTargetedWaypoint(7, 'Mausoleum Courtyard', { x: -84, y: 17.5, z: -216 }, { x: -112, y: 7.0, z: -261 }),
+  createTargetedWaypoint(8, 'Isthmus Crossing', { x: -62, y: 26, z: -146 }, { x: 18, y: 8.5, z: -68 }),
+  createTargetedWaypoint(9, 'North Propylon', { x: 56, y: 17, z: -96 }, { x: 42, y: 8, z: -38 }),
+  createTargetedWaypoint(10, 'Roman Agora & Naiskos', { x: 56, y: 14.5, z: -24 }, { x: 26, y: 6.5, z: -12 }),
+  createTargetedWaypoint(11, 'Agora South Stoa & Bouleuterion', { x: 28, y: 18, z: 24 }, { x: -4, y: 8, z: 37 }),
+  createTargetedWaypoint(12, 'South Agora Precinct', { x: 18, y: 21, z: 98 }, { x: 26, y: 10, z: 64 }),
+  createTargetedWaypoint(13, 'Civic Core to Theatre Sweep', { x: 120, y: 44, z: 128 }, { x: 201, y: 30, z: 148 }),
+  createTargetedWaypoint(14, 'Hillside Theatre', { x: 246, y: 39, z: 98 }, { x: 201, y: 29, z: 148 }),
+  createTargetedWaypoint(15, 'East Gate & Zeus', { x: 336, y: 22, z: 50 }, { x: 278, y: 10, z: 22 }),
+  createTargetedWaypoint(16, 'Eastern Harbour', { x: 430, y: 22, z: 124 }, { x: 356, y: 6, z: 26 }),
+  createTargetedWaypoint(17, 'Acropolis & Kastron Summit', { x: 368, y: 80, z: 240 }, { x: 165, y: 48, z: 284 }),
+  createTargetedWaypoint(18, 'Hillside Settlement', { x: 278, y: 46, z: 404 }, { x: 186, y: 30, z: 444 }),
+  createTargetedWaypoint(19, 'House of the Mosaics Approach', { x: 230, y: 34, z: 498 }, { x: 206, y: 24.5, z: 521 }),
+  createTargetedWaypoint(20, 'House of the Mosaics Courtyard', { x: 215, y: 31.5, z: 535 }, { x: 204, y: 24.2, z: 524 }),
+  createTargetedWaypoint(21, 'Sanctuary of Demeter and Kore', { x: 186, y: 23, z: 600 }, { x: 165, y: 13.5, z: 576 }),
+  createTargetedWaypoint(22, 'Demeter South Cape', { x: 136, y: 21, z: 626 }, { x: 165, y: 13.0, z: 576 }),
+  createTargetedWaypoint(23, 'Western Harbour Gate', { x: -18, y: 19, z: 636 }, { x: 6, y: 8, z: 580 }),
+  createTargetedWaypoint(24, 'Western Harbour Bay', { x: -150, y: 42, z: 340 }, { x: 28, y: 16, z: 230 }),
+  createTargetedWaypoint(25, 'Northern Bay Return', { x: -110, y: 58, z: -140 }, { x: 70, y: 14, z: -220 }),
+  createTargetedWaypoint(26, 'Mainland Hills Return', { x: 120, y: 52, z: -660 }, { x: 307.3, y: 13.0, z: -825.1 }),
+  createTargetedWaypoint(27, 'Bakdakhin North Approach', { x: 270, y: 28, z: -858 }, { x: 307.3, y: 14.0, z: -825.1 }),
+  createTargetedWaypoint(28, 'Bakdakhin Start', { x: 320.5, y: 10.2, z: -833.4 }, { x: 307.3, y: 14.5, z: -825.1 }),
 ];
 
 export interface BuildingFlyoverTarget {
@@ -202,7 +209,8 @@ export const BUILDING_FLYOVER_TARGETS: BuildingFlyoverTarget[] = [
   { id: 'bouleuterion', label: 'Bouleuterion', target: { x: -4, y: 8, z: 37 }, approach: { x: 22, y: 20, z: 16 }, finish: { x: -16, y: 16, z: 54 } },
   { id: 'south-agora', label: 'South Agora', target: { x: 14, y: 9, z: 66 }, approach: { x: 42, y: 22, z: 52 }, finish: { x: -4, y: 18, z: 96 } },
   { id: 'theatre', label: 'Theatre', target: { x: 201, y: 30, z: 150 }, approach: { x: 256, y: 46, z: 108 }, finish: { x: 226, y: 42, z: 192 } },
-  { id: 'mosaics-house', label: 'House of the Mosaics', target: { x: 207, y: 25, z: 518 }, approach: { x: 246, y: 36, z: 486 }, finish: { x: 214, y: 32, z: 546 } },
+  { id: 'mosaics-house', label: 'House of the Mosaics', target: { x: 204, y: 24.2, z: 524 }, approach: { x: 230, y: 34, z: 498 }, finish: { x: 214, y: 31.0, z: 536 } },
+  { id: 'demeter-kore', label: 'Sanctuary of Demeter & Kore', target: { x: 165, y: 13.5, z: 576 }, approach: { x: 196, y: 25, z: 598 }, finish: { x: 144, y: 21, z: 604 } },
   { id: 'east-gate', label: 'East Gate & Zeus', target: { x: 280, y: 11, z: 20 }, approach: { x: 324, y: 24, z: 48 }, finish: { x: 294, y: 20, z: -10 } },
   { id: 'acropolis-ridge', label: 'Acropolis & Kastron', target: { x: 156, y: 54, z: 286 }, approach: { x: 226, y: 78, z: 240 }, finish: { x: 118, y: 74, z: 334 } },
   { id: 'harbour-east', label: 'Eastern Harbour', target: { x: 378, y: 5, z: 25 }, approach: { x: 432, y: 22, z: 78 }, finish: { x: 404, y: 18, z: -18 } },
@@ -252,20 +260,6 @@ export function buildBuildingFlyoverPath(
 }
 
 export const HISTORIAN_TOUR_FLIGHT: DroneFlightWaypoint[] = IASOS_GRAND_TOUR_FLIGHT;
-
-function easeInToCruise(p: number, ramp = 0.35): number {
-  const t = Math.max(0, Math.min(1, p));
-  const vMax = 1 / (1 - 0.5 * ramp);
-  if (t < ramp) {
-    const q = t / ramp;
-    return vMax * ramp * (q * q * q * q * (q * q - 3 * q + 2.5));
-  }
-  return vMax * (t - 0.5 * ramp);
-}
-
-function easeOutFromCruise(p: number, ramp = 0.35): number {
-  return 1 - easeInToCruise(1 - p, ramp);
-}
 
 /**
  * Asymmetric C2-smooth quintic fly-over easing: gentle acceleration (22%) into cruise
@@ -365,7 +359,9 @@ export function buildSmoothDroneFlight(
 
 /**
  * Builds a chapter-synchronized spline flight whose exact playback time matches the
- * female historian's voice chapters (smooth glide across each chapter's waypoint range).
+ * female historian's voice chapters using a C1-continuous Fritsch-Carlson monotonic
+ * cubic Hermite spline (PCHIP) — eliminating abrupt speed jumps and gap freezes across
+ * chapter boundaries while preserving gentle quintic ease-in/out at tour start & end.
  */
 export function buildTimedHistorianFlight(
   waypoints: DroneFlightWaypoint[],
@@ -386,6 +382,76 @@ export function buildTimedHistorianFlight(
 
   const maxIdx = waypoints.length - 1;
 
+  // Knots across full duration [0 .. durationSec] -> normalized curve parameter [0 .. 1]
+  const ts: number[] = [0];
+  const ys: number[] = [0];
+  for (let i = 1; i < chapters.length; i++) {
+    ts.push(chapters[i].startSec);
+    ys.push(Math.max(0, Math.min(1, chapters[i].waypointStart / maxIdx)));
+  }
+  ts.push(durationSec);
+  ys.push(1);
+
+  const n = ts.length;
+  const hs: number[] = new Array(n - 1);
+  const ds: number[] = new Array(n - 1);
+  for (let i = 0; i < n - 1; i++) {
+    hs[i] = Math.max(1e-4, ts[i + 1] - ts[i]);
+    ds[i] = Math.max(0, ys[i + 1] - ys[i]) / hs[i];
+  }
+
+  // Fritsch-Carlson monotonic tangents (strictly overshoot-free, C1 continuous at every chapter boundary)
+  const ms: number[] = new Array(n).fill(0);
+  for (let i = 1; i < n - 1; i++) {
+    if (ds[i - 1] <= 0 || ds[i] <= 0) {
+      ms[i] = 0;
+    } else {
+      const w1 = 2 * hs[i] + hs[i - 1];
+      const w2 = hs[i] + 2 * hs[i - 1];
+      ms[i] = (w1 + w2) / (w1 / ds[i - 1] + w2 / ds[i]);
+    }
+  }
+  ms[0] = 0;
+  ms[n - 1] = 0;
+
+  // Soft C2 endpoint time-warp on opening/closing ~3.5% for ultra-graceful launch & landing
+  const warpEnds = (u: number): number => {
+    const t = Math.max(0, Math.min(1, u));
+    const r = 0.04;
+    const vMax = 1 / (1 - r);
+    if (t < r) {
+      const p = t / r;
+      return vMax * r * (p * p * p * p * (p * p - 3 * p + 2.5));
+    }
+    if (t > 1 - r) {
+      const rem = (1 - t) / r;
+      return 1 - vMax * r * (rem * rem * rem * rem * (rem * rem - 3 * rem + 2.5));
+    }
+    return vMax * (t - r * 0.5);
+  };
+
+  const evalPchip = (tSec: number): number => {
+    if (tSec <= 0) return 0;
+    if (tSec >= durationSec) return 1;
+    let lo = 0;
+    for (let i = 0; i < n - 1; i++) {
+      if (tSec <= ts[i + 1]) {
+        lo = i;
+        break;
+      }
+    }
+    const h = hs[lo];
+    const q = Math.max(0, Math.min(1, (tSec - ts[lo]) / h));
+    const q2 = q * q;
+    const q3 = q2 * q;
+    const h00 = 2 * q3 - 3 * q2 + 1;
+    const h10 = q3 - 2 * q2 + q;
+    const h01 = -2 * q3 + 3 * q2;
+    const h11 = q3 - q2;
+    const val = h00 * ys[lo] + h10 * h * ms[lo] + h01 * ys[lo + 1] + h11 * h * ms[lo + 1];
+    return Math.max(0, Math.min(1, val));
+  };
+
   return {
     positionCurve,
     targetCurve,
@@ -393,22 +459,8 @@ export function buildTimedHistorianFlight(
     durationSec,
     sample(u: number): DroneFlightSample {
       const clampedU = Math.max(0, Math.min(1, u));
-      const tSec = clampedU * durationSec;
-      const idx = getChapterIndexAtTime(tSec, chapters);
-      const ch = chapters[idx];
-      const nextCh = chapters[idx + 1];
-      const spanEnd = nextCh ? nextCh.startSec : ch.endSec;
-      const span = Math.max(0.01, spanEnd - ch.startSec);
-      const localP = Math.max(0, Math.min(1, (tSec - ch.startSec) / span));
-      // C2 quintic ease-in on chapter 1 and ease-out on finale; linear cruise across middle chapters
-      const shapedP =
-        idx === 0
-          ? easeInToCruise(localP, 0.35)
-          : idx === chapters.length - 1
-            ? easeOutFromCruise(localP, 0.4)
-            : localP;
-      const wpPos = ch.waypointStart + shapedP * (ch.waypointEnd - ch.waypointStart);
-      const uCurve = wpPos / maxIdx;
+      const tSec = warpEnds(clampedU) * durationSec;
+      const uCurve = evalPchip(tSec);
       return sampleCurvesAtParam(positionCurve, targetCurve, uCurve, clampedU);
     },
   };

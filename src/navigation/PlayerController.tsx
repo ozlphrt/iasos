@@ -259,8 +259,53 @@ export function PlayerController({
       const code = e.code;
       const st = useIasosStore.getState();
 
-      if (code === 'Space' && (st.cameraMode === 'walk' || st.cameraMode === 'drone')) {
-        e.preventDefault();
+      if (code === 'Space') {
+        if (st.started) {
+          e.preventDefault();
+        }
+        if (!e.repeat && st.started && !st.showMap && st.selectedFeatureId === null && st.cameraMode !== 'walk') {
+          if (document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+          }
+          const isTourPlaying =
+            (st.historianTourActive && st.droneFlightStatus === 'playing') ||
+            (st.cameraMode === 'drone' &&
+              st.droneFlightStatus === 'playing' &&
+              st.droneWaypoints === HISTORIAN_TOUR_FLIGHT);
+          const isTourPaused =
+            !isTourPlaying &&
+            st.droneFlightStatus === 'paused' &&
+            st.droneWaypoints === HISTORIAN_TOUR_FLIGHT &&
+            historianAudio.isTourPaused();
+          if (isTourPlaying) {
+            historianAudio.pauseTour();
+            useIasosStore.setState({ droneFlightStatus: 'paused', historianTourActive: false });
+            return;
+          }
+          if (isTourPaused) {
+            useIasosStore.setState({
+              started: true,
+              cameraMode: 'drone',
+              showMap: false,
+              selectedFeatureId: null,
+              tooltipFeature: null,
+              droneWaypoints: HISTORIAN_TOUR_FLIGHT,
+              droneFlightStatus: 'playing',
+              historianTourActive: true,
+              recoveryNotice: null,
+            });
+            historianAudio.resumeTour();
+            return;
+          }
+          if (st.cameraMode === 'drone' && st.droneFlightStatus === 'playing') {
+            st.setDroneFlightStatus('paused');
+            return;
+          }
+          if (st.cameraMode === 'drone' && st.droneFlightStatus === 'paused') {
+            st.setDroneFlightStatus('playing');
+            return;
+          }
+        }
       }
       if (code === 'KeyM') {
         st.setShowMap(!st.showMap);

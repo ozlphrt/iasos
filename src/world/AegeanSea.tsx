@@ -13,6 +13,11 @@ import {
 } from './terrain.ts';
 import type { LightingPreset, QualityPreset, ShorelineMode } from '../state/useIasosStore.ts';
 
+const SEA_MIN_X = -850;
+const SEA_MAX_X = 900;
+const SEA_MIN_Z = -1250;
+const SEA_MAX_Z = 950;
+
 interface AegeanSeaProps {
   qualityPreset: QualityPreset;
   lightingPreset: LightingPreset;
@@ -134,11 +139,13 @@ const FRAG = /* glsl */ `
 
   float sampleDepth(vec2 xz) {
     vec2 uv = (xz - uDemBounds.xz) / (uDemBounds.yw - uDemBounds.xz);
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+    if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) {
       return 12.0;
     }
-    float terrH = texture2D(uDemTex, uv).r; // exact HalfFloat elevation matching 320x380 mesh
-    return uSeaY - terrH;
+    float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    float edgeW = smoothstep(0.0, 0.04, edge);
+    float terrH = texture2D(uDemTex, uv).r; // exact HalfFloat elevation covering peninsula & northern shore
+    return mix(12.0, uSeaY - terrH, edgeW);
   }
 
   vec2 sampleFlow(vec2 xz) {
@@ -248,17 +255,17 @@ const FRAG = /* glsl */ `
 export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: AegeanSeaProps) {
   const matRef = useRef<THREE.ShaderMaterial>(null);
 
-  // Bake exact 320x380 HalfFloat terrain heights matching the rendered peninsula mesh (zero 8-bit quantization!)
+  // Bake 480x560 HalfFloat terrain heights covering the peninsula AND northern shore through Bakdakhin
   const demTexture = useMemo(() => {
-    const cols = 320;
-    const rows = 380;
+    const cols = 480;
+    const rows = 560;
     const data = new Uint16Array(cols * rows * 4);
-    const spanX = TERRAIN_MAX_X - TERRAIN_MIN_X;
-    const spanZ = TERRAIN_MAX_Z - TERRAIN_MIN_Z;
+    const spanX = SEA_MAX_X - SEA_MIN_X;
+    const spanZ = SEA_MAX_Z - SEA_MIN_Z;
     for (let r = 0; r < rows; r++) {
-      const z = TERRAIN_MIN_Z + (r / (rows - 1)) * spanZ;
+      const z = SEA_MIN_Z + (r / (rows - 1)) * spanZ;
       for (let c = 0; c < cols; c++) {
-        const x = TERRAIN_MIN_X + (c / (cols - 1)) * spanX;
+        const x = SEA_MIN_X + (c / (cols - 1)) * spanX;
         const hf = THREE.DataUtils.toHalfFloat(sampleTerrainHeight(x, z));
         const idx = (r * cols + c) * 4;
         data[idx] = hf;
@@ -277,17 +284,17 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
     return tex;
   }, []);
 
-  // #23 Bake 160x190 2D coastal flow map from exact sampleTerrainHeight gradient around all coves
+  // #23 Bake 240x280 2D coastal flow map from exact sampleTerrainHeight gradient around all coves
   const flowTexture = useMemo(() => {
-    const cols = 160;
-    const rows = 190;
-    const spanX = TERRAIN_MAX_X - TERRAIN_MIN_X;
-    const spanZ = TERRAIN_MAX_Z - TERRAIN_MIN_Z;
+    const cols = 240;
+    const rows = 280;
+    const spanX = SEA_MAX_X - SEA_MIN_X;
+    const spanZ = SEA_MAX_Z - SEA_MIN_Z;
     const heights = new Float32Array(cols * rows);
     for (let r = 0; r < rows; r++) {
-      const z = TERRAIN_MIN_Z + (r / (rows - 1)) * spanZ;
+      const z = SEA_MIN_Z + (r / (rows - 1)) * spanZ;
       for (let c = 0; c < cols; c++) {
-        const x = TERRAIN_MIN_X + (c / (cols - 1)) * spanX;
+        const x = SEA_MIN_X + (c / (cols - 1)) * spanX;
         heights[r * cols + c] = sampleTerrainHeight(x, z);
       }
     }
@@ -341,7 +348,7 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
       uSeaY: { value: seaY },
       uDemTex: { value: demTexture },
       uFlowTex: { value: flowTexture },
-      uDemBounds: { value: new THREE.Vector4(TERRAIN_MIN_X, TERRAIN_MAX_X, TERRAIN_MIN_Z, TERRAIN_MAX_Z) },
+      uDemBounds: { value: new THREE.Vector4(SEA_MIN_X, SEA_MAX_X, SEA_MIN_Z, SEA_MAX_Z) },
       uSunDir: { value: new THREE.Vector3(...DAYLIGHT_SUN).normalize() },
       uSunColor: { value: new THREE.Color('#fff5dc') },
       uDeepColor: { value: new THREE.Color('#09344e') },

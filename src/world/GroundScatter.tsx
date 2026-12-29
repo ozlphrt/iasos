@@ -48,7 +48,7 @@ export function GroundScatter({surface, seed, density, rockDensity = density, ki
         dummy.updateMatrix();
         mesh.setMatrixAt(mesh.count,dummy.matrix);
         if (p.bush) color.setRGB(0.72+t*0.34,0.79+t*0.35,0.52+t*0.32);
-        else color.setRGB(0.20+t*0.28,0.17+t*0.27,0.13+t*0.26);
+        else color.setRGB(0.26 + t * 0.26, 0.27 + t * 0.27, 0.29 + t * 0.27);
         mesh.setColorAt(mesh.count++,color);
       }
     }

@@ -55,6 +55,8 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(allText).toContain('kastron');
     expect(allText).toContain('balik pazari');
     expect(allText).toContain('eighteen eighty-seven');
+    expect(allText).toContain('demeter');
+    expect(allText).toContain('kore');
 
     const finale = HISTORIAN_TOUR_CHAPTERS[HISTORIAN_TOUR_CHAPTERS.length - 1].narrationText.toLowerCase();
     expect(finale).toContain('drone mode');
@@ -64,16 +66,19 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
   });
 
   it('maps key monuments across eras to their matching narration chapter', () => {
+    expect(HISTORIAN_TOUR_CHAPTERS[0].id).toBe('ch01-bakdakhin');
+    expect(HISTORIAN_TOUR_CHAPTERS[1].id).toBe('ch02-mausoleum');
     expect(findChapterForFeature('agora')?.id).toBe('ch03-agora');
     expect(findChapterForFeature('tripartite-building')?.id).toBe('ch03-agora');
     expect(findChapterForFeature('bouleuterion')?.id).toBe('ch04-bouleuterion');
     expect(findChapterForFeature('theatre')?.id).toBe('ch06-theatre');
     expect(findChapterForFeature('mosaics-house')?.id).toBe('ch10-mosaics-house');
-    expect(findChapterForFeature('harbour-west')?.id).toBe('ch11-west-harbour');
-    expect(findChapterForFeature('phase-late')?.id).toBe('ch11-west-harbour');
+    expect(findChapterForFeature('demeter-kore')?.id).toBe('ch11-demeter');
+    expect(findChapterForFeature('harbour-west')?.id).toBe('ch12-west-harbour');
+    expect(findChapterForFeature('phase-late')?.id).toBe('ch12-west-harbour');
     expect(findChapterForFeature('harbour-east')?.id).toBe('ch08-east-harbour');
     expect(findChapterForFeature('mausoleum-fish-market')?.id).toBe('ch02-mausoleum');
-    expect(findChapterForFeature('baldachin-tomb')?.id).toBe('ch02b-bakdakhin');
+    expect(findChapterForFeature('baldachin-tomb')?.id).toBe('ch01-bakdakhin');
   });
 
   it('synchronizes undulating camera flight with exact narration duration', () => {
@@ -167,6 +172,7 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       'agora',
       'bouleuterion',
       'mosaics-house',
+      'demeter-kore',
       'theatre',
       'mausoleum-fish-market',
     ]) {
@@ -230,8 +236,8 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     );
 
     const flight = buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS)!;
-    const chBak = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch02b-bakdakhin')!;
-    const bakAnchor = CHAPTER_SIGN_ANCHORS['ch02b-bakdakhin'];
+    const chBak = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch01-bakdakhin')!;
+    const bakAnchor = CHAPTER_SIGN_ANCHORS['ch01-bakdakhin'];
     let minBakDist = Infinity;
     for (let s = chBak.startSec; s <= chBak.endSec; s += 1) {
       const p = flight.sample(s / HISTORIAN_TOUR_TOTAL_SEC).position;
@@ -239,6 +245,16 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       if (d < minBakDist) minBakDist = d;
     }
     expect(minBakDist, `Bakdakhin chapter never gets close (${minBakDist.toFixed(1)} m)`).toBeLessThan(40);
+
+    const chDem = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch11-demeter')!;
+    const demAnchor = CHAPTER_SIGN_ANCHORS['ch11-demeter'];
+    let minDemDist = Infinity;
+    for (let s = chDem.startSec; s <= chDem.endSec; s += 1) {
+      const p = flight.sample(s / HISTORIAN_TOUR_TOTAL_SEC).position;
+      const d = Math.hypot(p.x - demAnchor.x, p.y - demAnchor.roofY, p.z - demAnchor.z);
+      if (d < minDemDist) minDemDist = d;
+    }
+    expect(minDemDist, `Demeter chapter never gets close (${minDemDist.toFixed(1)} m)`).toBeLessThan(45);
 
     const ch4 = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch04-bouleuterion')!;
     const ch4Anchor = CHAPTER_SIGN_ANCHORS['ch04-bouleuterion'];
@@ -259,6 +275,49 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       ch5StartPos.z - ch5Anchor.z
     );
     expect(ch5Dist, `South Agora chapter starts too far away (${ch5Dist.toFixed(1)} m)`).toBeLessThan(45);
+  });
+
+  it('keeps camera transitions smooth across every chapter boundary without downward dives', () => {
+    const flight = buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS)!;
+    const distPos = (tA: number, tB: number) => {
+      const a = flight.sample(tA / HISTORIAN_TOUR_TOTAL_SEC).position;
+      const b = flight.sample(tB / HISTORIAN_TOUR_TOTAL_SEC).position;
+      return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+    };
+
+    for (let i = 0; i < HISTORIAN_TOUR_CHAPTERS.length - 1; i++) {
+      const ch = HISTORIAN_TOUR_CHAPTERS[i];
+      const nextCh = HISTORIAN_TOUR_CHAPTERS[i + 1];
+      const mid = (ch.endSec + nextCh.startSec) * 0.5;
+      const steps = [
+        distPos(ch.endSec - 0.15, ch.endSec),
+        distPos(ch.endSec, mid),
+        distPos(mid, nextCh.startSec),
+        distPos(nextCh.startSec, nextCh.startSec + 0.15),
+      ];
+      const normRates = [
+        steps[0] / 0.15,
+        steps[1] / Math.max(0.01, mid - ch.endSec),
+        steps[2] / Math.max(0.01, nextCh.startSec - mid),
+        steps[3] / 0.15,
+      ];
+      const minRate = Math.min(...normRates);
+      const maxRate = Math.max(...normRates);
+      expect(minRate, `Camera stalls at boundary ${ch.id} -> ${nextCh.id}`).toBeGreaterThan(0.05);
+      expect(maxRate / minRate, `Abrupt speed jump at boundary ${ch.id} -> ${nextCh.id}`).toBeLessThan(3.0);
+    }
+
+    for (let i = 0; i <= 250; i++) {
+      const s = flight.sample(i / 250);
+      expect(s.pitchDeg, `Steep downward pitch (${s.pitchDeg.toFixed(1)}°) at u=${i / 250}`).toBeGreaterThan(-44);
+    }
+
+    const chSouth = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch05-south-agora')!;
+    const chTheatre = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch06-theatre')!;
+    for (let t = chSouth.startSec; t <= chTheatre.endSec; t += 0.5) {
+      const s = flight.sample(t / HISTORIAN_TOUR_TOTAL_SEC);
+      expect(s.pitchDeg, `Theatre approach dives down (${s.pitchDeg.toFixed(1)}°) at t=${t.toFixed(1)}s`).toBeGreaterThan(-32);
+    }
   });
 
   it('pauses and resumes historian tour without resetting elapsed time or chapter', () => {

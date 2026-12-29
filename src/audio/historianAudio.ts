@@ -235,13 +235,12 @@ class HistorianAudioController {
     }
 
     this.ambient.setDucked(false);
-    const prevCh = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx];
     const nextCh = HISTORIAN_TOUR_CHAPTERS[nextIdx];
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.smoothClockActive = false;
     this.inGap = true;
     this.gapStartMs = nowMs;
-    this.gapFromSec = prevCh ? prevCh.endSec : this.maxElapsedSec;
+    this.gapFromSec = this.maxElapsedSec;
     this.gapToSec = nextCh.startSec;
     this.chapterIdx = nextIdx;
     useIasosStore.getState().setHistorianChapterIndex(nextIdx);
@@ -397,7 +396,7 @@ class HistorianAudioController {
       const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const audioTarget = Math.min(ch.endSec, ch.startSec + this.audio.currentTime);
       if (!this.smoothClockActive) {
-        this.smoothClockSec = Math.max(this.maxElapsedSec, audioTarget);
+        this.smoothClockSec = this.maxElapsedSec;
         this.smoothClockLastMs = nowMs;
         this.smoothClockActive = true;
       } else {

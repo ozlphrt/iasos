@@ -365,12 +365,15 @@ export function Hud() {
           <button
             type="button"
             className={`hud-btn hud-fly-btn ${isTourPlaying ? 'active' : ''}`}
-            onClick={launchGrandTour}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              launchGrandTour();
+            }}
             title={
               isTourPlaying
-                ? 'Pause narrated historian tour'
+                ? 'Pause narrated historian tour (Space)'
                 : isTourPaused
-                  ? 'Resume narrated historian tour from where you paused'
+                  ? 'Resume narrated historian tour from where you paused (Space)'
                   : 'Start narrated historian tour across ancient & Byzantine Iasos'
             }
           >

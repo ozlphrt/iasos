@@ -88,8 +88,8 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
     expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(15);
     const first = IASOS_GRAND_TOUR_FLIGHT[0];
     const last = IASOS_GRAND_TOUR_FLIGHT[IASOS_GRAND_TOUR_FLIGHT.length - 1];
-    expect(first.label).toBe('Peninsula Start');
-    expect(last.label).toBe('Peninsula Start');
+    expect(first.label).toBe('Bakdakhin Start');
+    expect(last.label).toBe('Bakdakhin Start');
     expect(last.position).toEqual(first.position);
     expect(last.target).toEqual(first.target);
 
@@ -145,6 +145,7 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       'bouleuterion',
       'theatre',
       'mosaics-house',
+      'demeter-kore',
       'mausoleum-fish-market',
       'baldachin-tomb',
       'harbour-east',

@@ -1590,12 +1590,17 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
                  + vec2(vBoxWPos.y * 0.19, -vBoxWPos.y * 0.24) + vec2(trX, trZ)*0.35;
                vec2 _bv = lnVoronoi(faultP, uNoiseSeed + 151.0);
                float broken = smoothstep(0.32, 0.62, trVal*0.55 + trY*0.45);
-               trFrac = (1.0 - smoothstep(0.008, 0.058, _bv.x)) * broken
-                 * (1.0 - smoothstep(25.0,65.0,rockDist)) * clamp(uNoiseAmp, 0.0, 5.4) * 0.53;
+               trFrac = clamp(
+                 (1.0 - smoothstep(0.012, 0.075, _bv.x)) * broken
+                   * (1.0 - smoothstep(22.0, 62.0, rockDist))
+                   * clamp(uNoiseAmp, 0.4, 2.2) * 0.16,
+                 0.0,
+                 0.28
+               );
              }
-             vec3 rDark = vec3(0.40, 0.37, 0.32);
-             vec3 rLight = vec3(0.71, 0.67, 0.59);
-             vec3 rMoss = vec3(0.30, 0.35, 0.22);
+             vec3 rDark = vec3(0.33, 0.35, 0.37);
+             vec3 rLight = vec3(0.65, 0.67, 0.69);
+             vec3 rMoss = vec3(0.28, 0.33, 0.25);
              vec3 rCol = mix(rDark, rLight, trVal * 0.72 + trStrata * 0.28) * (1.0 - trFrac);
              float lichen = smoothstep(0.55, 0.90, vBoxWNorm.y) * smoothstep(0.50, 0.75, trY);
              diffuseColor.rgb *= mix(rCol, rMoss, lichen * 0.42);
@@ -2717,7 +2722,8 @@ export function createMaterialKit(
       map: travertine.map, roughnessMap: travertine.roughnessMap,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.44,
     }), {
-      key: 'ashlar-wall-proc-v1',
+      key: 'ashlar-wall-proc-v2',
+      stoneWear: true,
       proceduralAshlar: {
         useMeshUv: false,
         baseColor: [0.52, 0.46, 0.37],
@@ -2939,7 +2945,14 @@ export function createMaterialKit(
       bakedGI: { bounceColor: [0.96, 0.82, 0.56], strength: 0.22 },
       giVolume: true,
     })),
-    darkRecess: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({ color: '#241e19', roughness: 0.98, metalness: 0.0, envMapIntensity: 0.25 }))),
+    darkRecess: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
+      color: '#4e4338',
+      emissive: '#22170e',
+      emissiveIntensity: 0.35,
+      roughness: 0.96,
+      metalness: 0.0,
+      envMapIntensity: 0.42,
+    }))),
     bronzeHardware: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: bronzePatina.map,
       metalnessMap: bronzePatina.metalnessMap,
@@ -3075,27 +3088,27 @@ export function createMaterialKit(
       sss: { color: [0.85, 0.84, 0.42], strength: 0.45 },
     })),
     ledgeRock: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      color: '#b4b5b0', vertexColors: true, roughness: 0.96, metalness: 0, envMapIntensity: 0.36,
+      color: '#b8bec4', vertexColors: true, roughness: 0.96, metalness: 0, envMapIntensity: 0.36,
     }), {
       key: 'ledge-triplanar',
       triplanarRock: true,
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.72, strength: 0.68 },
     })),
     boulderRock: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      color: '#ffffff', roughness: 0.90, metalness: 0.0, envMapIntensity: 0.46,
+      color: '#d4d8dc', roughness: 0.90, metalness: 0.0, envMapIntensity: 0.46,
     }), {
-      key: 'boulder-triplanar-v5',
+      key: 'boulder-triplanar-v6',
       triplanarRock: true,
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.72, strength: 0.68 },
     })),
     masonryLimestone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, roughnessMap: travertine.roughnessMap, color: '#d2c8b4', vertexColors: true,
+      map: travertine.map, roughnessMap: travertine.roughnessMap, color: '#bebcb5', vertexColors: true,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.54,
     }), {
-      key: 'masonry-limestone-vc-v2',
+      key: 'masonry-limestone-vc-v3',
       stoneWear: true,
-      worldBox: { tileMeters: 2.0, normalMap: travertine.normalMap, normalStrength: 1.0, patinaStrength: 0.34, minRoughness: 0.68, normalFadeRange },
-      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.80, strength: 0.56 },
+      worldBox: { tileMeters: 2.0, normalMap: travertine.normalMap, normalStrength: 1.0, patinaStrength: 0.44, minRoughness: 0.68, normalFadeRange },
+      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.80, strength: 0.85 },
       basalDamp: { strength: 0.30 },
       bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.12 },
     })),
@@ -3127,11 +3140,11 @@ export function createMaterialKit(
       detailNormal: { map: detailNormals.terracottaClay, tileMeters: 0.55, strength: 0.54 },
     })),
     fracturedRock: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: rock.map, roughnessMap: rock.roughnessMap, color: '#c8c7c1', vertexColors: true,
+      map: rock.map, roughnessMap: rock.roughnessMap, color: '#adb6be', vertexColors: true,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.64,
     }), {
-      key: 'fractured-rock-vc-v2',
-      worldBox: { tileMeters: 2.4, normalMap: rock.normalMap, normalStrength: 1.2, patinaStrength: 0.20, minRoughness: 0.60, normalFadeRange },
+      key: 'fractured-rock-vc-v3',
+      worldBox: { tileMeters: 2.4, normalMap: rock.normalMap, normalStrength: 1.2, patinaStrength: 0.14, minRoughness: 0.60, normalFadeRange },
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.78, strength: 0.62 },
     })),
     // Fast Fresnel clearcoat glass (ZERO extra full-scene render pass on Low/Balanced!)
