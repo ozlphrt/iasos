@@ -164,22 +164,23 @@ const cw = (lx: number, lz: number, y: number): { x: number; y: number; z: numbe
 };
 
 /**
- * Curated 62-waypoint strictly forward-flowing clockwise closed loop synchronized with
- * the 13-chapter female-historian narration. Opens at Balık Pazarı (Mainland Mausoleum),
- * glides cleanly inside and out of every major monument with zero collisions (Balık Pazarı,
- * Roman Agora, Bouleuterion, South Agora, Hillside Theatre, Villa I, Demeter & Kore),
- * dedicates extended showcase time to the Agora and Theatre, culminates at the Bakdakhin /
- * Horologhion Monumental Tomb, and returns smoothly along the northern coast to Balık Pazarı.
+ * Curated 64-waypoint strictly forward-flowing clockwise closed loop synchronized with
+ * the 13-chapter female-historian narration. Opens looking straight at Balık Pazarı's
+ * main Corinthian temple door, pulls back smoothly down the marble stairs and straight
+ * through the external east gateway, cranes up above the Roman Aqueduct looking SW into
+ * the courtyard with the late-afternoon sun overhead, turns smoothly toward the Roman
+ * Agora (Hero #1) and Hillside Theatre (Hero #2), visits every major monument interior,
+ * culminates at the Bakdakhin Tomb, and returns smoothly back through the east gate.
  */
 export const IASOS_GRAND_TOUR_FLIGHT: DroneFlightWaypoint[] = [
-  // Ch 0: Balik Pazari (indices 0..7) — enters over west arcade, drops into south courtyard, lifts cleanly over east portal
-  createTargetedWaypoint(1, 'Balik Pazari Low Reveal', { x: -148, y: 9.5, z: -294 }, { x: -112, y: 7.2, z: -261 }),
-  createTargetedWaypoint(2, 'Balik Pazari West Arcade Over', { x: -126, y: 11.6, z: -262 }, { x: -110, y: 6.5, z: -259 }),
-  createTargetedWaypoint(3, 'Balik Pazari Courtyard Inside', { x: -115, y: 7.4, z: -248 }, { x: -98, y: 6.2, z: -249 }),
-  createTargetedWaypoint(4, 'Balik Pazari Stairs & Altars', { x: -99, y: 10.6, z: -253 }, { x: -78, y: 6.8, z: -241 }),
-  createTargetedWaypoint(5, 'Balik Pazari Portal Exit Up', { x: -80, y: 13.8, z: -240 }, { x: -26, y: 9.0, z: -182 }),
-  createTargetedWaypoint(6, 'Isthmus Wall & Gate', { x: -4, y: 20.0, z: -156 }, { x: 56, y: 10.0, z: -102 }),
-  createTargetedWaypoint(7, 'Propylon Approach', { x: 54, y: 17.5, z: -104 }, { x: 64, y: 8.5, z: -62 }),
+  // Ch 0: Balik Pazari main-door pullback -> external gate exit -> aqueduct crane-up -> turn to Agora (indices 0..7)
+  createTargetedWaypoint(1, 'Balik Pazari Main Door', { x: -108.6, y: 6.35, z: -261.0 }, { x: -112.0, y: 6.35, z: -261.0 }),
+  createTargetedWaypoint(2, 'Balik Pazari Stairs Pullback', { x: -100.5, y: 5.45, z: -261.0 }, { x: -112.0, y: 6.10, z: -261.0 }),
+  createTargetedWaypoint(3, 'Balik Pazari External Gate Exit', { x: -89.2, y: 5.40, z: -261.0 }, { x: -112.0, y: 6.00, z: -261.0 }),
+  createTargetedWaypoint(4, 'Balik Pazari Aqueduct Crane-Up', { x: -58.0, y: 20.50, z: -282.0 }, { x: -112.0, y: 7.20, z: -261.0 }),
+  createTargetedWaypoint(5, 'Balik Pazari Turning to Agora', { x: -26.0, y: 23.00, z: -252.0 }, { x: -48.0, y: 8.50, z: -210.0 }),
+  createTargetedWaypoint(6, 'Isthmus Wall & Gate', { x: 6.0, y: 21.50, z: -176.0 }, { x: 24.0, y: 9.50, z: -104.0 }),
+  createTargetedWaypoint(7, 'Propylon Approach', { x: 52.0, y: 18.00, z: -104.0 }, { x: 64.0, y: 8.50, z: -62.0 }),
 
   // Ch 1: HERO #1 Roman Agora (indices 7..14) — enters over North Propylon, swoops low inside plaza, cranes up before South Stoa
   createTargetedWaypoint(8, 'North Propylon Over', cw(20, -86, 16.0), cw(22, -40, 7.5)),
@@ -253,12 +254,14 @@ export const IASOS_GRAND_TOUR_FLIGHT: DroneFlightWaypoint[] = [
   createTargetedWaypoint(56, 'Bakdakhin Southeast Arches', { x: 328, y: 12.8, z: -807 }, { x: 307.3, y: 13.4, z: -825.1 }),
   createTargetedWaypoint(57, 'Bakdakhin East & Sun Glow', { x: 336, y: 15.0, z: -823 }, { x: 307.3, y: 13.5, z: -825.1 }),
 
-  // Ch 12: Finale — smooth northern coast return settling into low Balik Pazari start (indices 57..61)
-  createTargetedWaypoint(58, 'Bakdakhin North Overlook', { x: 316, y: 24.0, z: -848 }, { x: 220.0, y: 14.0, z: -816.0 }),
-  createTargetedWaypoint(59, 'Northern Hills Coast', { x: 166, y: 36.0, z: -754 }, { x: 40.0, y: 14.0, z: -618.0 }),
-  createTargetedWaypoint(60, 'Northern Coast Panorama', { x: -10, y: 32.0, z: -560 }, { x: -94.0, y: 12.0, z: -400.0 }),
-  createTargetedWaypoint(61, 'Aqueduct & Mainland Return', { x: -134, y: 15.5, z: -372 }, { x: -120.0, y: 9.0, z: -302.0 }),
-  createTargetedWaypoint(62, 'Balik Pazari Low Reveal', { x: -148, y: 9.5, z: -294 }, { x: -112, y: 7.2, z: -261 }),
+  // Ch 12: Finale — smooth northern coast return gliding back through external gate to Balik Pazari main door (indices 57..63)
+  createTargetedWaypoint(58, 'Bakdakhin North Overlook', { x: 316.0, y: 24.00, z: -848.0 }, { x: 220.0, y: 14.00, z: -816.0 }),
+  createTargetedWaypoint(59, 'Northern Hills Coast', { x: 166.0, y: 36.00, z: -754.0 }, { x: 40.0, y: 14.00, z: -618.0 }),
+  createTargetedWaypoint(60, 'Northern Coast Panorama', { x: 12.0, y: 32.00, z: -560.0 }, { x: -72.0, y: 12.00, z: -400.0 }),
+  createTargetedWaypoint(61, 'Aqueduct East Return', { x: -54.0, y: 16.50, z: -340.0 }, { x: -126.0, y: 8.50, z: -292.0 }),
+  createTargetedWaypoint(62, 'Balik Pazari Gate Return', { x: -78.0, y: 5.65, z: -263.0 }, { x: -112.0, y: 6.00, z: -261.0 }),
+  createTargetedWaypoint(63, 'Balik Pazari Courtyard Return', { x: -95.5, y: 5.45, z: -261.0 }, { x: -112.0, y: 6.10, z: -261.0 }),
+  createTargetedWaypoint(64, 'Balik Pazari Main Door', { x: -108.6, y: 6.35, z: -261.0 }, { x: -112.0, y: 6.35, z: -261.0 }),
 ];
 
 export interface BuildingFlyoverTarget {

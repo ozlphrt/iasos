@@ -138,7 +138,7 @@ const CHAPTERS = [
     era: 'Interactive Free Exploration',
     featureIds: [],
     waypointStart: 57,
-    waypointEnd: 61,
+    waypointEnd: 63,
     narrationText:
       'As we return smoothly along the northern coast toward Balik Pazari across four millennia of history at Iasos, the peninsula is now yours to explore. Now get into Drone mode, fly over to the monuments and artifacts, walk inside the buildings, and listen to their stories.',
   },
