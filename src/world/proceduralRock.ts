@@ -86,10 +86,10 @@ function buildOne(variant: number, params: GeoParams, seed: number, lod: 0 | 1):
   }
   const colorOf = (cy: number, nx: number): V3 => {
     const layer = Math.floor(cy / shape.layer);
-    const tone = 0.95 + 0.3 * hash01(seed, variant, layer, 17);
-    const ao = 0.78 + 0.22 * smoothstep(shape.floorY, shape.floorY + 0.45, cy);
-    const warm = 0.96 + 0.08 * nx;
-    return [tone * ao * warm, tone * ao, tone * ao * (2 - warm) * 0.97];
+    const tone = 0.92 + 0.30 * hash01(seed, variant, layer, 17);
+    const ao = 0.72 + 0.28 * smoothstep(shape.floorY, shape.floorY + 0.45, cy);
+    const cool = 0.95 + 0.06 * nx;
+    return [tone * ao * (cool * 0.95), tone * ao * 0.98, tone * ao * (1.03 - 0.04 * nx)];
   };
   for (let i = 0; i < pos.count; i += 3) {
     const a = P[i];

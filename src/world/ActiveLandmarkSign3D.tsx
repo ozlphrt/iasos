@@ -149,23 +149,17 @@ export function computeConnectorOpacityFactor(segLen: number, maxShortLen: numbe
  * floating label hovers cleanly outside each active monument.
  */
 export const CHAPTER_SIGN_ANCHORS: Record<string, ChapterAnchor> = {
-  'ch01-peninsula': {
-    x: 148,
-    roofY: 56,
-    z: 284,
-    subtitle: '4,000+ years · Caria, Aegean Coast',
+  'ch01-bakdakhin': {
+    x: 307.3,
+    roofY: 17.5,
+    z: -825.1,
+    subtitle: '2nd–3rd c. CE · Two-storey vaulted tomb',
   },
   'ch02-mausoleum': {
     x: -112,
     roofY: 13.5,
     z: -261,
     subtitle: 'Temple-tomb & arcaded temenos court',
-  },
-  'ch02b-bakdakhin': {
-    x: 307.3,
-    roofY: 17.5,
-    z: -825.1,
-    subtitle: '2nd–3rd c. CE · Two-storey vaulted tomb',
   },
   'ch03-agora': {
     x: 34,
@@ -210,21 +204,27 @@ export const CHAPTER_SIGN_ANCHORS: Record<string, ChapterAnchor> = {
     subtitle: 'Terraced homes & medieval Kastron',
   },
   'ch10-mosaics-house': {
-    x: 207,
-    roofY: 29.5,
-    z: 518,
+    x: 205,
+    roofY: 28.5,
+    z: 523,
     subtitle: 'Peristyle Villa I & floor mosaics',
   },
-  'ch11-west-harbour': {
+  'ch11-demeter': {
+    x: 165,
+    roofY: 17.5,
+    z: 576,
+    subtitle: 'Southern headland sanctuary · terracotta votives',
+  },
+  'ch12-west-harbour': {
     x: 26,
     roofY: 11.0,
     z: 579,
     subtitle: 'Twin breakwaters & Byzantine tower',
   },
-  'ch12-finale': {
-    x: 34,
-    roofY: 36.0,
-    z: 120,
+  'ch13-finale': {
+    x: 307.3,
+    roofY: 19.5,
+    z: -825.1,
     subtitle: 'Drone · Walk inside · Listen',
   },
 };

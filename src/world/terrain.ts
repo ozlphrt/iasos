@@ -136,6 +136,14 @@ export function sampleTerrainHeight(x: number, z: number): number {
     smoothstep(18, 28, Math.hypot(x - 207, z - 520)) *
     smoothstep(32, 46, Math.hypot(x - 201, z - 150)) *
     smoothstep(14, 24, Math.hypot(x - 148, z - 284));
+  const bakdakhinPadMask = smoothstep(14, 28, Math.hypot(x - 307.3, z + 825.1));
+  const northZone =
+    smoothstep(-780, -700, x) *
+    (1 - smoothstep(700, 780, x)) *
+    smoothstep(-1180, -1080, z) *
+    (1 - smoothstep(-355, -310, z)) *
+    bakdakhinPadMask;
+  const coastReliefMask = Math.max(outsidePads, northZone);
   if (h > 1.2 && outsidePads > 0.01) {
     const rawSlope = Math.hypot(
       sampleRawDemHeight(x + 2, z) - sampleRawDemHeight(x - 2, z),
@@ -149,7 +157,7 @@ export function sampleTerrainHeight(x: number, z: number): number {
       h += (terrainFbm(x, z) * 0.45 + karstRidge * 0.55 + karstFlow * 0.40) * cliffMask * outsidePads;
     }
   }
-  if (h > -2.0 && h < 5.2 && outsidePads > 0.01) {
+  if (h > -2.0 && h < 5.2 && coastReliefMask > 0.01) {
     const inWestQuay = x >= -92 && x <= -32 && z >= 62 && z <= 160;
     const inEastQuay = x >= 340 && x <= 410 && z >= -15 && z <= 70;
     const inHarbourMoles = z > 580 && x > -165 && x < 105;
@@ -158,7 +166,7 @@ export function sampleTerrainHeight(x: number, z: number): number {
       const coastNoise =
         noise2Terrain(x * 0.075, z * 0.075) * 0.6 +
         noise2Terrain(x * 0.18 + 11.7, z * 0.18 - 6.3) * 0.4;
-      h += coastNoise * 0.72 * coastBand * outsidePads;
+      h += coastNoise * 0.72 * coastBand * coastReliefMask;
     }
   }
 
@@ -512,43 +520,39 @@ function buildGradedAxis(
 }
 
 export function buildDistantTerrainGeometry(): THREE.BufferGeometry {
-  const xAxis = buildGradedAxis(DISTANT_GRID.minX, NEAR_GRID.minX, NEAR_GRID.maxX, DISTANT_GRID.maxX, 160, 28);
-  const zAxis = buildGradedAxis(DISTANT_GRID.minZ, NEAR_GRID.minZ, NEAR_GRID.maxZ, DISTANT_GRID.maxZ, 190, 28);
+  const xAxis = buildGradedAxis(DISTANT_GRID.minX, NEAR_GRID.minX, NEAR_GRID.maxX, DISTANT_GRID.maxX, 160, 48);
+  const zAxis = buildGradedAxis(DISTANT_GRID.minZ, NEAR_GRID.minZ, NEAR_GRID.maxZ, DISTANT_GRID.maxZ, 190, 48);
   const nx = xAxis.coords.length;
   const nz = zAxis.coords.length;
-  const count = nx * nz;
 
-  const positions = new Float32Array(count * 3);
-  const colors = new Float32Array(count * 3);
-  const borderMask = new Uint8Array(count);
+  // Compact vertex table omitting dead interior vertices strictly inside NEAR_GRID
+  // so total vertex count (~43.7k) stays strictly 16-bit Uint16Array with zero wraparound spikes!
+  const vertIndex = new Int32Array(nx * nz).fill(-1);
+  const posList: number[] = [];
+  const colList: number[] = [];
+  const borderVerts: number[] = [];
   const c = new THREE.Color();
 
   for (let iz = 0; iz < nz; iz++) {
     const z = zAxis.coords[iz];
     for (let ix = 0; ix < nx; ix++) {
-      const x = xAxis.coords[ix];
-      const idx = iz * nx + ix;
       const strictlyInside =
         ix > xAxis.minIdx && ix < xAxis.maxIdx && iz > zAxis.minIdx && iz < zAxis.maxIdx;
+      if (strictlyInside) continue;
 
-      let y: number;
-      if (strictlyInside) {
-        y = -24.0;
-      } else {
-        const cx = Math.max(NEAR_GRID.minX, Math.min(NEAR_GRID.maxX, x));
-        const cz = Math.max(NEAR_GRID.minZ, Math.min(NEAR_GRID.maxZ, z));
-        if (Math.hypot(x - cx, z - cz) < 1e-4) borderMask[idx] = 1;
-        // Exact match to feathered sampleTerrainHeight on all 4 borders (zero slope kink!)
-        y = bilinearSample(DISTANT_GRID, x, z);
-      }
+      const x = xAxis.coords[ix];
+      const vId = posList.length / 3;
+      vertIndex[iz * nx + ix] = vId;
 
-      positions[idx * 3] = x;
-      positions[idx * 3 + 1] = y;
-      positions[idx * 3 + 2] = z;
+      const cx = Math.max(NEAR_GRID.minX, Math.min(NEAR_GRID.maxX, x));
+      const cz = Math.max(NEAR_GRID.minZ, Math.min(NEAR_GRID.maxZ, z));
+      if (Math.hypot(x - cx, z - cz) < 1e-4) borderVerts.push(vId);
+
+      // Exact match to sampleTerrainHeight (including northern shore micro-relief) with zero seam at z = -360
+      const y = sampleTerrainHeight(x, z);
+      posList.push(x, y, z);
       colorForElevation(y, x, z, c);
-      colors[idx * 3] = c.r;
-      colors[idx * 3 + 1] = c.g;
-      colors[idx * 3 + 2] = c.b;
+      colList.push(c.r, c.g, c.b);
     }
   }
 
@@ -559,26 +563,26 @@ export function buildDistantTerrainGeometry(): THREE.BufferGeometry {
       if (ix >= xAxis.minIdx && ix < xAxis.maxIdx && iz >= zAxis.minIdx && iz < zAxis.maxIdx) {
         continue;
       }
-      const i00 = iz * nx + ix;
-      const i10 = i00 + 1;
-      const i01 = i00 + nx;
-      const i11 = i01 + 1;
+      const i00 = vertIndex[iz * nx + ix];
+      const i10 = vertIndex[iz * nx + ix + 1];
+      const i01 = vertIndex[(iz + 1) * nx + ix];
+      const i11 = vertIndex[(iz + 1) * nx + ix + 1];
       indices.push(i00, i01, i10, i10, i01, i11);
     }
   }
 
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(posList), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colList), 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
   // Stitch border vertex normals directly to near-terrain normals so zero seam crease appears
   const norm = geo.attributes.normal as THREE.BufferAttribute;
-  for (let i = 0; i < count; i++) {
-    if (!borderMask[i]) continue;
-    const n = sampleTerrainNormal(positions[i * 3], positions[i * 3 + 2]);
-    norm.setXYZ(i, n.x, n.y, n.z);
+  for (let i = 0; i < borderVerts.length; i++) {
+    const vId = borderVerts[i];
+    const n = sampleTerrainNormal(posList[vId * 3], posList[vId * 3 + 2]);
+    norm.setXYZ(vId, n.x, n.y, n.z);
   }
   norm.needsUpdate = true;
   geo.computeBoundingSphere();

@@ -30,6 +30,7 @@ import { BeveledBox } from './BeveledBox.tsx';
 import { PENINSULA_WALL_SEGMENTS, distancePointToSegment } from './cityBlockouts.ts';
 import { MeshBuilder, rngFrom, tint, type V3 } from './proceduralKit.ts';
 import { getAshlarWallGeometry, type WallPart } from './proceduralWall.ts';
+import { getRockGeometrySet } from './proceduralRock.ts';
 import { sampleTerrainHeight } from './terrain.ts';
 import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 
@@ -246,103 +247,192 @@ function AncientHarbourMoleTower({
   withLight: boolean;
   reducedMotion: boolean;
 }) {
+  const towerSeed = position[0] > 0 ? 711 : 947;
+  const geos = useMemo(() => {
+    const mk = (w: number, h: number, d: number, sx: number, sy: number, sz: number, seedOff: number, amp: number, cornerAmp: number) =>
+      weatherGeometryVertices(new THREE.BoxGeometry(w, h, d, sx, sy, sz), towerSeed + seedOff, amp, cornerAmp);
+    return {
+      plinth: mk(7.45, 1.45, 7.45, 4, 2, 4, 1, 0.045, 0.085),
+      shaft: mk(6.72, 6.0, 6.72, 4, 4, 4, 11, 0.04, 0.075),
+      stringCourse: mk(7.12, 0.28, 7.12, 4, 1, 4, 23, 0.025, 0.055),
+      cornice: mk(7.42, 0.38, 7.42, 4, 1, 4, 37, 0.032, 0.068),
+      deck: mk(6.55, 0.16, 6.55, 3, 1, 3, 49, 0.02, 0.035),
+      parapetNS: mk(6.95, 0.94, 0.56, 5, 2, 1, 61, 0.038, 0.068),
+      parapetNSB: mk(6.95, 0.94, 0.56, 5, 2, 1, 67, 0.038, 0.068),
+      parapetEW: mk(0.56, 0.94, 5.75, 1, 2, 5, 73, 0.038, 0.068),
+      parapetEWB: mk(0.56, 0.94, 5.75, 1, 2, 5, 79, 0.038, 0.068),
+      merlons: [
+        mk(0.76, 0.44, 0.78, 2, 2, 2, 83, 0.036, 0.065),
+        mk(0.78, 0.39, 0.76, 2, 2, 2, 89, 0.04, 0.072),
+        mk(0.74, 0.34, 0.75, 2, 2, 2, 97, 0.044, 0.078),
+        mk(0.79, 0.46, 0.74, 2, 2, 2, 103, 0.034, 0.062),
+      ],
+      beaconPlinth: mk(1.55, 0.58, 1.55, 2, 2, 2, 113, 0.032, 0.058),
+      lintel: mk(0.28, 0.22, 0.76, 2, 1, 2, 127, 0.022, 0.04),
+      sill: mk(0.28, 0.16, 0.76, 2, 1, 2, 131, 0.018, 0.035),
+      corbel: mk(0.46, 0.68, 0.88, 2, 2, 2, 139, 0.028, 0.05),
+    };
+  }, [towerSeed]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(geos).forEach((v) => {
+        if (Array.isArray(v)) v.forEach((g) => g.dispose());
+        else v.dispose();
+      });
+    };
+  }, [geos]);
+
+  const merlonSpots: Array<[number, number, number]> = [
+    [-3.12, 8.80, -3.12],
+    [3.12, 8.78, -3.12],
+    [-3.12, 8.75, 3.12],
+    [3.12, 8.81, 3.12],
+  ];
+
   // Local +X faces INTO the mole, local -X faces the 54 m entrance channel!
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Battered dressed ashlar plinth (7.6 × 1.4 × 7.6 m) */}
-      <mesh position={[0, 0.7, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')}>
-        <BeveledBox args={[7.6, 1.4, 7.6]} />
-      </mesh>
-      {/* Main square dressed ashlar tower shaft (6.8 × 6.0 × 6.8 m) */}
-      <mesh position={[0, 4.4, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-        <BeveledBox args={[6.8, 6.0, 6.8]} />
-      </mesh>
-      {/* Mid-height stringcourse molding */}
-      <mesh position={[0, 4.5, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-        <BeveledBox args={[7.15, 0.24, 7.15]} />
-      </mesh>
-      {/* Top molded cornice */}
-      <mesh position={[0, 7.42, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-        <BeveledBox args={[7.45, 0.36, 7.45]} />
-      </mesh>
+      {/* Weathered battered ashlar plinth */}
+      <mesh position={[0, 0.7, 0]} geometry={geos.plinth} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')} />
+      {/* Main weathered square ashlar tower shaft */}
+      <mesh position={[0, 4.4, 0]} geometry={geos.shaft} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
+      {/* Chipped mid-height stringcourse molding */}
+      <mesh position={[0, 4.5, 0]} geometry={geos.stringCourse} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
+      {/* Chipped top molded cornice */}
+      <mesh position={[0, 7.42, 0]} geometry={geos.cornice} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
       {/* Watch deck floor */}
-      <mesh position={[0, 7.66, 0]} receiveShadow material={mat(kit.quayStone, 'D')}>
-        <BeveledBox args={[6.6, 0.14, 6.6]} />
-      </mesh>
-      {/* Parapet walls around watch deck (4 sides + corner merlons) */}
-      <mesh position={[0, 8.15, -3.12]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-        <BeveledBox args={[7.0, 0.96, 0.52]} />
-      </mesh>
-      <mesh position={[0, 8.15, 3.12]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-        <BeveledBox args={[7.0, 0.96, 0.52]} />
-      </mesh>
-      <mesh position={[-3.12, 8.15, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-        <BeveledBox args={[0.52, 0.96, 5.76]} />
-      </mesh>
-      <mesh position={[3.12, 8.15, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-        <BeveledBox args={[0.52, 0.96, 5.76]} />
-      </mesh>
-      {[
-        [-3.12, -3.12],
-        [3.12, -3.12],
-        [-3.12, 3.12],
-        [3.12, 3.12],
-      ].map(([mx, mz], mi) => (
-        <mesh key={`mt-merl-${mi}`} position={[mx, 8.82, mz]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-          <BeveledBox args={[0.78, 0.42, 0.78]} />
-        </mesh>
+      <mesh position={[0, 7.66, 0]} geometry={geos.deck} receiveShadow material={mat(kit.quayStone, 'D')} />
+      {/* Weathered parapet walls around watch deck (4 sides + varied eroded corner merlons) */}
+      <mesh position={[0, 8.15, -3.12]} geometry={geos.parapetNS} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
+      <mesh position={[0, 8.15, 3.12]} geometry={geos.parapetNSB} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
+      <mesh position={[-3.12, 8.15, 0]} geometry={geos.parapetEW} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
+      <mesh position={[3.12, 8.15, 0]} geometry={geos.parapetEWB} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
+      {merlonSpots.map(([mx, my, mz], mi) => (
+        <mesh key={`mt-merl-${mi}`} position={[mx, my, mz]} geometry={geos.merlons[mi]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
       ))}
-      {/* Channel-facing (local -X) narrow watch/signal embrasures */}
+      {/* Channel-facing (local -X) recessed stone embrasures with timber frames, bronze guard bars & warm lantern backing */}
       {[-1.55, 1.55].map((ez, ei) => (
-        <group key={`mt-emb-c-${ei}`} position={[-3.42, 5.9, ez]}>
-          <mesh material={kit.darkRecess}>
-            <boxGeometry args={[0.14, 1.25, 0.48]} />
+        <group key={`mt-emb-c-${ei}`} position={[-3.38, 5.9, ez]}>
+          <mesh position={[0.02, 0, 0]} material={kit.darkRecess}>
+            <boxGeometry args={[0.14, 1.24, 0.48]} />
           </mesh>
-          <mesh position={[-0.04, 0.7, 0]} material={mat(kit.limestoneTrim, 'D')}>
-            <BeveledBox args={[0.24, 0.18, 0.72]} />
+          {withLight && (
+            <mesh position={[0.0, -0.04, 0]}>
+              <boxGeometry args={[0.08, 0.92, 0.34]} />
+              <meshStandardMaterial color="#d48c46" emissive="#c87028" emissiveIntensity={0.42} roughness={0.9} />
+            </mesh>
+          )}
+          {/* Timber inner frame + bronze vertical guard bars */}
+          <mesh position={[-0.03, 0, -0.22]} material={kit.timberDark}>
+            <boxGeometry args={[0.08, 1.24, 0.06]} />
           </mesh>
-          <mesh position={[-0.04, -0.7, 0]} material={mat(kit.limestoneTrim, 'D')}>
-            <BeveledBox args={[0.24, 0.18, 0.72]} />
+          <mesh position={[-0.03, 0, 0.22]} material={kit.timberDark}>
+            <boxGeometry args={[0.08, 1.24, 0.06]} />
+          </mesh>
+          <mesh position={[-0.03, 0, -0.08]} material={kit.bronzeHardware}>
+            <cylinderGeometry args={[0.018, 0.018, 1.22, 6]} />
+          </mesh>
+          <mesh position={[-0.03, 0, 0.08]} material={kit.bronzeHardware}>
+            <cylinderGeometry args={[0.018, 0.018, 1.22, 6]} />
+          </mesh>
+          <mesh position={[-0.03, 0.12, 0]} material={kit.bronzeHardware}>
+            <boxGeometry args={[0.03, 0.03, 0.44]} />
+          </mesh>
+          {/* Weathered stone lintel, sill & jambs */}
+          <mesh position={[-0.06, 0.70, 0]} geometry={geos.lintel} castShadow material={mat(kit.limestoneTrim, 'D')} />
+          <mesh position={[-0.06, -0.68, 0]} geometry={geos.sill} castShadow material={mat(kit.limestoneTrim, 'D')} />
+          <mesh position={[-0.04, 0, -0.30]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+            <BeveledBox args={[0.18, 1.26, 0.14]} bevel={0.03} />
+          </mesh>
+          <mesh position={[-0.04, 0, 0.30]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+            <BeveledBox args={[0.18, 1.26, 0.14]} bevel={0.03} />
           </mesh>
         </group>
       ))}
-      {/* Seaward-facing (local +Z) signal embrasure */}
-      <group position={[0, 5.9, 3.42]}>
-        <mesh material={kit.darkRecess}>
-          <boxGeometry args={[0.56, 1.35, 0.14]} />
+      {/* Seaward-facing (local +Z) recessed signal embrasure with timber frame & bronze bars */}
+      <group position={[0, 5.9, 3.38]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh position={[0.02, 0, 0]} material={kit.darkRecess}>
+          <boxGeometry args={[0.14, 1.32, 0.56]} />
         </mesh>
-        <mesh position={[0, 0.74, 0.04]} material={mat(kit.limestoneTrim, 'D')}>
-          <BeveledBox args={[0.82, 0.18, 0.24]} />
+        {withLight && (
+          <mesh position={[0.0, -0.04, 0]}>
+            <boxGeometry args={[0.08, 0.96, 0.38]} />
+            <meshStandardMaterial color="#d48c46" emissive="#c87028" emissiveIntensity={0.42} roughness={0.9} />
+          </mesh>
+        )}
+        <mesh position={[-0.03, 0, -0.25]} material={kit.timberDark}>
+          <boxGeometry args={[0.08, 1.32, 0.06]} />
+        </mesh>
+        <mesh position={[-0.03, 0, 0.25]} material={kit.timberDark}>
+          <boxGeometry args={[0.08, 1.32, 0.06]} />
+        </mesh>
+        <mesh position={[-0.03, 0, -0.09]} material={kit.bronzeHardware}>
+          <cylinderGeometry args={[0.018, 0.018, 1.30, 6]} />
+        </mesh>
+        <mesh position={[-0.03, 0, 0.09]} material={kit.bronzeHardware}>
+          <cylinderGeometry args={[0.018, 0.018, 1.30, 6]} />
+        </mesh>
+        <mesh position={[-0.06, 0.74, 0]} geometry={geos.lintel} castShadow material={mat(kit.limestoneTrim, 'D')} />
+        <mesh position={[-0.06, -0.72, 0]} geometry={geos.sill} castShadow material={mat(kit.limestoneTrim, 'D')} />
+        <mesh position={[-0.04, 0, -0.34]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+          <BeveledBox args={[0.18, 1.34, 0.14]} bevel={0.03} />
+        </mesh>
+        <mesh position={[-0.04, 0, 0.34]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+          <BeveledBox args={[0.18, 1.34, 0.14]} bevel={0.03} />
         </mesh>
       </group>
-      {/* Harbour-side / mole-facing entrance doorway (local +X) */}
-      <group position={[3.42, 2.55, 0]}>
-        <mesh material={kit.darkRecess}>
-          <boxGeometry args={[0.16, 2.3, 1.35]} />
+      {/* Opposite-side (local -Z) recessed watch embrasure */}
+      <group position={[0, 5.9, -3.38]} rotation={[0, -Math.PI / 2, 0]}>
+        <mesh position={[0.02, 0, 0]} material={kit.darkRecess}>
+          <boxGeometry args={[0.14, 1.32, 0.56]} />
+        </mesh>
+        <mesh position={[-0.03, 0, -0.09]} material={kit.bronzeHardware}>
+          <cylinderGeometry args={[0.018, 0.018, 1.30, 6]} />
+        </mesh>
+        <mesh position={[-0.03, 0, 0.09]} material={kit.bronzeHardware}>
+          <cylinderGeometry args={[0.018, 0.018, 1.30, 6]} />
+        </mesh>
+        <mesh position={[-0.06, 0.74, 0]} geometry={geos.lintel} castShadow material={mat(kit.limestoneTrim, 'D')} />
+        <mesh position={[-0.06, -0.72, 0]} geometry={geos.sill} castShadow material={mat(kit.limestoneTrim, 'D')} />
+      </group>
+      {/* Harbour-side / mole-facing recessed weathered timber planked door with bronze strap hinges */}
+      <group position={[3.38, 2.55, 0]}>
+        <mesh position={[-0.01, 0, 0]} material={kit.timberDark}>
+          <boxGeometry args={[0.14, 2.3, 1.35]} />
+        </mesh>
+        {[-0.45, 0.0, 0.45].map((pz, pi) => (
+          <mesh key={`door-seam-${pi}`} position={[0.065, 0, pz]} material={kit.darkRecess}>
+            <boxGeometry args={[0.02, 2.24, 0.03]} />
+          </mesh>
+        ))}
+        {[-0.55, 0.55].map((hy, hi) => (
+          <mesh key={`door-strap-${hi}`} position={[0.075, hy, -0.18]} material={kit.bronzeHardware}>
+            <boxGeometry args={[0.03, 0.08, 0.92]} />
+          </mesh>
+        ))}
+        <mesh position={[0.09, -0.06, 0.42]} rotation={[0, Math.PI / 2, 0]} material={kit.bronzeHardware}>
+          <torusGeometry args={[0.09, 0.02, 8, 16]} />
         </mesh>
         <mesh position={[0.06, 0, -0.78]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-          <BeveledBox args={[0.26, 2.45, 0.24]} />
+          <BeveledBox args={[0.28, 2.48, 0.26]} bevel={0.05} />
         </mesh>
         <mesh position={[0.06, 0, 0.78]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-          <BeveledBox args={[0.26, 2.45, 0.24]} />
+          <BeveledBox args={[0.28, 2.48, 0.26]} bevel={0.05} />
         </mesh>
         <mesh position={[0.08, 1.28, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-          <BeveledBox args={[0.3, 0.26, 1.88]} />
+          <BeveledBox args={[0.32, 0.28, 1.92]} bevel={0.055} />
         </mesh>
       </group>
-      {/* Low channel-facing cast-bronze chain-boom anchor ring & corbel (limen kleistos) */}
-      <group position={[-3.82, 1.15, 0]}>
-        <mesh castShadow material={mat(kit.limestoneTrim, 'D')}>
-          <BeveledBox args={[0.42, 0.65, 0.85]} />
-        </mesh>
+      {/* Low channel-facing cast-bronze chain-boom anchor ring & weathered corbel */}
+      <group position={[-3.76, 1.15, 0]}>
+        <mesh geometry={geos.corbel} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
         <mesh position={[-0.24, -0.04, 0]} rotation={[0, Math.PI / 2, 0]} castShadow material={kit.bronzeHardware}>
           <torusGeometry args={[0.34, 0.085, 12, 28]} />
         </mesh>
       </group>
-      {/* Stone beacon plinth + Roman navigation brazier crowning the watch deck */}
-      <mesh position={[-0.6, 8.0, 0.6]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-        <BeveledBox args={[1.55, 0.56, 1.55]} />
-      </mesh>
+      {/* Weathered stone beacon plinth + Roman navigation brazier crowning the watch deck */}
+      <mesh position={[-0.6, 8.0, 0.6]} geometry={geos.beaconPlinth} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
       <RomanBrazier
         position={[-0.6, 8.28, 0.6]}
         scale={1.35}
@@ -787,11 +877,19 @@ function IsthmusGateRuins({
   const gx = 18;
   const gz = -142;
   const gy = sampleTerrainHeight(gx, gz);
+  const rotY = -Math.PI * 0.22;
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
   const c = FORTIFICATION_METRICS.isthmusCourtSize; // 22.0 m inner court
   const wt = FORTIFICATION_METRICS.isthmusWallT; // 3.0 m thick
   const wl = FORTIFICATION_METRICS.isthmusWallLen; // 21.5 m side wall length
 
-  const { wallsGeo, rubbleGeo, rubbleItems } = useMemo(() => {
+  const rockVariants = useMemo(
+    () => getRockGeometrySet(88421, { irregularity: 1.2, detail: 1.1, lodScale: 1.0 }).slice(0, 3),
+    []
+  );
+
+  const { wallsGeo, rubbleBuckets } = useMemo(() => {
     const b = new MeshBuilder();
     const rng = rngFrom(88421);
     const UP: V3 = [0, 1, 0];
@@ -812,7 +910,7 @@ function IsthmusGateRuins({
       const t: V3 = [dx / L, 0, dz / L];
       const n: V3 = [-dz / L, 0, dx / L];
       const courseH = 0.44;
-      const yMin = -1.6;
+      const yMin = -2.2;
       const maxK = Math.ceil((baseTopH + 0.5) / courseH);
       for (let k = Math.floor(yMin / courseH); k < maxK; k++) {
         const yb = k * courseH;
@@ -841,26 +939,28 @@ function IsthmusGateRuins({
           }
           const damp = Math.max(0, 1 - Math.max(0, yb + 0.15) / 1.55);
           const isCap = yt > localTop - 0.18;
+          // Cool-neutral weathered Carian limestone matching peninsula walls (no orange cast!)
           const baseCol: V3 =
-            rng() < 0.26
-              ? [0.74, 0.72, 0.67]
-              : rng() > 0.82
-                ? [0.68, 0.62, 0.53]
-                : [0.82, 0.78, 0.70];
-          const col = tint(baseCol, rng, 0.18, 0.08);
-          const kDark = (1 - damp * 0.36) * (isCap ? 0.90 : 1.0);
-          b.setColor(col[0] * kDark, col[1] * kDark * (isCap ? 0.99 : 1), col[2] * kDark * (0.96 - damp * 0.05));
-          const cx = x0 + t[0] * sMid + n[0] * ((rng() - 0.5) * 0.05);
-          const cz = z0 + t[2] * sMid + n[2] * ((rng() - 0.5) * 0.05);
+            rng() < 0.30
+              ? [0.64, 0.65, 0.64]
+              : rng() > 0.78
+                ? [0.56, 0.56, 0.54]
+                : [0.71, 0.70, 0.67];
+          const col = tint(baseCol, rng, 0.16, 0.05);
+          const kDark = (1 - damp * 0.34) * (isCap ? 0.90 : 1.0);
+          b.setColor(col[0] * kDark, col[1] * kDark, col[2] * kDark * (0.99 - damp * 0.03));
+          const cx = x0 + t[0] * sMid + n[0] * ((rng() - 0.5) * 0.06);
+          const cz = z0 + t[2] * sMid + n[2] * ((rng() - 0.5) * 0.06);
+          // Hand-hewn chamfered/chipped stone block with subtle quarry-hammer relief on outer faces
           b.obox(
             [cx, yb + courseH * 0.5, cz],
             t,
             UP,
             n,
-            bLen * 0.5 + 0.01,
-            courseH * 0.5 + 0.01,
-            thickness * 0.5 + (rng() - 0.5) * 0.06,
-            { rng, jitter: isCap ? 0.058 : 0.032 }
+            bLen * 0.5 + 0.008,
+            courseH * 0.5 + 0.008,
+            thickness * 0.5 + (rng() - 0.5) * 0.07,
+            { rng, jitter: isCap ? 0.072 : 0.044 }
           );
           s += bLen;
         }
@@ -868,10 +968,8 @@ function IsthmusGateRuins({
     };
 
     const sideX = c / 2 + wt / 2; // ±12.5 m
-    // Flanking west & east walls (exact outer-to-outer length wl = 21.5 m)
     addRuinedWall(-sideX, -wl * 0.5, -sideX, wl * 0.5, wt, 2.95, true, true);
     addRuinedWall(sideX, -wl * 0.5, sideX, wl * 0.5, wt, 3.05, true, true);
-    // Front & rear wings trimmed strictly inside flanking walls (zero overlapping corners!)
     const wingOuter = c / 2; // 11.0 m inner face
     const wingInner = 3.4; // wide central arrival passage (6.8 m clear)
     addRuinedWall(-wingOuter, -c / 2, -wingInner, -c / 2, wt, 2.7, false, true);
@@ -879,8 +977,30 @@ function IsthmusGateRuins({
     addRuinedWall(-wingOuter, c / 2, -wingInner, c / 2, wt, 2.8, false, true);
     addRuinedWall(wingInner, c / 2, wingOuter, c / 2, wt, 2.6, true, false);
 
-    // Tumbled talus rubble & fallen limestone blocks nestled along wall footings and broken ends
-    const talus: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number; ry: number; rz: number; tone: [number, number, number] }> = [];
+    // Build weathered geometry and apply chamfered corner chipping + quarry-hammer tooling relief
+    const rawWallsGeo = b.build();
+    const wp = rawWallsGeo.attributes.position as THREE.BufferAttribute;
+    const wc = rawWallsGeo.attributes.color as THREE.BufferAttribute | undefined;
+    for (let i = 0; i < wp.count; i++) {
+      const vx = wp.getX(i);
+      const vy = wp.getY(i);
+      const vz = wp.getZ(i);
+      const h1 = Math.sin(vx * 11.3 + vy * 17.7 + vz * 13.1);
+      const h2 = Math.cos(vx * 23.9 - vy * 19.3 + vz * 29.7);
+      const hammer = (h1 * 0.6 + h2 * 0.4) * (vy > 1.8 ? 0.032 : 0.022);
+      const spall = h1 > 0.72 && vy > 0.35 ? -0.024 : 0;
+      wp.setXYZ(i, vx + hammer + spall * Math.sign(h2), vy + hammer * 0.55, vz + hammer - spall * Math.sign(h1));
+      if (wc && h1 * h2 > 0.58) {
+        // Subtle chipped fracture & tool-mark darkening
+        const dk = 0.86;
+        wc.setXYZ(i, wc.getX(i) * dk, wc.getY(i) * dk, wc.getZ(i) * dk);
+      }
+    }
+    rawWallsGeo.computeVertexNormals();
+
+    // Tumbled angular talus rubble grounded strictly on sloped terrain at each rock's exact world (x, z)
+    type TalusItem = { x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number; ry: number; rz: number; tone: [number, number, number] };
+    const buckets: TalusItem[][] = [[], [], []];
     const wallRuns: Array<[number, number, number, number]> = [
       [-sideX, -wl * 0.5, -sideX, wl * 0.5],
       [sideX, -wl * 0.5, sideX, wl * 0.5],
@@ -889,7 +1009,7 @@ function IsthmusGateRuins({
       [-wingOuter, c / 2, -wingInner, c / 2],
       [wingInner, c / 2, wingOuter, c / 2],
     ];
-    for (let i = 0; i < 92; i++) {
+    for (let i = 0; i < 96; i++) {
       const run = wallRuns[i % wallRuns.length];
       const u = rng();
       const side = rng() < 0.5 ? -1 : 1;
@@ -898,74 +1018,89 @@ function IsthmusGateRuins({
       const L = Math.hypot(dx, dz) || 1;
       const nx = -dz / L;
       const nz = dx / L;
-      const off = side * (wt * 0.52 + 0.15 + rng() * 1.45);
-      const sx = 0.28 + rng() * 0.62;
-      const sy = 0.18 + rng() * 0.34;
-      const sz = 0.26 + rng() * 0.56;
-      const shade = 0.68 + rng() * 0.26;
-      talus.push({
-        x: run[0] + dx * u + nx * off,
-        y: -0.04 + sy * 0.25 + rng() * 0.12,
-        z: run[1] + dz * u + nz * off,
+      const off = side * (wt * 0.52 + 0.18 + rng() * 1.55);
+      const lx = run[0] + dx * u + nx * off;
+      const lz = run[1] + dz * u + nz * off;
+      const wx = gx + lx * cosR + lz * sinR;
+      const wz = gz - lx * sinR + lz * cosR;
+      const groundLocalY = sampleTerrainHeight(wx, wz) - gy;
+      const szBase = 0.24 + rng() * 0.61;
+      const sx = szBase * (0.85 + rng() * 0.62);
+      const sy = szBase * (0.45 + rng() * 0.42);
+      const sz = szBase * (0.78 + rng() * 0.55);
+      const shade = 0.64 + rng() * 0.24;
+      const vIdx = Math.floor(rng() * 3) % 3;
+      buckets[vIdx].push({
+        x: lx,
+        y: groundLocalY - sy * 0.16,
+        z: lz,
         sx,
         sy,
         sz,
-        rx: (rng() - 0.5) * 0.5,
+        rx: (rng() - 0.5) * 0.55,
         ry: rng() * Math.PI * 2,
-        rz: (rng() - 0.5) * 0.5,
-        tone: [shade * 1.02, shade * 0.98, shade * 0.89],
+        rz: (rng() - 0.5) * 0.55,
+        tone: [shade * 0.92, shade * 0.96, shade * 1.01],
       });
     }
 
     return {
-      wallsGeo: b.build(),
-      rubbleGeo: createDisplacedBoulderGeometry(211),
-      rubbleItems: talus,
+      wallsGeo: rawWallsGeo,
+      rubbleBuckets: buckets,
     };
-  }, [c, wt, wl]);
+  }, [c, wt, wl, gx, gy, gz, cosR, sinR]);
 
   useEffect(() => {
     return () => {
       wallsGeo.dispose();
-      rubbleGeo.dispose();
     };
-  }, [wallsGeo, rubbleGeo]);
+  }, [wallsGeo]);
 
-  const rubbleRef = useRef<THREE.InstancedMesh>(null);
+  const bucketRefs = useRef<Array<THREE.InstancedMesh | null>>([null, null, null]);
   useEffect(() => {
-    const mesh = rubbleRef.current;
-    if (!mesh) return;
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
-    for (let i = 0; i < rubbleItems.length; i++) {
-      const it = rubbleItems[i];
-      dummy.position.set(it.x, it.y, it.z);
-      dummy.rotation.set(it.rx, it.ry, it.rz);
-      dummy.scale.set(it.sx, it.sy, it.sz);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      color.setRGB(it.tone[0], it.tone[1], it.tone[2]);
-      mesh.setColorAt(i, color);
+    for (let v = 0; v < 3; v++) {
+      const mesh = bucketRefs.current[v];
+      const list = rubbleBuckets[v];
+      if (!mesh) continue;
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.rotation.set(it.rx, it.ry, it.rz);
+        dummy.scale.set(it.sx, it.sy, it.sz);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        color.setRGB(it.tone[0], it.tone[1], it.tone[2]);
+        mesh.setColorAt(i, color);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [rubbleItems]);
+  }, [rubbleBuckets]);
 
   return (
-    <group name="isthmus-gate-wal08" position={[gx, gy, gz]} rotation={[0, -Math.PI * 0.22, 0]}>
+    <group name="isthmus-gate-wal08" position={[gx, gy, gz]} rotation={[0, rotY, 0]}>
       <mesh
         geometry={wallsGeo}
         castShadow
         receiveShadow
         material={mat(kit.masonryLimestone, 'B')}
       />
-      <instancedMesh
-        ref={rubbleRef}
-        args={[rubbleGeo, undefined, rubbleItems.length]}
-        castShadow={qualityPreset === 'high'}
-        receiveShadow
-        material={kit.boulderRock}
-      />
+      {rockVariants.map((rv, v) =>
+        rubbleBuckets[v].length > 0 ? (
+          <instancedMesh
+            key={`ig-rock-${v}`}
+            ref={(el) => {
+              bucketRefs.current[v] = el;
+            }}
+            args={[rv.near, undefined, rubbleBuckets[v].length]}
+            castShadow={qualityPreset === 'high'}
+            receiveShadow
+            material={kit.boulderRock}
+          />
+        ) : null
+      )}
     </group>
   );
 }
@@ -983,10 +1118,23 @@ function BreakwaterRubbleMound({
   qualityPreset: QualityPreset;
   isRoman: boolean;
 }) {
-  const { boulderGeo, stoneGeo, boulders, causeway } = useMemo(() => {
+  const rockVariants = useMemo(
+    () => getRockGeometrySet(51427, { irregularity: 1.25, detail: 1.15, lodScale: 1.0 }),
+    []
+  );
+  const { stoneGeo, buckets, causeway } = useMemo(() => {
     const rng = rngFrom(51427);
-    const armours: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number; ry: number; rz: number; tone: [number, number, number] }> = [];
-    const slabs: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number; ry: number; rz: number; tone: [number, number, number] }> = [];
+    type ArmourItem = {
+      x: number; y: number; z: number;
+      sx: number; sy: number; sz: number;
+      rx: number; ry: number; rz: number;
+      tone: [number, number, number];
+    };
+    const bkts: ArmourItem[][] = [[], [], [], [], []];
+    const slabs: ArmourItem[] = [];
+    const pushArmour = (item: ArmourItem) => {
+      bkts[Math.floor(rng() * 5) % 5].push(item);
+    };
 
     const populateMole = (
       x0: number,
@@ -1008,62 +1156,67 @@ function BreakwaterRubbleMound({
 
       const count = Math.floor(L / stepArmour);
       for (let i = 0; i <= count; i++) {
-        const s = (i / Math.max(1, count)) * L;
+        // Organic irregular clustering along mole rather than evenly spaced rows
+        const s = Math.max(0, Math.min(L, (i + (rng() - 0.5) * 0.72) * (L / Math.max(1, count))));
         const bx = x0 + ux * s;
         const bz = z0 + uz * s;
         for (const side of [-1, 1]) {
-          // Tier 1: wet waterline armour boulder skirt (darker wet coastal limestone)
-          const off1 = side * (2.85 + rng() * 2.35);
-          const sc1 = 0.95 + rng() * 1.25;
-          const wet = 0.44 + rng() * 0.16;
-          armours.push({
-            x: bx + nx * off1 + (rng() - 0.5) * 0.85,
-            y: -0.32 + rng() * 0.58 + topShift * 0.45,
-            z: bz + nz * off1 + (rng() - 0.5) * 0.85,
-            sx: sc1 * (0.9 + rng() * 0.45),
-            sy: sc1 * (0.55 + rng() * 0.35),
-            sz: sc1 * (0.85 + rng() * 0.45),
-            rx: (rng() - 0.5) * 0.5,
-            ry: rng() * Math.PI * 2,
-            rz: (rng() - 0.5) * 0.5,
-            tone: [wet * 0.92, wet * 0.95, wet * 0.98],
-          });
-
-          // Tier 2: mid-slope coastal armour rock
-          if (rng() < 0.82) {
-            const off2 = side * (1.85 + rng() * 1.75);
-            const sc2 = 0.72 + rng() * 0.92;
-            const mid = 0.62 + rng() * 0.22;
-            armours.push({
-              x: bx + nx * off2 + (rng() - 0.5) * 0.65,
-              y: 0.16 + rng() * 0.72 + topShift * 0.7,
-              z: bz + nz * off2 + (rng() - 0.5) * 0.65,
-              sx: sc2 * (0.88 + rng() * 0.4),
-              sy: sc2 * (0.52 + rng() * 0.32),
-              sz: sc2 * (0.88 + rng() * 0.4),
-              rx: (rng() - 0.5) * 0.45,
+          // Tier 1: wet waterline angular armour blocks (mix of massive shelves & medium split stones)
+          if (rng() < 0.90) {
+            const off1 = side * (2.55 + rng() * 2.85);
+            const isMega = rng() < 0.24;
+            const base = isMega ? 1.55 + rng() * 1.15 : 0.78 + rng() * 0.82;
+            const wet = 0.44 + rng() * 0.14;
+            pushArmour({
+              x: bx + nx * off1 + (rng() - 0.5) * 1.25,
+              y: (isMega ? -0.18 : -0.34) + rng() * 0.52 + topShift * 0.45,
+              z: bz + nz * off1 + (rng() - 0.5) * 1.25,
+              sx: base * (0.85 + rng() * 0.65),
+              sy: base * (isMega ? 0.38 + rng() * 0.28 : 0.48 + rng() * 0.42),
+              sz: base * (0.72 + rng() * 0.62),
+              rx: (rng() - 0.5) * 0.62,
               ry: rng() * Math.PI * 2,
-              rz: (rng() - 0.5) * 0.45,
-              tone: [mid * 1.02, mid * 0.98, mid * 0.90],
+              rz: (rng() - 0.5) * 0.62,
+              tone: [wet * 0.92, wet * 0.96, wet * 1.02],
             });
           }
 
-          // Tier 3: upper irregular shoulder rock framing the ancient causeway
-          if (isRoman && rng() < 0.55) {
-            const off3 = side * (1.32 + rng() * 1.08);
-            const sc3 = 0.52 + rng() * 0.62;
-            const hi = 0.76 + rng() * 0.20;
-            armours.push({
-              x: bx + nx * off3 + (rng() - 0.5) * 0.45,
-              y: 0.62 + rng() * 0.62,
-              z: bz + nz * off3 + (rng() - 0.5) * 0.45,
-              sx: sc3 * (0.9 + rng() * 0.35),
-              sy: sc3 * (0.48 + rng() * 0.28),
-              sz: sc3 * (0.9 + rng() * 0.35),
-              rx: (rng() - 0.5) * 0.35,
+          // Tier 2: mid-slope angular split-limestone blocks
+          if (rng() < 0.76) {
+            const off2 = side * (1.75 + rng() * 1.95);
+            const sc2 = 0.65 + rng() * 0.95;
+            const mid = 0.62 + rng() * 0.18;
+            pushArmour({
+              x: bx + nx * off2 + (rng() - 0.5) * 0.95,
+              y: 0.14 + rng() * 0.74 + topShift * 0.7,
+              z: bz + nz * off2 + (rng() - 0.5) * 0.95,
+              sx: sc2 * (0.82 + rng() * 0.62),
+              sy: sc2 * (0.44 + rng() * 0.38),
+              sz: sc2 * (0.74 + rng() * 0.55),
+              rx: (rng() - 0.5) * 0.55,
               ry: rng() * Math.PI * 2,
-              rz: (rng() - 0.5) * 0.35,
-              tone: [hi * 1.04, hi * 0.99, hi * 0.89],
+              rz: (rng() - 0.5) * 0.55,
+              tone: [mid * 0.97, mid * 0.99, mid * 1.02],
+            });
+          }
+
+          // Tier 3: chinking scree stones wedged between larger blocks
+          const nScree = rng() < 0.68 ? 1 + Math.floor(rng() * 2) : 0;
+          for (let k = 0; k < nScree; k++) {
+            const offS = side * (1.2 + rng() * 2.9);
+            const scS = 0.34 + rng() * 0.38;
+            const hi = 0.66 + rng() * 0.22;
+            pushArmour({
+              x: bx + nx * offS + (rng() - 0.5) * 1.4,
+              y: 0.22 + rng() * 0.78 + topShift * 0.5,
+              z: bz + nz * offS + (rng() - 0.5) * 1.4,
+              sx: scS * (0.85 + rng() * 0.65),
+              sy: scS * (0.46 + rng() * 0.42),
+              sz: scS * (0.78 + rng() * 0.60),
+              rx: (rng() - 0.5) * 0.7,
+              ry: rng() * Math.PI * 2,
+              rz: (rng() - 0.5) * 0.7,
+              tone: [hi * 0.98, hi * 1.0, hi * 1.02],
             });
           }
         }
@@ -1074,96 +1227,90 @@ function BreakwaterRubbleMound({
         for (let i = 0; i < sCount; i++) {
           const s = (i + 0.5) * stepSlab + (rng() - 0.5) * 0.35;
           const off = (rng() - 0.5) * 0.55;
-          const st = 0.72 + rng() * 0.24;
+          const st = 0.70 + rng() * 0.22;
           slabs.push({
             x: x0 + ux * s + nx * off,
             y: 1.02 + rng() * 0.24,
             z: z0 + uz * s + nz * off,
-            sx: 1.9 + rng() * 1.15,
+            sx: 1.85 + rng() * 1.25,
             sy: 0.36 + rng() * 0.22,
-            sz: 1.45 + rng() * 0.9,
+            sz: 1.4 + rng() * 0.95,
             rx: (rng() - 0.5) * 0.14,
-            ry: yaw + (rng() - 0.5) * 0.16,
+            ry: yaw + (rng() - 0.5) * 0.22,
             rz: (rng() - 0.5) * 0.14,
-            tone: [st * 1.03, st * 0.98, st * 0.88],
+            tone: [st * 1.0, st * 0.98, st * 0.93],
           });
         }
       }
     };
 
-    populateMole(33, 580, 104, 580, 2.75, 1.85);
-    populateMole(-158, 554, -27, 580, 3.15, 2.05);
+    populateMole(33, 580, 104, 580, 2.8, 1.85);
+    populateMole(-158, 554, -27, 580, 3.2, 2.05);
 
-    // Riprap boulder rings protecting both molehead watchtower piers
+    // Dense angular riprap boulder + scree collar embracing both molehead piers (hides sharp submerged corners)
     for (const [px, pz] of [
       [31.5, 580],
       [-25.5, 580],
     ]) {
-      for (let i = 0; i < 24; i++) {
-        const ang = (i / 24) * Math.PI * 2 + (rng() - 0.5) * 0.22;
-        const rad = 5.1 + rng() * 2.9;
-        const sc = 0.85 + rng() * 1.15;
-        const wet = i % 2 === 0 ? 0.48 + rng() * 0.16 : 0.68 + rng() * 0.18;
-        armours.push({
+      for (let i = 0; i < 36; i++) {
+        const ang = (i / 36) * Math.PI * 2 + (rng() - 0.5) * 0.34;
+        const ring = i % 3;
+        const rad = ring === 0 ? 4.4 + rng() * 1.3 : ring === 1 ? 5.2 + rng() * 1.8 : 6.0 + rng() * 2.2;
+        const isMega = ring === 1 && rng() < 0.35;
+        const sc = isMega ? 1.55 + rng() * 1.0 : ring === 2 ? 0.52 + rng() * 0.65 : 0.9 + rng() * 0.9;
+        const wet = ring === 2 ? 0.44 + rng() * 0.14 : ring === 1 ? 0.56 + rng() * 0.16 : 0.68 + rng() * 0.18;
+        pushArmour({
           x: px + Math.cos(ang) * rad,
-          y: (i % 2 === 0 ? -0.25 : 0.28) + rng() * 0.42,
+          y: (ring === 2 ? -0.32 : ring === 1 ? 0.08 : 0.44) + rng() * 0.45,
           z: pz + Math.sin(ang) * rad,
-          sx: sc * (0.9 + rng() * 0.4),
-          sy: sc * (0.55 + rng() * 0.3),
-          sz: sc * (0.9 + rng() * 0.4),
-          rx: (rng() - 0.5) * 0.45,
+          sx: sc * (0.82 + rng() * 0.65),
+          sy: sc * (0.42 + rng() * 0.38),
+          sz: sc * (0.76 + rng() * 0.60),
+          rx: (rng() - 0.5) * 0.58,
           ry: rng() * Math.PI * 2,
-          rz: (rng() - 0.5) * 0.45,
-          tone: [wet * 0.96, wet * 0.96, wet * 0.94],
+          rz: (rng() - 0.5) * 0.58,
+          tone: [wet * 0.94, wet * 0.98, wet * 1.03],
         });
       }
     }
 
-    const slabGeo = new THREE.BoxGeometry(1, 1, 1, 2, 1, 2);
-    const sp = slabGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < sp.count; i++) {
-      const vx = sp.getX(i);
-      const vy = sp.getY(i);
-      const vz = sp.getZ(i);
-      const h = Math.sin(vx * 7.3 + vz * 5.1 + vy * 3.7) * 0.06;
-      sp.setXYZ(i, vx * (1 + h * 0.8), vy * (1 + h * 0.5), vz * (1 + h * 0.8));
-    }
-    slabGeo.computeVertexNormals();
+    const slabGeo = weatherGeometryVertices(new THREE.BoxGeometry(1, 1, 1, 2, 1, 2), 317, 0.075, 0.09);
 
     return {
-      boulderGeo: createDisplacedBoulderGeometry(191),
       stoneGeo: slabGeo,
-      boulders: armours,
+      buckets: bkts,
       causeway: slabs,
     };
   }, [isRoman]);
 
   useEffect(() => {
     return () => {
-      boulderGeo.dispose();
       stoneGeo.dispose();
     };
-  }, [boulderGeo, stoneGeo]);
+  }, [stoneGeo]);
 
-  const armourRef = useRef<THREE.InstancedMesh>(null);
+  const bucketRefs = useRef<Array<THREE.InstancedMesh | null>>([null, null, null, null, null]);
   const causewayRef = useRef<THREE.InstancedMesh>(null);
 
   useEffect(() => {
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
-    if (armourRef.current) {
-      for (let i = 0; i < boulders.length; i++) {
-        const it = boulders[i];
+    for (let v = 0; v < 5; v++) {
+      const mesh = bucketRefs.current[v];
+      const list = buckets[v];
+      if (!mesh) continue;
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
         dummy.position.set(it.x, it.y, it.z);
         dummy.rotation.set(it.rx, it.ry, it.rz);
         dummy.scale.set(it.sx, it.sy, it.sz);
         dummy.updateMatrix();
-        armourRef.current.setMatrixAt(i, dummy.matrix);
+        mesh.setMatrixAt(i, dummy.matrix);
         color.setRGB(it.tone[0], it.tone[1], it.tone[2]);
-        armourRef.current.setColorAt(i, color);
+        mesh.setColorAt(i, color);
       }
-      armourRef.current.instanceMatrix.needsUpdate = true;
-      if (armourRef.current.instanceColor) armourRef.current.instanceColor.needsUpdate = true;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     if (causewayRef.current) {
       for (let i = 0; i < causeway.length; i++) {
@@ -1179,17 +1326,24 @@ function BreakwaterRubbleMound({
       causewayRef.current.instanceMatrix.needsUpdate = true;
       if (causewayRef.current.instanceColor) causewayRef.current.instanceColor.needsUpdate = true;
     }
-  }, [boulders, causeway]);
+  }, [buckets, causeway]);
 
   return (
     <group name="harbour-rubble-breakwaters">
-      <instancedMesh
-        ref={armourRef}
-        args={[boulderGeo, undefined, boulders.length]}
-        castShadow={qualityPreset === 'high'}
-        receiveShadow
-        material={kit.boulderRock}
-      />
+      {rockVariants.map((rv, v) =>
+        buckets[v].length > 0 ? (
+          <instancedMesh
+            key={`bw-rock-${v}`}
+            ref={(el) => {
+              bucketRefs.current[v] = el;
+            }}
+            args={[rv.near, undefined, buckets[v].length]}
+            castShadow={qualityPreset === 'high'}
+            receiveShadow
+            material={kit.boulderRock}
+          />
+        ) : null
+      )}
       {isRoman && causeway.length > 0 && (
         <instancedMesh
           ref={causewayRef}
@@ -1623,7 +1777,7 @@ export function FortificationsAndHarbours({
                     receiveShadow
                     material={mat(kit.limestoneWall, 'D')}
                   >
-                    <BeveledBox args={[5.4, towerH, 5.4]} />
+                    <BeveledBox args={[5.4, towerH, 5.4]} bevel={0.12} />
                   </mesh>
                   <mesh
                     position={[0, towerTop + 0.14, 0]}
@@ -1631,7 +1785,7 @@ export function FortificationsAndHarbours({
                     receiveShadow
                     material={mat(kit.limestoneTrim, 'D')}
                   >
-                    <BeveledBox args={[5.8, 0.28, 5.8]} />
+                    <BeveledBox args={[5.8, 0.28, 5.8]} bevel={0.10} />
                   </mesh>
                 </group>
               );
@@ -1678,27 +1832,27 @@ export function FortificationsAndHarbours({
                 <>
                   {/* Dressed 2.0 m thick gate jamb curtains framing EXACT 2.23 m opening */}
                   <mesh position={[286, tyG + 1.4 - 1.0, 17.0 + (18.885 - 17.0) * 0.5]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness, 4.8, 1.885]} />
+                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness, 4.8, 1.885]} bevel={0.11} />
                   </mesh>
                   <mesh position={[286, tyG + 1.4 - 1.0, 21.115 + (23.1 - 21.115) * 0.5]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness, 4.8, 1.985]} />
+                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness, 4.8, 1.985]} bevel={0.11} />
                   </mesh>
                   <mesh position={[286, tyG + 0.08, 20.0]} receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
-                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness + 0.3, 0.16, openHalf * 2 + 0.1]} />
+                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness + 0.3, 0.16, openHalf * 2 + 0.1]} bevel={0.05} />
                   </mesh>
 
                   {/* Tower T.01 (North, 6.4 × 6.4 m) */}
                   <group position={[286, 0, 13.8]}>
                     <mesh position={[0, tyN + 1.75 - 2.0, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                      <BeveledBox args={[FORTIFICATION_METRICS.t01Size, 7.5, FORTIFICATION_METRICS.t01Size]} />
+                      <BeveledBox args={[FORTIFICATION_METRICS.t01Size, 7.5, FORTIFICATION_METRICS.t01Size]} bevel={0.14} />
                     </mesh>
                     {showD && (
                       <>
                         <mesh position={[0, tyN + 4.6, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-                          <BeveledBox args={[FORTIFICATION_METRICS.t01Size - 0.12, 2.2, FORTIFICATION_METRICS.t01Size - 0.12]} />
+                          <BeveledBox args={[FORTIFICATION_METRICS.t01Size - 0.12, 2.2, FORTIFICATION_METRICS.t01Size - 0.12]} bevel={0.12} />
                         </mesh>
                         <mesh position={[0, tyN + 5.84, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-                          <BeveledBox args={[FORTIFICATION_METRICS.t01Size + 0.3, 0.28, FORTIFICATION_METRICS.t01Size + 0.3]} />
+                          <BeveledBox args={[FORTIFICATION_METRICS.t01Size + 0.3, 0.28, FORTIFICATION_METRICS.t01Size + 0.3]} bevel={0.10} />
                         </mesh>
                       </>
                     )}
@@ -1707,13 +1861,13 @@ export function FortificationsAndHarbours({
                   {/* Tower T.02 (South, 6.6 × 6.8 m): 3.50 m battered solid base (B) + 1.50 m surviving upper (C) = ~5.0 m total */}
                   <group position={[286, 0, 26.5]}>
                     <mesh position={[0, tyS + 1.75 - 2.0, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width, 7.5, FORTIFICATION_METRICS.t02Depth]} />
+                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width, 7.5, FORTIFICATION_METRICS.t02Depth]} bevel={0.14} />
                     </mesh>
                     <mesh position={[0, tyS + 3.50 + 0.75, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width - 0.42, FORTIFICATION_METRICS.t02UpperSurvivingH, FORTIFICATION_METRICS.t02Depth - 0.42]} />
+                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width - 0.42, FORTIFICATION_METRICS.t02UpperSurvivingH, FORTIFICATION_METRICS.t02Depth - 0.42]} bevel={0.12} />
                     </mesh>
                     <mesh position={[0, tyS + 5.0 + 0.12, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width - 0.22, 0.24, FORTIFICATION_METRICS.t02Depth - 0.22]} />
+                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width - 0.22, 0.24, FORTIFICATION_METRICS.t02Depth - 0.22]} bevel={0.10} />
                     </mesh>
                   </group>
                 </>
@@ -1777,15 +1931,14 @@ export function FortificationsAndHarbours({
               {/* Organic rubble-mound coastal boulder breakwaters & uneven cyclopean causeway stones */}
               <BreakwaterRubbleMound kit={kit} qualityPreset={qualityPreset} isRoman={isRoman} />
 
-              {/* Flared molehead pier platforms seating twin towers */}
+              {/* Flared molehead pier platforms tucked inside the angular boulder riprap collar */}
               {isRoman && (
                 <>
-                  {/* Flared East & West ashlar molehead pier blocks seating towers cleanly */}
-                  <mesh position={[31.5, moleTopY - 2.325, HARBOUR_MOLE_METRICS.moleZ]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
-                    <BeveledBox args={[9.6, 4.65, 9.6]} />
+                  <mesh position={[31.5, moleTopY - 2.20, HARBOUR_MOLE_METRICS.moleZ]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
+                    <BeveledBox args={[7.8, 4.4, 7.8]} bevel={0.22} />
                   </mesh>
-                  <mesh position={[-25.5, moleTopY - 2.325, HARBOUR_MOLE_METRICS.moleZ]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
-                    <BeveledBox args={[9.6, 4.65, 9.6]} />
+                  <mesh position={[-25.5, moleTopY - 2.20, HARBOUR_MOLE_METRICS.moleZ]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
+                    <BeveledBox args={[7.8, 4.4, 7.8]} bevel={0.22} />
                   </mesh>
                 </>
               )}
