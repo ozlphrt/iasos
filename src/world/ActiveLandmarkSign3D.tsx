@@ -265,12 +265,24 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
 
 /**
  * Clean, minimal, ultra-legible floating architectural pill label (ZERO glow haze,
- * ZERO waveform clutter, ZERO subtitle noise). Auto-scales large bold title down
- * smoothly from 74px to 56px only when a long monument name requires it.
+ * ZERO waveform clutter, ZERO subtitle noise). Dynamically widens the pill to fit
+ * long monument titles cleanly without ellipsis truncation.
  */
-function createPlaqueTexture(data: ActiveLandmarkSignData): THREE.CanvasTexture {
-  const W = 1024;
+function createPlaqueTexture(data: ActiveLandmarkSignData): { texture: THREE.CanvasTexture; aspect: number } {
   const H = 240;
+  const padX = 24;
+  const padY = 20;
+
+  const measureCanvas = document.createElement('canvas');
+  const mctx = measureCanvas.getContext('2d')!;
+  mctx.font = '700 70px system-ui, -apple-system, Segoe UI, sans-serif';
+  const titleW = mctx.measureText(data.title).width;
+  mctx.font = '600 36px system-ui, -apple-system, Segoe UI, sans-serif';
+  const eraW = mctx.measureText(data.era).width;
+
+  const rawW = Math.max(960, Math.min(1680, Math.ceil(Math.max(titleW, eraW) + 168)));
+  const W = Math.ceil(rawW / 8) * 8;
+
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -278,8 +290,6 @@ function createPlaqueTexture(data: ActiveLandmarkSignData): THREE.CanvasTexture 
 
   ctx.clearRect(0, 0, W, H);
 
-  const padX = 24;
-  const padY = 20;
   const cardW = W - padX * 2;
   const cardH = H - padY * 2;
 
@@ -295,9 +305,9 @@ function createPlaqueTexture(data: ActiveLandmarkSignData): THREE.CanvasTexture 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  let titleSize = 74;
+  let titleSize = 70;
   ctx.font = `700 ${titleSize}px system-ui, -apple-system, Segoe UI, sans-serif`;
-  while (titleSize > 56 && ctx.measureText(data.title).width > maxTextW) {
+  while (titleSize > 44 && ctx.measureText(data.title).width > maxTextW) {
     titleSize -= 2;
     ctx.font = `700 ${titleSize}px system-ui, -apple-system, Segoe UI, sans-serif`;
   }
@@ -312,7 +322,7 @@ function createPlaqueTexture(data: ActiveLandmarkSignData): THREE.CanvasTexture 
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.needsUpdate = true;
-  return tex;
+  return { texture: tex, aspect: W / H };
 }
 
 /**
@@ -357,16 +367,18 @@ export function ActiveLandmarkSign3D() {
   const stemRef = useRef<THREE.Mesh>(null);
   const dotRef = useRef<THREE.Mesh>(null);
 
-  const plaqueTex = useMemo(() => {
+  const plaque = useMemo(() => {
     if (!displayedSign || typeof document === 'undefined') return null;
     return createPlaqueTexture(displayedSign);
   }, [displayedSign]);
+  const plaqueAspectRef = useRef(1024 / 240);
+  plaqueAspectRef.current = plaque?.aspect ?? 1024 / 240;
 
   useEffect(() => {
     return () => {
-      plaqueTex?.dispose();
+      plaque?.texture.dispose();
     };
-  }, [plaqueTex]);
+  }, [plaque]);
 
   const stemMat = useMemo(
     () =>
@@ -500,11 +512,11 @@ export function ActiveLandmarkSign3D() {
     // Screen-relative crisp plaque sizing across readable distance band
     const distT = THREE.MathUtils.clamp((dist - 25) / 145, 0, 1);
     const ndcH = THREE.MathUtils.lerp(0.148, 0.104, distT);
-    const plaqueAspect = 1024 / 240;
+    const plaqueAspect = plaqueAspectRef.current;
     let ndcHalfH = ndcH * 0.5;
     let ndcHalfW = (ndcHalfH * plaqueAspect) / aspect;
-    if (ndcHalfW > 0.38) {
-      const s = 0.38 / ndcHalfW;
+    if (ndcHalfW > 0.44) {
+      const s = 0.44 / ndcHalfW;
       ndcHalfW *= s;
       ndcHalfH *= s;
     }
@@ -594,7 +606,7 @@ export function ActiveLandmarkSign3D() {
     }
   });
 
-  if (!displayedSign || !plaqueTex) return null;
+  if (!displayedSign || !plaque) return null;
 
   return (
     <group ref={groupRef} name="active-landmark-sign-3d">
@@ -618,7 +630,7 @@ export function ActiveLandmarkSign3D() {
 
       <sprite ref={spriteRef} renderOrder={11} frustumCulled={false}>
         <spriteMaterial
-          map={plaqueTex}
+          map={plaque.texture}
           transparent
           opacity={0}
           depthTest={false}
