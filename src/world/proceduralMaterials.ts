@@ -1745,7 +1745,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     _giBounce += vec3(1.0, 0.48, 0.16) * (_bAcc * 0.72 * uGiBrazierStrength);
   }
   reflectedLight.indirectDiffuse += diffuseColor.rgb * _giBounce * (0.50 + 0.50 * _giAo) * uGiIntensity * uGiEnabled * 0.58;
-}\n`;
+`;
       } else {
         lightingBlock += `
   // Fast zero-sampler3D analytic bounce GI for exterior, foliage, rock & generic house materials
@@ -1756,17 +1756,16 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   vec3 _giBounce = (uGiSunBounceCol * 0.28 + uGiSeaBounceCol * (_giSeaW * 0.20)) * (_wDown * 0.85 + _wSide * 0.48 + 0.12)
                  + uGiSkyBounceCol * (_wSide * 0.18 + 0.06);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * _giBounce * uGiIntensity * uGiEnabled * 0.58;
-}\n`;
+`;
       }
       lightingBlock += `
   // Subtle optical backlit atmospheric rim-wrap softening silhouettes against bright sky
-  vec3 _lwView = normalize(cameraPosition - vBoxWPos);
-  float _lwBack = pow(clamp(dot(-_lwView, normalize(uAtmoSunDir)), 0.0, 1.0), 2.4);
-  float _lwEdge = pow(1.0 - abs(dot(_enhNW, _lwView)), 2.5);
+  float _lwBack = pow(clamp(dot(-_enhViewW, normalize(uAtmoSunDir)), 0.0, 1.0), 2.4);
+  float _lwEdge = pow(1.0 - abs(dot(_enhNW, _enhViewW)), 2.5);
   float _lwDistW = smoothstep(14.0, 90.0, length(cameraPosition - vBoxWPos));
   float _lwKind = uSssStrength > 0.05 ? 1.55 : 0.65;
   reflectedLight.indirectDiffuse += mix(uAtmoValleyColor, uAtmoFogSunColor, _lwBack) * (_lwEdge * (0.045 + 0.12 * _lwBack) * _lwDistW * uAtmoLightWrap * _lwKind);
-`;
+}\n`;
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <lights_fragment_end>', lightingBlock)
         .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vBoxWPos'));
@@ -1784,7 +1783,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     usePatinaMetal ? 'pm' : '',
     useGiVolume ? 'gi3' : 'gi0',
   ].filter(Boolean).join('-');
-  mat.customProgramCacheKey = () => `iasos-enh-v14-atmo-${structKey}`;
+  mat.customProgramCacheKey = () => `iasos-enh-v15-atmo-${structKey}`;
   return mat;
 }
 
