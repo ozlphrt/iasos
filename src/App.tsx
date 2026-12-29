@@ -15,6 +15,7 @@ import { SettingsModal } from './ui/SettingsModal.tsx';
 import { TouchControls } from './ui/TouchControls.tsx';
 import { useIasosStore } from './state/useIasosStore.ts';
 import { computeEffectiveGodRaysConfig } from './world/godRaysMath.ts';
+import { ActiveLandmarkOverlay } from './world/ActiveLandmarkSign3D.tsx';
 
 export function App() {
   const started = useIasosStore((s) => s.started);
@@ -194,6 +195,7 @@ export function App() {
         </div>
       )}
 
+      <ActiveLandmarkOverlay />
       {!started ? <LandingOverlay /> : <Hud />}
       <TouchControls />
       <SourceCard />

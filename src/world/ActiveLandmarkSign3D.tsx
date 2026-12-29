@@ -23,12 +23,52 @@ interface ChapterAnchor {
   subtitle: string;
 }
 
+interface LandmarkOverlayFrame {
+  visible: boolean;
+  key: string;
+  title: string;
+  era: string;
+  labelX: number;
+  labelY: number;
+  opacity: number;
+  scale: number;
+  connVisible: boolean;
+  connOpacity: number;
+  anchorX: number;
+  anchorY: number;
+  edgeX: number;
+  edgeY: number;
+}
+
 export const LABEL_MIN_DIST_M = 6;
 export const LABEL_READABLE_FADE_START_M = 145;
 export const LABEL_READABLE_MAX_DIST_M = 195;
 export const VIEWPORT_SAFE_X = 0.94;
 export const VIEWPORT_SAFE_TOP = 0.82;
 export const VIEWPORT_SAFE_BOTTOM = -0.84;
+
+let overlayListener: ((frame: LandmarkOverlayFrame) => void) | null = null;
+let overlayMeasure: (() => { width: number; height: number }) | null = null;
+let overlayTextSetter: ((title: string, era: string) => void) | null = null;
+
+function emitHidden() {
+  overlayListener?.({
+    visible: false,
+    key: '',
+    title: '',
+    era: '',
+    labelX: 0,
+    labelY: 0,
+    opacity: 0,
+    scale: 1,
+    connVisible: false,
+    connOpacity: 0,
+    anchorX: 0,
+    anchorY: 0,
+    edgeX: 0,
+    edgeY: 0,
+  });
+}
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   if (edge1 === edge0) return x >= edge1 ? 1 : 0;
@@ -233,101 +273,10 @@ export function resolveActiveLandmarkSign(
   return null;
 }
 
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  let s = text;
-  while (s.length > 4 && ctx.measureText(`${s}…`).width > maxWidth) {
-    s = s.slice(0, -1);
-  }
-  return `${s.trim()}…`;
-}
-
 /**
- * Clean, minimal, ultra-legible floating architectural pill label (ZERO glow haze,
- * ZERO waveform clutter, ZERO subtitle noise). Dynamically widens the pill to fit
- * long monument titles cleanly without ellipsis truncation.
- */
-function createPlaqueTexture(data: ActiveLandmarkSignData): { texture: THREE.CanvasTexture; aspect: number } {
-  const H = 240;
-  const padX = 24;
-  const padY = 20;
-
-  const measureCanvas = document.createElement('canvas');
-  const mctx = measureCanvas.getContext('2d')!;
-  mctx.font = '700 70px system-ui, -apple-system, Segoe UI, sans-serif';
-  const titleW = mctx.measureText(data.title).width;
-  mctx.font = '600 36px system-ui, -apple-system, Segoe UI, sans-serif';
-  const eraW = mctx.measureText(data.era).width;
-
-  const rawW = Math.max(960, Math.min(1680, Math.ceil(Math.max(titleW, eraW) + 168)));
-  const W = Math.ceil(rawW / 8) * 8;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.clearRect(0, 0, W, H);
-
-  const cardW = W - padX * 2;
-  const cardH = H - padY * 2;
-
-  drawRoundedRect(ctx, padX, padY, cardW, cardH, 32);
-  ctx.fillStyle = 'rgba(14, 19, 27, 0.86)';
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(232, 194, 122, 0.72)';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  const maxTextW = cardW - 96;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  let titleSize = 70;
-  ctx.font = `700 ${titleSize}px system-ui, -apple-system, Segoe UI, sans-serif`;
-  while (titleSize > 44 && ctx.measureText(data.title).width > maxTextW) {
-    titleSize -= 2;
-    ctx.font = `700 ${titleSize}px system-ui, -apple-system, Segoe UI, sans-serif`;
-  }
-  ctx.fillStyle = '#faf7f0';
-  ctx.fillText(fitText(ctx, data.title, maxTextW), W / 2, H / 2 - 26);
-
-  ctx.fillStyle = '#e8bf70';
-  ctx.font = '600 36px system-ui, -apple-system, Segoe UI, sans-serif';
-  ctx.fillText(fitText(ctx, data.era, maxTextW), W / 2, H / 2 + 44);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return { texture: tex, aspect: W / H };
-}
-
-/**
- * Viewport-clamped, readable-range 3D monument label with a short exterior hairline pin
- * and subtle C1 ease-in / ease-out transitions across range, frustum, and chapters.
+ * Headless R3F tracker projecting the active monument's world anchor into CSS pixel space
+ * and pushing zero-rerender updates to <ActiveLandmarkOverlay /> outside <Canvas>, keeping
+ * labels razor-sharp and completely unaffected by Depth of Field, Bloom, Grain, or Vignette.
  */
 export function ActiveLandmarkSign3D() {
   const historianTourActive = useIasosStore((s) => s.historianTourActive);
@@ -362,103 +311,46 @@ export function ActiveLandmarkSign3D() {
     }
   }, [displayedSign, signData]);
 
-  const groupRef = useRef<THREE.Group>(null);
-  const spriteRef = useRef<THREE.Sprite>(null);
-  const stemRef = useRef<THREE.Mesh>(null);
-  const dotRef = useRef<THREE.Mesh>(null);
-
-  const plaque = useMemo(() => {
-    if (!displayedSign || typeof document === 'undefined') return null;
-    return createPlaqueTexture(displayedSign);
+  useEffect(() => {
+    if (displayedSign) {
+      overlayTextSetter?.(displayedSign.title, displayedSign.era);
+    } else {
+      emitHidden();
+    }
   }, [displayedSign]);
-  const plaqueAspectRef = useRef(1024 / 240);
-  plaqueAspectRef.current = plaque?.aspect ?? 1024 / 240;
 
   useEffect(() => {
     return () => {
-      plaque?.texture.dispose();
+      emitHidden();
     };
-  }, [plaque]);
-
-  const stemMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#e8d7b0',
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        depthTest: false,
-      }),
-    []
-  );
-
-  const dotMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#e8bf70',
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        depthTest: false,
-      }),
-    []
-  );
-
-  useEffect(() => {
-    return () => {
-      stemMat.dispose();
-      dotMat.dispose();
-    };
-  }, [stemMat, dotMat]);
+  }, []);
 
   const scratch = useMemo(
     () => ({
       vAnchor: new THREE.Vector3(),
       vToAnchor: new THREE.Vector3(),
       vCamFwd: new THREE.Vector3(),
-      vCamRight: new THREE.Vector3(),
-      vCamUp: new THREE.Vector3(),
       vNdc: new THREE.Vector3(),
-      vLabelWorld: new THREE.Vector3(),
-      vEdgeWorld: new THREE.Vector3(),
-      vStemDir: new THREE.Vector3(),
-      vStemMid: new THREE.Vector3(),
-      vUpAxis: new THREE.Vector3(0, 1, 0),
-      qStem: new THREE.Quaternion(),
     }),
     []
   );
 
-  useFrame(({ camera, clock }, delta) => {
-    const group = groupRef.current;
+  useFrame(({ camera, size, clock }, delta) => {
     const displayed = displayedSignRef.current;
-    if (!group || !displayed) return;
+    if (!displayed || size.width <= 0 || size.height <= 0) {
+      emitHidden();
+      return;
+    }
 
     const dt = Math.min(delta, 0.1);
     const t = clock.elapsedTime;
     const target = targetSignRef.current;
     const isSwitchingOut = !target || target.key !== displayed.key;
 
-    const {
-      vAnchor,
-      vToAnchor,
-      vCamFwd,
-      vCamRight,
-      vCamUp,
-      vNdc,
-      vLabelWorld,
-      vEdgeWorld,
-      vStemDir,
-      vStemMid,
-      vUpAxis,
-      qStem,
-    } = scratch;
+    const { vAnchor, vToAnchor, vCamFwd, vNdc } = scratch;
 
     vAnchor.set(displayed.x, displayed.roofY + 0.15, displayed.z);
-    vCamRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
-    vCamUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
     camera.getWorldDirection(vCamFwd).normalize();
-
     vToAnchor.copy(vAnchor).sub(camera.position);
     const dist = vToAnchor.length();
     const forwardDist = vToAnchor.dot(vCamFwd);
@@ -484,7 +376,7 @@ export function ActiveLandmarkSign3D() {
         animAlphaRef.current = 0;
         setDisplayedSign(target);
       }
-      group.visible = false;
+      emitHidden();
       return;
     }
 
@@ -496,36 +388,18 @@ export function ActiveLandmarkSign3D() {
     const ease = a * a * (3 - 2 * a);
 
     if (ease <= 0.002 || forwardDist <= 2.5) {
-      group.visible = false;
+      emitHidden();
       return;
     }
 
-    group.visible = true;
-
-    const depth = Math.max(3, forwardDist);
-    const persp = camera as THREE.PerspectiveCamera;
-    const fovRad = THREE.MathUtils.degToRad(persp.fov || 62);
-    const aspect = persp.aspect || 1.6;
-    const viewHalfH = depth * Math.tan(fovRad * 0.5);
-    const viewHalfW = viewHalfH * aspect;
-
-    // Screen-relative crisp plaque sizing across readable distance band
-    const distT = THREE.MathUtils.clamp((dist - 25) / 145, 0, 1);
-    const ndcH = THREE.MathUtils.lerp(0.148, 0.104, distT);
-    const plaqueAspect = plaqueAspectRef.current;
-    let ndcHalfH = ndcH * 0.5;
-    let ndcHalfW = (ndcHalfH * plaqueAspect) / aspect;
-    if (ndcHalfW > 0.44) {
-      const s = 0.44 / ndcHalfW;
-      ndcHalfW *= s;
-      ndcHalfH *= s;
-    }
-
+    const measured = overlayMeasure?.() ?? { width: 320, height: 58 };
+    const pillW = Math.max(120, measured.width);
+    const pillH = Math.max(40, measured.height);
+    const ndcHalfW = Math.min(0.45, pillW / size.width);
+    const ndcHalfH = Math.min(0.25, pillH / size.height);
     const scaleAnim = reducedMotion ? 1 : 0.94 + 0.06 * ease;
     const effHalfW = ndcHalfW * scaleAnim;
     const effHalfH = ndcHalfH * scaleAnim;
-    const plaqueW = effHalfW * 2 * viewHalfW;
-    const plaqueH = effHalfH * 2 * viewHalfH;
 
     const clamped = computeViewportClampedLabelNdc(vNdc.x, vNdc.y, effHalfW, effHalfH);
     const settleY = reducedMotion ? 0 : (1 - ease) * -0.022;
@@ -537,107 +411,232 @@ export function ActiveLandmarkSign3D() {
       VIEWPORT_SAFE_TOP - effHalfH
     );
 
-    vLabelWorld
-      .copy(camera.position)
-      .addScaledVector(vCamFwd, depth)
-      .addScaledVector(vCamRight, finalNdcX * viewHalfW)
-      .addScaledVector(vCamUp, finalNdcY * viewHalfH);
+    const anchorX = (vNdc.x * 0.5 + 0.5) * size.width;
+    const anchorY = (-vNdc.y * 0.5 + 0.5) * size.height;
+    const labelX = (finalNdcX * 0.5 + 0.5) * size.width;
+    const labelY = (-finalNdcY * 0.5 + 0.5) * size.height;
 
-    if (spriteRef.current) {
-      spriteRef.current.position.copy(vLabelWorld);
-      spriteRef.current.scale.set(plaqueW, plaqueH, 1);
-      const sm = spriteRef.current.material as THREE.SpriteMaterial;
-      sm.opacity = ease;
-    }
-
-    // Short exterior connector anchored strictly to the outside border of the plaque
-    vStemDir.copy(vAnchor).sub(vLabelWorld);
-    const relX = vStemDir.dot(vCamRight);
-    const relY = vStemDir.dot(vCamUp);
-    const boxHalfW = plaqueW * 0.45;
-    const boxHalfH = plaqueH * 0.41;
-    const tx = Math.abs(relX) > 1e-4 ? boxHalfW / Math.abs(relX) : Infinity;
-    const ty = Math.abs(relY) > 1e-4 ? boxHalfH / Math.abs(relY) : Infinity;
+    // Short exterior connector anchored strictly to the outside border of the DOM pill
+    const relX = anchorX - labelX;
+    const relY = anchorY - labelY;
+    const halfW = pillW * 0.5 * scaleAnim;
+    const halfH = pillH * 0.5 * scaleAnim;
+    const tx = Math.abs(relX) > 0.5 ? halfW / Math.abs(relX) : Infinity;
+    const ty = Math.abs(relY) > 0.5 ? halfH / Math.abs(relY) : Infinity;
     const tEdge = Math.min(tx, ty);
 
-    if (tEdge >= 1.0) {
-      stemMat.opacity = 0;
-      dotMat.opacity = 0;
-      if (stemRef.current) stemRef.current.visible = false;
-      if (dotRef.current) dotRef.current.visible = false;
-      return;
+    let connVisible = false;
+    let connOpacity = 0;
+    let edgeX = labelX;
+    let edgeY = labelY;
+    if (tEdge < 1.0) {
+      edgeX = labelX + relX * tEdge;
+      edgeY = labelY + relY * tEdge;
+      const segPx = Math.hypot(edgeX - anchorX, edgeY - anchorY);
+      const maxShortPx = Math.max(48, size.height * 0.065);
+      connOpacity = ease * computeConnectorOpacityFactor(segPx, maxShortPx);
+      connVisible = connOpacity > 0.01 && segPx > 3;
     }
 
-    vEdgeWorld
-      .copy(vLabelWorld)
-      .addScaledVector(vCamRight, relX * tEdge)
-      .addScaledVector(vCamUp, relY * tEdge);
-    vStemDir.copy(vEdgeWorld).sub(vAnchor);
-    const segLen = vStemDir.length();
-    const maxShortLen = viewHalfH * 0.11;
-    const connFade = computeConnectorOpacityFactor(segLen, maxShortLen);
-
-    stemMat.opacity = 0.52 * ease * connFade;
-    dotMat.opacity = 0.88 * ease * connFade;
-
-    if (stemRef.current) {
-      if (stemMat.opacity > 0.01 && segLen > 0.02) {
-        vStemDir.divideScalar(segLen);
-        vStemMid.copy(vAnchor).add(vEdgeWorld).multiplyScalar(0.5);
-        qStem.setFromUnitVectors(vUpAxis, vStemDir);
-        const stemRadius = Math.max(0.035, viewHalfH * 0.0022);
-        stemRef.current.position.copy(vStemMid);
-        stemRef.current.quaternion.copy(qStem);
-        stemRef.current.scale.set(stemRadius, segLen, stemRadius);
-        stemRef.current.visible = true;
-      } else {
-        stemRef.current.visible = false;
-      }
-    }
-
-    if (dotRef.current) {
-      if (dotMat.opacity > 0.01) {
-        dotRef.current.position.copy(vAnchor);
-        dotRef.current.scale.setScalar(Math.max(0.12, viewHalfH * 0.0055) * ease);
-        dotRef.current.visible = true;
-      } else {
-        dotRef.current.visible = false;
-      }
-    }
+    overlayListener?.({
+      visible: true,
+      key: displayed.key,
+      title: displayed.title,
+      era: displayed.era,
+      labelX,
+      labelY,
+      opacity: ease,
+      scale: scaleAnim,
+      connVisible,
+      connOpacity,
+      anchorX,
+      anchorY,
+      edgeX,
+      edgeY,
+    });
   });
 
-  if (!displayedSign || !plaque) return null;
+  return null;
+}
+
+/**
+ * Razor-sharp screen-space DOM/SVG overlay rendered outside <Canvas> so landmark labels
+ * are never blurred or degraded by Depth of Field, Bloom, Film Grain, or Vignette.
+ */
+export function ActiveLandmarkOverlay() {
+  const showMap = useIasosStore((s) => s.showMap);
+  const showSettings = useIasosStore((s) => s.showSettings);
+  const selectedFeatureId = useIasosStore((s) => s.selectedFeatureId);
+  const suppressedRef = useRef(false);
+  suppressedRef.current = showMap || showSettings || selectedFeatureId !== null;
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLDivElement>(null);
+  const eraRef = useRef<HTMLDivElement>(null);
+  const lineRef = useRef<SVGLineElement>(null);
+  const dotRef = useRef<SVGCircleElement>(null);
+  const sizeCacheRef = useRef({ width: 320, height: 58, key: '' });
+
+  useEffect(() => {
+    overlayTextSetter = (title: string, era: string) => {
+      if (titleRef.current) titleRef.current.textContent = title;
+      if (eraRef.current) eraRef.current.textContent = era;
+      if (cardRef.current) {
+        const w = cardRef.current.offsetWidth;
+        const h = cardRef.current.offsetHeight;
+        if (w > 0 && h > 0) {
+          sizeCacheRef.current = { width: w, height: h, key: `${title}|${era}` };
+        }
+      }
+    };
+
+    overlayMeasure = () => {
+      if (cardRef.current) {
+        const w = cardRef.current.offsetWidth;
+        const h = cardRef.current.offsetHeight;
+        if (w > 0 && h > 0) {
+          sizeCacheRef.current.width = w;
+          sizeCacheRef.current.height = h;
+        }
+      }
+      return { width: sizeCacheRef.current.width, height: sizeCacheRef.current.height };
+    };
+
+    overlayListener = (frame: LandmarkOverlayFrame) => {
+      const root = rootRef.current;
+      const card = cardRef.current;
+      const line = lineRef.current;
+      const dot = dotRef.current;
+      if (!root || !card || !line || !dot) return;
+
+      if (!frame.visible || suppressedRef.current) {
+        root.style.display = 'none';
+        return;
+      }
+
+      root.style.display = 'block';
+      const tk = `${frame.title}|${frame.era}`;
+      if (sizeCacheRef.current.key !== tk) {
+        if (titleRef.current) titleRef.current.textContent = frame.title;
+        if (eraRef.current) eraRef.current.textContent = frame.era;
+        sizeCacheRef.current.key = tk;
+        const w = card.offsetWidth;
+        const h = card.offsetHeight;
+        if (w > 0 && h > 0) {
+          sizeCacheRef.current.width = w;
+          sizeCacheRef.current.height = h;
+        }
+      }
+
+      card.style.opacity = frame.opacity.toFixed(3);
+      card.style.transform = `translate3d(${frame.labelX.toFixed(1)}px, ${frame.labelY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${frame.scale.toFixed(4)})`;
+
+      if (frame.connVisible) {
+        const cop = frame.connOpacity.toFixed(3);
+        line.setAttribute('x1', frame.anchorX.toFixed(1));
+        line.setAttribute('y1', frame.anchorY.toFixed(1));
+        line.setAttribute('x2', frame.edgeX.toFixed(1));
+        line.setAttribute('y2', frame.edgeY.toFixed(1));
+        line.style.opacity = cop;
+        line.style.display = 'inline';
+
+        dot.setAttribute('cx', frame.anchorX.toFixed(1));
+        dot.setAttribute('cy', frame.anchorY.toFixed(1));
+        dot.style.opacity = cop;
+        dot.style.display = 'inline';
+      } else {
+        line.style.display = 'none';
+        dot.style.display = 'none';
+      }
+    };
+
+    return () => {
+      overlayListener = null;
+      overlayMeasure = null;
+      overlayTextSetter = null;
+    };
+  }, []);
 
   return (
-    <group ref={groupRef} name="active-landmark-sign-3d">
-      <mesh
-        ref={stemRef}
-        material={stemMat}
-        renderOrder={9}
-        frustumCulled={false}
+    <div
+      ref={rootRef}
+      aria-hidden="true"
+      style={{
+        display: 'none',
+        position: 'fixed',
+        inset: 0,
+        pointerEvents: 'none',
+        zIndex: 12,
+        overflow: 'hidden',
+      }}
+    >
+      <svg
+        width="100%"
+        height="100%"
+        style={{ position: 'absolute', inset: 0, overflow: 'visible' }}
       >
-        <cylinderGeometry args={[1, 1, 1, 8]} />
-      </mesh>
-
-      <mesh
-        ref={dotRef}
-        material={dotMat}
-        renderOrder={10}
-        frustumCulled={false}
-      >
-        <sphereGeometry args={[1, 12, 10]} />
-      </mesh>
-
-      <sprite ref={spriteRef} renderOrder={11} frustumCulled={false}>
-        <spriteMaterial
-          map={plaque.texture}
-          transparent
-          opacity={0}
-          depthTest={false}
-          depthWrite={false}
-          toneMapped={false}
+        <line
+          ref={lineRef}
+          stroke="#e8d7b0"
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          style={{ display: 'none' }}
         />
-      </sprite>
-    </group>
+        <circle
+          ref={dotRef}
+          r={3.5}
+          fill="#e8bf70"
+          style={{ display: 'none' }}
+        />
+      </svg>
+
+      <div
+        ref={cardRef}
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          background: 'rgba(14, 19, 27, 0.88)',
+          border: '1px solid rgba(232, 194, 122, 0.72)',
+          borderRadius: 10,
+          padding: '8px 18px',
+          backdropFilter: 'blur(6px)',
+          boxShadow: '0 6px 20px rgba(0, 0, 0, 0.35)',
+          textAlign: 'center',
+          whiteSpace: 'nowrap',
+          maxWidth: 'min(88vw, 560px)',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          fontFamily: 'system-ui, -apple-system, Segoe UI, sans-serif',
+          willChange: 'transform, opacity',
+        }}
+      >
+        <div
+          ref={titleRef}
+          style={{
+            color: '#faf7f0',
+            fontSize: 16,
+            fontWeight: 700,
+            lineHeight: 1.2,
+            letterSpacing: '0.01em',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        />
+        <div
+          ref={eraRef}
+          style={{
+            color: '#e8bf70',
+            fontSize: 11.5,
+            fontWeight: 600,
+            lineHeight: 1.25,
+            marginTop: 2,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        />
+      </div>
+    </div>
   );
 }
