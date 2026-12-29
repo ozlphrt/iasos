@@ -6,6 +6,7 @@ import {
   buildSmoothDroneFlight,
   computeCameraTarget,
   createDroneWaypoint,
+  directCinematicDroneWaypoints,
   forwardFromYawPitch,
   IASOS_GRAND_TOUR_FLIGHT,
 } from '../src/navigation/droneFlightPath.ts';
@@ -379,6 +380,82 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       expect(useIasosStore.getState().historianTourActive).toBe(false);
     } finally {
       useIasosStore.getState().clearDroneFlight();
+    }
+  });
+
+  it('follows every recorded waypoint religiously (x, y, z, height, yaw, pitch, target) with zero dip/overshoot', () => {
+    const waypoints = [
+      createDroneWaypoint({ x: -91, y: 3.5, z: -261 }, 270, 5, 2.8, 'start', 0),
+      createDroneWaypoint({ x: -98, y: 3.5, z: -261 }, 255, 10, 2.8, 'waypoint', 1), // 7 m flat through Balik East Gate
+      createDroneWaypoint({ x: -110, y: 5.2, z: -261 }, 270, 14, 2.8, 'waypoint', 2), // 12 m slight climb at steps
+      createDroneWaypoint({ x: -55, y: 5.2, z: -255 }, 180, -4, 4.5, 'waypoint', 3), // 55 m flat run
+      createDroneWaypoint({ x: -30, y: 28.0, z: -255 }, 135, -22, 4.5, 'finish', 4), // 25 m steep climb
+    ];
+    const flatSurface = () => 2.8;
+
+    // 1. directCinematicDroneWaypoints preserves every recorded waypoint verbatim
+    const directedList = directCinematicDroneWaypoints(waypoints, [], flatSurface);
+    for (const wp of waypoints) {
+      const exactMatch = directedList.find(
+        (d) =>
+          Math.hypot(d.position.x - wp.position.x, d.position.y - wp.position.y, d.position.z - wp.position.z) < 0.02 &&
+          Math.hypot(d.target.x - wp.target.x, d.target.y - wp.target.y, d.target.z - wp.target.z) < 0.05
+      );
+      expect(exactMatch, `directCinematicDroneWaypoints dropped or altered ${wp.label}`).toBeDefined();
+    }
+
+    // 2. buildDirectedCinematicFlight passes through EVERY recorded waypoint (location, height, yaw, pitch)
+    const flight = buildDirectedCinematicFlight(waypoints, [], flatSurface);
+    expect(flight).not.toBeNull();
+    const samples = [];
+    for (let i = 0; i <= 600; i++) {
+      samples.push(flight!.sample(i / 600));
+    }
+
+    const angleDiff = (a: number, b: number) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+    for (const wp of waypoints) {
+      let bestDist = Infinity;
+      let bestSample = samples[0];
+      for (const s of samples) {
+        const d = Math.hypot(
+          s.position.x - wp.position.x,
+          s.position.y - wp.position.y,
+          s.position.z - wp.position.z
+        );
+        if (d < bestDist) {
+          bestDist = d;
+          bestSample = s;
+        }
+      }
+      expect(bestDist, `Position drifted at ${wp.label}`).toBeLessThanOrEqual(0.25);
+      expect(Math.abs(bestSample.position.y - wp.position.y), `Height drifted at ${wp.label}`).toBeLessThanOrEqual(0.05);
+      expect(angleDiff(bestSample.yawDeg, wp.yawDeg), `Yaw drifted at ${wp.label}`).toBeLessThanOrEqual(2.0);
+      expect(Math.abs(bestSample.pitchDeg - wp.pitchDeg), `Pitch drifted at ${wp.label}`).toBeLessThanOrEqual(2.0);
+    }
+
+    // Exact check at every knot parameter uc = k / (n - 1) on the spline itself
+    for (let k = 0; k < waypoints.length; k++) {
+      const uc = k / (waypoints.length - 1);
+      const wp = waypoints[k];
+      const pt = flight!.positionCurve.getPoint(uc);
+      const tgt = flight!.targetCurve.getPoint(uc);
+      expect(pt.x).toBeCloseTo(wp.position.x, 2);
+      expect(pt.y).toBeCloseTo(wp.position.y, 2);
+      expect(pt.z).toBeCloseTo(wp.position.z, 2);
+      expect(tgt.x).toBeCloseTo(wp.target.x, 2);
+      expect(tgt.y).toBeCloseTo(wp.target.y, 2);
+      expect(tgt.z).toBeCloseTo(wp.target.z, 2);
+    }
+
+    // 3. Zero vertical dip/overshoot across equal-height flat segment Start(y=3.5) -> WP 1(y=3.5)
+    for (const s of samples) {
+      if (s.position.x <= -91.05 && s.position.x >= -97.95 && Math.abs(s.position.z - -261) < 1.5) {
+        expect(Math.abs(s.position.y - 3.5), `Flat segment dipped/rose to y=${s.position.y}`).toBeLessThanOrEqual(0.02);
+      }
+      // Never catapulted up to old Balik/Agora roof envelope (9.4 / 13.8 m) between x = -110..-91
+      if (s.position.x <= -91 && s.position.x >= -110) {
+        expect(s.position.y).toBeLessThanOrEqual(5.25);
+      }
     }
   });
 });
