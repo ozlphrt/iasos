@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { getUncopiedSettingsMarks, useIasosStore, type CameraMode } from '../state/useIasosStore.ts';
 import {
+  BUILDING_FLYOVER_TARGETS,
+  buildBuildingFlyoverPath,
   HISTORIAN_TOUR_FLIGHT,
+  type BuildingFlyoverTarget,
   type DroneFlightWaypoint,
 } from '../navigation/droneFlightPath.ts';
 import { historianAudio } from '../audio/historianAudio.ts';
@@ -147,6 +150,14 @@ export function Hud() {
 
   const [savedFlight, setSavedFlight] = useState<DroneFlightWaypoint[]>(() => loadSavedDroneFlight());
   const [flightNotice, setFlightNotice] = useState('');
+  const [buildingsOpen, setBuildingsOpen] = useState(true);
+  const [activeFlyoverId, setActiveFlyoverId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (droneFlightStatus !== 'playing' && activeFlyoverId !== null) {
+      setActiveFlyoverId(null);
+    }
+  }, [droneFlightStatus, activeFlyoverId]);
 
   useEffect(() => {
     if (!flightNotice) return;
@@ -154,22 +165,25 @@ export function Hud() {
     return () => window.clearTimeout(t);
   }, [flightNotice]);
 
+  const isFlyoverPath = droneWaypoints[0]?.label === 'Flyover Start';
+
   // Auto-rescue any live custom recorded flight path into localStorage so reloads keep it
   useEffect(() => {
     if (
       droneWaypoints.length >= 2 &&
       droneWaypoints !== HISTORIAN_TOUR_FLIGHT &&
+      !isFlyoverPath &&
       savedFlight.length < 2
     ) {
       if (persistSavedDroneFlight(droneWaypoints)) {
         setSavedFlight(droneWaypoints);
       }
     }
-  }, [droneWaypoints, savedFlight.length]);
+  }, [droneWaypoints, isFlyoverPath, savedFlight.length]);
 
   const savedFlightAvailable =
     savedFlight.length >= 2 ||
-    (droneWaypoints.length >= 2 && droneWaypoints !== HISTORIAN_TOUR_FLIGHT);
+    (droneWaypoints.length >= 2 && droneWaypoints !== HISTORIAN_TOUR_FLIGHT && !isFlyoverPath);
   const savedFlightCount =
     savedFlight.length >= 2 ? savedFlight.length : droneWaypoints.length;
   const isTourPlaying =
@@ -184,9 +198,37 @@ export function Hud() {
     historianAudio.isTourPaused();
   const isFlyingSaved =
     !isTourPlaying &&
+    !isFlyoverPath &&
     cameraMode === 'drone' &&
     droneFlightStatus === 'playing' &&
     droneWaypoints !== HISTORIAN_TOUR_FLIGHT;
+
+  const flyToBuilding = (b: BuildingFlyoverTarget) => {
+    if (activeFlyoverId === b.id && droneFlightStatus === 'playing' && isFlyoverPath) {
+      useIasosStore.getState().setDroneFlightStatus('idle');
+      setActiveFlyoverId(null);
+      return;
+    }
+    if (isTourPlaying) {
+      historianAudio.pauseTour();
+    }
+    const startY =
+      cameraMode === 'drone' ? Math.max(playerPose.y, 12) : Math.max(playerPose.y + 4, 14);
+    const path = buildBuildingFlyoverPath({ x: playerPose.x, y: startY, z: playerPose.z }, b);
+    setActiveFlyoverId(b.id);
+    useIasosStore.setState({
+      started: true,
+      cameraMode: 'drone',
+      showMap: false,
+      selectedFeatureId: null,
+      tooltipFeature: null,
+      droneWaypoints: path,
+      droneFlightProgress: 0,
+      droneFlightStatus: 'playing',
+      historianTourActive: false,
+      recoveryNotice: null,
+    });
+  };
 
   const toggleMode = (m: CameraMode) => {
     if (isTourPlaying) {
@@ -363,6 +405,40 @@ export function Hud() {
           </button>
         </div>
       </header>
+
+      {!(cameraMode === 'drone' && droneRecorderOpen) && (
+        <nav className="building-fly-menu" aria-label="Fly to building">
+          <button
+            type="button"
+            className="building-fly-toggle"
+            onClick={() => setBuildingsOpen((v) => !v)}
+            aria-expanded={buildingsOpen}
+          >
+            <span>Buildings</span>
+            <span aria-hidden="true">{buildingsOpen ? '▾' : '▸'}</span>
+          </button>
+          {buildingsOpen && (
+            <div className="building-fly-list">
+              {BUILDING_FLYOVER_TARGETS.map((b) => {
+                const isActive =
+                  activeFlyoverId === b.id && droneFlightStatus === 'playing' && isFlyoverPath;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`building-fly-item ${isActive ? 'active' : ''}`}
+                    onClick={() => flyToBuilding(b)}
+                    title={isActive ? `Stop flying over ${b.label}` : `Fly drone over ${b.label}`}
+                  >
+                    <span>{b.label}</span>
+                    {isActive && <span className="building-fly-dot" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </nav>
+      )}
 
       {cameraMode === 'drone' && droneRecorderOpen && (
         <section className="drone-recorder-panel" aria-label="Drone flight recorder">

@@ -189,6 +189,64 @@ export const IASOS_GRAND_TOUR_FLIGHT: DroneFlightWaypoint[] = [
   createTargetedWaypoint(23, 'Peninsula Start', { x: -128, y: 60, z: -140 }, { x: 40, y: 14, z: 40 }),
 ];
 
+export interface BuildingFlyoverTarget {
+  id: string;
+  label: string;
+  target: { x: number; y: number; z: number };
+  approach: { x: number; y: number; z: number };
+  finish: { x: number; y: number; z: number };
+}
+
+export const BUILDING_FLYOVER_TARGETS: BuildingFlyoverTarget[] = [
+  { id: 'agora', label: 'Roman Agora', target: { x: 34, y: 8, z: -18 }, approach: { x: 74, y: 24, z: -56 }, finish: { x: 24, y: 18, z: 14 } },
+  { id: 'bouleuterion', label: 'Bouleuterion', target: { x: -4, y: 8, z: 37 }, approach: { x: 22, y: 20, z: 16 }, finish: { x: -16, y: 16, z: 54 } },
+  { id: 'south-agora', label: 'South Agora', target: { x: 14, y: 9, z: 66 }, approach: { x: 42, y: 22, z: 52 }, finish: { x: -4, y: 18, z: 96 } },
+  { id: 'theatre', label: 'Theatre', target: { x: 201, y: 30, z: 150 }, approach: { x: 256, y: 46, z: 108 }, finish: { x: 226, y: 42, z: 192 } },
+  { id: 'mosaics-house', label: 'House of the Mosaics', target: { x: 207, y: 25, z: 518 }, approach: { x: 246, y: 36, z: 486 }, finish: { x: 214, y: 32, z: 546 } },
+  { id: 'east-gate', label: 'East Gate & Zeus', target: { x: 280, y: 11, z: 20 }, approach: { x: 324, y: 24, z: 48 }, finish: { x: 294, y: 20, z: -10 } },
+  { id: 'acropolis-ridge', label: 'Acropolis & Kastron', target: { x: 156, y: 54, z: 286 }, approach: { x: 226, y: 78, z: 240 }, finish: { x: 118, y: 74, z: 334 } },
+  { id: 'harbour-east', label: 'Eastern Harbour', target: { x: 378, y: 5, z: 25 }, approach: { x: 432, y: 22, z: 78 }, finish: { x: 404, y: 18, z: -18 } },
+  { id: 'harbour-west', label: 'Western Harbour Gate', target: { x: 3, y: 8, z: 580 }, approach: { x: -42, y: 24, z: 636 }, finish: { x: 46, y: 20, z: 616 } },
+  { id: 'mausoleum-fish-market', label: 'Mausoleum (Balık Pazarı)', target: { x: -112, y: 7.5, z: -261 }, approach: { x: -72, y: 20, z: -228 }, finish: { x: -136, y: 18, z: -286 } },
+  { id: 'baldachin-tomb', label: 'Bakdakhin Tomb', target: { x: 307.3, y: 12.8, z: -825.1 }, approach: { x: 284, y: 18, z: -802 }, finish: { x: 330, y: 19, z: -814 } },
+  { id: 'walls-peninsula', label: 'Isthmus Gate', target: { x: 18, y: 5.5, z: -142 }, approach: { x: 52, y: 18, z: -114 }, finish: { x: -8, y: 16, z: -162 } },
+];
+
+/**
+ * Generates a smooth, collision-safe spline fly-over from the user's current camera
+ * position directly over the tapped monument, settling at a scenic vantage point.
+ */
+export function buildBuildingFlyoverPath(
+  fromPos: { x: number; y: number; z: number },
+  building: BuildingFlyoverTarget
+): DroneFlightWaypoint[] {
+  const startPos = { x: fromPos.x, y: Math.max(fromPos.y, 6), z: fromPos.z };
+  const waypoints: DroneFlightWaypoint[] = [
+    createTargetedWaypoint(1, 'Flyover Start', startPos, building.target),
+  ];
+  const dist = Math.hypot(building.approach.x - startPos.x, building.approach.z - startPos.z);
+  if (dist > 55) {
+    const midY = Math.max(startPos.y, building.approach.y, 34) + Math.min(28, dist * 0.05);
+    waypoints.push(
+      createTargetedWaypoint(
+        2,
+        `${building.label} Arc`,
+        {
+          x: (startPos.x + building.approach.x) * 0.5,
+          y: midY,
+          z: (startPos.z + building.approach.z) * 0.5,
+        },
+        building.target
+      )
+    );
+  }
+  waypoints.push(
+    createTargetedWaypoint(waypoints.length + 1, `${building.label} Approach`, building.approach, building.target),
+    createTargetedWaypoint(waypoints.length + 2, building.label, building.finish, building.target)
+  );
+  return waypoints;
+}
+
 export const HISTORIAN_TOUR_FLIGHT: DroneFlightWaypoint[] = IASOS_GRAND_TOUR_FLIGHT;
 
 function easeInToCruise(p: number, ramp = 0.35): number {
@@ -254,7 +312,6 @@ export function buildSmoothDroneFlight(
   speedMps?: number
 ): SmoothDroneFlight | null {
   if (waypoints.length < 2) return null;
-  const effSpeed = speedMps ?? (waypoints.length >= 6 ? 15 : 22);
   const posPts = waypoints.map((w) => new Vector3(w.position.x, w.position.y, w.position.z));
   const tgtPts = waypoints.map((w) => new Vector3(w.target.x, w.target.y, w.target.z));
 
@@ -264,7 +321,12 @@ export function buildSmoothDroneFlight(
   const totalLength = positionCurve.getLength();
   if (!Number.isFinite(totalLength) || totalLength < 0.05) return null;
 
-  const durationSec = Math.max(3.5, totalLength / Math.max(1, effSpeed));
+  const isQuickFlyover = speedMps === undefined && waypoints[0]?.label === 'Flyover Start';
+  const effSpeed = speedMps ?? (isQuickFlyover ? Math.max(24, totalLength / 9.5) : waypoints.length >= 6 ? 15 : 22);
+  const rawDuration = totalLength / Math.max(1, effSpeed);
+  const durationSec = isQuickFlyover
+    ? Math.max(4.0, Math.min(10.5, rawDuration))
+    : Math.max(3.5, rawDuration);
 
   return {
     positionCurve,

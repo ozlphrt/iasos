@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BUILDING_FLYOVER_TARGETS,
+  buildBuildingFlyoverPath,
   buildSmoothDroneFlight,
   computeCameraTarget,
   createDroneWaypoint,
@@ -133,6 +135,40 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       expect(Number.isFinite(s.target.z)).toBe(true);
       expect(Number.isFinite(s.yawDeg)).toBe(true);
       expect(Number.isFinite(s.pitchDeg)).toBe(true);
+    }
+  });
+
+  it('builds brisk smooth fly-over splines for every listed building from the current pose', () => {
+    const ids = new Set(BUILDING_FLYOVER_TARGETS.map((b) => b.id));
+    for (const required of [
+      'agora',
+      'bouleuterion',
+      'theatre',
+      'mosaics-house',
+      'mausoleum-fish-market',
+      'baldachin-tomb',
+      'harbour-east',
+      'harbour-west',
+    ]) {
+      expect(ids.has(required), `Missing building fly-over target: ${required}`).toBe(true);
+    }
+
+    const from = { x: 40, y: 20, z: 10 };
+    for (const b of BUILDING_FLYOVER_TARGETS) {
+      const path = buildBuildingFlyoverPath(from, b);
+      expect(path[0].label).toBe('Flyover Start');
+      expect(path.length).toBeGreaterThanOrEqual(3);
+      const flight = buildSmoothDroneFlight(path);
+      expect(flight).not.toBeNull();
+      expect(flight!.durationSec).toBeGreaterThanOrEqual(4.0);
+      expect(flight!.durationSec).toBeLessThanOrEqual(10.5);
+      const start = flight!.sample(0);
+      const end = flight!.sample(1);
+      expect(start.position.x).toBeCloseTo(from.x, 1);
+      expect(end.position.x).toBeCloseTo(b.finish.x, 1);
+      expect(end.position.z).toBeCloseTo(b.finish.z, 1);
+      expect(end.target.x).toBeCloseTo(b.target.x, 1);
+      expect(end.target.z).toBeCloseTo(b.target.z, 1);
     }
   });
 });
