@@ -2070,7 +2070,7 @@ export function FortificationsAndHarbours({
       const ySettle = (rng() - 0.5) * 0.024;
       const tiltX = (rng() - 0.5) * 0.012;
       const tiltZ = (rng() - 0.5) * 0.012;
-      const shade = 0.84 + rng() * 0.20;
+      const shade = 0.76 + rng() * 0.16;
       color.setRGB(shade * 1.01, shade * 0.99, shade * 0.95);
       if (baseM) {
         dummy.position.set(c.x, 2.38 + ySettle, c.z);
@@ -2701,7 +2701,7 @@ export function FortificationsAndHarbours({
                 <BeveledBox args={[1.55, 4.3, 1.35]} bevel={0.12} />
               </mesh>
             ))}
-            <mesh position={[0, 4.89, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
+            <mesh position={[0, 4.89, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
           </group>
 
           {/* Flanking funerary altars along eastern processional axis */}
@@ -2767,21 +2767,21 @@ export function FortificationsAndHarbours({
           ))}
 
           {/* Instanced 6 Corinthian temple columns (seated cleanly between chipped floor plinths & ceiling abaci) */}
-          <instancedMesh ref={mausBaseRef} args={[mausColBaseGeo, undefined, mausColPositions.length]} castShadow material={mat(kit.agoraMarbleColumn, 'C')} />
+          <instancedMesh ref={mausBaseRef} args={[mausColBaseGeo, undefined, mausColPositions.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')} />
           <instancedMesh ref={mausShaftRef} args={[mausColShaftGeo, undefined, mausColPositions.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')} />
-          <instancedMesh ref={mausCapRef} args={[mausColCapGeo, undefined, mausColPositions.length]} castShadow material={mat(kit.agoraMarbleColumn, 'C')} />
+          <instancedMesh ref={mausCapRef} args={[mausColCapGeo, undefined, mausColPositions.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')} />
 
           {/* East & West triangular pediments, pitched terracotta roof & 3 acroteria seated flush at y = 7.16 */}
-          <mesh position={[5.05, 7.16, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-          <mesh position={[-5.05, 7.16, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          <mesh position={[5.05, 7.16, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+          <mesh position={[-5.05, 7.16, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
           <mesh position={[0, 7.16, 0]} geometry={mausRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[5.15, 9.24, 0]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+          <mesh position={[5.15, 9.24, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
             <BeveledBox args={[0.38, 0.56, 0.44]} />
           </mesh>
-          <mesh position={[5.15, 7.41, -3.72]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+          <mesh position={[5.15, 7.41, -3.72]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
             <BeveledBox args={[0.34, 0.46, 0.34]} />
           </mesh>
-          <mesh position={[5.15, 7.41, 3.72]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+          <mesh position={[5.15, 7.41, 3.72]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
             <BeveledBox args={[0.34, 0.46, 0.34]} />
           </mesh>
         </group>

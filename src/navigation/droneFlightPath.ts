@@ -516,6 +516,31 @@ function enforceObstacleClearance(
 }
 
 /**
+ * Blends obstacle/roof clearance smoothly from 0 at the pinned Start (u = 0) and Finish (u = 1)
+ * endpoints up to full clearance over u ∈ [0.08, 0.92], while always enforcing ground clearance.
+ * This preserves the user's exact recorded Start and Finish camera heights and positions.
+ */
+function applyEndpointBlendedClearance(
+  p: Vector3,
+  u: number,
+  colliders: StaticCollider[],
+  surface: (x: number, z: number) => number,
+  pad = 1.6
+): void {
+  const groundY = Math.max(0, surface(p.x, p.z));
+  if (p.y < groundY + 0.35) p.y = groundY + 0.35;
+
+  const rawT = Math.max(0, Math.min(1, Math.min(u, 1 - u) / 0.08));
+  const blend = rawT * rawT * (3 - 2 * rawT);
+  if (blend <= 1e-4) return;
+
+  const cleared = p.clone();
+  enforceObstacleClearance(cleared, colliders, surface, pad);
+  p.lerp(cleared, blend);
+  if (p.y < groundY + 0.35) p.y = groundY + 0.35;
+}
+
+/**
  * Cinematic Director post-processor for user-recorded drone paths:
  * resamples the raw spline densely, clears all walls/box colliders/roofs/terrain,
  * applies 2-pass Gaussian position fairing + 5-tap sightline smoothing, and re-enforces
@@ -541,7 +566,7 @@ export function directCinematicDroneWaypoints(
     const u = i / (knotCount - 1);
     const p = posCurve.getPointAt(u);
     const t = tgtCurve.getPoint(u);
-    enforceObstacleClearance(p, colliders, surface);
+    applyEndpointBlendedClearance(p, u, colliders, surface);
     positions.push(p);
     targets.push(t);
   }
@@ -576,7 +601,7 @@ export function directCinematicDroneWaypoints(
   // Re-enforce clearance after fairing (2 passes handle corner intersections cleanly)
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < knotCount; i++) {
-      enforceObstacleClearance(positions[i], colliders, surface);
+      applyEndpointBlendedClearance(positions[i], i / (knotCount - 1), colliders, surface);
     }
   }
 
@@ -641,9 +666,12 @@ export function buildDirectedCinematicFlight(
   const rawDuration = Math.max(3.5, cumTime[segs]);
   const durationSec = rawDuration / (1 - 0.5 * (0.10 + 0.14));
 
+  const totalChordLen = Math.max(1e-6, cumLen[segs]);
   const timeToArcNorm = (uNorm: number): number => {
+    if (uNorm <= 0) return 0;
+    if (uNorm >= 1) return 1;
     const s = easeFlyover(uNorm, 0.10, 0.14);
-    const targetT = s * rawDuration;
+    const targetT = s * cumTime[segs];
     let lo = 0;
     let hi = segs;
     while (lo < hi - 1) {
@@ -654,7 +682,7 @@ export function buildDirectedCinematicFlight(
     const spanT = Math.max(1e-6, cumTime[hi] - cumTime[lo]);
     const frac = Math.max(0, Math.min(1, (targetT - cumTime[lo]) / spanT));
     const len = cumLen[lo] + (cumLen[hi] - cumLen[lo]) * frac;
-    return Math.max(0, Math.min(1, len / totalLength));
+    return Math.max(0, Math.min(1, len / totalChordLen));
   };
 
   return {
@@ -668,7 +696,7 @@ export function buildDirectedCinematicFlight(
       const samp = sampleCurvesAtParam(positionCurve, targetCurve, uCurve, s);
       // Guarantee even interpolated spline mid-spans stay safely clear of walls/terrain
       const v = new Vector3(samp.position.x, samp.position.y, samp.position.z);
-      enforceObstacleClearance(v, colliders, surface, 1.45);
+      applyEndpointBlendedClearance(v, u, colliders, surface, 1.45);
       samp.position = { x: v.x, y: v.y, z: v.z };
       return samp;
     },

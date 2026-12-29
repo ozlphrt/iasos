@@ -311,4 +311,74 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       useIasosStore.getState().clearDroneFlight();
     }
   });
+
+  it('preserves exact Start/Finish heights near monuments/colliders and clears historianTourActive', () => {
+    const lowStart = createDroneWaypoint({ x: -101, y: 3.4, z: -261 }, 270, 12, 2.8, 'start', 0);
+    const lowFinish = createDroneWaypoint({ x: -94, y: 4.1, z: -261 }, 270, 8, 2.8, 'finish', 1);
+    const blocker: BoxCollider = {
+      id: 'test-mid-wall',
+      kind: 'box',
+      minX: -98.2,
+      maxX: -96.8,
+      minY: 0,
+      maxY: 10,
+      minZ: -268,
+      maxZ: -254,
+      blocksMovement: true,
+      featureId: 'test',
+    };
+    const flatBalik = () => 2.8;
+    const directed = buildDirectedCinematicFlight([lowStart, lowFinish], [blocker], flatBalik);
+    expect(directed).not.toBeNull();
+    const s0 = directed!.sample(0);
+    const s1 = directed!.sample(1);
+    expect(s0.position.x).toBeCloseTo(lowStart.position.x, 2);
+    expect(s0.position.y).toBeCloseTo(lowStart.position.y, 2);
+    expect(s0.position.z).toBeCloseTo(lowStart.position.z, 2);
+    expect(s1.position.x).toBeCloseTo(lowFinish.position.x, 2);
+    expect(s1.position.y).toBeCloseTo(lowFinish.position.y, 2);
+    expect(s1.position.z).toBeCloseTo(lowFinish.position.z, 2);
+
+    // Mid-flight still clears the blocking wall collider cleanly
+    for (let u = 0.25; u <= 0.75; u += 0.05) {
+      const p = directed!.sample(u).position;
+      const inside =
+        p.x > blocker.minX - 1.0 &&
+        p.x < blocker.maxX + 1.0 &&
+        p.y > blocker.minY - 1.0 &&
+        p.y < blocker.maxY + 1.0 &&
+        p.z > blocker.minZ - 1.0 &&
+        p.z < blocker.maxZ + 1.0;
+      expect(inside, `Mid-flight clipped wall at u=${u.toFixed(2)}`).toBe(false);
+    }
+
+    const store = useIasosStore.getState();
+    try {
+      store.clearDroneFlight();
+      useIasosStore.setState({ historianTourActive: true });
+      store.requestDroneCapture('start');
+      expect(useIasosStore.getState().historianTourActive).toBe(false);
+      store.commitDroneWaypoint(lowStart, 'start');
+
+      const mid = createDroneWaypoint({ x: -101, y: 12.5, z: -261 }, 270, 0, 2.8, 'waypoint', 1);
+      store.commitDroneWaypoint(mid, 'waypoint');
+
+      // Finishing within < 0.25 m of last WP updates height/orientation instead of discarding
+      useIasosStore.setState({ historianTourActive: true });
+      const tweakedFinish = createDroneWaypoint({ x: -101, y: 12.65, z: -261 }, 260, -6, 2.8, 'finish', 2);
+      store.commitDroneWaypoint(tweakedFinish, 'finish');
+      const afterFinish = useIasosStore.getState();
+      expect(afterFinish.historianTourActive).toBe(false);
+      expect(afterFinish.droneWaypoints[afterFinish.droneWaypoints.length - 1].label).toBe('Finish');
+      expect(afterFinish.droneWaypoints[afterFinish.droneWaypoints.length - 1].position.y).toBeCloseTo(12.65, 2);
+      expect(afterFinish.droneWaypoints[afterFinish.droneWaypoints.length - 1].yawDeg).toBeCloseTo(260, 2);
+
+      // Replay also clears historianTourActive
+      useIasosStore.setState({ historianTourActive: true });
+      store.replayDroneFlight();
+      expect(useIasosStore.getState().historianTourActive).toBe(false);
+    } finally {
+      useIasosStore.getState().clearDroneFlight();
+    }
+  });
 });

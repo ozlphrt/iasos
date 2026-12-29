@@ -755,7 +755,12 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       droneRecorderOpen: true,
       droneCaptureRequest: { kind, seq: nextDroneCaptureSeq++ },
       ...(kind === 'start'
-        ? { droneFlightStatus: 'recording' as const, droneWaypoints: [], droneFlightProgress: 0 }
+        ? {
+            droneFlightStatus: 'recording' as const,
+            droneWaypoints: [],
+            droneFlightProgress: 0,
+            historianTourActive: false,
+          }
         : {}),
     })),
 
@@ -791,6 +796,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
           droneWaypoints: [{ ...wp, id: 1, label: 'Start' }],
           droneFlightStatus: 'recording' as const,
           droneFlightProgress: 0,
+          historianTourActive: false,
           recoveryNotice: null,
         };
       }
@@ -832,13 +838,16 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       }
       const next =
         dist < 0.25
-          ? prev.map((item, idx) => (idx === prev.length - 1 ? { ...item, label: 'Finish' } : item))
+          ? prev.map((item, idx) =>
+              idx === prev.length - 1 ? { ...wp, id: item.id, label: 'Finish' } : item
+            )
           : [...prev, { ...wp, label: 'Finish', id: prev.length + 1 }];
       return {
         droneCaptureRequest: null,
         droneWaypoints: next,
         droneFlightStatus: 'playing' as const,
         droneFlightProgress: 0,
+        historianTourActive: false,
         recoveryNotice: null,
       };
     }),
@@ -855,6 +864,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
             cameraMode: 'drone' as const,
             droneFlightProgress: 0,
             droneFlightStatus: 'playing' as const,
+            historianTourActive: false,
             recoveryNotice: null,
           }
     ),

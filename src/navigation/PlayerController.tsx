@@ -676,6 +676,7 @@ export function PlayerController({
           flightSmoothTargetRef.current = null;
         }
         st.commitDroneWaypoint(wp, req.kind, req.index);
+        if (req.kind === 'finish') return;
       }
 
       // Smooth Catmull-Rom autopilot playback with virtual 3-axis gimbal damping
