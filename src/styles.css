@@ -326,8 +326,10 @@ body,
   position: fixed;
   top: 56px;
   right: 14px;
-  width: 274px;
+  width: 268px;
   max-width: calc(100vw - 28px);
+  box-sizing: border-box;
+  overflow-x: hidden;
   z-index: 26;
   background: rgba(17, 22, 29, 0.86);
   backdrop-filter: blur(10px);
@@ -430,11 +432,15 @@ body,
   align-items: center;
   gap: 6px;
   font-size: 12px;
+  white-space: nowrap;
 }
 .drone-rec-status {
   margin-left: auto;
   color: var(--muted);
   font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .drone-rec-close {
   margin-left: 6px;
@@ -478,32 +484,144 @@ body,
   cursor: not-allowed;
 }
 .drone-wp-list {
-  max-height: 112px;
+  max-height: 156px;
   overflow-y: auto;
-  display: grid;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
   gap: 4px;
-  padding-right: 2px;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+}
+.drone-wp-list::-webkit-scrollbar {
+  width: 6px;
+}
+.drone-wp-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.drone-wp-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
 }
 .drone-wp-row {
   display: flex;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 10.5px;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  flex-shrink: 0;
   background: rgba(255, 255, 255, 0.04);
-  border-radius: 5px;
-  padding: 3px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+  padding: 2px 4px;
 }
-.drone-wp-label {
+.drone-wp-go {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: left;
   color: #f3c677;
   font-weight: 600;
-  flex-shrink: 0;
-}
-.drone-wp-meta {
-  color: var(--muted);
-  font-family: ui-monospace, monospace;
+  font-size: 11.5px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  padding: 4px 6px;
+  cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.drone-wp-go:hover {
+  background: rgba(243, 198, 119, 0.14);
+}
+.drone-wp-act {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.drone-wp-act:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+.drone-wp-act.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: rgba(239, 68, 68, 0.6);
+}
+.drone-wp-act:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.drone-save-row {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.drone-save-input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--text);
+  font-size: 11.5px;
+  outline: none;
+}
+.drone-save-input:focus {
+  border-color: rgba(243, 198, 119, 0.7);
+}
+.drone-save-row .drone-rec-btn {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+.drone-saved-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 6px;
+}
+.drone-saved-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.drone-saved-list {
+  max-height: 112px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+}
+.drone-saved-list::-webkit-scrollbar {
+  width: 6px;
+}
+.drone-saved-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.drone-saved-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
 }
 .drone-flight-bar {
   height: 4px;

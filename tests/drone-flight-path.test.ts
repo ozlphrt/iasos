@@ -210,7 +210,7 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
 
     for (let i = 0; i <= 100; i++) {
       const p = directed!.sample(i / 100).position;
-      expect(p.y).toBeGreaterThanOrEqual(flatSurface() + 1.9);
+      expect(p.y).toBeGreaterThanOrEqual(flatSurface() + 0.3);
       const inside =
         p.x > wall.minX - 1.2 &&
         p.x < wall.maxX + 1.2 &&
@@ -219,6 +219,96 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
         p.z > wall.minZ - 1.2 &&
         p.z < wall.maxZ + 1.2;
       expect(inside, `Directed flight clipped wall at u=${i / 100} (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`).toBe(false);
+    }
+
+    // Ground-level recorded shots stay close to ground level without being forced 2 m up
+    const lowA = createDroneWaypoint({ x: -12, y: 2.4, z: 400 }, 90, 8, 2, 'start', 0);
+    const lowB = createDroneWaypoint({ x: 12, y: 2.4, z: 400 }, 90, 8, 2, 'finish', 1);
+    const lowFlight = buildDirectedCinematicFlight([lowA, lowB], [], flatSurface)!;
+    expect(lowFlight.sample(0).position.y).toBeLessThanOrEqual(2.6);
+    expect(lowFlight.sample(0.5).position.y).toBeLessThanOrEqual(2.6);
+  });
+
+  it('supports clicking (jump), updating in-place, and deleting/relabeling recorded waypoints', () => {
+    const store = useIasosStore.getState();
+    try {
+      store.clearDroneFlight();
+      const s0 = createDroneWaypoint({ x: 0, y: 20, z: 0 }, 0, -10, 4, 'start', 0);
+      const s1 = createDroneWaypoint({ x: 20, y: 25, z: -20 }, 45, -12, 4, 'waypoint', 1);
+      const s2 = createDroneWaypoint({ x: 40, y: 30, z: -40 }, 90, -15, 4, 'waypoint', 2);
+      const s3 = createDroneWaypoint({ x: 60, y: 35, z: -60 }, 120, -18, 4, 'finish', 3);
+
+      store.commitDroneWaypoint(s0, 'start');
+      store.commitDroneWaypoint(s1, 'waypoint');
+      store.commitDroneWaypoint(s2, 'waypoint');
+      store.commitDroneWaypoint(s3, 'finish');
+      expect(useIasosStore.getState().droneWaypoints.map((w) => w.label)).toEqual([
+        'Start',
+        'WP 1',
+        'WP 2',
+        'Finish',
+      ]);
+
+      // Ground-level and aerial exact camera heights preserved (with or without explicit orbit target)
+      const lowCap = createDroneWaypoint({ x: 10, y: 3.25, z: 20 }, 0, 18, 2.9, 'start', 0, { x: 10, y: 12, z: -8 });
+      expect(lowCap.position.y).toBeCloseTo(3.25, 2);
+      expect(lowCap.elevation).toBeCloseTo(3.25, 2);
+      expect(lowCap.target).toEqual({ x: 10, y: 12, z: -8 });
+
+      const highCap = createDroneWaypoint({ x: 10, y: 48.75, z: 20 }, 90, -25, 10, 'waypoint', 1);
+      expect(highCap.position.y).toBeCloseTo(48.75, 2);
+      expect(highCap.elevation).toBeCloseTo(48.75, 2);
+
+      // Jump pauses active flight and emits jump request targeting exact waypoint
+      useIasosStore.getState().jumpToDroneWaypoint(1);
+      const afterJump = useIasosStore.getState();
+      expect(afterJump.droneFlightStatus).toBe('paused');
+      expect(afterJump.droneJumpRequest?.wp.position).toEqual(s1.position);
+
+      // Update in-place preserves label & id
+      const updatedPos = createDroneWaypoint({ x: 25, y: 28, z: -22 }, 50, -10, 4, 'waypoint', 1);
+      useIasosStore.getState().commitDroneWaypoint(updatedPos, 'update', 1);
+      const afterUpdate = useIasosStore.getState().droneWaypoints[1];
+      expect(afterUpdate.label).toBe('WP 1');
+      expect(afterUpdate.position).toEqual(updatedPos.position);
+
+      // Delete middle waypoint relabels remaining entries cleanly
+      useIasosStore.getState().deleteDroneWaypoint(1);
+      expect(useIasosStore.getState().droneWaypoints.map((w) => w.label)).toEqual([
+        'Start',
+        'WP 1',
+        'Finish',
+      ]);
+      expect(useIasosStore.getState().droneWaypoints[1].position).toEqual(s2.position);
+
+      // Deleting down to 1 waypoint switches to recording status
+      useIasosStore.getState().deleteDroneWaypoint(2);
+      useIasosStore.getState().deleteDroneWaypoint(1);
+      expect(useIasosStore.getState().droneWaypoints.length).toBe(1);
+      expect(useIasosStore.getState().droneFlightStatus).toBe('recording');
+
+      // Sequence counters remain strictly monotonic even after commit/clear resets request to null
+      useIasosStore.getState().requestDroneCapture('start');
+      const cap1 = useIasosStore.getState().droneCaptureRequest!.seq;
+      useIasosStore.getState().commitDroneWaypoint(s0, 'start');
+      expect(useIasosStore.getState().droneCaptureRequest).toBeNull();
+      useIasosStore.getState().requestDroneCapture('waypoint');
+      const cap2 = useIasosStore.getState().droneCaptureRequest!.seq;
+      useIasosStore.getState().commitDroneWaypoint(s1, 'waypoint');
+      useIasosStore.getState().requestDroneUpdate(0);
+      const cap3 = useIasosStore.getState().droneCaptureRequest!.seq;
+      expect(cap2).toBeGreaterThan(cap1);
+      expect(cap3).toBeGreaterThan(cap2);
+
+      useIasosStore.getState().jumpToDroneWaypoint(0);
+      const jump1 = useIasosStore.getState().droneJumpRequest!.seq;
+      useIasosStore.getState().clearDroneFlight();
+      useIasosStore.getState().commitDroneWaypoint(s0, 'start');
+      useIasosStore.getState().jumpToDroneWaypoint(0);
+      const jump2 = useIasosStore.getState().droneJumpRequest!.seq;
+      expect(jump2).toBeGreaterThan(jump1);
+    } finally {
+      useIasosStore.getState().clearDroneFlight();
     }
   });
 });

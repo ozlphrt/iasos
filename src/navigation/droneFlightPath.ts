@@ -108,7 +108,8 @@ export function createDroneWaypoint(
   pitchDeg: number,
   groundY: number,
   kind: 'start' | 'waypoint' | 'finish',
-  existingCount: number
+  existingCount: number,
+  explicitTarget?: { x: number; y: number; z: number }
 ): DroneFlightWaypoint {
   const cleanYaw = round2(normalizeHeadingDeg(yawDeg));
   const cleanPitch = round2(Math.max(-85, Math.min(85, pitchDeg)));
@@ -131,7 +132,13 @@ export function createDroneWaypoint(
     agl: round2(Math.max(0, pos.y - groundY)),
     yawDeg: cleanYaw,
     pitchDeg: cleanPitch,
-    target: computeCameraTarget(cleanPos, cleanYaw, cleanPitch, groundY),
+    target: explicitTarget
+      ? {
+          x: round2(explicitTarget.x),
+          y: round2(explicitTarget.y),
+          z: round2(explicitTarget.z),
+        }
+      : computeCameraTarget(cleanPos, cleanYaw, cleanPitch, groundY),
   };
 }
 
@@ -442,7 +449,7 @@ function enforceObstacleClearance(
   pad = 1.6
 ): void {
   const groundY = Math.max(0, surface(p.x, p.z));
-  if (p.y < groundY + 2.0) p.y = groundY + 2.0;
+  if (p.y < groundY + 0.35) p.y = groundY + 0.35;
 
   for (const c of colliders) {
     if (c.kind !== 'box' || !c.blocksMovement) continue;

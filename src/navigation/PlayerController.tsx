@@ -26,6 +26,8 @@ import { sampleWalkFloorHeight } from '../world/terrain.ts';
 import { DEG2RAD, RAD2DEG, normalizeHeadingDeg } from '../world/coordinates.ts';
 import { FEATURES, WAYPOINTS } from '../data/siteData.ts';
 
+const GROUND_LEVEL_CLEARANCE_M = 0.35;
+
 function yawPitchFromLook(fx: number, fy: number, fz: number): { yawDeg: number; pitchDeg: number } {
   const len = Math.hypot(fx, fy, fz) || 1;
   return {
@@ -79,6 +81,7 @@ export function PlayerController({
   const prevFlightStatusRef = useRef(droneFlightStatus);
   const prevWaypointsRef = useRef(droneWaypoints);
   const lastHandledCaptureSeqRef = useRef(0);
+  const lastHandledJumpSeqRef = useRef(0);
 
   const keysRef = useRef<Set<string>>(new Set());
   const draggingRef = useRef<{ active: boolean; x: number; y: number }>({
@@ -256,7 +259,7 @@ export function PlayerController({
         flightSmoothTargetRef.current = null;
       }
       droneHoldSecRef.current = 0;
-      const minY = Math.max(surface(camera.position.x, camera.position.z), 0) + 1.4;
+      const minY = Math.max(surface(camera.position.x, camera.position.z), 0) + GROUND_LEVEL_CLEARANCE_M;
       dronePosRef.current.set(
         camera.position.x,
         Math.max(minY, camera.position.y),
@@ -286,7 +289,7 @@ export function PlayerController({
       const oy = camera.position.y - orbitTargetRef.current.y;
       const oz = camera.position.z - orbitTargetRef.current.z;
       const radius = Math.max(5, Math.min(520, Math.hypot(ox, oy, oz)));
-      const pitchDeg = Math.max(5, Math.min(84, Math.asin(Math.max(-1, Math.min(1, oy / radius))) * RAD2DEG));
+      const pitchDeg = Math.max(-75, Math.min(84, Math.asin(Math.max(-1, Math.min(1, oy / radius))) * RAD2DEG));
       const yawDeg = normalizeHeadingDeg(Math.atan2(ox, oz) * RAD2DEG);
       orbitSphericalRef.current = { radius, yawDeg, pitchDeg };
       orbitDesiredSphericalRef.current = { radius, yawDeg, pitchDeg };
@@ -469,7 +472,7 @@ export function PlayerController({
           orbitDesiredSphericalRef.current.yawDeg =
             (orbitDesiredSphericalRef.current.yawDeg - dx * 0.24 * st.settings.orbitSensitivity + 360) % 360;
           orbitDesiredSphericalRef.current.pitchDeg = Math.max(
-            5,
+            -75,
             Math.min(84, orbitDesiredSphericalRef.current.pitchDeg + dy * 0.22 * st.settings.orbitSensitivity * invY)
           );
         } else if (drag.mode === 'pan') {
@@ -628,11 +631,35 @@ export function PlayerController({
       prevFlightStatusRef.current = st.droneFlightStatus;
       prevWaypointsRef.current = st.droneWaypoints;
 
-      // Capture exact live camera position, elevation & sightline target when requested
+      // Jump directly to a clicked recorded waypoint
+      const jumpReq = st.droneJumpRequest;
+      if (jumpReq && jumpReq.seq !== lastHandledJumpSeqRef.current) {
+        lastHandledJumpSeqRef.current = jumpReq.seq;
+        const wp = jumpReq.wp;
+        dronePosRef.current.set(wp.position.x, wp.position.y, wp.position.z);
+        droneLookRef.current = { yawDeg: wp.yawDeg, pitchDeg: wp.pitchDeg };
+        droneVelRef.current = { x: 0, y: 0, z: 0 };
+        droneHoldSecRef.current = 0;
+        flightSmoothPosRef.current = null;
+        flightSmoothTargetRef.current = null;
+        camera.position.copy(dronePosRef.current);
+        euler.set(wp.pitchDeg * DEG2RAD, -wp.yawDeg * DEG2RAD, 0, 'YXZ');
+        camera.quaternion.setFromEuler(euler);
+        camera.updateMatrixWorld();
+        useIasosStore.getState().updatePlayerPose({
+          x: wp.position.x,
+          y: wp.position.y,
+          z: wp.position.z,
+          yawDeg: wp.yawDeg,
+          pitchDeg: wp.pitchDeg,
+        });
+      }
+
+      // Capture exact live rendered camera position, elevation & sightline target when requested
       const req = st.droneCaptureRequest;
       if (req && req.seq !== lastHandledCaptureSeqRef.current) {
         lastHandledCaptureSeqRef.current = req.seq;
-        const pos = dronePosRef.current;
+        const pos = camera.position;
         const lookNow = droneLookRef.current;
         const groundHere = Math.max(surface(pos.x, pos.z), 0);
         const wp = createDroneWaypoint(
@@ -640,15 +667,15 @@ export function PlayerController({
           lookNow.yawDeg,
           lookNow.pitchDeg,
           groundHere,
-          req.kind,
-          st.droneWaypoints.length
+          req.kind === 'update' ? 'waypoint' : req.kind,
+          req.kind === 'update' ? (req.index ?? 0) : st.droneWaypoints.length
         );
         if (req.kind === 'finish') {
           flightElapsedRef.current = 0;
           flightSmoothPosRef.current = null;
           flightSmoothTargetRef.current = null;
         }
-        st.commitDroneWaypoint(wp, req.kind);
+        st.commitDroneWaypoint(wp, req.kind, req.index);
       }
 
       // Smooth Catmull-Rom autopilot playback with virtual 3-axis gimbal damping
@@ -666,7 +693,7 @@ export function PlayerController({
           : flightElapsedRef.current;
         const u = Math.min(1, rawSec / activeFlight.durationSec);
         const sample = activeFlight.sample(u);
-        const minY = Math.max(surface(sample.position.x, sample.position.z), 0) + 1.8;
+        const minY = Math.max(surface(sample.position.x, sample.position.z), 0) + GROUND_LEVEL_CLEARANCE_M;
         const safeY = Math.max(sample.position.y, minY);
 
         if (flightSmoothPosRef.current === null || flightSmoothTargetRef.current === null) {
@@ -800,7 +827,7 @@ export function PlayerController({
 
       pos.x = Math.max(-750, Math.min(850, pos.x));
       pos.z = Math.max(-1150, Math.min(950, pos.z));
-      const minY = Math.max(surface(pos.x, pos.z), 0) + 1.8;
+      const minY = Math.max(surface(pos.x, pos.z), 0) + GROUND_LEVEL_CLEARANCE_M;
       pos.y = Math.max(minY, Math.min(480, pos.y));
 
       camera.position.copy(pos);
@@ -827,7 +854,43 @@ export function PlayerController({
       prevWalkRef.current = null;
       const st = useIasosStore.getState();
 
-      // Allow capturing waypoints directly while orbiting
+      // Jump directly to a clicked recorded waypoint while orbiting (preserves exact camera height!)
+      const jumpReq = st.droneJumpRequest;
+      if (jumpReq && jumpReq.seq !== lastHandledJumpSeqRef.current) {
+        lastHandledJumpSeqRef.current = jumpReq.seq;
+        const wp = jumpReq.wp;
+        const dx = wp.target.x - wp.position.x;
+        const dy = wp.target.y - wp.position.y;
+        const dz = wp.target.z - wp.position.z;
+        const rawDist = Math.hypot(dx, dy, dz) || 32;
+        const radius = Math.max(5, Math.min(520, rawDist));
+        const inv = rawDist > 1e-4 ? 1 / rawDist : 0;
+        const tx = wp.position.x + dx * inv * radius;
+        const ty = wp.position.y + dy * inv * radius;
+        const tz = wp.position.z + dz * inv * radius;
+        orbitTargetRef.current.set(tx, ty, tz);
+        orbitDesiredTargetRef.current.set(tx, ty, tz);
+        const ox = wp.position.x - tx;
+        const oy = wp.position.y - ty;
+        const oz = wp.position.z - tz;
+        const pitchDeg = Math.max(-75, Math.min(84, Math.asin(Math.max(-1, Math.min(1, oy / radius))) * RAD2DEG));
+        const yawDeg = normalizeHeadingDeg(Math.atan2(ox, oz) * RAD2DEG);
+        orbitSphericalRef.current = { radius, yawDeg, pitchDeg };
+        orbitDesiredSphericalRef.current = { radius, yawDeg, pitchDeg };
+        orbitHoldSecRef.current = 0;
+        camera.position.set(wp.position.x, wp.position.y, wp.position.z);
+        camera.lookAt(tx, ty, tz);
+        camera.updateMatrixWorld();
+        useIasosStore.getState().updatePlayerPose({
+          x: wp.position.x,
+          y: wp.position.y,
+          z: wp.position.z,
+          yawDeg: wp.yawDeg,
+          pitchDeg: wp.pitchDeg,
+        });
+      }
+
+      // Allow capturing or updating waypoints directly while orbiting (saves exact live camera height & pivot)
       const req = st.droneCaptureRequest;
       if (req && req.seq !== lastHandledCaptureSeqRef.current) {
         lastHandledCaptureSeqRef.current = req.seq;
@@ -839,8 +902,9 @@ export function PlayerController({
           lookNow.yawDeg,
           lookNow.pitchDeg,
           groundHere,
-          req.kind,
-          st.droneWaypoints.length
+          req.kind === 'update' ? 'waypoint' : req.kind,
+          req.kind === 'update' ? (req.index ?? 0) : st.droneWaypoints.length,
+          orbitTargetRef.current
         );
         if (req.kind === 'finish') {
           flightElapsedRef.current = 0;
@@ -848,7 +912,7 @@ export function PlayerController({
           flightSmoothTargetRef.current = null;
           useIasosStore.setState({ cameraMode: 'drone' });
         }
-        st.commitDroneWaypoint(wp, req.kind);
+        st.commitDroneWaypoint(wp, req.kind, req.index);
       }
 
       // Q raises / E lowers orbit target with progressive hold acceleration
@@ -866,13 +930,16 @@ export function PlayerController({
         orbitHoldSecRef.current = Math.max(0, orbitHoldSecRef.current - dt * 5.0);
       }
       if (vertical !== 0) {
-        const ramp = computeDroneHoldRamp(orbitHoldSecRef.current);
-        const vSpeed = Math.max(8, orbitDesiredSphericalRef.current.radius * 0.35) * (boost ? 2.2 : 1.0) * ramp;
-        orbitDesiredTargetRef.current.y += vertical * vSpeed * dt;
+        const curMinCamY = Math.max(surface(camera.position.x, camera.position.z), 0) + GROUND_LEVEL_CLEARANCE_M;
+        const canLower = vertical > 0 || camera.position.y > curMinCamY + 0.02;
+        if (canLower) {
+          const ramp = computeDroneHoldRamp(orbitHoldSecRef.current);
+          const vSpeed = Math.max(8, orbitDesiredSphericalRef.current.radius * 0.35) * (boost ? 2.2 : 1.0) * ramp;
+          orbitDesiredTargetRef.current.y += vertical * vSpeed * dt;
+        }
       }
 
-      const tgtMinY = Math.max(0, surface(orbitDesiredTargetRef.current.x, orbitDesiredTargetRef.current.z)) - 2;
-      orbitDesiredTargetRef.current.y = Math.max(tgtMinY, Math.min(420, orbitDesiredTargetRef.current.y));
+      orbitDesiredTargetRef.current.y = Math.max(-200, Math.min(420, orbitDesiredTargetRef.current.y));
 
       // Exponentially damp target & spherical orbit coordinates
       const tgt = orbitTargetRef.current;
@@ -894,7 +961,7 @@ export function PlayerController({
       const cx = tgt.x + sph.radius * cosP * Math.sin(yawRad);
       const cz = tgt.z + sph.radius * cosP * Math.cos(yawRad);
       const rawCy = tgt.y + sph.radius * Math.sin(pitchRad);
-      const minCamY = Math.max(surface(cx, cz), 0) + 1.8;
+      const minCamY = Math.max(surface(cx, cz), 0) + GROUND_LEVEL_CLEARANCE_M;
       camera.position.set(cx, Math.max(minCamY, rawCy), cz);
       camera.lookAt(tgt.x, tgt.y, tgt.z);
       camera.updateMatrixWorld();
