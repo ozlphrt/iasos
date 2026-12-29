@@ -5,6 +5,7 @@ import { useIasosStore } from '../state/useIasosStore.ts';
 import {
   type StaticCollider,
   PLAYER_PARAMS,
+  computeDroneHoldRamp,
   resolveSafePositionAfterLayerSwap,
   resolveWalkPositionFromCamera,
   stepDroneVelocity,
@@ -13,6 +14,7 @@ import {
   type PlayerState,
 } from './collisionEngine.ts';
 import {
+  buildDirectedCinematicFlight,
   buildSmoothDroneFlight,
   buildTimedHistorianFlight,
   createDroneWaypoint,
@@ -57,10 +59,14 @@ export function PlayerController({
   const droneFlightStatus = useIasosStore((s) => s.droneFlightStatus);
   const droneWaypoints = useIasosStore((s) => s.droneWaypoints);
 
-  const smoothFlight = useMemo(
-    () => buildSmoothDroneFlight(droneWaypoints),
-    [droneWaypoints]
-  );
+  const smoothFlight = useMemo(() => {
+    if (droneWaypoints.length < 2) return null;
+    const isPresetOrFlyover =
+      droneWaypoints === HISTORIAN_TOUR_FLIGHT || droneWaypoints[0]?.label === 'Flyover Start';
+    return isPresetOrFlyover
+      ? buildSmoothDroneFlight(droneWaypoints)
+      : buildDirectedCinematicFlight(droneWaypoints, colliders, surface);
+  }, [droneWaypoints, colliders, surface]);
   const timedHistorianFlight = useMemo(
     () => buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS),
     []
@@ -97,9 +103,25 @@ export function PlayerController({
   // Drone state
   const dronePosRef = useRef(new THREE.Vector3(playerRef.current.x, playerRef.current.y + 12, playerRef.current.z));
   const droneVelRef = useRef({ x: 0, y: 0, z: 0 });
+  const droneHoldSecRef = useRef(0);
   const droneLookRef = useRef({ yawDeg: playerRef.current.yawDeg, pitchDeg: -10 });
   const pendingWheelRef = useRef(0);
+
+  // Orbit state (left-drag rotate, right-drag pan, scroll zoom, Q raise / E lower)
+  const orbitTargetRef = useRef(new THREE.Vector3(0, 8, 0));
+  const orbitDesiredTargetRef = useRef(new THREE.Vector3(0, 8, 0));
+  const orbitSphericalRef = useRef({ radius: 38, yawDeg: 0, pitchDeg: 28 });
+  const orbitDesiredSphericalRef = useRef({ radius: 38, yawDeg: 0, pitchDeg: 28 });
+  const orbitDragRef = useRef<{ mode: 'none' | 'rotate' | 'pan'; x: number; y: number }>({
+    mode: 'none',
+    x: 0,
+    y: 0,
+  });
+  const orbitHoldSecRef = useRef(0);
+
   const scratchDir = useMemo(() => new THREE.Vector3(), []);
+  const scratchRight = useMemo(() => new THREE.Vector3(), []);
+  const scratchPanFwd = useMemo(() => new THREE.Vector3(), []);
   const euler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
 
   // Dev/QA helper: ?cam=x,y,z,tx,ty,tz enters Drone mode aimed at exact world coordinates
@@ -233,6 +255,7 @@ export function PlayerController({
         flightSmoothPosRef.current = null;
         flightSmoothTargetRef.current = null;
       }
+      droneHoldSecRef.current = 0;
       const minY = Math.max(surface(camera.position.x, camera.position.z), 0) + 1.4;
       dronePosRef.current.set(
         camera.position.x,
@@ -242,8 +265,34 @@ export function PlayerController({
       camera.getWorldDirection(scratchDir);
       droneLookRef.current = yawPitchFromLook(scratchDir.x, scratchDir.y, scratchDir.z);
       useIasosStore.getState().setBlockedCue(null);
+      return;
     }
-  }, [cameraMode, camera, surface, scratchDir, colliders, historicalLayer]);
+
+    if (cameraMode === 'orbit' && prev !== 'orbit') {
+      if (document.pointerLockElement === gl.domElement && typeof document.exitPointerLock === 'function') {
+        document.exitPointerLock();
+      }
+      orbitHoldSecRef.current = 0;
+      orbitDragRef.current.mode = 'none';
+      camera.getWorldDirection(scratchDir).normalize();
+      let dist = 32;
+      if (scratchDir.y < -0.05) {
+        const gHere = Math.max(0, surface(camera.position.x, camera.position.z));
+        dist = Math.max(12, Math.min(75, (gHere - camera.position.y) / scratchDir.y));
+      }
+      orbitTargetRef.current.copy(camera.position).addScaledVector(scratchDir, dist);
+      orbitDesiredTargetRef.current.copy(orbitTargetRef.current);
+      const ox = camera.position.x - orbitTargetRef.current.x;
+      const oy = camera.position.y - orbitTargetRef.current.y;
+      const oz = camera.position.z - orbitTargetRef.current.z;
+      const radius = Math.max(5, Math.min(520, Math.hypot(ox, oy, oz)));
+      const pitchDeg = Math.max(5, Math.min(84, Math.asin(Math.max(-1, Math.min(1, oy / radius))) * RAD2DEG));
+      const yawDeg = normalizeHeadingDeg(Math.atan2(ox, oz) * RAD2DEG);
+      orbitSphericalRef.current = { radius, yawDeg, pitchDeg };
+      orbitDesiredSphericalRef.current = { radius, yawDeg, pitchDeg };
+      useIasosStore.getState().setBlockedCue(null);
+    }
+  }, [cameraMode, camera, gl, surface, scratchDir, colliders, historicalLayer]);
 
   // Keyboard & Pointer handlers
   useEffect(() => {
@@ -365,6 +414,7 @@ export function PlayerController({
     const onBlur = () => {
       keysRef.current.clear();
       draggingRef.current.active = false;
+      orbitDragRef.current.mode = 'none';
       useIasosStore.getState().setPointerLocked(false);
     };
 
@@ -396,9 +446,47 @@ export function PlayerController({
       }
     };
 
+    const onContextMenu = (e: MouseEvent) => {
+      const st = useIasosStore.getState();
+      if (st.started && st.cameraMode === 'orbit') {
+        e.preventDefault();
+      }
+    };
+
     const onMouseMove = (e: MouseEvent) => {
       const st = useIasosStore.getState();
-      if (!st.started || (st.cameraMode !== 'walk' && st.cameraMode !== 'drone') || st.showMap) return;
+      if (!st.started || st.showMap) return;
+
+      if (st.cameraMode === 'orbit') {
+        const drag = orbitDragRef.current;
+        if (drag.mode === 'none') return;
+        const dx = e.clientX - drag.x;
+        const dy = e.clientY - drag.y;
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+        const invY = st.settings.invertY ? -1 : 1;
+        if (drag.mode === 'rotate') {
+          orbitDesiredSphericalRef.current.yawDeg =
+            (orbitDesiredSphericalRef.current.yawDeg - dx * 0.24 * st.settings.orbitSensitivity + 360) % 360;
+          orbitDesiredSphericalRef.current.pitchDeg = Math.max(
+            5,
+            Math.min(84, orbitDesiredSphericalRef.current.pitchDeg + dy * 0.22 * st.settings.orbitSensitivity * invY)
+          );
+        } else if (drag.mode === 'pan') {
+          const panScale = orbitDesiredSphericalRef.current.radius * 0.0018;
+          const yawRad = orbitSphericalRef.current.yawDeg * DEG2RAD;
+          scratchRight.set(Math.cos(yawRad), 0, -Math.sin(yawRad));
+          scratchPanFwd.set(-Math.sin(yawRad), 0, -Math.cos(yawRad));
+          const dtgt = orbitDesiredTargetRef.current;
+          dtgt.addScaledVector(scratchRight, -dx * panScale);
+          dtgt.addScaledVector(scratchPanFwd, dy * panScale);
+          dtgt.x = Math.max(-750, Math.min(850, dtgt.x));
+          dtgt.z = Math.max(-1150, Math.min(950, dtgt.z));
+        }
+        return;
+      }
+
+      if (st.cameraMode !== 'walk' && st.cameraMode !== 'drone') return;
 
       if (document.pointerLockElement === dom) {
         applyLookDelta(e.movementX, e.movementY);
@@ -413,8 +501,19 @@ export function PlayerController({
 
     const onMouseDown = (e: MouseEvent) => {
       const st = useIasosStore.getState();
-      if (!st.started || (st.cameraMode !== 'walk' && st.cameraMode !== 'drone') || st.showMap) return;
+      if (!st.started || st.showMap) return;
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (st.cameraMode === 'orbit') {
+        if (st.showSettings || st.selectedFeatureId !== null) return;
+        const isPan = e.button === 2 || e.button === 1 || (e.button === 0 && e.shiftKey);
+        orbitDragRef.current = {
+          mode: isPan ? 'pan' : e.button === 0 ? 'rotate' : 'none',
+          x: e.clientX,
+          y: e.clientY,
+        };
+        return;
+      }
+      if (st.cameraMode !== 'walk' && st.cameraMode !== 'drone') return;
       if (e.button === 0) {
         draggingRef.current = { active: true, x: e.clientX, y: e.clientY };
       }
@@ -422,13 +521,24 @@ export function PlayerController({
 
     const onMouseUp = () => {
       draggingRef.current.active = false;
+      orbitDragRef.current.mode = 'none';
     };
 
     const onWheel = (e: WheelEvent) => {
       const st = useIasosStore.getState();
-      if (!st.started || st.cameraMode !== 'drone' || st.showMap || st.showSettings) return;
+      if (!st.started || st.showMap || st.showSettings) return;
+      if (st.cameraMode === 'orbit') {
+        e.preventDefault();
+        const factor = Math.exp(Math.sign(e.deltaY) * 0.11);
+        orbitDesiredSphericalRef.current.radius = Math.max(
+          5,
+          Math.min(520, orbitDesiredSphericalRef.current.radius * factor)
+        );
+        return;
+      }
+      if (st.cameraMode !== 'drone') return;
       e.preventDefault();
-      pendingWheelRef.current += -Math.sign(e.deltaY) * Math.min(18, Math.abs(e.deltaY) * 0.08);
+      pendingWheelRef.current += -Math.sign(e.deltaY) * Math.min(4.5, Math.abs(e.deltaY) * 0.015);
     };
 
     const onDoubleClick = () => {
@@ -449,6 +559,7 @@ export function PlayerController({
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
     document.addEventListener('pointerlockchange', onPointerLockChange);
+    dom.addEventListener('contextmenu', onContextMenu);
     dom.addEventListener('mousedown', onMouseDown);
     dom.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('mousemove', onMouseMove);
@@ -460,6 +571,7 @@ export function PlayerController({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
+      dom.removeEventListener('contextmenu', onContextMenu);
       dom.removeEventListener('mousedown', onMouseDown);
       dom.removeEventListener('wheel', onWheel);
       window.removeEventListener('mousemove', onMouseMove);
@@ -657,6 +769,13 @@ export function PlayerController({
         boost = k.has('ShiftLeft') || k.has('ShiftRight');
       }
 
+      const hasMoveInput = Math.abs(fwd) > 1e-4 || Math.abs(right) > 1e-4 || Math.abs(vertical) > 1e-4;
+      if (hasMoveInput) {
+        droneHoldSecRef.current = Math.min(3.0, droneHoldSecRef.current + dt);
+      } else {
+        droneHoldSecRef.current = Math.max(0, droneHoldSecRef.current - dt * 5.0);
+      }
+
       const pos = dronePosRef.current;
       const groundHere = Math.max(surface(pos.x, pos.z), 0);
       droneVelRef.current = stepDroneVelocity(
@@ -664,7 +783,8 @@ export function PlayerController({
         { forward: fwd, right, vertical, boost },
         droneLookRef.current.yawDeg,
         Math.max(0, pos.y - groundHere),
-        dt
+        dt,
+        droneHoldSecRef.current
       );
       pos.x += droneVelRef.current.x * dt;
       pos.y += droneVelRef.current.y * dt;
@@ -697,6 +817,99 @@ export function PlayerController({
           z: pos.z,
           yawDeg: droneLookRef.current.yawDeg,
           pitchDeg: droneLookRef.current.pitchDeg,
+        });
+      }
+      return;
+    }
+
+    if (cameraMode === 'orbit') {
+      eyeFloor.current = null;
+      prevWalkRef.current = null;
+      const st = useIasosStore.getState();
+
+      // Allow capturing waypoints directly while orbiting
+      const req = st.droneCaptureRequest;
+      if (req && req.seq !== lastHandledCaptureSeqRef.current) {
+        lastHandledCaptureSeqRef.current = req.seq;
+        camera.getWorldDirection(scratchDir);
+        const lookNow = yawPitchFromLook(scratchDir.x, scratchDir.y, scratchDir.z);
+        const groundHere = Math.max(surface(camera.position.x, camera.position.z), 0);
+        const wp = createDroneWaypoint(
+          camera.position,
+          lookNow.yawDeg,
+          lookNow.pitchDeg,
+          groundHere,
+          req.kind,
+          st.droneWaypoints.length
+        );
+        if (req.kind === 'finish') {
+          flightElapsedRef.current = 0;
+          flightSmoothPosRef.current = null;
+          flightSmoothTargetRef.current = null;
+          useIasosStore.setState({ cameraMode: 'drone' });
+        }
+        st.commitDroneWaypoint(wp, req.kind);
+      }
+
+      // Q raises / E lowers orbit target with progressive hold acceleration
+      const k = keysRef.current;
+      let vertical = 0;
+      let boost = false;
+      if (!paused) {
+        if (k.has('KeyQ')) vertical += 1;
+        if (k.has('KeyE')) vertical -= 1;
+        boost = k.has('ShiftLeft') || k.has('ShiftRight');
+      }
+      if (vertical !== 0) {
+        orbitHoldSecRef.current = Math.min(3.0, orbitHoldSecRef.current + dt);
+      } else {
+        orbitHoldSecRef.current = Math.max(0, orbitHoldSecRef.current - dt * 5.0);
+      }
+      if (vertical !== 0) {
+        const ramp = computeDroneHoldRamp(orbitHoldSecRef.current);
+        const vSpeed = Math.max(8, orbitDesiredSphericalRef.current.radius * 0.35) * (boost ? 2.2 : 1.0) * ramp;
+        orbitDesiredTargetRef.current.y += vertical * vSpeed * dt;
+      }
+
+      const tgtMinY = Math.max(0, surface(orbitDesiredTargetRef.current.x, orbitDesiredTargetRef.current.z)) - 2;
+      orbitDesiredTargetRef.current.y = Math.max(tgtMinY, Math.min(420, orbitDesiredTargetRef.current.y));
+
+      // Exponentially damp target & spherical orbit coordinates
+      const tgt = orbitTargetRef.current;
+      const dtgt = orbitDesiredTargetRef.current;
+      tgt.x = THREE.MathUtils.damp(tgt.x, dtgt.x, 10, dt);
+      tgt.y = THREE.MathUtils.damp(tgt.y, dtgt.y, 10, dt);
+      tgt.z = THREE.MathUtils.damp(tgt.z, dtgt.z, 10, dt);
+
+      const sph = orbitSphericalRef.current;
+      const dsph = orbitDesiredSphericalRef.current;
+      sph.radius = THREE.MathUtils.damp(sph.radius, dsph.radius, 11, dt);
+      const yawDiff = ((dsph.yawDeg - sph.yawDeg + 540) % 360) - 180;
+      sph.yawDeg = (sph.yawDeg + yawDiff * (1 - Math.exp(-11 * dt)) + 360) % 360;
+      sph.pitchDeg = THREE.MathUtils.damp(sph.pitchDeg, dsph.pitchDeg, 11, dt);
+
+      const pitchRad = sph.pitchDeg * DEG2RAD;
+      const yawRad = sph.yawDeg * DEG2RAD;
+      const cosP = Math.cos(pitchRad);
+      const cx = tgt.x + sph.radius * cosP * Math.sin(yawRad);
+      const cz = tgt.z + sph.radius * cosP * Math.cos(yawRad);
+      const rawCy = tgt.y + sph.radius * Math.sin(pitchRad);
+      const minCamY = Math.max(surface(cx, cz), 0) + 1.8;
+      camera.position.set(cx, Math.max(minCamY, rawCy), cz);
+      camera.lookAt(tgt.x, tgt.y, tgt.z);
+      camera.updateMatrixWorld();
+
+      lastSyncRef.current += rawDelta;
+      if (lastSyncRef.current >= 0.08) {
+        lastSyncRef.current = 0;
+        camera.getWorldDirection(scratchDir);
+        const look = yawPitchFromLook(scratchDir.x, scratchDir.y, scratchDir.z);
+        useIasosStore.getState().updatePlayerPose({
+          x: camera.position.x,
+          y: camera.position.y,
+          z: camera.position.z,
+          yawDeg: look.yawDeg,
+          pitchDeg: look.pitchDeg,
         });
       }
       return;

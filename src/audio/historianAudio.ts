@@ -48,7 +48,7 @@ class HistorianAudioController {
   private mode: 'idle' | 'tour' | 'feature' = 'idle';
   private chapterIdx = 0;
   private paused = false;
-  private muted = false;
+  private muted = true; // voiceover paused while iterating on flight path; set false to resume
   private blocked = false;
   private gapTimer: number | null = null;
   private wallStartMs = 0;

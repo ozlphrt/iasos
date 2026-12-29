@@ -590,15 +590,29 @@ export function stepVerticalJump(
 }
 
 /**
+ * Progressive hold-duration speed ramp for smooth, fine-grained Drone & Orbit control:
+ * starts very gentle (8% speed) for precision framing taps and ramps smoothly via
+ * smoothstep to full cruise speed over ~2.2 s of sustained input.
+ */
+export function computeDroneHoldRamp(holdSec: number): number {
+  if (holdSec <= 0) return 0.08;
+  if (holdSec >= 2.2) return 1.0;
+  const t = holdSec / 2.2;
+  return 0.08 + 0.92 * t * t * (3 - 2 * t);
+}
+
+/**
  * Smooth inertia-damped free-flight velocity stepper for Drone mode (`WASD` + `Q` elevate / `E` descend).
- * Speed scales gently with altitude above terrain so low fly-throughs feel precise and high aerials feel brisk.
+ * Speed starts really small for precision framing and ramps smoothly via `holdSec` (defaults to 2.5 s
+ * full cruise for backwards compatibility) while scaling gently with altitude above terrain.
  */
 export function stepDroneVelocity(
   vel: { x: number; y: number; z: number },
   input: { forward: number; right: number; vertical: number; boost: boolean },
   yawDeg: number,
   altitudeAboveGround: number,
-  dt: number
+  dt: number,
+  holdSec = 2.5
 ): { x: number; y: number; z: number } {
   let moveF = input.forward;
   let moveR = input.right;
@@ -607,15 +621,18 @@ export function stepDroneVelocity(
     moveF /= hMag;
     moveR /= hMag;
   }
+  const hasInput = Math.abs(moveF) > 1e-4 || Math.abs(moveR) > 1e-4 || Math.abs(input.vertical) > 1e-4;
+  const ramp = computeDroneHoldRamp(holdSec);
   const altFactor = 1 + Math.min(2.2, Math.max(0, altitudeAboveGround - 12) / 90);
-  const hSpeed = (input.boost ? 54 : 22) * altFactor;
-  const vSpeed = (input.boost ? 30 : 14) * Math.min(1.8, altFactor);
+  const hSpeed = (input.boost ? 54 : 22) * altFactor * ramp;
+  const vSpeed = (input.boost ? 30 : 14) * Math.min(1.8, altFactor) * ramp;
   const fwd = forwardVectorFromHeadingDeg(yawDeg);
   const rgt = rightVectorFromHeadingDeg(yawDeg);
   const targetX = (fwd.x * moveF + rgt.x * moveR) * hSpeed;
   const targetZ = (fwd.z * moveF + rgt.z * moveR) * hSpeed;
   const targetY = Math.max(-1, Math.min(1, input.vertical)) * vSpeed;
-  const alpha = 1 - Math.exp(-7.5 * Math.max(0, dt));
+  const lambda = hasInput ? 4.8 : 9.0;
+  const alpha = 1 - Math.exp(-lambda * Math.max(0, dt));
   return {
     x: vel.x + (targetX - vel.x) * alpha,
     y: vel.y + (targetY - vel.y) * alpha,

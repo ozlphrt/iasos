@@ -1764,22 +1764,195 @@ export function FortificationsAndHarbours({
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
   const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
-  const mausRoofGeo = useMemo(() => createWeatheredGableRoofGeometry(8.0, 10.8, 2.0, 0.42, 517), []);
+  const mausRoofGeo = useMemo(() => createWeatheredGableRoofGeometry(10.8, 8.0, 2.0, 0.42, 517), []);
   const mausPedGeo = useMemo(
     () => weatherGeometryVertices(createPedimentTriangleGeometry(7.7, 1.9, 0.48), 0.018, 0.018, 521),
     []
   );
   const mausColBaseGeo = useMemo(() => createAtticBaseGeometry(), []);
-  const mausColShaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.4), []);
+  const mausColShaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.22), []);
   const mausColCapGeo = useMemo(() => createCorinthianCapitalGeometry(0.46), []);
   const mausPorticoRoofNS = useMemo(
-    () => createSlopedTiledRoofSlabGeometry(40.4, 4.6, 1.05, 0.35, 0.24, 24, 6, 541),
+    () => createSlopedTiledRoofSlabGeometry(40.4, 4.6, 0.85, 0.12, 0.24, 24, 6, 541),
     []
   );
   const mausPorticoRoofEW = useMemo(
-    () => createSlopedTiledRoofSlabGeometry(40.0, 4.6, 1.05, 0.35, 0.24, 24, 6, 577),
+    () => createSlopedTiledRoofSlabGeometry(40.0, 4.6, 0.85, 0.12, 0.24, 24, 6, 577),
     []
   );
+  const mausStoneworkGeo = useMemo(() => {
+    const mb = new MeshBuilder();
+    const rng = rngFrom(81937);
+    const AX: V3 = [1, 0, 0];
+    const AY: V3 = [0, 1, 0];
+    const AZ: V3 = [0, 0, 1];
+    const addBlock = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, toneShift = 0, bev = 0.036, chip = 0.028) => {
+      const sh = 0.78 + rng() * 0.28 + toneShift;
+      mb.color = tint([sh * 1.02, sh * 0.99, sh * 0.93], rng, 0.08);
+      mb.chippedObox([cx, cy, cz], AX, AY, AZ, sx * 0.5, sy * 0.5, sz * 0.5, {
+        bevel: Math.min(bev, sx * 0.22, sy * 0.28, sz * 0.22),
+        chip: Math.min(chip, sx * 0.16, sy * 0.22, sz * 0.16),
+        jitter: 0.011,
+        rng,
+      });
+    };
+    const addRow = (
+      x0: number,
+      z0: number,
+      x1: number,
+      z1: number,
+      cy: number,
+      sy: number,
+      thick: number,
+      targetLen: number,
+      toneShift = 0,
+      bev = 0.034
+    ) => {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz);
+      const count = Math.max(1, Math.round(len / targetLen));
+      const isAlongX = Math.abs(dx) >= Math.abs(dz);
+      for (let i = 0; i < count; i++) {
+        const t = (i + 0.5) / count;
+        const px = x0 + dx * t;
+        const pz = z0 + dz * t;
+        const seg = len / count - 0.022;
+        addBlock(
+          px,
+          cy + (rng() - 0.5) * 0.01,
+          pz,
+          isAlongX ? seg : thick,
+          sy,
+          isAlongX ? thick : seg,
+          toneShift,
+          bev,
+          bev * 0.85
+        );
+      }
+    };
+
+    // 1. All 6 Corinthian column floor plinths (y = 2.16..2.38) & ceiling abaci (y = 6.27..6.43)
+    const cols: Array<[number, number]> = [
+      [4.4, -2.7], [4.4, -0.9], [4.4, 0.9], [4.4, 2.7], [2.4, -2.7], [2.4, 2.7],
+    ];
+    for (const [cx, cz] of cols) {
+      addBlock(cx, 2.25, cz, 0.84, 0.18, 0.84, 0.04, 0.032, 0.024);
+      addBlock(cx, 2.36, cz, 0.76, 0.04, 0.76, 0.05, 0.014, 0.012);
+      addBlock(cx, 6.32, cz, 0.82, 0.10, 0.82, 0.04, 0.022, 0.018);
+      addBlock(cx, 6.40, cz, 0.90, 0.06, 0.90, 0.05, 0.018, 0.014);
+    }
+
+    // 2. Segmented podium top paving slabs (y = 2.02..2.16) — staggered grid eliminating flat slab plank
+    for (let r = 0; r < 7; r++) {
+      const zCenter = -3.65 + r * 1.217;
+      const zLen = 1.19;
+      const colsN = r % 2 === 0 ? 9 : 8;
+      const xStart = -6.0;
+      const span = 12.0;
+      for (let c = 0; c < colsN; c++) {
+        const w = span / colsN - 0.026;
+        const xCenter = xStart + (c + 0.5) * (span / colsN);
+        addBlock(xCenter, 2.09 + (rng() - 0.5) * 0.01, zCenter, w, 0.14, zLen, -0.02, 0.028, 0.022);
+      }
+    }
+    // Podium base plinth courses (y = 0.16..0.54) & projecting corner quoins
+    addRow(-6.1, -4.3, 6.1, -4.3, 0.35, 0.38, 0.52, 1.35, -0.05, 0.04);
+    addRow(-6.1, 4.3, 6.1, 4.3, 0.35, 0.38, 0.52, 1.35, -0.05, 0.04);
+    addRow(-6.1, -4.1, -6.1, 4.1, 0.35, 0.38, 0.52, 1.35, -0.05, 0.04);
+    addRow(6.1, -4.1, 6.1, 4.1, 0.35, 0.38, 0.52, 1.35, -0.05, 0.04);
+    for (const qx of [-5.85, 5.85]) {
+      for (const qz of [-4.05, 4.05]) {
+        for (let k = 0; k < 3; k++) {
+          addBlock(qx, 0.72 + k * 0.44, qz, k % 2 === 0 ? 0.88 : 0.72, 0.42, k % 2 === 0 ? 0.72 : 0.88, -0.02, 0.036, 0.03);
+        }
+      }
+    }
+
+    // 3. Segmented chipped entablature & coffered pronaos stone ceiling (y = 6.43..7.16)
+    // Column-to-column architrave beams
+    addRow(4.4, -3.45, 4.4, 3.45, 6.58, 0.30, 0.72, 1.80, 0.02, 0.032);
+    addRow(-5.05, -3.45, -5.05, 3.45, 6.58, 0.30, 0.72, 1.80, 0.02, 0.032);
+    addRow(-5.2, -3.1, 4.8, -3.1, 6.58, 0.30, 0.72, 1.75, 0.02, 0.032);
+    addRow(-5.2, 3.1, 4.8, 3.1, 6.58, 0.30, 0.72, 1.75, 0.02, 0.032);
+    // Interior pronaos cross-beams & recessed coffered ceiling slabs
+    addRow(2.4, -2.9, 2.4, 2.9, 6.57, 0.28, 0.48, 1.80, 0.0, 0.028);
+    addRow(1.0, -0.9, 4.2, -0.9, 6.58, 0.24, 0.38, 1.60, 0.0, 0.024);
+    addRow(1.0, 0.9, 4.2, 0.9, 6.58, 0.24, 0.38, 1.60, 0.0, 0.024);
+    for (const bx of [1.72, 3.40]) {
+      for (const bz of [-1.85, 0.0, 1.85]) {
+        addBlock(bx, 6.69, bz, 1.48, 0.14, 1.62, -0.06, 0.022, 0.016);
+      }
+    }
+    // Solid upper frieze backing slab + segmented frieze blocks & dentils
+    addRow(4.8, -3.35, 4.8, 3.35, 6.86, 0.22, 0.62, 1.35, 0.01, 0.028);
+    addRow(-4.8, -3.35, -4.8, 3.35, 6.86, 0.22, 0.62, 1.35, 0.01, 0.028);
+    addRow(-4.95, -3.15, 4.95, -3.15, 6.86, 0.22, 0.62, 1.35, 0.01, 0.028);
+    addRow(-4.95, 3.15, 4.95, 3.15, 6.86, 0.22, 0.62, 1.35, 0.01, 0.028);
+    for (let dz = -3.1; dz <= 3.11; dz += 0.36) {
+      addBlock(5.16, 6.94, dz, 0.16, 0.10, 0.18, 0.04, 0.012, 0.01);
+      addBlock(-5.16, 6.94, dz, 0.16, 0.10, 0.18, 0.04, 0.012, 0.01);
+    }
+    for (let dx = -4.9; dx <= 4.91; dx += 0.38) {
+      addBlock(dx, 6.94, -3.52, 0.18, 0.10, 0.16, 0.04, 0.012, 0.01);
+      addBlock(dx, 6.94, 3.52, 0.18, 0.10, 0.16, 0.04, 0.012, 0.01);
+    }
+    // Projecting segmented cornice coping blocks (y = 6.96..7.16)
+    addRow(5.12, -3.72, 5.12, 3.72, 7.06, 0.20, 0.72, 1.15, 0.04, 0.03);
+    addRow(-5.12, -3.72, -5.12, 3.72, 7.06, 0.20, 0.72, 1.15, 0.04, 0.03);
+    addRow(-5.3, -3.52, 5.3, -3.52, 7.06, 0.20, 0.72, 1.15, 0.04, 0.03);
+    addRow(-5.3, 3.52, 5.3, 3.52, 7.06, 0.20, 0.72, 1.15, 0.04, 0.03);
+
+    // 4. Segmented chipped stone treads for all 8 eastern stairs + cheek-wall copings
+    for (let i = 0; i < 8; i++) {
+      const stepY = 0.26 + i * 0.24;
+      const stepX = 8.45 - i * 0.38;
+      const count = i % 2 === 0 ? 6 : 5;
+      for (let s = 0; s < count; s++) {
+        const w = 6.8 / count - 0.024;
+        const sz = -3.4 + (s + 0.5) * (6.8 / count);
+        addBlock(stepX, stepY + (rng() - 0.5) * 0.012, sz, 0.42, 0.24, w, -0.02, 0.032, 0.026);
+      }
+    }
+    for (const cz of [-3.8, 3.8]) {
+      addRow(5.55, cz, 8.65, cz, 2.12, 0.16, 0.84, 1.05, 0.02, 0.028);
+    }
+
+    // 5. Segmented inner courtyard arcade entablature blocks (y = 3.70..3.98) & courtyard curb blocks (y = 0.16..0.24)
+    addRow(-18.2, -19.4, 18.2, -19.4, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
+    addRow(-18.2, 19.4, 18.2, 19.4, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
+    addRow(-15.4, -19.6, -15.4, 19.6, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
+    addRow(15.4, -19.6, 15.4, -2.2, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
+    addRow(15.4, 2.2, 15.4, 19.6, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
+
+    addRow(-15.9, -19.65, 15.9, -19.65, 0.20, 0.08, 0.36, 1.55, -0.02, 0.022);
+    addRow(-15.9, 19.65, 15.9, 19.65, 0.20, 0.08, 0.36, 1.55, -0.02, 0.022);
+    addRow(-15.65, -19.7, -15.65, 19.7, 0.20, 0.08, 0.36, 1.55, -0.02, 0.022);
+    addRow(15.65, -19.7, 15.65, 19.7, 0.20, 0.08, 0.36, 1.55, -0.02, 0.022);
+
+    // 6. Cella doorway jamb/lintel blocks, cella corner quoins & East Entry Portal caps/lintel blocks
+    for (const jz of [-1.12, 1.12]) {
+      for (let k = 0; k < 5; k++) {
+        addBlock(1.05, 2.48 + k * 0.56, jz, 0.38, 0.54, 0.34, 0.03, 0.026, 0.022);
+      }
+    }
+    addRow(1.06, -1.5, 1.06, 1.5, 5.24, 0.34, 0.54, 1.02, 0.03, 0.03);
+    for (const qx of [-4.95, 0.95]) {
+      for (const qz of [-3.05, 3.05]) {
+        for (let k = 0; k < 8; k++) {
+          const alt = k % 2 === 0;
+          addBlock(qx, 2.42 + k * 0.50, qz, alt ? 0.62 : 0.48, 0.48, alt ? 0.48 : 0.62, 0.01, 0.034, 0.028);
+        }
+      }
+    }
+    // East Entry Portal pier caps & pediment lintel (in mausoleum local coords at x = 19.8, baseY = 0.16)
+    for (const pz of [-2.35, 2.35]) {
+      addBlock(19.8, 4.58, pz, 1.82, 0.28, 1.62, 0.02, 0.038, 0.03);
+    }
+    addRow(19.8, -3.45, 19.8, 3.45, 4.84, 0.42, 1.90, 1.38, 0.02, 0.038);
+
+    return mb.build();
+  }, []);
   const aqArchGeo = useMemo(() => createRomanArchBayGeometry(9.0, 2.0, 7.4, 9.2, 1.6), []);
   const mausArchGeo = useMemo(
     () => weatherGeometryVertices(createRomanArchBayGeometry(4.0, 0.85, 2.85, 3.55, 0.72), 0.018, 0.018, 593),
@@ -1815,18 +1988,9 @@ export function FortificationsAndHarbours({
         tone: [shade * 1.06, shade * 0.94, shade * 0.84],
       });
     };
-    // Eave cover tiles along N, S, W, E portico roofs
-    for (let i = -18; i <= 18; i++) {
-      pushTile(i * 1.05, 4.38, -19.55, Math.PI, Math.PI / 2 - 0.14);
-      pushTile(i * 1.05, 4.38, 19.55, 0, Math.PI / 2 - 0.14);
-      pushTile(-15.55, 4.38, i * 1.02, -Math.PI / 2, Math.PI / 2 - 0.14);
-      if (Math.abs(i * 1.02) > 2.4) {
-        pushTile(15.55, 4.38, i * 1.02, Math.PI / 2, Math.PI / 2 - 0.14);
-      }
-    }
-    // Uneven ridge cap tiles along temple roof
+    // Uneven ridge cap tiles seated tightly along temple roof ridge (y = 9.14)
     for (let i = -5; i <= 5; i++) {
-      pushTile(i * 0.98, 9.08, 0, Math.PI / 2, Math.PI / 2);
+      pushTile(i * 0.98, 9.14, 0, Math.PI / 2, Math.PI / 2);
     }
     return items;
   }, []);
@@ -1909,15 +2073,15 @@ export function FortificationsAndHarbours({
       const shade = 0.84 + rng() * 0.20;
       color.setRGB(shade * 1.01, shade * 0.99, shade * 0.95);
       if (baseM) {
-        dummy.position.set(c.x, 2.16 + ySettle, c.z);
+        dummy.position.set(c.x, 2.38 + ySettle, c.z);
         dummy.rotation.set(tiltX, 0, tiltZ);
-        dummy.scale.set(0.86, 1, 0.86);
+        dummy.scale.set(0.88, 0.92, 0.88);
         dummy.updateMatrix();
         baseM.setMatrixAt(i, dummy.matrix);
         baseM.setColorAt(i, color);
       }
       if (shaftM) {
-        dummy.position.set(c.x, 2.46 + ySettle, c.z);
+        dummy.position.set(c.x, 2.65 + ySettle, c.z);
         dummy.rotation.set(tiltX, 0, tiltZ);
         dummy.scale.set(0.86, 1, 0.86);
         dummy.updateMatrix();
@@ -1925,7 +2089,7 @@ export function FortificationsAndHarbours({
         shaftM.setColorAt(i, color);
       }
       if (capM) {
-        dummy.position.set(c.x, 5.86 + ySettle, c.z);
+        dummy.position.set(c.x, 5.87 + ySettle, c.z);
         dummy.rotation.set(tiltX, 0, tiltZ);
         dummy.scale.set(0.88, 1, 0.88);
         dummy.updateMatrix();
@@ -2033,6 +2197,7 @@ export function FortificationsAndHarbours({
       mausColCapGeo.dispose();
       mausPorticoRoofNS.dispose();
       mausPorticoRoofEW.dispose();
+      mausStoneworkGeo.dispose();
       aqArchGeo.dispose();
       mausArchGeo.dispose();
       mausImbrexGeo.dispose();
@@ -2060,6 +2225,7 @@ export function FortificationsAndHarbours({
     mausColCapGeo,
     mausPorticoRoofNS,
     mausPorticoRoofEW,
+    mausStoneworkGeo,
     aqArchGeo,
     mausArchGeo,
     mausImbrexGeo,
@@ -2429,42 +2595,72 @@ export function FortificationsAndHarbours({
       {/* Mainland Roman Mausoleum / Balık Pazarı (OSM way 1165379133: -112, -261) — East-facing Corinthian temple-tomb inside 4-sided arcaded portico courtyard */}
       {isRoman && (
         <group name="feature-mausoleum" position={[-112, 2.8, -261]} onClick={select('mausoleum-fish-market')}>
-          {/* Stepped Roman Agora-matched Proconnesos marble flagstone courtyard + weathered perimeter curb */}
-          <mesh position={[0, -0.04, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
-            <BeveledBox args={[40.4, 0.4, 48.4]} bevel={0.11} />
+          {/* Stepped Roman Agora-matched Proconnesos marble flagstone courtyard rotated 90° horizontally */}
+          <mesh position={[0, -0.04, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
+            <BeveledBox args={[48.4, 0.4, 40.4]} bevel={0.11} />
           </mesh>
-          <mesh position={[0, 0.14, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
-            <BeveledBox args={[31.4, 0.12, 39.4]} bevel={0.04} />
-          </mesh>
-          <mesh position={[0, 0.21, -19.65]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[31.8, 0.08, 0.36]} bevel={0.03} />
-          </mesh>
-          <mesh position={[0, 0.21, 19.65]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[31.8, 0.08, 0.36]} bevel={0.03} />
-          </mesh>
-          <mesh position={[-15.65, 0.21, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[0.36, 0.08, 39.4]} bevel={0.03} />
-          </mesh>
-          <mesh position={[15.65, 0.21, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[0.36, 0.08, 39.4]} bevel={0.03} />
+          <mesh position={[0, 0.14, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
+            <BeveledBox args={[39.4, 0.12, 31.4]} bevel={0.04} />
           </mesh>
 
-          {/* 4-sided outer ashlar enclosure walls (3.9 m high, softly worn rounded corners) */}
-          <mesh position={[0, 2.1, -23.8]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[40.4, 3.9, 0.78]} bevel={0.13} />
+          {/* Subtle sky-occlusion shade planes over the 4 covered portico floor aisles */}
+          <mesh position={[0, 0.205, -21.7]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+            <planeGeometry args={[39.0, 4.1]} />
+            <meshBasicMaterial color="#120f0b" transparent opacity={0.22} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
           </mesh>
-          <mesh position={[0, 2.1, 23.8]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[40.4, 3.9, 0.78]} bevel={0.13} />
+          <mesh position={[0, 0.205, 21.7]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+            <planeGeometry args={[39.0, 4.1]} />
+            <meshBasicMaterial color="#120f0b" transparent opacity={0.22} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
           </mesh>
-          <mesh position={[-19.8, 2.1, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[0.78, 3.9, 48.0]} bevel={0.13} />
+          <mesh position={[-17.6, 0.205, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+            <planeGeometry args={[3.9, 39.3]} />
+            <meshBasicMaterial color="#120f0b" transparent opacity={0.22} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
           </mesh>
-          <mesh position={[19.8, 2.1, -13.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[0.78, 3.9, 21.6]} bevel={0.13} />
+          <mesh position={[17.6, 0.205, -11.0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+            <planeGeometry args={[3.9, 17.3]} />
+            <meshBasicMaterial color="#120f0b" transparent opacity={0.22} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
           </mesh>
-          <mesh position={[19.8, 2.1, 13.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[0.78, 3.9, 21.6]} bevel={0.13} />
+          <mesh position={[17.6, 0.205, 11.0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+            <planeGeometry args={[3.9, 17.3]} />
+            <meshBasicMaterial color="#120f0b" transparent opacity={0.22} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
           </mesh>
+
+          {/* 4-sided outer ashlar enclosure walls (sunlit exterior meeting high back of sloped portico roofs at y = 4.70) */}
+          <mesh position={[0, 2.43, -23.8]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[40.4, 4.54, 0.78]} bevel={0.13} />
+          </mesh>
+          <mesh position={[0, 2.43, 23.8]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[40.4, 4.54, 0.78]} bevel={0.13} />
+          </mesh>
+          <mesh position={[-19.8, 2.43, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[0.78, 4.54, 48.0]} bevel={0.13} />
+          </mesh>
+          <mesh position={[19.8, 2.43, -13.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[0.78, 4.54, 21.6]} bevel={0.13} />
+          </mesh>
+          <mesh position={[19.8, 2.43, 13.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[0.78, 4.54, 21.6]} bevel={0.13} />
+          </mesh>
+
+          {/* Shaded interior portico gallery walls behind the open-air arches */}
+          <mesh position={[0, 2.40, -23.38]} receiveShadow material={mat(kit.limestoneWallShaded, 'C')}>
+            <boxGeometry args={[39.0, 4.46, 0.06]} />
+          </mesh>
+          <mesh position={[0, 2.40, 23.38]} receiveShadow material={mat(kit.limestoneWallShaded, 'C')}>
+            <boxGeometry args={[39.0, 4.46, 0.06]} />
+          </mesh>
+          <mesh position={[-19.38, 2.40, 0]} receiveShadow material={mat(kit.limestoneWallShaded, 'C')}>
+            <boxGeometry args={[0.06, 4.46, 46.8]} />
+          </mesh>
+          <mesh position={[19.38, 2.40, -12.95]} receiveShadow material={mat(kit.limestoneWallShaded, 'C')}>
+            <boxGeometry args={[0.06, 4.46, 20.8]} />
+          </mesh>
+          <mesh position={[19.38, 2.40, 12.95]} receiveShadow material={mat(kit.limestoneWallShaded, 'C')}>
+            <boxGeometry args={[0.06, 4.46, 20.8]} />
+          </mesh>
+
+          {/* Merged chipped ancient masonry (plinths, abaci, coffered ceiling, entablature, podium slabs, curbs, stairs, quoins) */}
+          <mesh geometry={mausStoneworkGeo} castShadow receiveShadow material={mat(kit.masonryLimestone, 'C')} />
 
           {/* Instanced weathered limestone talus fragments grounding outer walls */}
           <instancedMesh
@@ -2483,28 +2679,11 @@ export function FortificationsAndHarbours({
             material={mat(kit.limestoneWall, 'C')}
           />
 
-          {/* Entablature / cornice beams crowning inner courtyard arcades */}
-          <mesh position={[0, 3.84, -19.4]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[36.4, 0.28, 1.0]} bevel={0.07} />
-          </mesh>
-          <mesh position={[0, 3.84, 19.4]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[36.4, 0.28, 1.0]} bevel={0.07} />
-          </mesh>
-          <mesh position={[-15.4, 3.84, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[1.0, 0.28, 39.2]} bevel={0.07} />
-          </mesh>
-          <mesh position={[15.4, 3.84, -11.0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[1.0, 0.28, 17.6]} bevel={0.07} />
-          </mesh>
-          <mesh position={[15.4, 3.84, 11.0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[1.0, 0.28, 17.6]} bevel={0.07} />
-          </mesh>
-
-          {/* 4 undulating weathered terracotta portico roofs + hand-laid 3D imbrex eave & ridge tiles */}
-          <mesh position={[0, 3.92, -21.7]} rotation={[0, Math.PI, 0]} geometry={mausPorticoRoofNS} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[0, 3.92, 21.7]} geometry={mausPorticoRoofNS} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[-17.7, 3.92, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[17.7, 3.92, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          {/* 4 undulating weathered terracotta portico roofs sloping cleanly down onto inner arcade cornice */}
+          <mesh position={[0, 3.98, -21.7]} rotation={[0, 0, 0]} geometry={mausPorticoRoofNS} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[0, 3.98, 21.7]} rotation={[0, Math.PI, 0]} geometry={mausPorticoRoofNS} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[-17.7, 3.98, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[17.7, 3.98, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
           <instancedMesh
             ref={mausRoofTileRef}
             args={[mausImbrexGeo, undefined, mausRoofTileItems.length]}
@@ -2518,18 +2697,10 @@ export function FortificationsAndHarbours({
               <BeveledBox args={[2.6, 0.24, 6.8]} bevel={0.06} />
             </mesh>
             {[-2.35, 2.35].map((pz, i) => (
-              <group key={`mp-pier-${i}`} position={[0, 0, pz]}>
-                <mesh position={[0, 2.15, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-                  <BeveledBox args={[1.55, 4.3, 1.35]} bevel={0.12} />
-                </mesh>
-                <mesh position={[0, 4.42, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-                  <BeveledBox args={[1.82, 0.28, 1.62]} bevel={0.07} />
-                </mesh>
-              </group>
+              <mesh key={`mp-pier-${i}`} position={[0, 2.15, pz]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+                <BeveledBox args={[1.55, 4.3, 1.35]} bevel={0.12} />
+              </mesh>
             ))}
-            <mesh position={[0, 4.68, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-              <BeveledBox args={[1.9, 0.42, 6.9]} bevel={0.09} />
-            </mesh>
             <mesh position={[0, 4.89, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
           </group>
 
@@ -2548,15 +2719,9 @@ export function FortificationsAndHarbours({
             </group>
           ))}
 
-          {/* High moulded Roman Podium (y = 0.16..2.16) */}
-          <mesh position={[0, 0.38, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[12.2, 0.44, 8.6]} bevel={0.10} />
-          </mesh>
-          <mesh position={[0, 1.22, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[11.4, 1.3, 7.8]} bevel={0.12} />
-          </mesh>
-          <mesh position={[0, 2.02, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[12.0, 0.28, 8.4]} bevel={0.07} />
+          {/* High moulded Roman Podium core (y = 0.54..2.02; chipped base plinth, quoins & top slabs are in mausStoneworkGeo) */}
+          <mesh position={[0, 1.28, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[11.4, 1.48, 7.8]} bevel={0.12} />
           </mesh>
 
           {/* West rear hypogeum crypt doorway */}
@@ -2572,17 +2737,8 @@ export function FortificationsAndHarbours({
             </mesh>
           </group>
 
-          {/* Grand 8-step Eastern staircase with moulded parotid cheek walls */}
+          {/* Grand 8-step Eastern staircase cheek walls (segmented treads & copings live in mausStoneworkGeo) */}
           <group name="mausoleum-east-stairs">
-            {Array.from({ length: 8 }, (_, i) => {
-              const stepY = 0.26 + i * 0.24;
-              const stepX = 8.45 - i * 0.38;
-              return (
-                <mesh key={`ms-step-${i}`} position={[stepX, stepY, 0]} castShadow receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
-                  <BeveledBox args={[0.42, 0.24, 6.8]} bevel={0.055} />
-                </mesh>
-              );
-            })}
             {[-3.8, 3.8].map((cz, i) => (
               <mesh key={`ms-cheek-${i}`} position={[7.1, 1.12, cz]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
                 <BeveledBox args={[3.1, 1.92, 0.72]} bevel={0.11} />
@@ -2590,24 +2746,9 @@ export function FortificationsAndHarbours({
             ))}
           </group>
 
-          {/* East-facing Temple-Form Cella (x in [-5.0, +1.0], z in [-3.1, +3.1], y = 2.16..6.16) */}
-          <mesh position={[-2.0, 4.16, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[6.0, 4.0, 6.2]} bevel={0.14} />
-          </mesh>
-          {/* 4 corner pilasters */}
-          {[-4.95, 0.95].map((px) =>
-            [-3.05, 3.05].map((pz) => (
-              <mesh key={`mc-pil-${px}-${pz}`} position={[px, 4.16, pz]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-                <BeveledBox args={[0.52, 4.02, 0.52]} bevel={0.08} />
-              </mesh>
-            ))
-          )}
-          {/* Moulded East cella doorway + dark interior recess */}
-          <mesh position={[1.05, 3.65, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[0.38, 3.0, 2.55]} />
-          </mesh>
-          <mesh position={[1.06, 5.24, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[0.52, 0.34, 3.0]} />
+          {/* East-facing Temple-Form Cella (x in [-5.0, +1.0], z in [-3.1, +3.1], y = 2.16..6.43; corner quoins & doorway frame in mausStoneworkGeo) */}
+          <mesh position={[-2.0, 4.29, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+            <BeveledBox args={[6.0, 4.27, 6.2]} bevel={0.14} />
           </mesh>
           {/* Paneled double Roman timber doors with bronze strap hardware */}
           <mesh position={[1.14, 3.55, -0.47]} castShadow receiveShadow material={mat(kit.timberDark, 'C')}>
@@ -2625,33 +2766,22 @@ export function FortificationsAndHarbours({
             </mesh>
           ))}
 
-          {/* Instanced 6 Corinthian temple columns (4 front tetrastyle + 2 pronaos returns) */}
+          {/* Instanced 6 Corinthian temple columns (seated cleanly between chipped floor plinths & ceiling abaci) */}
           <instancedMesh ref={mausBaseRef} args={[mausColBaseGeo, undefined, mausColPositions.length]} castShadow material={mat(kit.agoraMarbleColumn, 'C')} />
           <instancedMesh ref={mausShaftRef} args={[mausColShaftGeo, undefined, mausColPositions.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')} />
           <instancedMesh ref={mausCapRef} args={[mausColCapGeo, undefined, mausColPositions.length]} castShadow material={mat(kit.agoraMarbleColumn, 'C')} />
 
-          {/* Full entablature (architrave + frieze + projecting cornice) */}
-          <mesh position={[0, 6.40, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[10.4, 0.32, 6.9]} />
-          </mesh>
-          <mesh position={[0, 6.66, 0]} castShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[10.2, 0.24, 6.7]} />
-          </mesh>
-          <mesh position={[0, 6.86, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[10.9, 0.22, 7.6]} />
-          </mesh>
-
-          {/* East & West triangular pediments, pitched terracotta roof & 3 acroteria */}
-          <mesh position={[5.05, 6.97, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-          <mesh position={[-5.05, 6.97, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-          <mesh position={[0, 6.97, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[5.15, 9.05, 0]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+          {/* East & West triangular pediments, pitched terracotta roof & 3 acroteria seated flush at y = 7.16 */}
+          <mesh position={[5.05, 7.16, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          <mesh position={[-5.05, 7.16, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          <mesh position={[0, 7.16, 0]} geometry={mausRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[5.15, 9.24, 0]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
             <BeveledBox args={[0.38, 0.56, 0.44]} />
           </mesh>
-          <mesh position={[5.15, 7.22, -3.72]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+          <mesh position={[5.15, 7.41, -3.72]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
             <BeveledBox args={[0.34, 0.46, 0.34]} />
           </mesh>
-          <mesh position={[5.15, 7.22, 3.72]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+          <mesh position={[5.15, 7.41, 3.72]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
             <BeveledBox args={[0.34, 0.46, 0.34]} />
           </mesh>
         </group>

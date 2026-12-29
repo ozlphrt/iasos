@@ -80,9 +80,9 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(findChapterForFeature('tripartite-building')?.id).toBe('ch02-agora');
     expect(findChapterForFeature('bouleuterion')?.id).toBe('ch03-bouleuterion');
     expect(findChapterForFeature('south-agora')?.id).toBe('ch04-south-agora');
-    expect(findChapterForFeature('east-gate')?.id).toBe('ch05-east-gate');
-    expect(findChapterForFeature('harbour-east')?.id).toBe('ch06-east-harbour');
-    expect(findChapterForFeature('theatre')?.id).toBe('ch07-theatre');
+    expect(findChapterForFeature('theatre')?.id).toBe('ch05-theatre');
+    expect(findChapterForFeature('east-gate')?.id).toBe('ch06-east-gate');
+    expect(findChapterForFeature('harbour-east')?.id).toBe('ch07-east-harbour');
     expect(findChapterForFeature('acropolis-ridge')?.id).toBe('ch08-acropolis-housing');
     expect(findChapterForFeature('mosaics-house')?.id).toBe('ch09-mosaics-house');
     expect(findChapterForFeature('demeter-kore')?.id).toBe('ch10-demeter');
@@ -91,9 +91,14 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(findChapterForFeature('baldachin-tomb')?.id).toBe('ch12-bakdakhin');
 
     const chAgora = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch02-agora')!;
-    const chTheatre = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch07-theatre')!;
+    const chTheatre = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch05-theatre')!;
     expect(chAgora.durationSec, `Agora hero chapter too short (${chAgora.durationSec}s)`).toBeGreaterThanOrEqual(52);
     expect(chTheatre.durationSec, `Theatre hero chapter too short (${chTheatre.durationSec}s)`).toBeGreaterThanOrEqual(44);
+
+    // Ensure Bouleuterion tour showcases the FRONT of the 2-storey Senate stage (looking north)
+    const stageWp = HISTORIAN_TOUR_FLIGHT.find((w) => w.label === 'Bouleuterion Stage Front Hero');
+    expect(stageWp).toBeDefined();
+    expect(stageWp!.target.z).toBeLessThan(stageWp!.position.z);
   });
 
   it('synchronizes undulating camera flight with exact narration duration', () => {
@@ -344,9 +349,9 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       expect(s.pitchDeg, `Steep downward pitch (${s.pitchDeg.toFixed(1)}°) at u=${i / 250}`).toBeGreaterThan(-44);
     }
 
-    const chEastHarbour = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch06-east-harbour')!;
-    const chTheatre = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch07-theatre')!;
-    for (let t = chEastHarbour.startSec; t <= chTheatre.endSec; t += 0.5) {
+    const chSouthAgora = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch04-south-agora')!;
+    const chTheatre = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch05-theatre')!;
+    for (let t = chSouthAgora.startSec; t <= chTheatre.endSec; t += 0.5) {
       const s = flight.sample(t / HISTORIAN_TOUR_TOTAL_SEC);
       expect(s.pitchDeg, `Theatre approach dives down (${s.pitchDeg.toFixed(1)}°) at t=${t.toFixed(1)}s`).toBeGreaterThan(-32);
     }

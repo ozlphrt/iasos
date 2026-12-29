@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   BUILDING_FLYOVER_TARGETS,
   buildBuildingFlyoverPath,
+  buildDirectedCinematicFlight,
   buildSmoothDroneFlight,
   computeCameraTarget,
   createDroneWaypoint,
   forwardFromYawPitch,
   IASOS_GRAND_TOUR_FLIGHT,
 } from '../src/navigation/droneFlightPath.ts';
+import type { BoxCollider } from '../src/navigation/collisionEngine.ts';
 import { useIasosStore } from '../src/state/useIasosStore.ts';
 
 describe('Drone flight path recorder & smooth spline autopilot', () => {
@@ -183,6 +185,40 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       expect(distBetween(0, 0.04)).toBeLessThan(cruiseStep * 0.45);
       expect(distBetween(0.96, 1)).toBeLessThan(cruiseStep * 0.35);
       expect(distBetween(0.85, 0.90)).toBeLessThan(distBetween(0.35, 0.40) * 0.65);
+    }
+  });
+
+  it('Cinematic Director reroutes user-recorded drone flights cleanly around walls and terrain', () => {
+    const start = createDroneWaypoint({ x: -20, y: 6, z: 0 }, 90, 0, 2, 'start', 0);
+    const finish = createDroneWaypoint({ x: 20, y: 6, z: 0 }, 90, 0, 2, 'finish', 1);
+    const wall: BoxCollider = {
+      id: 'test-tall-wall',
+      kind: 'box',
+      minX: -2,
+      maxX: 2,
+      minY: 0,
+      maxY: 18,
+      minZ: -8,
+      maxZ: 8,
+      blocksMovement: true,
+      featureId: 'test',
+    };
+    const flatSurface = () => 2;
+    const directed = buildDirectedCinematicFlight([start, finish], [wall], flatSurface);
+    expect(directed).not.toBeNull();
+    expect(directed!.durationSec).toBeGreaterThanOrEqual(3.5);
+
+    for (let i = 0; i <= 100; i++) {
+      const p = directed!.sample(i / 100).position;
+      expect(p.y).toBeGreaterThanOrEqual(flatSurface() + 1.9);
+      const inside =
+        p.x > wall.minX - 1.2 &&
+        p.x < wall.maxX + 1.2 &&
+        p.y > wall.minY - 1.2 &&
+        p.y < wall.maxY + 1.2 &&
+        p.z > wall.minZ - 1.2 &&
+        p.z < wall.maxZ + 1.2;
+      expect(inside, `Directed flight clipped wall at u=${i / 100} (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`).toBe(false);
     }
   });
 });
