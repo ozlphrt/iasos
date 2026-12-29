@@ -31,10 +31,19 @@ export const BOULEUTERION_METRICS = {
   lowerWallHeight: 1.55, // surviving shell proxy (A/B)
   upperWallHeight: 5.4, // reconstructed upper wall above lower shell (C)
   roofPeakY: 4.65 + 1.55 + 5.4 + 2.3, // conjectural timber truss peak (D)
-  caveaRadiusInner: 3.2,
-  caveaRadiusOuter: 9.8,
-  caveaTiers: 9,
-  caveaCenterZ: 38.4,
+  caveaRadiusInner: 2.6,
+  caveaTiers: 10,
+  caveaCenterZ: 35.8,
+  rowRun: 0.68,
+  rowRise: 0.42,
+  walkwayWidth: 0.55,
+  walkwayAfter: 5,
+  halfSpan: Math.PI * 0.56,
+  aisleAngle: 32 * Math.PI / 180,
+  aisleHalfWidth: 0.39,
+  get caveaRadiusOuter(): number {
+    return this.caveaRadiusInner + this.caveaTiers * this.rowRun + this.walkwayWidth;
+  },
 } as const;
 
 export interface MeasurementEndpointPair {
@@ -179,20 +188,6 @@ export function getBouleuterionColliders(): BoxCollider[] {
     blocksMovement: true,
     featureId: 'bouleuterion',
   }));
-
-  // Back curved cavea solid seating block (stops walking through rear masonry, leaves orchestra floor open)
-  colliders.push({
-    id: 'boul-cavea-rear',
-    kind: 'box',
-    minX: -9.5,
-    maxX: 9.5,
-    minY: m.baseY - 0.5,
-    maxY: m.baseY + 4.0,
-    minZ: m.caveaCenterZ + 2.8,
-    maxZ: m.backZ - 0.78,
-    blocksMovement: true,
-    featureId: 'bouleuterion',
-  });
 
   return colliders;
 }

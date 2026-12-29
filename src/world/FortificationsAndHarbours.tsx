@@ -19,9 +19,11 @@ import {
   createRomanArchBayGeometry,
   createRomanFishingBoatGeometry,
   createRomanShipHullGeometry,
-  createShedRoofGeometry,
+  createSlopedTiledRoofSlabGeometry,
   createTerrainConformingWallGeometry,
   createTrapezoidalMoleGeometry,
+  createWeatheredGableRoofGeometry,
+  weatherGeometryVertices,
 } from './architecturalGeometries.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
 import { BeveledBox } from './BeveledBox.tsx';
@@ -1271,21 +1273,96 @@ export function FortificationsAndHarbours({
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
   const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
-  const mausRoofGeo = useMemo(() => createPitchedGableRoofGeometry(8.0, 10.8, 2.0, 0.42), []);
-  const mausPedGeo = useMemo(() => createPedimentTriangleGeometry(7.7, 1.9, 0.48), []);
+  const mausRoofGeo = useMemo(() => createWeatheredGableRoofGeometry(8.0, 10.8, 2.0, 0.42, 517), []);
+  const mausPedGeo = useMemo(
+    () => weatherGeometryVertices(createPedimentTriangleGeometry(7.7, 1.9, 0.48), 0.018, 0.018, 521),
+    []
+  );
   const mausColBaseGeo = useMemo(() => createAtticBaseGeometry(), []);
   const mausColShaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.4), []);
   const mausColCapGeo = useMemo(() => createCorinthianCapitalGeometry(0.46), []);
-  const mausPorticoRoofNS = useMemo(() => createShedRoofGeometry(40.4, 4.6, 1.05, 0.35), []);
-  const mausPorticoRoofEW = useMemo(() => createShedRoofGeometry(40.0, 4.6, 1.05, 0.35), []);
+  const mausPorticoRoofNS = useMemo(
+    () => createSlopedTiledRoofSlabGeometry(40.4, 4.6, 1.05, 0.35, 0.24, 24, 6, 541),
+    []
+  );
+  const mausPorticoRoofEW = useMemo(
+    () => createSlopedTiledRoofSlabGeometry(40.0, 4.6, 1.05, 0.35, 0.24, 24, 6, 577),
+    []
+  );
   const aqArchGeo = useMemo(() => createRomanArchBayGeometry(9.0, 2.0, 7.4, 9.2, 1.6), []);
-  const mausArchGeo = useMemo(() => createRomanArchBayGeometry(4.0, 0.85, 2.85, 3.55, 0.72), []);
+  const mausArchGeo = useMemo(
+    () => weatherGeometryVertices(createRomanArchBayGeometry(4.0, 0.85, 2.85, 3.55, 0.72), 0.018, 0.018, 593),
+    []
+  );
+  const mausImbrexGeo = useMemo(() => new THREE.CylinderGeometry(0.11, 0.125, 0.72, 6, 1, false, 0, Math.PI), []);
+  const mausTalusGeo = useMemo(() => createDisplacedBoulderGeometry(257), []);
 
-  // Instanced 4-sided inner courtyard arches (35 bays in 1 draw call) & 6 Corinthian columns (3 draw calls)
+  // Instanced 4-sided inner courtyard arches (35 bays, 1 draw call), 6 Corinthian columns,
+  // weathered ridge/eave imbrex cover tiles & grounded talus stones
   const mausArchRef = useRef<THREE.InstancedMesh>(null);
   const mausBaseRef = useRef<THREE.InstancedMesh>(null);
   const mausShaftRef = useRef<THREE.InstancedMesh>(null);
   const mausCapRef = useRef<THREE.InstancedMesh>(null);
+  const mausRoofTileRef = useRef<THREE.InstancedMesh>(null);
+  const mausTalusRef = useRef<THREE.InstancedMesh>(null);
+
+  const mausRoofTileItems = useMemo(() => {
+    const rng = rngFrom(61877);
+    const items: Array<{ x: number; y: number; z: number; rx: number; ry: number; rz: number; sx: number; sy: number; sz: number; tone: [number, number, number] }> = [];
+    const pushTile = (x: number, y: number, z: number, ry: number, tilt: number) => {
+      const shade = 0.68 + rng() * 0.34;
+      items.push({
+        x: x + (rng() - 0.5) * 0.06,
+        y: y + (rng() - 0.5) * 0.035,
+        z: z + (rng() - 0.5) * 0.06,
+        rx: tilt + (rng() - 0.5) * 0.08,
+        ry: ry + (rng() - 0.5) * 0.09,
+        rz: (rng() - 0.5) * 0.09,
+        sx: 0.92 + rng() * 0.24,
+        sy: 0.85 + rng() * 0.32,
+        sz: 0.9 + rng() * 0.22,
+        tone: [shade * 1.06, shade * 0.94, shade * 0.84],
+      });
+    };
+    // Eave cover tiles along N, S, W, E portico roofs
+    for (let i = -18; i <= 18; i++) {
+      pushTile(i * 1.05, 4.38, -19.55, Math.PI, Math.PI / 2 - 0.14);
+      pushTile(i * 1.05, 4.38, 19.55, 0, Math.PI / 2 - 0.14);
+      pushTile(-15.55, 4.38, i * 1.02, -Math.PI / 2, Math.PI / 2 - 0.14);
+      pushTile(15.55, 4.38, i * 1.02, Math.PI / 2, Math.PI / 2 - 0.14);
+    }
+    // Uneven ridge cap tiles along temple roof
+    for (let i = -5; i <= 5; i++) {
+      pushTile(i * 0.98, 9.08, 0, Math.PI / 2, Math.PI / 2);
+    }
+    return items;
+  }, []);
+
+  const mausTalusItems = useMemo(() => {
+    const rng = rngFrom(64123);
+    const out: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number; ry: number; rz: number; tone: number }> = [];
+    for (let i = 0; i < 36; i++) {
+      const side = i % 4;
+      const along = (rng() - 0.5) * 38;
+      const x = side === 0 ? -20.5 - rng() * 1.2 : side === 1 ? 20.5 + rng() * 1.2 : along;
+      const z = side === 2 ? -24.5 - rng() * 1.2 : side === 3 ? 24.5 + rng() * 1.2 : along * 1.15;
+      if (side === 1 && Math.abs(z) < 4.5) continue;
+      const sc = 0.30 + rng() * 0.54;
+      out.push({
+        x,
+        y: 0.04 + sc * 0.18 + rng() * 0.08,
+        z,
+        sx: sc * (0.88 + rng() * 0.48),
+        sy: sc * (0.44 + rng() * 0.32),
+        sz: sc * (0.82 + rng() * 0.44),
+        rx: (rng() - 0.5) * 0.45,
+        ry: rng() * Math.PI * 2,
+        rz: (rng() - 0.5) * 0.45,
+        tone: 0.64 + rng() * 0.28,
+      });
+    }
+    return out;
+  }, []);
 
   const mausArchTransforms = useMemo(() => {
     const list: Array<{ x: number; z: number; rotY: number }> = [];
@@ -1312,50 +1389,93 @@ export function FortificationsAndHarbours({
 
   useEffect(() => {
     const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    const rng = rngFrom(71231);
     if (mausArchRef.current) {
       mausArchTransforms.forEach((t, i) => {
-        dummy.position.set(t.x, 0.16, t.z);
-        dummy.rotation.set(0, t.rotY, 0);
+        dummy.position.set(t.x, 0.16 + (rng() - 0.5) * 0.036, t.z);
+        dummy.rotation.set((rng() - 0.5) * 0.016, t.rotY + (rng() - 0.5) * 0.014, (rng() - 0.5) * 0.016);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         mausArchRef.current!.setMatrixAt(i, dummy.matrix);
+        const shade = 0.80 + rng() * 0.24;
+        color.setRGB(shade * 1.02, shade * 0.99, shade * 0.93);
+        mausArchRef.current!.setColorAt(i, color);
       });
       mausArchRef.current.instanceMatrix.needsUpdate = true;
+      if (mausArchRef.current.instanceColor) mausArchRef.current.instanceColor.needsUpdate = true;
       mausArchRef.current.computeBoundingSphere();
     }
     const baseM = mausBaseRef.current;
     const shaftM = mausShaftRef.current;
     const capM = mausCapRef.current;
     mausColPositions.forEach((c, i) => {
+      const ySettle = (rng() - 0.5) * 0.024;
+      const tiltX = (rng() - 0.5) * 0.012;
+      const tiltZ = (rng() - 0.5) * 0.012;
+      const shade = 0.84 + rng() * 0.20;
+      color.setRGB(shade * 1.01, shade * 0.99, shade * 0.95);
       if (baseM) {
-        dummy.position.set(c.x, 2.16, c.z);
-        dummy.rotation.set(0, 0, 0);
+        dummy.position.set(c.x, 2.16 + ySettle, c.z);
+        dummy.rotation.set(tiltX, 0, tiltZ);
         dummy.scale.set(0.86, 1, 0.86);
         dummy.updateMatrix();
         baseM.setMatrixAt(i, dummy.matrix);
+        baseM.setColorAt(i, color);
       }
       if (shaftM) {
-        dummy.position.set(c.x, 2.46, c.z);
-        dummy.rotation.set(0, 0, 0);
+        dummy.position.set(c.x, 2.46 + ySettle, c.z);
+        dummy.rotation.set(tiltX, 0, tiltZ);
         dummy.scale.set(0.86, 1, 0.86);
         dummy.updateMatrix();
         shaftM.setMatrixAt(i, dummy.matrix);
+        shaftM.setColorAt(i, color);
       }
       if (capM) {
-        dummy.position.set(c.x, 5.86, c.z);
-        dummy.rotation.set(0, 0, 0);
+        dummy.position.set(c.x, 5.86 + ySettle, c.z);
+        dummy.rotation.set(tiltX, 0, tiltZ);
         dummy.scale.set(0.88, 1, 0.88);
         dummy.updateMatrix();
         capM.setMatrixAt(i, dummy.matrix);
+        capM.setColorAt(i, color);
       }
     });
     for (const m of [baseM, shaftM, capM]) {
       if (m) {
         m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
         m.computeBoundingSphere();
       }
     }
-  }, [mausArchTransforms, mausColPositions, isRoman]);
+    if (mausRoofTileRef.current) {
+      mausRoofTileItems.forEach((it, i) => {
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.rotation.set(it.rx, it.ry, it.rz);
+        dummy.scale.set(it.sx, it.sy, it.sz);
+        dummy.updateMatrix();
+        mausRoofTileRef.current!.setMatrixAt(i, dummy.matrix);
+        color.setRGB(it.tone[0], it.tone[1], it.tone[2]);
+        mausRoofTileRef.current!.setColorAt(i, color);
+      });
+      mausRoofTileRef.current.instanceMatrix.needsUpdate = true;
+      if (mausRoofTileRef.current.instanceColor) mausRoofTileRef.current.instanceColor.needsUpdate = true;
+      mausRoofTileRef.current.computeBoundingSphere();
+    }
+    if (mausTalusRef.current) {
+      mausTalusItems.forEach((it, i) => {
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.rotation.set(it.rx, it.ry, it.rz);
+        dummy.scale.set(it.sx, it.sy, it.sz);
+        dummy.updateMatrix();
+        mausTalusRef.current!.setMatrixAt(i, dummy.matrix);
+        color.setRGB(it.tone * 1.02, it.tone * 0.98, it.tone * 0.90);
+        mausTalusRef.current!.setColorAt(i, color);
+      });
+      mausTalusRef.current.instanceMatrix.needsUpdate = true;
+      if (mausTalusRef.current.instanceColor) mausTalusRef.current.instanceColor.needsUpdate = true;
+      mausTalusRef.current.computeBoundingSphere();
+    }
+  }, [mausArchTransforms, mausColPositions, mausRoofTileItems, mausTalusItems, isRoman]);
   const eastMoleGeo = useMemo(
     () =>
       createTrapezoidalMoleGeometry(
@@ -1422,6 +1542,8 @@ export function FortificationsAndHarbours({
       mausPorticoRoofEW.dispose();
       aqArchGeo.dispose();
       mausArchGeo.dispose();
+      mausImbrexGeo.dispose();
+      mausTalusGeo.dispose();
       eastMoleGeo.dispose();
       eastMoleAbutGeo.dispose();
       westMoleGeo.dispose();
@@ -1447,6 +1569,8 @@ export function FortificationsAndHarbours({
     mausPorticoRoofEW,
     aqArchGeo,
     mausArchGeo,
+    mausImbrexGeo,
+    mausTalusGeo,
     eastMoleGeo,
     eastMoleAbutGeo,
     westMoleGeo,
@@ -1840,42 +1964,50 @@ export function FortificationsAndHarbours({
       {/* Mainland Roman Mausoleum / Balık Pazarı (OSM way 1165379133: -112, -261) — East-facing Corinthian temple-tomb inside 4-sided arcaded portico courtyard */}
       {isRoman && (
         <group name="feature-mausoleum" position={[-112, 2.8, -261]} onClick={select('mausoleum-fish-market')}>
-          {/* Stepped Roman Agora-matched Proconnesos marble flagstone courtyard + perimeter curb */}
+          {/* Stepped Roman Agora-matched Proconnesos marble flagstone courtyard + weathered perimeter curb */}
           <mesh position={[0, -0.04, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
-            <BeveledBox args={[40.4, 0.4, 48.4]} />
+            <BeveledBox args={[40.4, 0.4, 48.4]} bevel={0.11} />
           </mesh>
           <mesh position={[0, 0.14, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
-            <BeveledBox args={[31.4, 0.12, 39.4]} />
+            <BeveledBox args={[31.4, 0.12, 39.4]} bevel={0.04} />
           </mesh>
           <mesh position={[0, 0.21, -19.65]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[31.8, 0.08, 0.36]} />
+            <BeveledBox args={[31.8, 0.08, 0.36]} bevel={0.03} />
           </mesh>
           <mesh position={[0, 0.21, 19.65]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[31.8, 0.08, 0.36]} />
+            <BeveledBox args={[31.8, 0.08, 0.36]} bevel={0.03} />
           </mesh>
           <mesh position={[-15.65, 0.21, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[0.36, 0.08, 39.4]} />
+            <BeveledBox args={[0.36, 0.08, 39.4]} bevel={0.03} />
           </mesh>
           <mesh position={[15.65, 0.21, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[0.36, 0.08, 39.4]} />
+            <BeveledBox args={[0.36, 0.08, 39.4]} bevel={0.03} />
           </mesh>
 
-          {/* 4-sided outer ashlar enclosure walls (3.9 m high) */}
+          {/* 4-sided outer ashlar enclosure walls (3.9 m high, softly worn rounded corners) */}
           <mesh position={[0, 2.1, -23.8]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[40.4, 3.9, 0.78]} />
+            <BeveledBox args={[40.4, 3.9, 0.78]} bevel={0.13} />
           </mesh>
           <mesh position={[0, 2.1, 23.8]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[40.4, 3.9, 0.78]} />
+            <BeveledBox args={[40.4, 3.9, 0.78]} bevel={0.13} />
           </mesh>
           <mesh position={[-19.8, 2.1, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[0.78, 3.9, 48.0]} />
+            <BeveledBox args={[0.78, 3.9, 48.0]} bevel={0.13} />
           </mesh>
           <mesh position={[19.8, 2.1, -13.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[0.78, 3.9, 21.6]} />
+            <BeveledBox args={[0.78, 3.9, 21.6]} bevel={0.13} />
           </mesh>
           <mesh position={[19.8, 2.1, 13.2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[0.78, 3.9, 21.6]} />
+            <BeveledBox args={[0.78, 3.9, 21.6]} bevel={0.13} />
           </mesh>
+
+          {/* Instanced weathered limestone talus fragments grounding outer walls */}
+          <instancedMesh
+            ref={mausTalusRef}
+            args={[mausTalusGeo, undefined, mausTalusItems.length]}
+            receiveShadow
+            material={kit.boulderRock}
+          />
 
           {/* Instanced 4-sided inner courtyard arches (35 bays, 1 draw call) */}
           <instancedMesh
@@ -1887,73 +2019,79 @@ export function FortificationsAndHarbours({
           />
 
           {/* Entablature / cornice beams crowning inner courtyard arcades */}
-          <mesh position={[0, 3.84, -19.4]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[36.4, 0.28, 1.0]} />
+          <mesh position={[0, 3.84, -19.4]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[36.4, 0.28, 1.0]} bevel={0.07} />
           </mesh>
-          <mesh position={[0, 3.84, 19.4]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[36.4, 0.28, 1.0]} />
+          <mesh position={[0, 3.84, 19.4]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[36.4, 0.28, 1.0]} bevel={0.07} />
           </mesh>
-          <mesh position={[-15.4, 3.84, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[1.0, 0.28, 39.2]} />
+          <mesh position={[-15.4, 3.84, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[1.0, 0.28, 39.2]} bevel={0.07} />
           </mesh>
-          <mesh position={[15.4, 3.84, -11.0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[1.0, 0.28, 17.6]} />
+          <mesh position={[15.4, 3.84, -11.0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[1.0, 0.28, 17.6]} bevel={0.07} />
           </mesh>
-          <mesh position={[15.4, 3.84, 11.0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[1.0, 0.28, 17.6]} />
+          <mesh position={[15.4, 3.84, 11.0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[1.0, 0.28, 17.6]} bevel={0.07} />
           </mesh>
 
-          {/* 4 pitched terracotta portico roofs draining inward over the covered ambulatories */}
+          {/* 4 undulating weathered terracotta portico roofs + hand-laid 3D imbrex eave & ridge tiles */}
           <mesh position={[0, 3.92, -21.7]} rotation={[0, Math.PI, 0]} geometry={mausPorticoRoofNS} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
           <mesh position={[0, 3.92, 21.7]} geometry={mausPorticoRoofNS} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
           <mesh position={[-17.7, 3.92, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
           <mesh position={[17.7, 3.92, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <instancedMesh
+            ref={mausRoofTileRef}
+            args={[mausImbrexGeo, undefined, mausRoofTileItems.length]}
+            receiveShadow
+            material={mat(kit.terracottaRoof, 'C')}
+          />
 
           {/* Monumental Eastern Entry Portal (stepped threshold, twin piers, pedimented crown) */}
           <group name="mausoleum-east-portal" position={[19.8, 0.16, 0]}>
             <mesh position={[0.45, 0.12, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-              <BeveledBox args={[2.6, 0.24, 6.8]} />
+              <BeveledBox args={[2.6, 0.24, 6.8]} bevel={0.06} />
             </mesh>
             {[-2.35, 2.35].map((pz, i) => (
               <group key={`mp-pier-${i}`} position={[0, 0, pz]}>
                 <mesh position={[0, 2.15, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-                  <BeveledBox args={[1.55, 4.3, 1.35]} />
+                  <BeveledBox args={[1.55, 4.3, 1.35]} bevel={0.12} />
                 </mesh>
-                <mesh position={[0, 4.42, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-                  <BeveledBox args={[1.82, 0.28, 1.62]} />
+                <mesh position={[0, 4.42, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <BeveledBox args={[1.82, 0.28, 1.62]} bevel={0.07} />
                 </mesh>
               </group>
             ))}
-            <mesh position={[0, 4.68, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-              <BeveledBox args={[1.9, 0.42, 6.9]} />
+            <mesh position={[0, 4.68, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+              <BeveledBox args={[1.9, 0.42, 6.9]} bevel={0.09} />
             </mesh>
-            <mesh position={[0, 4.89, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+            <mesh position={[0, 4.89, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
           </group>
 
           {/* Flanking funerary altars along eastern processional axis */}
           {[-4.2, 4.2].map((az, i) => (
             <group key={`maus-altar-${i}`} position={[10.8, 0.2, az]}>
               <mesh position={[0, 0.18, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-                <BeveledBox args={[1.35, 0.36, 1.35]} />
+                <BeveledBox args={[1.35, 0.36, 1.35]} bevel={0.08} />
               </mesh>
               <mesh position={[0, 0.68, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-                <BeveledBox args={[0.96, 0.72, 0.96]} />
+                <BeveledBox args={[0.96, 0.72, 0.96]} bevel={0.09} />
               </mesh>
-              <mesh position={[0, 1.14, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-                <BeveledBox args={[1.28, 0.24, 1.28]} />
+              <mesh position={[0, 1.14, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                <BeveledBox args={[1.28, 0.24, 1.28]} bevel={0.06} />
               </mesh>
             </group>
           ))}
 
           {/* High moulded Roman Podium (y = 0.16..2.16) */}
           <mesh position={[0, 0.38, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[12.2, 0.44, 8.6]} />
+            <BeveledBox args={[12.2, 0.44, 8.6]} bevel={0.10} />
           </mesh>
           <mesh position={[0, 1.22, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[11.4, 1.3, 7.8]} />
+            <BeveledBox args={[11.4, 1.3, 7.8]} bevel={0.12} />
           </mesh>
           <mesh position={[0, 2.02, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[12.0, 0.28, 8.4]} />
+            <BeveledBox args={[12.0, 0.28, 8.4]} bevel={0.07} />
           </mesh>
 
           {/* West rear hypogeum crypt doorway */}
@@ -1976,26 +2114,26 @@ export function FortificationsAndHarbours({
               const stepX = 8.45 - i * 0.38;
               return (
                 <mesh key={`ms-step-${i}`} position={[stepX, stepY, 0]} castShadow receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
-                  <BeveledBox args={[0.42, 0.24, 6.8]} />
+                  <BeveledBox args={[0.42, 0.24, 6.8]} bevel={0.055} />
                 </mesh>
               );
             })}
             {[-3.8, 3.8].map((cz, i) => (
               <mesh key={`ms-cheek-${i}`} position={[7.1, 1.12, cz]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-                <BeveledBox args={[3.1, 1.92, 0.72]} />
+                <BeveledBox args={[3.1, 1.92, 0.72]} bevel={0.11} />
               </mesh>
             ))}
           </group>
 
           {/* East-facing Temple-Form Cella (x in [-5.0, +1.0], z in [-3.1, +3.1], y = 2.16..6.16) */}
           <mesh position={[-2.0, 4.16, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[6.0, 4.0, 6.2]} />
+            <BeveledBox args={[6.0, 4.0, 6.2]} bevel={0.14} />
           </mesh>
           {/* 4 corner pilasters */}
           {[-4.95, 0.95].map((px) =>
             [-3.05, 3.05].map((pz) => (
-              <mesh key={`mc-pil-${px}-${pz}`} position={[px, 4.16, pz]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-                <BeveledBox args={[0.52, 4.02, 0.52]} />
+              <mesh key={`mc-pil-${px}-${pz}`} position={[px, 4.16, pz]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                <BeveledBox args={[0.52, 4.02, 0.52]} bevel={0.08} />
               </mesh>
             ))
           )}

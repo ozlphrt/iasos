@@ -1,3 +1,4 @@
+import { DAYLIGHT_SUN } from './sunDirection.ts';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -43,60 +44,91 @@ const FRAG = /* glsl */ `
   uniform vec3 uFogColor;
   varying vec3 vWorldPos;
 
+  // Sin-free Dave Hoskins hash — eliminates diagonal periodic interference across the Aegean
   float wHash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  vec3 wNoiseDeriv(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+    float a = wHash(i);
+    float b = wHash(i + vec2(1.0, 0.0));
+    float c = wHash(i + vec2(0.0, 1.0));
+    float d = wHash(i + vec2(1.0, 1.0));
+    float k1 = b - a;
+    float k2 = c - a;
+    float k3 = a - b - c + d;
+    return vec3(a + k1 * u.x + k2 * u.y + k3 * u.x * u.y, du * vec2(k1 + k3 * u.y, k2 + k3 * u.x));
   }
 
   float wNoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(wHash(i + vec2(0.0, 0.0)), wHash(i + vec2(1.0, 0.0)), u.x),
-      mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
+    return wNoiseDeriv(p).x;
   }
 
   float wFbm(vec2 p) {
+    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
     float v = 0.0;
     float a = 0.5;
     for (int i = 0; i < 3; i++) {
       v += a * wNoise(p);
-      p = p * 2.07 + vec2(13.1, 7.7);
+      p = rot * p * 2.07 + vec2(13.1, 7.7);
       a *= 0.5;
     }
     return v;
   }
 
-  // 6 domain-warped irrational-angle Aegean ripple octaves (zero horizontal stripe banding!)
-  vec3 waveNormal(vec2 p, float t, float distFade) {
-    vec2 warp = vec2(
-      wFbm(p * 0.042 + vec2(0.0, t * 0.03)) - 0.5,
-      wFbm(p * 0.042 + vec2(9.2, 4.7 - t * 0.025)) - 0.5
-    ) * 4.8;
-    vec2 pw = p + warp;
+  // 5 aperiodic rotated C2 analytical-gradient wave octaves + wind-gust cat's-paws & Nyquist fade
+  vec3 waveNormal(vec2 p, float t, float dist) {
+    float gust = 0.52 + 0.78 * smoothstep(0.28, 0.78, wFbm(p * 0.0085 + vec2(t * 0.012, -t * 0.008)));
     vec2 grad = vec2(0.0);
 
-    vec2 d0 = vec2(0.91, 0.41);
-    grad += d0 * cos(dot(pw, d0) * 0.29 + t * 0.85) * 0.020;
+    // Octave 0: macro swell (anisotropic wind stretch)
+    float w0 = gust * (1.0 - smoothstep(450.0, 2200.0, dist) * 0.72);
+    vec2 s0 = vec2(1.0, 1.55) * 0.032;
+    vec3 n0 = wNoiseDeriv(p * s0 + vec2(t * 0.14, -t * 0.09));
+    grad += n0.yz * s0 * (0.042 / 0.032) * w0;
 
-    vec2 d1 = vec2(-0.54, 0.84);
-    grad += d1 * cos(dot(pw, d1) * 0.47 - t * 1.08) * 0.019;
+    // Octave 1: medium swell (rotated 37 deg)
+    float w1 = gust * (1.0 - smoothstep(160.0, 720.0, dist));
+    if (w1 > 0.002) {
+      mat2 r1 = mat2(0.7986, 0.6018, -0.6018, 0.7986);
+      mat2 r1T = mat2(0.7986, -0.6018, 0.6018, 0.7986);
+      vec3 n1 = wNoiseDeriv(r1 * p * 0.085 + vec2(-t * 0.24, t * 0.16) + vec2(17.3, -9.1));
+      grad += (r1T * n1.yz) * 0.046 * w1;
+    }
 
-    vec2 d2 = vec2(0.37, -0.93);
-    grad += d2 * cos(dot(pw, d2) * 0.83 + t * 1.32) * 0.018;
+    // Octave 2: wind chop (rotated 79 deg)
+    float w2 = gust * (1.0 - smoothstep(70.0, 300.0, dist));
+    if (w2 > 0.002) {
+      mat2 r2 = mat2(0.1908, 0.9816, -0.9816, 0.1908);
+      mat2 r2T = mat2(0.1908, -0.9816, 0.9816, 0.1908);
+      vec3 n2 = wNoiseDeriv(r2 * p * 0.21 + vec2(t * 0.38, t * 0.22) + vec2(-5.4, 23.8));
+      grad += (r2T * n2.yz) * 0.044 * w2;
+    }
 
-    vec2 d3 = vec2(-0.88, -0.47);
-    grad += d3 * cos(dot(pw, d3) * 1.41 - t * 1.56) * 0.016;
+    // Octave 3: fine ripples (rotated 127 deg; Balanced/High only)
+    if (uQuality >= 0.5 && dist < 130.0) {
+      float w3 = gust * (1.0 - smoothstep(24.0, 125.0, dist));
+      mat2 r3 = mat2(-0.6018, 0.7986, -0.7986, -0.6018);
+      mat2 r3T = mat2(-0.6018, -0.7986, 0.7986, -0.6018);
+      vec3 n3 = wNoiseDeriv(r3 * p * 0.52 + vec2(-t * 0.52, -t * 0.35) + vec2(11.7, 31.2));
+      grad += (r3T * n3.yz) * 0.036 * w3;
+    }
 
-    vec2 d4 = vec2(0.66, -0.75);
-    grad += d4 * cos(dot(pw, d4) * 2.37 + t * 1.92) * 0.013;
+    // Octave 4: capillary glints (rotated 163 deg; High only)
+    if (uQuality > 1.5 && dist < 65.0) {
+      float w4 = gust * (1.0 - smoothstep(10.0, 62.0, dist));
+      mat2 r4 = mat2(-0.9563, 0.2924, -0.2924, -0.9563);
+      mat2 r4T = mat2(-0.9563, -0.2924, 0.2924, -0.9563);
+      vec3 n4 = wNoiseDeriv(r4 * p * 1.28 + vec2(t * 0.68, -t * 0.49) + vec2(-29.1, 6.4));
+      grad += (r4T * n4.yz) * 0.024 * w4;
+    }
 
-    vec2 d5 = vec2(-0.73, 0.68);
-    grad += d5 * cos(dot(pw, d5) * 3.91 - t * 2.24) * 0.010;
-
-    grad *= distFade;
     return normalize(vec3(-grad.x, 1.0, -grad.y));
   }
 
@@ -119,21 +151,47 @@ const FRAG = /* glsl */ `
     return dir * (0.25 + f.b * 0.95);
   }
 
+  float segDist2D(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+    return length(pa - ba * h);
+  }
+
   void main() {
     float depth = sampleDepth(vWorldPos.xz);
+    float rubbleWarp = (wFbm(vWorldPos.xz * 0.22) - 0.5) * 2.4 + (wFbm(vWorldPos.xz * 0.58 + vec2(7.1, -4.3)) - 0.5) * 0.9;
+    float moleD = min(
+      segDist2D(vWorldPos.xz, vec2(31.5, 580.0), vec2(106.0, 580.0)),
+      segDist2D(vWorldPos.xz, vec2(-162.0, 553.0), vec2(-25.5, 580.0))
+    ) + rubbleWarp;
+    float pierD = min(
+      length(vWorldPos.xz - vec2(31.5, 580.0)),
+      length(vWorldPos.xz - vec2(-25.5, 580.0))
+    ) + rubbleWarp * 0.85;
+    float moleDepth = mix(-0.18, 4.2, smoothstep(2.6, 12.2, moleD));
+    float pierDepth = mix(-0.22, 4.2, smoothstep(5.4, 14.5, pierD));
+    depth = min(depth, min(moleDepth, pierDepth));
     float dist = length(cameraPosition - vWorldPos);
+    float specFade = 1.0 - smoothstep(220.0, 1800.0, dist) * 0.55;
     float distFade = 1.0 - smoothstep(110.0, 620.0, dist) * 0.82;
 
-    // #23 Dual-phase flow-map advection bending wave ripples & surf smoothly around headlands!
-    vec2 flowDir = sampleFlow(vWorldPos.xz);
-    float fPhase0 = fract(uTime * 0.16);
-    float fPhase1 = fract(uTime * 0.16 + 0.5);
-    float fBlend = abs(2.0 * fPhase0 - 1.0);
-    vec2 p0 = vWorldPos.xz - flowDir * (fPhase0 - 0.5) * 9.5;
-    vec2 p1 = vWorldPos.xz - flowDir * (fPhase1 - 0.5) * 9.5;
-    vec3 N0 = waveNormal(p0, uTime * 0.95, distFade);
-    vec3 N1 = waveNormal(p1, uTime * 0.95 + 1.7, distFade);
-    vec3 N = normalize(mix(N0, N1, fBlend));
+    // Dual-phase coastal flow-map advection near shore; single aperiodic sample in deep open sea
+    vec2 p0 = vWorldPos.xz;
+    vec2 p1 = vWorldPos.xz;
+    float fBlend = 0.0;
+    vec3 N = waveNormal(vWorldPos.xz, uTime, dist);
+    if (depth < 5.5) {
+      vec2 flowDir = sampleFlow(vWorldPos.xz);
+      float fPhase0 = fract(uTime * 0.16);
+      float fPhase1 = fract(uTime * 0.16 + 0.5);
+      fBlend = abs(2.0 * fPhase0 - 1.0);
+      p0 = vWorldPos.xz - flowDir * (fPhase0 - 0.5) * 9.5;
+      p1 = vWorldPos.xz - flowDir * (fPhase1 - 0.5) * 9.5;
+      float flowWeight = 1.0 - smoothstep(2.5, 5.5, depth);
+      vec3 N0 = waveNormal(p0, uTime * 0.95, dist);
+      vec3 N1 = waveNormal(p1, uTime * 0.95 + 1.7, dist);
+      N = normalize(mix(N, normalize(mix(N0, N1, fBlend)), flowWeight));
+    }
     vec3 V = normalize(cameraPosition - vWorldPos);
     vec3 L = normalize(uSunDir);
 
@@ -159,28 +217,30 @@ const FRAG = /* glsl */ `
     // Refined sunlight sparkle (no chunky rectangular blotches)
     vec3 H = normalize(L + V);
     float ndh = max(dot(N, H), 0.0);
-    float spec = (pow(ndh, 360.0) * 0.90 + pow(ndh, 42.0) * 0.12) * distFade;
+    float spec = (pow(ndh, 360.0) * 0.90 + pow(ndh, 42.0) * 0.12) * specFade;
     col += uSunColor * spec;
 
-    // Organic two-scale fBM-broken coastal sea-lap hugging rocky coves all 360° around the peninsula
-    float waveLap = sin(vWorldPos.x * 0.19 - vWorldPos.z * 0.17 + uTime * 1.8) * 0.06;
+    // Organic two-scale fBM-broken coastal sea-lap + gentle swash ribbon softening steeper beaches
+    float waveLap = sin(vWorldPos.x * 0.19 - vWorldPos.z * 0.17 + uTime * 1.8) * 0.08;
     float surfNoise0 = wFbm(p0 * 0.34);
     float surfNoise1 = wFbm(p1 * 0.34);
     float surfNoiseMacro = wFbm(vWorldPos.xz * 0.08 + vec2(3.7, -1.9));
     float surfNoise = mix(surfNoise0, surfNoise1, fBlend) * 0.72 + surfNoiseMacro * 0.28;
-    float surfBreak = smoothstep(0.38, 0.76, surfNoise);
-    float foamBand = (1.0 - smoothstep(0.02, 0.42, depth + waveLap)) * smoothstep(-0.04, 0.06, depth);
-    float foam = foamBand * surfBreak;
-    col = mix(col, vec3(0.90, 0.94, 0.96), foam * 0.48);
+    float surfBreak = smoothstep(0.34, 0.74, surfNoise);
+    float foamEdge = (1.0 - smoothstep(0.04, 0.92, depth + waveLap)) * smoothstep(-0.03, 0.14, depth);
+    float swashWave = pow(max(0.0, sin(depth * 7.5 - uTime * 2.1 + surfNoise * 4.2)), 4.0)
+                    * (1.0 - smoothstep(0.20, 1.35, depth)) * smoothstep(0.06, 0.28, depth);
+    float foam = clamp(foamEdge * surfBreak + swashWave * surfBreak * 0.55, 0.0, 1.0);
+    col = mix(col, vec3(0.90, 0.94, 0.96), foam * 0.54);
 
     // Distance atmospheric horizon blend
     float fogFactor = smoothstep(420.0, 2600.0, dist);
     col = mix(col, uFogColor, fogFactor);
 
-    // Soft feathered shoreline transparency onto wet coastal rock
-    float shoreFade = smoothstep(-0.04, 0.45, depth);
-    float alpha = shoreFade * mix(0.58, 0.96, smoothstep(0.0, 4.5, depth));
-    alpha = max(alpha, foam * 0.65 * shoreFade);
+    // Soft feathered shoreline transparency onto wet coastal rock/sand
+    float shoreFade = smoothstep(-0.06, 0.90, depth);
+    float alpha = shoreFade * mix(0.50, 0.96, smoothstep(0.0, 4.5, depth));
+    alpha = max(alpha, foam * 0.68 * smoothstep(-0.04, 0.18, depth));
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -282,7 +342,7 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
       uDemTex: { value: demTexture },
       uFlowTex: { value: flowTexture },
       uDemBounds: { value: new THREE.Vector4(TERRAIN_MIN_X, TERRAIN_MAX_X, TERRAIN_MIN_Z, TERRAIN_MAX_Z) },
-      uSunDir: { value: new THREE.Vector3(140, 145, -90).normalize() },
+      uSunDir: { value: new THREE.Vector3(...DAYLIGHT_SUN).normalize() },
       uSunColor: { value: new THREE.Color('#fff5dc') },
       uDeepColor: { value: new THREE.Color('#09344e') },
       uMidColor: { value: new THREE.Color('#115d79') },
@@ -334,7 +394,7 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
       m.uniforms.uSkyColor.value.set('#d9aa84');
       m.uniforms.uFogColor.value.set('#dfbe9e');
     } else {
-      m.uniforms.uSunDir.value.set(140, 145, -90).normalize();
+      m.uniforms.uSunDir.value.set(...DAYLIGHT_SUN).normalize();
       m.uniforms.uSunColor.value.set('#fff5dc');
       m.uniforms.uSkyColor.value.set('#6fa9db');
       m.uniforms.uFogColor.value.set('#bdd4e5');

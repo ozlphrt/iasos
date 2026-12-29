@@ -2769,15 +2769,16 @@ export function createMaterialKit(
       giVolume: true,
     })),
     limestoneTrim: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, color: '#ebe4d6', roughnessMap: travertine.roughnessMap,
-      roughness: 0.94, metalness: 0.0, envMapIntensity: 0.56,
+      map: travertine.map, color: '#d4cab6', roughnessMap: travertine.roughnessMap,
+      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.48,
     }), {
       key: 'travertine-trim-v8',
       stoneWear: true,
-      worldBox: { tileMeters: 1.8, normalMap: travertine.normalMap, normalStrength: 0.95, patinaStrength: 0.1, minRoughness: 0.62, normalFadeRange },
-      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.75, strength: 0.52 },
-      sss: { color: [1.0, 0.92, 0.76], strength: 0.14 },
-      fresnelRim: { color: [1.0, 0.96, 0.86], strength: 0.05, power: 4.0 },
+      worldBox: { tileMeters: 1.8, normalMap: travertine.normalMap, normalStrength: 0.95, patinaStrength: 0.34, minRoughness: 0.72, normalFadeRange },
+      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.75, strength: 0.56 },
+      basalDamp: { strength: 0.24 },
+      sss: { color: [1.0, 0.92, 0.76], strength: 0.12 },
+      fresnelRim: { color: [1.0, 0.96, 0.86], strength: 0.04, power: 4.0 },
       bakedGI: { bounceColor: [0.96, 0.84, 0.62], strength: 0.12 },
       giVolume: true,
     })),
@@ -2883,21 +2884,21 @@ export function createMaterialKit(
       giVolume: true,
     })),
     plasterWarm: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#eadfc8', roughness: 0.98, metalness: 0.0, envMapIntensity: 0.46,
+      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#dfd3bc', roughness: 0.98, metalness: 0.0, envMapIntensity: 0.42,
     }), {
       key: 'plaster-warm-v6',
-      worldBox: { tileMeters: 2.4, normalMap: plaster.normalMap, normalStrength: 0.95, patinaStrength: 0.12, minRoughness: 0.86, normalFadeRange },
+      worldBox: { tileMeters: 2.4, normalMap: plaster.normalMap, normalStrength: 0.95, patinaStrength: 0.36, minRoughness: 0.86, normalFadeRange },
       detailNormal: { map: detailNormals.plasterGrit, tileMeters: 0.80, strength: 0.56 },
-      basalDamp: { strength: 0.12 },
+      basalDamp: { strength: 0.28 },
       giVolume: true,
     })),
     plasterOchre: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#d6ac7c', roughness: 0.98, metalness: 0.0, envMapIntensity: 0.46,
+      map: plaster.map, roughnessMap: plaster.roughnessMap, color: '#c8a57e', roughness: 0.98, metalness: 0.0, envMapIntensity: 0.42,
     }), {
       key: 'plaster-ochre-v6',
-      worldBox: { tileMeters: 2.4, normalMap: plaster.normalMap, normalStrength: 0.95, patinaStrength: 0.12, minRoughness: 0.86, normalFadeRange },
+      worldBox: { tileMeters: 2.4, normalMap: plaster.normalMap, normalStrength: 0.95, patinaStrength: 0.38, minRoughness: 0.86, normalFadeRange },
       detailNormal: { map: detailNormals.plasterGrit, tileMeters: 0.80, strength: 0.56 },
-      basalDamp: { strength: 0.12 },
+      basalDamp: { strength: 0.28 },
       giVolume: true,
     })),
     domesticFacadeWarm: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
@@ -2907,13 +2908,13 @@ export function createMaterialKit(
       map: domOchre.map, roughnessMap: domOchre.roughnessMap, normalMap: domOchre.normalMap, normalScale: new THREE.Vector2(0.95, 0.95), roughness: 1.0, metalness: 0.0, envMapIntensity: 0.46,
     }))),
     terracottaRoof: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: roof.map, roughnessMap: roof.roughnessMap, color: '#eeebe6',
-      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.42,
+      map: roof.map, roughnessMap: roof.roughnessMap, color: '#d6ccc0',
+      roughness: 0.97, metalness: 0.0, envMapIntensity: 0.36,
     }), {
       key: 'terracotta-roof-v8-tegula',
       stoneWear: true,
-      worldBox: { tileMeters: 2.4, normalMap: roof.normalMap, normalStrength: 1.35, patinaStrength: 0.14, minRoughness: 0.74, normalFadeRange },
-      detailNormal: { map: detailNormals.terracottaClay, tileMeters: 0.65, strength: 0.45 },
+      worldBox: { tileMeters: 2.4, normalMap: roof.normalMap, normalStrength: 1.45, patinaStrength: 0.38, minRoughness: 0.78, normalFadeRange },
+      detailNormal: { map: detailNormals.terracottaClay, tileMeters: 0.65, strength: 0.52 },
       giVolume: true,
     })),
     timberDark: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({

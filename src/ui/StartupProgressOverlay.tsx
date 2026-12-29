@@ -102,7 +102,6 @@ export function StartupProgressOverlay({ progress, visible }: StartupProgressOve
                 width: `${pct}%`,
                 borderRadius: 999,
                 background: 'linear-gradient(90deg, #c99645 0%, #f0ca7d 100%)',
-                transition: 'width 0.35s ease-out',
               }}
             />
           </div>

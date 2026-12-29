@@ -1586,21 +1586,21 @@ export function bakeRomanTegulaImbrexRoof(opts: MultilayerBakeOpts): MultilayerP
   const sD = clamp(surfaceDetail, 0.4, 1.8);
   const wAmt = clamp(weathering, 0.0, 2.0);
 
-  // Cohesive sun-bleached Aegean kiln-fired terracotta clay palette (muted sRGB midtones)
+  // Aged, sun-bleached & kiln-varied Aegean terracotta clay palette (muted sRGB midtones + moss/soot)
   const tegulaPalette: Array<[number, number, number]> = [
-    [178, 140, 120], // sun-bleached terracotta
-    [184, 150, 128], // dusty ochre-clay
-    [180, 154, 136], // pale buff-sienna
-    [168, 132, 114], // weathered muted clay
-    [176, 144, 124], // aged Aegean tile
-    [188, 158, 138], // calcareous pale clay
+    [128, 92, 74],   // kiln-scorched dark umber-clay
+    [144, 134, 110], // weathered olive-moss-dusted tile
+    [194, 166, 140], // sun-bleached dusty ochre
+    [166, 122, 98],  // faded Aegean sienna
+    [156, 118, 96],  // aged terracotta
+    [178, 148, 124], // calcareous pale clay
   ];
   const imbrexPalette: Array<[number, number, number]> = [
-    [184, 148, 128],
-    [192, 160, 138],
-    [188, 164, 146],
-    [174, 140, 120],
-    [186, 154, 134],
+    [136, 98, 78],
+    [150, 138, 114],
+    [196, 168, 144],
+    [168, 126, 102],
+    [176, 146, 124],
   ];
 
   const aData = imgA.data;
@@ -1614,8 +1614,8 @@ export function bakeRomanTegulaImbrexRoof(opts: MultilayerBakeOpts): MultilayerP
       const u = x * invSize;
 
       // Organic hand-molded & settled irregularity so roof courses never read CAD-sterile
-      const warpU = (fastPow2Noise(u * 8, v * 8, 7, seed + 13) - 0.5) * 0.028;
-      const warpV = (fastPow2Noise(u * 8, v * 8, 7, seed + 41) - 0.5) * 0.022;
+      const warpU = (fastPow2Noise(u * 8, v * 8, 7, seed + 13) - 0.5) * 0.055;
+      const warpV = (fastPow2Noise(u * 8, v * 8, 7, seed + 41) - 0.5) * 0.044;
       const uw = ((u + warpU) % 1 + 1) % 1;
       const vw = ((v + warpV) % 1 + 1) % 1;
 
@@ -1624,7 +1624,7 @@ export function bakeRomanTegulaImbrexRoof(opts: MultilayerBakeOpts): MultilayerP
       const col = Math.floor(gx) % cols;
       const fu = gx - Math.floor(gx); // 0..1 across one tegula column (imbrex sits centered at fu=0/1)
 
-      const colStagger = (hash2(col, 17, seed + 67) - 0.5) * 0.08;
+      const colStagger = (hash2(col, 17, seed + 67) - 0.5) * 0.14;
       const gyBase = ((vw + colStagger) % 1 + 1) % 1 * rows;
       const roughRow = Math.floor(gyBase) % rows;
       const tileSlip = (hash2(col, roughRow, seed + 83) - 0.5) * 0.11;
@@ -1707,12 +1707,13 @@ export function bakeRomanTegulaImbrexRoof(opts: MultilayerBakeOpts): MultilayerP
         const dustAccum = (0.35 + 0.65 * (1.0 - panCenter)) * Math.max(0.0, macroDust - 0.22) * wAmt;
         const rainWash = (rainStreak - 0.5) * 0.06 * wAmt;
         const lapShade = 0.90 + 0.10 * tegLapT;
-        // Slight mineral/mortar seam right along tile edges
-        const seamMask = smoothstep(0.06, 0.0, Math.min(fv, 1.0 - fv)) * 0.10 * wAmt;
+        // Darkened overlap grime & sparse Mediterranean moss/lichen patches
+        const seamMask = smoothstep(0.08, 0.0, Math.min(fv, 1.0 - fv)) * 0.18 * wAmt;
+        const mossPatch = macroDust > 0.58 ? (macroDust - 0.58) * 1.15 * wAmt : 0;
 
-        r = palT[0] * tileShift * lapShade + (dustAccum * 18 + rainWash * 18 + grog * 18 * sD + fineSand * 12 * sD) - seamMask * 14;
-        g = palT[1] * tileShift * lapShade + (dustAccum * 18 + rainWash * 16 + grog * 16 * sD + fineSand * 10 * sD) - seamMask * 12;
-        b = palT[2] * tileShift * lapShade + (dustAccum * 16 + rainWash * 14 + grog * 14 * sD + fineSand * 8 * sD) - seamMask * 10;
+        r = palT[0] * tileShift * lapShade + (dustAccum * 18 + rainWash * 18 + grog * 20 * sD + fineSand * 12 * sD) - seamMask * 24 - mossPatch * 32;
+        g = palT[1] * tileShift * lapShade + (dustAccum * 18 + rainWash * 16 + grog * 18 * sD + fineSand * 10 * sD) - seamMask * 20 - mossPatch * 12;
+        b = palT[2] * tileShift * lapShade + (dustAccum * 16 + rainWash * 14 + grog * 16 * sD + fineSand * 8 * sD) - seamMask * 18 - mossPatch * 28;
 
         // Height: broad flat pan (60..84) gently sloping per course with crisp overlap & flange lip
         const panDish = (1.0 - panCenter) * 10;

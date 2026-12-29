@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { THEATRE_ARCH_CONSTANTS as theatre } from './theatreArchitecture.ts';
+import { BOULEUTERION_METRICS as hall } from './bouleuterionGeometry.ts';
 import nearDemJson from '../../data/site/terrain-near.json';
 import distantDemJson from '../../data/site/terrain-distant.json';
-import { worldToCivicLocal } from './civicTransform.ts';
+import { invRotatePointAround, VILLA_ROT_Y, worldToCivicLocal } from './civicTransform.ts';
 import { domainWarpedFbm2D, ridgedMultifractal2D } from './seededNoise.ts';
 
 /**
@@ -90,15 +92,25 @@ function bilinearSample(grid: DemGrid, x: number, z: number): number {
 
 /** Raw unflattened height (OSM coastline + GLO-30 EGM2008 metres; visual seabed < 0). */
 export function sampleRawDemHeight(x: number, z: number): number {
+  const yDist = bilinearSample(DISTANT_GRID, x, z);
   if (
     x >= NEAR_GRID.minX &&
     x <= NEAR_GRID.maxX &&
     z >= NEAR_GRID.minZ &&
     z <= NEAR_GRID.maxZ
   ) {
-    return bilinearSample(NEAR_GRID, x, z);
+    const yNear = bilinearSample(NEAR_GRID, x, z);
+    const dEdge = Math.min(
+      x - NEAR_GRID.minX,
+      NEAR_GRID.maxX - x,
+      z - NEAR_GRID.minZ,
+      NEAR_GRID.maxZ - z
+    );
+    if (dEdge >= 36) return yNear;
+    const w = smoothstep(0, 36, dEdge);
+    return yDist * (1 - w) + yNear * w;
   }
-  return bilinearSample(DISTANT_GRID, x, z);
+  return yDist;
 }
 
 /**
@@ -108,9 +120,17 @@ export function sampleRawDemHeight(x: number, z: number): number {
 export function sampleTerrainHeight(x: number, z: number): number {
   let h = sampleRawDemHeight(x, z);
   const cl = worldToCivicLocal(x, z);
+  const dRim = Math.min(
+    x - NEAR_GRID.minX,
+    NEAR_GRID.maxX - x,
+    z - NEAR_GRID.minZ,
+    NEAR_GRID.maxZ - z
+  );
+  const rimFade = dRim <= 0 ? 0 : smoothstep(0, 24, dRim);
 
   // Non-periodic hash fBM cliff & rocky shoreline micro-relief ONLY outside architectural & quay pads
   const outsidePads =
+    rimFade *
     smoothstep(56, 74, Math.hypot(cl.x - 18, cl.z + 18)) *
     smoothstep(24, 38, Math.hypot(cl.x - 27, cl.z - 64)) *
     smoothstep(18, 28, Math.hypot(x - 207, z - 520)) *
@@ -186,10 +206,11 @@ export function sampleTerrainHeight(x: number, z: number): number {
   const eTarget = x < 368 ? 2.2 : 1.05;
   h = h * (1 - eQuayFlat) + eTarget * eQuayFlat;
 
-  // 8. House of the Mosaics / Villa I terrace pad (Baldıran 2026 core + south peristyle: x∈[192,222], z∈[502,538], y = 23.5 m)
-  const mosaicsFlat =
-    (1 - smoothstep(15, 24, Math.abs(x - 207))) *
-    (1 - smoothstep(18, 28, Math.abs(z - 520)));
+  // 8. House of the Mosaics / Villa I tight rotated (-20°) pad around (207, 517)
+  const vl = invRotatePointAround(x, z, 207, 517, VILLA_ROT_Y);
+  const vDx = Math.max(-10.5 - (vl.x - 207), 0, vl.x - 207 - 9.0);
+  const vDz = Math.max(-11.8 - (vl.z - 517), 0, vl.z - 517 - 15.8);
+  const mosaicsFlat = 1 - smoothstep(0, 9.5, Math.hypot(vDx, vDz));
   h = h * (1 - mosaicsFlat) + MOSAICS_BASE_Y * mosaicsFlat;
 
   // 9. Oriented semi-elliptical Theatre carved into the Acropolis hillside (TH-01/02: 65.375 × 39.225 m)
@@ -286,7 +307,53 @@ export function sampleTerrainHeight(x: number, z: number): number {
  * Keeps `sampleTerrainHeight` untouched so terrain mesh vertices never z-fight
  * against built stone slabs, stylobates, and harbour quays.
  */
+export function sampleSeatingHeight(x: number, z: number): number | undefined {
+  if (Math.abs(x-201) < 40 && Math.abs(z-150) < 40) {
+    const dx = x-201, dz = z-150;
+    const u = (dx+dz)*Math.SQRT1_2;
+    const v = (dz-dx)*Math.SQRT1_2/theatre.ellipseRatioZ;
+    const r = Math.hypot(u,v), angle = Math.atan2(u,v);
+    const t = theatre;
+    const base = THEATRE_ORCHESTRA_Y;
+    if (r < t.euriposOuterR) return base + 0.20;
+    if (r > t.peribolosInnerR || angle < t.thetaStart || angle > t.thetaStart+t.thetaLength) return;
+    if (r < t.proedriaOuterR) return base + t.proedriaH;
+    const wedge = t.thetaLength/t.wedgeCount;
+    const axis = t.thetaStart + Math.round((angle-t.thetaStart)/wedge)*wedge;
+    const aisle = Math.abs(angle-axis)*r*Math.hypot(Math.cos(axis), t.ellipseRatioZ*Math.sin(axis)) < t.stairWidth/2;
+    const middle = t.proedriaOuterR + t.imaRows*t.imaRowRun;
+    const upper = middle + t.diazomaWidth + t.diazomaPodiumThick;
+    const landing = base + t.proedriaH + t.imaRows*t.rowRise;
+    if (r >= middle && r < upper) {
+      const start = middle + t.diazomaWidth - 0.56;
+      const step = Math.max(0, Math.floor((r-start)*5/(upper-start))+1);
+      return landing + step*t.diazomaPodiumH/5;
+    }
+    const high = r >= upper;
+    const run = high ? t.summaRowRun : t.imaRowRun;
+    const steps = aisle ? 2 : 1;
+    const n = Math.floor((r-(high ? upper : t.proedriaOuterR))*steps/run)+1;
+    return (high ? landing+t.diazomaPodiumH : base+t.proedriaH)
+      + Math.min(n/steps, high ? t.summaRows : t.imaRows)*t.rowRise;
+  }
+  if (Math.abs(x) > 18 || z < 26 || z > 52) return;
+  const p = worldToCivicLocal(x,z);
+  const zLocal = p.z - hall.caveaCenterZ;
+  const r = Math.hypot(p.x,zLocal), angle = Math.abs(Math.atan2(p.x,zLocal));
+  if (r < hall.caveaRadiusInner || r > hall.caveaRadiusOuter + 0.09 || angle > hall.halfSpan) return;
+  const base = hall.baseY + 0.20;
+  const walkway = hall.caveaRadiusInner + hall.walkwayAfter * hall.rowRun;
+  if (r >= walkway && r < walkway + hall.walkwayWidth) return base + hall.walkwayAfter * hall.rowRise;
+  const start = hall.caveaRadiusInner + (r >= walkway ? hall.walkwayWidth : 0);
+  const row = Math.min(hall.caveaTiers - 1, Math.floor((r-start)/hall.rowRun));
+  const mid = start + (row+0.5)*hall.rowRun;
+  const aisle = Math.abs(angle - hall.aisleAngle)*mid < hall.aisleHalfWidth;
+  return base + (row + (aisle && r < mid ? 0.5 : 1))*hall.rowRise;
+}
+
 export function sampleWalkFloorHeight(x: number, z: number): number {
+  const seating = sampleSeatingHeight(x,z);
+  if (seating !== undefined) return seating;
   let h = sampleTerrainHeight(x, z);
   const cl = worldToCivicLocal(x, z);
 
@@ -364,7 +431,7 @@ function colorForElevation(y: number, x: number, z: number, target: THREE.Color)
     target.setRGB(0.54, 0.53, 0.46);
   }
 
-  const n = Math.sin(x * 0.09) * Math.cos(z * 0.11) * 0.022;
+  const n = terrainFbm(x, z) * 0.04;
   target.r = Math.max(0, Math.min(1, target.r + n));
   target.g = Math.max(0, Math.min(1, target.g + n));
   target.b = Math.max(0, Math.min(1, target.b + n));
@@ -398,76 +465,122 @@ export function buildPeninsulaTerrainGeometry(
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-  return geo;
-}
-
-export function buildDistantTerrainGeometry(): THREE.BufferGeometry {
-  const width = DISTANT_GRID.maxX - DISTANT_GRID.minX;
-  const depth = DISTANT_GRID.maxZ - DISTANT_GRID.minZ;
-  const geo = new THREE.PlaneGeometry(width, depth, 80, 80);
-  geo.rotateX(-Math.PI / 2);
-
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const colors = new Float32Array(pos.count * 3);
-  const isInner = new Uint8Array(pos.count);
-  const c = new THREE.Color();
-
-  const sampleNearBorderClamped = (x: number, z: number) => {
-    const cx = Math.max(NEAR_GRID.minX, Math.min(NEAR_GRID.maxX, x));
-    const cz = Math.max(NEAR_GRID.minZ, Math.min(NEAR_GRID.maxZ, z));
-    return sampleTerrainHeight(cx, cz);
-  };
-
+  // Stitch border vertex normals directly to analytical terrain normals to match distantTerrainGeo
+  const norm = geo.attributes.normal as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    let y = bilinearSample(DISTANT_GRID, x, z);
+    if (
+      x <= TERRAIN_MIN_X + 1e-3 ||
+      x >= TERRAIN_MAX_X - 1e-3 ||
+      z <= TERRAIN_MIN_Z + 1e-3 ||
+      z >= TERRAIN_MAX_Z - 1e-3
+    ) {
+      const n = sampleTerrainNormal(x, z);
+      norm.setXYZ(i, n.x, n.y, n.z);
+    }
+  }
+  norm.needsUpdate = true;
+  return geo;
+}
 
-    const insideNearExtended =
-      x >= NEAR_GRID.minX - 2 &&
-      x <= NEAR_GRID.maxX + 2 &&
-      z >= NEAR_GRID.minZ - 2 &&
-      z <= NEAR_GRID.maxZ + 2;
+function buildGradedAxis(
+  outerMin: number,
+  innerMin: number,
+  innerMax: number,
+  outerMax: number,
+  innerSteps: number,
+  outerSteps: number
+): { coords: number[]; minIdx: number; maxIdx: number } {
+  const coords: number[] = [];
+  for (let i = outerSteps; i >= 1; i--) {
+    const t = i / outerSteps;
+    coords.push(innerMin - (innerMin - outerMin) * (t * t));
+  }
+  const minIdx = coords.length;
+  coords.push(innerMin);
+  for (let i = 1; i < innerSteps; i++) {
+    coords.push(innerMin + ((innerMax - innerMin) * i) / innerSteps);
+  }
+  const maxIdx = coords.length;
+  coords.push(innerMax);
+  for (let i = 1; i <= outerSteps; i++) {
+    const t = i / outerSteps;
+    coords.push(innerMax + (outerMax - innerMax) * (t * t));
+  }
+  return { coords, minIdx, maxIdx };
+}
 
-    if (insideNearExtended) {
-      isInner[i] = 1;
-      // Drop far below both the near mesh & sea level so seam-bridging edges never poke through
-      y = Math.min(sampleNearBorderClamped(x, z) - 20.0, -24.0);
-    } else {
-      const dxOut = Math.max(NEAR_GRID.minX - x, 0, x - NEAR_GRID.maxX);
-      const dzOut = Math.max(NEAR_GRID.minZ - z, 0, z - NEAR_GRID.maxZ);
-      const dOut = Math.hypot(dxOut, dzOut);
-      if (dOut < 105) {
-        const borderCap = sampleNearBorderClamped(x, z) - 1.2;
-        const seamFade = smoothstep(0, 105, dOut);
-        y = Math.min(y, borderCap) * (1 - seamFade) + (y - 1.2 * (1 - seamFade)) * seamFade;
+export function buildDistantTerrainGeometry(): THREE.BufferGeometry {
+  const xAxis = buildGradedAxis(DISTANT_GRID.minX, NEAR_GRID.minX, NEAR_GRID.maxX, DISTANT_GRID.maxX, 160, 28);
+  const zAxis = buildGradedAxis(DISTANT_GRID.minZ, NEAR_GRID.minZ, NEAR_GRID.maxZ, DISTANT_GRID.maxZ, 190, 28);
+  const nx = xAxis.coords.length;
+  const nz = zAxis.coords.length;
+  const count = nx * nz;
+
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const borderMask = new Uint8Array(count);
+  const c = new THREE.Color();
+
+  for (let iz = 0; iz < nz; iz++) {
+    const z = zAxis.coords[iz];
+    for (let ix = 0; ix < nx; ix++) {
+      const x = xAxis.coords[ix];
+      const idx = iz * nx + ix;
+      const strictlyInside =
+        ix > xAxis.minIdx && ix < xAxis.maxIdx && iz > zAxis.minIdx && iz < zAxis.maxIdx;
+
+      let y: number;
+      if (strictlyInside) {
+        y = -24.0;
+      } else {
+        const cx = Math.max(NEAR_GRID.minX, Math.min(NEAR_GRID.maxX, x));
+        const cz = Math.max(NEAR_GRID.minZ, Math.min(NEAR_GRID.maxZ, z));
+        if (Math.hypot(x - cx, z - cz) < 1e-4) borderMask[idx] = 1;
+        // Exact match to feathered sampleTerrainHeight on all 4 borders (zero slope kink!)
+        y = bilinearSample(DISTANT_GRID, x, z);
       }
-    }
 
-    pos.setXYZ(i, x, y, z);
-    colorForElevation(y, x, z, c);
-    colors[i * 3] = c.r;
-    colors[i * 3 + 1] = c.g;
-    colors[i * 3 + 2] = c.b;
+      positions[idx * 3] = x;
+      positions[idx * 3 + 1] = y;
+      positions[idx * 3 + 2] = z;
+      colorForElevation(y, x, z, c);
+      colors[idx * 3] = c.r;
+      colors[idx * 3 + 1] = c.g;
+      colors[idx * 3 + 2] = c.b;
+    }
   }
 
-  // Drop every triangle strictly inside the near-grid footprint so coarse background
-  // polygons never cut through the 6 m OSM coastline or Western Harbour bay.
-  const srcIdx = geo.index;
-  if (srcIdx) {
-    const filtered: number[] = [];
-    for (let i = 0; i < srcIdx.count; i += 3) {
-      const a = srcIdx.getX(i);
-      const b = srcIdx.getX(i + 1);
-      const d = srcIdx.getX(i + 2);
-      if (isInner[a] && isInner[b] && isInner[d]) continue;
-      filtered.push(a, b, d);
+  // Emit triangles ONLY outside the NEAR_GRID footprint (zero holes, zero inner poke-through!)
+  const indices: number[] = [];
+  for (let iz = 0; iz < nz - 1; iz++) {
+    for (let ix = 0; ix < nx - 1; ix++) {
+      if (ix >= xAxis.minIdx && ix < xAxis.maxIdx && iz >= zAxis.minIdx && iz < zAxis.maxIdx) {
+        continue;
+      }
+      const i00 = iz * nx + ix;
+      const i10 = i00 + 1;
+      const i01 = i00 + nx;
+      const i11 = i01 + 1;
+      indices.push(i00, i01, i10, i10, i01, i11);
     }
-    geo.setIndex(filtered);
   }
 
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
+
+  // Stitch border vertex normals directly to near-terrain normals so zero seam crease appears
+  const norm = geo.attributes.normal as THREE.BufferAttribute;
+  for (let i = 0; i < count; i++) {
+    if (!borderMask[i]) continue;
+    const n = sampleTerrainNormal(positions[i * 3], positions[i * 3 + 2]);
+    norm.setXYZ(i, n.x, n.y, n.z);
+  }
+  norm.needsUpdate = true;
   geo.computeBoundingSphere();
   return geo;
 }

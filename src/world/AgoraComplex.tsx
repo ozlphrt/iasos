@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { createAgoraFinishes } from './agoraFinishes.ts';
 import * as THREE from 'three';
 import { ProximityReflectorWater } from './ProximityReflectorWater.tsx';
 import {
@@ -92,8 +93,12 @@ export const AGORA_BRAZIER_WORLD_POSITIONS: Array<[number, number, number]> =
  */
 export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityPreset, lightingPreset, onSelect }: AgoraProps) {
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
+  const values = useIasosStore(s => s.agoraFinishes);
+  const finishes = useMemo(() => createAgoraFinishes(kit), [kit]);
+  useEffect(() => () => finishes.dispose(), [finishes]);
+  useEffect(() => finishes.update(values), [finishes, values]);
   const mat = (normal: THREE.Material, conf: Confidence) =>
-    evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
+    evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : finishes.copies.get(normal) ?? normal;
 
   const cols = useMemo(() => getAgoraColumnPositions(), []);
   const innerCols = useMemo(() => getAgoraInnerNSColumns(), []);
@@ -404,10 +409,10 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       </mesh>
 
       {/* Subtle polychrome marble inlay anchoring the grand courtyard center */}
-      <mesh position={[m.centerX, baseY + 0.198, m.centerZ]} receiveShadow material={mat(kit.polychromeAccentMarble, 'C')}>
+      <mesh position={[m.centerX, baseY + 0.198, m.centerZ]} receiveShadow material={mat(finishes.border, 'C')}>
         <BeveledBox args={[16.0, 0.035, 16.0]} />
       </mesh>
-      <mesh position={[m.centerX, baseY + 0.23, m.centerZ]} receiveShadow material={mat(kit.dressedPaleStone, 'C')}>
+      <mesh position={[m.centerX, baseY + 0.23, m.centerZ]} receiveShadow material={mat(finishes.centre, 'C')}>
         <BeveledBox args={[12.4, 0.03, 12.4]} />
       </mesh>
 
@@ -645,22 +650,64 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                   <mesh position={[m.outerMaxX - 1.8, baseY + 0.58, z]} geometry={benchGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
                 </group>
               ))}
-              {/* #18 Proximity-culled planar reflective marble lustral fountain (0 cost away from Agora!) */}
+              {/* Recessed Roman marble lustral fountain pool with animated caustics & central bronze spout */}
               <group name="agora-lustral-fountain" position={[29.0, baseY + 0.18, -26.0]}>
-                <mesh position={[0, 0.34, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-                  <BeveledBox args={[4.6, 0.68, 4.6]} />
+                {/* Stepped base plinth */}
+                <mesh position={[0, 0.07, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <BeveledBox args={[4.78, 0.14, 4.78]} />
                 </mesh>
+                {/* Submerged pale marble basin floor */}
+                <mesh position={[0, 0.18, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
+                  <BeveledBox args={[3.78, 0.08, 3.78]} />
+                </mesh>
+                {/* 4 hollow perimeter parapet walls + overhanging moulded coping rim enclosing 3.74 × 3.74 m basin */}
+                <mesh position={[0, 0.46, -2.09]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <BeveledBox args={[4.62, 0.64, 0.44]} />
+                </mesh>
+                <mesh position={[0, 0.46, 2.09]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <BeveledBox args={[4.62, 0.64, 0.44]} />
+                </mesh>
+                <mesh position={[-2.09, 0.46, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <BeveledBox args={[0.44, 0.64, 3.74]} />
+                </mesh>
+                <mesh position={[2.09, 0.46, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <BeveledBox args={[0.44, 0.64, 3.74]} />
+                </mesh>
+                <mesh position={[0, 0.80, -2.10]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <BeveledBox args={[4.74, 0.09, 0.54]} />
+                </mesh>
+                <mesh position={[0, 0.80, 2.10]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <BeveledBox args={[4.74, 0.09, 0.54]} />
+                </mesh>
+                <mesh position={[-2.10, 0.80, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <BeveledBox args={[0.54, 0.09, 3.70]} />
+                </mesh>
+                <mesh position={[2.10, 0.80, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <BeveledBox args={[0.54, 0.09, 3.70]} />
+                </mesh>
+                {/* Central carved Roman marble pedestal, shallow bowl & bronze spout finial */}
+                <mesh position={[0, 0.58, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+                  <cylinderGeometry args={[0.22, 0.28, 0.72, 14]} />
+                </mesh>
+                <mesh position={[0, 0.98, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
+                  <cylinderGeometry args={[0.52, 0.22, 0.16, 18]} />
+                </mesh>
+                <mesh position={[0, 1.14, 0]} castShadow material={mat(kit.bronzeHardware, 'C')}>
+                  <cylinderGeometry args={[0.045, 0.095, 0.22, 10]} />
+                </mesh>
+                {/* Translucent animated pool water recessed 14 cm below coping rim */}
                 <ProximityReflectorWater
-                  width={3.7}
-                  depth={3.7}
-                  position={[0, 0.695, 0]}
+                  width={3.72}
+                  depth={3.72}
+                  position={[0, 0.66, 0]}
                   worldCenter={(() => {
                     const w = civicLocalToWorld(29.0, -26.0);
-                    return [w.x, baseY + 0.875, w.z] as [number, number, number];
+                    return [w.x, baseY + 0.84, w.z] as [number, number, number];
                   })()}
                   qualityPreset={qualityPreset}
-                  color="#276e7f"
+                  color="#27828f"
                   threshold={55}
+                  hasSpout
                 />
               </group>
               {/* Oxidized Roman Bronze Tripod Braziers with lumpy coal bed & flickering flame */}

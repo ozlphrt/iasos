@@ -31,130 +31,14 @@ function pickFemaleVoice(): SpeechSynthesisVoice | null {
 }
 
 /**
- * Subtle Web Audio API Aegean soundscape: soft low-pass pink-noise surf swell (0.11 Hz LFO)
- * + whisper-soft warm antique harmonic fifth pad (D3/A3/E4), gently ducked while narrating.
+ * Silent ambient-bed stub (replaces the earlier synthesized sine-oscillator pad + pink-noise loop
+ * that sounded like a low drone hum behind the historian's narration).
  */
 class AegeanAmbientBed {
-  private ctx: AudioContext | null = null;
-  private masterGain: GainNode | null = null;
-  private active = false;
-  private ducked = false;
-  private muted = false;
-
-  private ensureGraph(): boolean {
-    if (typeof window === 'undefined') return false;
-    if (this.ctx) return true;
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return false;
-    try {
-      const ctx = new AudioCtx();
-      const master = ctx.createGain();
-      master.gain.value = 0;
-      master.connect(ctx.destination);
-
-      // 4-second looping pink noise buffer for gentle Aegean surf
-      const sampleRate = ctx.sampleRate;
-      const len = sampleRate * 4;
-      const buf = ctx.createBuffer(1, len, sampleRate);
-      const data = buf.getChannelData(0);
-      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-      for (let i = 0; i < len; i++) {
-        const white = Math.random() * 2 - 1;
-        b0 = 0.99886 * b0 + white * 0.0555179;
-        b1 = 0.99332 * b1 + white * 0.0750759;
-        b2 = 0.96900 * b2 + white * 0.1538520;
-        b3 = 0.86650 * b3 + white * 0.3104856;
-        b4 = 0.55000 * b4 + white * 0.5329522;
-        b5 = -0.7616 * b5 - white * 0.0168980;
-        data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
-        b6 = white * 0.115926;
-      }
-
-      const noise = ctx.createBufferSource();
-      noise.buffer = buf;
-      noise.loop = true;
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 340;
-      filter.Q.value = 0.7;
-
-      const lfo = ctx.createOscillator();
-      lfo.type = 'sine';
-      lfo.frequency.value = 0.11;
-      const lfoGain = ctx.createGain();
-      lfoGain.gain.value = 140;
-      lfo.connect(lfoGain);
-      lfoGain.connect(filter.frequency);
-
-      const surfGain = ctx.createGain();
-      surfGain.gain.value = 0.18;
-      noise.connect(filter);
-      filter.connect(surfGain);
-      surfGain.connect(master);
-
-      // Soft warm antique harmonic fifth pad (D3 = 146.83 Hz, A3 = 220 Hz, E4 = 329.63 Hz)
-      const padGain = ctx.createGain();
-      padGain.gain.value = 0.018;
-      const padFilter = ctx.createBiquadFilter();
-      padFilter.type = 'lowpass';
-      padFilter.frequency.value = 520;
-      padFilter.connect(padGain);
-      padGain.connect(master);
-
-      for (const freq of [146.83, 220.0, 329.63]) {
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
-        osc.connect(padFilter);
-        osc.start();
-      }
-
-      noise.start();
-      lfo.start();
-      this.ctx = ctx;
-      this.masterGain = master;
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  private applyGain() {
-    if (!this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
-    const target = !this.active || this.muted ? 0 : this.ducked ? 0.42 : 0.78;
-    this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setTargetAtTime(target, now, 0.35);
-  }
-
-  start() {
-    if (!this.ensureGraph() || !this.ctx) return;
-    this.active = true;
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {
-        // will unlock on user gesture
-      });
-    }
-    this.applyGain();
-  }
-
-  setDucked(ducked: boolean) {
-    this.ducked = ducked;
-    this.applyGain();
-  }
-
-  setMuted(muted: boolean) {
-    this.muted = muted;
-    this.applyGain();
-  }
-
-  stop() {
-    this.active = false;
-    this.applyGain();
-  }
+  start() {}
+  setDucked(_ducked: boolean) {}
+  setMuted(_muted: boolean) {}
+  stop() {}
 }
 
 class HistorianAudioController {

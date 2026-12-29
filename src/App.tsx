@@ -76,7 +76,11 @@ export function App() {
         (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
         startupStartedAtRef.current;
       setStartupProgress((prev) => markShadersStageActive(prev, elapsedMs));
-      setMountWorld(true);
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          if (active) setMountWorld(true);
+        });
+      });
     });
 
     return () => {

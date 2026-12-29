@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BOULEUTERION_METRICS } from './bouleuterionGeometry.ts';
 
 /**
  * Deterministic, rule-based ancient stone architecture builder for the Iasos Theatre (c. 150 CE).
@@ -116,6 +117,38 @@ function stoneColor(blockA: number, blockB: number, blockC: number, seed: number
 
 function ellipsePos(r: number, theta: number, y: number): Vec3 {
   return [r * Math.sin(theta), y, r * Math.cos(theta) * THEATRE_ARCH_CONSTANTS.ellipseRatioZ];
+}
+
+/** Theatre seat profile fitted to the council hall's circular horseshoe. */
+export function buildCouncilSeating() {
+  const stone = new StoneMeshAccumulator();
+  const m = BOULEUTERION_METRICS;
+  const { aisleAngle: aisle, rowRun: run, rowRise: rise } = m;
+  for (let row = 0; row < m.caveaTiers; row++) {
+    const r = m.caveaRadiusInner + row*run + (row >= m.walkwayAfter ? m.walkwayWidth : 0);
+    const y = row*rise;
+    const half = m.aisleHalfWidth / (r + run/2);
+    const sections = [[-m.halfSpan, -aisle-half], [-aisle+half, aisle-half], [aisle+half, m.halfSpan]];
+    sections.forEach(([from, to], section) => {
+      const count = Math.max(1, Math.round((to-from)*(r+run/2)/1.16));
+      const gap = 0.004/r;
+      for (let i = 0; i < count; i++) {
+        const a = from + (to-from)*i/count;
+        const b = from + (to-from)*(i+1)/count;
+        pushProfiledSeatBlock(stone, r, y, run, rise, a+gap, b-gap,
+          Math.max(2, Math.ceil((b-a)/0.085)), stoneColor(i, row, section, 743));
+      }
+    });
+    for (const angle of [-aisle, aisle]) {
+      for (let step = 0; step < 2; step++) {
+        const front = r + step*run/2;
+        pushCurvedStoneBlock(stone, front, front+run/2, y, y+(step+1)*rise/2,
+          angle-half, angle+half, 3, 0.009, stoneColor(step,row,4,743,0.92));
+      }
+    }
+  }
+  // The shared sweep builds a theatre ellipse. Undo its depth scaling for this hall.
+  return stone.toBufferGeometry().scale(1, 1, 1/THEATRE_ARCH_CONSTANTS.ellipseRatioZ);
 }
 
 /** Arc-length derivative ds/dθ on the semi-ellipse x = r sin θ, z = r·ERZ cos θ. */

@@ -1278,8 +1278,7 @@ export function createSculptedRomanHouseKit(): SculptedHouseKit {
   };
 }
 
-/**
- * Generic Roman-period Anatolian courtyard house (confidence D, NOT attested for Iasos).
+/** Generic Roman-period Anatolian courtyard house (confidence D, NOT attested for Iasos).
  * Unit footprint X in [-0.5, 0.5], Z in [-0.5, 0.5], wall height scaled to Y in [0, 1]:
  *   - Plastered body occupies the rear 65 % (z -0.5..0.15); the front 35 % is a walled courtyard
  *     with a gate gap, so the house wraps a small open yard.
@@ -1413,4 +1412,109 @@ export function createGenericRomanHouseKit(storeys: 1 | 2): SculptedHouseKit {
       recessGeo.dispose();
     },
   };
+}
+
+/**
+ * Deterministic vertex weathering helper: subtly displaces geometry vertices and recomputes
+ * normals so ancient stonework, arches, pediments, and roofs avoid ruler-straight CAD lines.
+ */
+export function weatherGeometryVertices(
+  geo: THREE.BufferGeometry,
+  ampXZ = 0.02,
+  ampY = 0.02,
+  seed = 101
+): THREE.BufferGeometry {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const n1 = Math.sin(x * 1.73 + z * 2.11 + y * 1.37 + seed * 0.41);
+    const n2 = Math.cos(x * 3.19 - z * 2.83 + y * 2.47 + seed * 0.73);
+    const n3 = Math.sin(x * 0.87 - y * 2.91 + z * 1.63 + seed * 1.13);
+    pos.setXYZ(
+      i,
+      x + (n1 * 0.65 + n2 * 0.35) * ampXZ,
+      y + (n3 * 0.6 + n1 * 0.4) * ampY,
+      z + (n2 * 0.65 - n3 * 0.35) * ampXZ
+    );
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Thin subdivided sloped roof deck (ZERO tall vertical terracotta-tiled backing wall!).
+ * Slopes linearly from backY at -depthZ/2 down to frontY at +depthZ/2 with gentle organic sag
+ * and hand-laid eave waviness.
+ */
+export function createSlopedTiledRoofSlabGeometry(
+  lengthX: number,
+  depthZ: number,
+  backY: number,
+  frontY: number,
+  thickness = 0.24,
+  segX = 18,
+  segZ = 6,
+  seed = 311
+): THREE.BufferGeometry {
+  const geo = new THREE.BoxGeometry(lengthX, thickness, depthZ, segX, 1, segZ);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const hz = depthZ * 0.5;
+  const hx = Math.max(0.01, lengthX * 0.5);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const tz = (z + hz) / Math.max(0.01, depthZ); // 0 at back, 1 at front eave
+    const tx = x / hx;
+    const slopeY = backY * (1 - tz) + frontY * tz;
+    // Slight centuries-old roof sag along span & gentle eave ripple
+    const sag = -0.055 * (1 - tx * tx) * Math.sin(tz * Math.PI);
+    const ripple =
+      (Math.sin(x * 0.82 + seed * 0.31) * 0.024 +
+        Math.cos(x * 1.93 - z * 1.41 + seed * 0.67) * 0.014) *
+      (0.5 + 0.5 * tz);
+    const edgeRound = Math.abs(tx) > 0.94 || tz > 0.94 || tz < 0.06 ? -0.022 : 0;
+    pos.setXYZ(i, x, y + slopeY + sag + ripple + edgeRound, z);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Subdivided pitched gable roof deck with organic ridge sag, softened eaves & hand-laid wobble.
+ * Ridge runs along the X axis (centered at X=0, base Y=0, Z=0 ridge).
+ */
+export function createWeatheredGableRoofGeometry(
+  widthX: number,
+  depthZ: number,
+  ridgeHeight: number,
+  overhang = 0.35,
+  seed = 419
+): THREE.BufferGeometry {
+  const wx = widthX + overhang * 2;
+  const dz = depthZ + overhang * 2;
+  const geo = new THREE.BoxGeometry(wx, 0.24, dz, 14, 1, 8);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const hx = Math.max(0.01, wx * 0.5);
+  const hz = Math.max(0.01, dz * 0.5);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const az = Math.min(1, Math.abs(z) / hz);
+    const tx = x / hx;
+    const pitchY = ridgeHeight * (1 - az) + 0.12;
+    const sag = -0.06 * (1 - tx * tx) * (1 - az * 0.6);
+    const wave =
+      Math.sin(x * 0.91 + seed * 0.29) * 0.022 +
+      Math.cos(z * 1.47 + x * 0.63 + seed * 0.77) * 0.015;
+    pos.setXYZ(i, x, y + pitchY + sag + wave, z);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
 }

@@ -1,5 +1,5 @@
 import { domainWarpedFbm2D, fbmNoise2D, valueNoise2D } from './seededNoise.ts';
-import { worldToCivicLocal } from './civicTransform.ts';
+import { invRotatePointAround, VILLA_ROT_Y, worldToCivicLocal } from './civicTransform.ts';
 
 /**
  * Organic 3-Scale Domain-Warped Fractal Mediterranean Maquis & Wild-Olive Terrain Field
@@ -48,10 +48,13 @@ export function bushExclusionFactor(wx: number, wz: number): number {
   const dTheatre = Math.hypot(wx - 201, wz - 150);
   const exTheatre = 1 - smoothstep(32, 41, dTheatre);
 
-  const dxVilla = Math.max(184 - wx, 0, wx - 230);
-  const dzVilla = Math.max(494 - wz, 0, wz - 554);
+  const vl = invRotatePointAround(wx, wz, 207, 517, VILLA_ROT_Y);
+  const vx = vl.x - 207;
+  const vz = vl.z - 517;
+  const dxVilla = Math.max(-10.2 - vx, 0, vx - 8.7);
+  const dzVilla = Math.max(-11.4 - vz, 0, vz - 15.5);
   const dVilla = Math.hypot(dxVilla, dzVilla);
-  const exVilla = 1 - smoothstep(0, 6.0, dVilla);
+  const exVilla = 1 - smoothstep(0, 3.5, dVilla);
 
   return Math.max(exCivic, exTheatre, exVilla);
 }
@@ -180,25 +183,49 @@ float mbExclusionMask(vec2 wp) {
   // Carved Theatre bowl (201, 150, radius 36 m)
   float exTheatre = 1.0 - smoothstep(32.0, 41.0, length(wp - vec2(201.0, 150.0)));
 
-  // House of the Mosaics pad (x in [184, 230], z in [494, 554])
-  vec2 dVilla = vec2(max(184.0 - wp.x, max(0.0, wp.x - 230.0)), max(494.0 - wp.y, max(0.0, wp.y - 554.0)));
-  float exVilla = 1.0 - smoothstep(0.0, 6.0, length(dVilla));
+  // House of the Mosaics / Villa I rotated -20 deg footprint around (207, 517)
+  float vdx = wp.x - 207.0;
+  float vdz = wp.y - 517.0;
+  vec2 vl = vec2(vdx * 0.93969 + vdz * 0.34202, -vdx * 0.34202 + vdz * 0.93969);
+  vec2 dVilla = vec2(max(-10.2 - vl.x, max(0.0, vl.x - 8.7)), max(-11.4 - vl.y, max(0.0, vl.y - 15.5)));
+  float exVilla = 1.0 - smoothstep(0.0, 3.5, length(dVilla));
 
   return max(exCivic, max(exTheatre, exVilla));
 }
 
-// 3-scale strongly domain-warped organic fractal maquis thicket density (NO grid dots!)
-vec3 mbSampleFieldRaw(vec2 wp, float seed, float camDist, float bakedBase) {
+// Compact gradient kernels on a triangular lattice. Return height and its
+// two derivatives together so lighting follows the same folds as the colour.
+vec3 mbKernel(vec2 cell, vec2 d, float seed) {
+  float angle = 6.2831853 * snHash2(cell, seed);
+  vec2 g = vec2(cos(angle), sin(angle));
+  float t = max(0.5 - dot(d,d), 0.0);
+  float h = dot(g,d);
+  return t*t*t * vec3(t*h, t*g - 8.0*h*d);
+}
+vec3 mbFolds(vec2 p, float seed) {
+  vec2 cell = floor(p + (p.x+p.y)*0.3660254);
+  vec2 d = p - cell + (cell.x+cell.y)*0.211324865;
+  vec2 stepCell = d.x > d.y ? vec2(1,0) : vec2(0,1);
+  return 42.0 * (mbKernel(cell, d, seed)
+    + mbKernel(cell+stepCell, d-stepCell+0.211324865, seed)
+    + mbKernel(cell+1.0, d-0.57735027, seed));
+}
+vec3 mbSampleFieldRaw(vec2 wp, float seed, float camDist, float bakedBase, out vec2 relief) {
   float base = bakedBase >= 0.0 ? bakedBase : mbBaseAnalytic(wp, seed);
 
-  // Micro cauliflower margin ruffle (faded past 260 m to prevent distant aliasing)
-  float microFade = 1.0 - smoothstep(180.0, 340.0, camDist);
-  float mA = snValue2(wp * 0.85, seed + 919.0);
-  float mB = camDist < 120.0 ? snValue2(wp * 2.1 + vec2(5.1, -3.7), seed + 971.0) : mA;
-  float ruffle = ((mA - 0.5) * 0.16 + (mB - 0.5) * 0.08) * (0.35 + 0.65 * microFade);
+  vec2 p = wp + 1.35 * (vec2(snValue2(wp*0.32, seed+53.0),
+    snValue2(wp*0.27+7.2, seed+97.0)) - 0.5);
+  mat2 turn = mat2(0.8,0.6,-0.6,0.8);
+  vec3 a = mbFolds(p*0.64, seed+919.0) * (1.0-smoothstep(120.0,300.0,camDist));
+  vec3 b = vec3(0.0);
+  if (camDist < 115.0) {
+    b = mbFolds(turn*p*1.73, seed+971.0) * (1.0-smoothstep(38.0,115.0,camDist));
+  }
+  relief = -0.068*a.yz - 0.042*(b.yz*turn);
+  float ruffle = 0.14*a.x + 0.075*b.x;
 
   float field = clamp(base + ruffle, 0.0, 1.0);
-  float lobe = clamp(mA * 0.62 + mB * 0.38, 0.0, 1.0);
+  float lobe = clamp(0.5 + 0.40*a.x + 0.23*b.x, 0.0, 1.0);
   float species = snValue2(wp * 0.055 + vec2(-3.1, 8.4), seed + 211.0);
   return vec3(field, lobe, species);
 }
@@ -212,6 +239,7 @@ vec4 mbEvaluateField(
   float macroDens,
   float seed,
   out float outInterior,
+  out vec2 relief,
   float bakedBase,
   float bakedBaseShadow
 ) {
@@ -219,12 +247,13 @@ vec4 mbEvaluateField(
   float elevOk = smoothstep(1.6, 4.2, elev) * (1.0 - 0.35 * smoothstep(46.0, 68.0, elev));
   float slopeOk = 1.0 - smoothstep(0.34, 0.52, slope);
   float siteMask = (1.0 - excl) * elevOk * slopeOk;
+  relief = vec2(0.0);
   if (siteMask <= 0.002) {
     outInterior = 0.0;
     return vec4(0.0, 0.0, 0.0, 1.0);
   }
 
-  vec3 s = mbSampleFieldRaw(wp, seed, camDist, bakedBase);
+  vec3 s = mbSampleFieldRaw(wp, seed, camDist, bakedBase, relief);
   float thresh = mix(0.51, 0.40, clamp(macroDens, 0.0, 1.0));
   float edgeW = mix(0.042, 0.075, smoothstep(160.0, 420.0, camDist));
   float bushMask = smoothstep(thresh - edgeW, thresh + edgeW, s.x) * siteMask;
@@ -237,10 +266,11 @@ vec4 mbEvaluateField(
     vec2 sDir = uEnhSunDir.xz;
     float sLen = length(sDir);
     if (sLen > 1e-4) {
-      vec3 shS = mbSampleFieldRaw(wp + (sDir / sLen) * 1.15, seed, camDist, bakedBaseShadow);
+      vec2 unusedRelief;
+      vec3 shS = mbSampleFieldRaw(wp + (sDir / sLen) * 1.15, seed, camDist, bakedBaseShadow, unusedRelief);
       float shCov = smoothstep(thresh - 0.05, thresh + 0.06, shS.x) * siteMask;
       float shFade = 1.0 - smoothstep(260.0, 380.0, camDist);
-      shMask = 1.0 - shCov * 0.42 * shFade;
+      shMask = 1.0 - shCov * 0.42 * shFade * (1.0-smoothstep(0.0,0.4,bushMask));
     }
   }
 
@@ -249,9 +279,9 @@ vec4 mbEvaluateField(
 
 // Calibrated linear PBR Mediterranean maquis foliage (sunlit sage perimeter, dark crevices ONLY inside!)
 vec3 mbFolCol(float lobeHeight, float interiorMask, float speciesId) {
-  vec3 edgeSage = vec3(0.130, 0.180, 0.100);   // sunlit outer margin (NO black border!)
-  vec3 domeOlive = vec3(0.170, 0.225, 0.125);  // olive-moss crown domes
-  vec3 crevDark = vec3(0.055, 0.088, 0.045);   // dark crevices ONLY inside deep interior folds
+  vec3 edgeSage = vec3(0.168, 0.188, 0.145);   // silvery-sage outer margin matched to Iasos photo
+  vec3 domeOlive = vec3(0.150, 0.176, 0.128);  // desaturated olive-grey crown domes
+  vec3 crevDark = vec3(0.056, 0.068, 0.050);   // dark crevices ONLY inside deep interior folds
   // Mix crevices strictly using interiorMask so outer edges stay crisp & silvery-sage
   float fold = smoothstep(0.18, 0.72, lobeHeight);
   vec3 innerCol = mix(crevDark, domeOlive, fold);

@@ -154,21 +154,34 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
     }
 
     const from = { x: 40, y: 20, z: 10 };
+    const fromLook = { yawDeg: 90, pitchDeg: -8 };
     for (const b of BUILDING_FLYOVER_TARGETS) {
-      const path = buildBuildingFlyoverPath(from, b);
+      const path = buildBuildingFlyoverPath(from, b, fromLook);
       expect(path[0].label).toBe('Flyover Start');
       expect(path.length).toBeGreaterThanOrEqual(3);
       const flight = buildSmoothDroneFlight(path);
       expect(flight).not.toBeNull();
-      expect(flight!.durationSec).toBeGreaterThanOrEqual(4.0);
-      expect(flight!.durationSec).toBeLessThanOrEqual(10.5);
+      expect(flight!.durationSec).toBeGreaterThanOrEqual(5.0);
+      expect(flight!.durationSec).toBeLessThanOrEqual(11.5);
       const start = flight!.sample(0);
       const end = flight!.sample(1);
       expect(start.position.x).toBeCloseTo(from.x, 1);
+      expect(start.yawDeg).toBeCloseTo(fromLook.yawDeg, 0);
       expect(end.position.x).toBeCloseTo(b.finish.x, 1);
       expect(end.position.z).toBeCloseTo(b.finish.z, 1);
       expect(end.target.x).toBeCloseTo(b.target.x, 1);
       expect(end.target.z).toBeCloseTo(b.target.z, 1);
+
+      // Verify smooth ease-in and noticeably longer ease-out deceleration
+      const distBetween = (uA: number, uB: number) => {
+        const a = flight!.sample(uA).position;
+        const c = flight!.sample(uB).position;
+        return Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z);
+      };
+      const cruiseStep = distBetween(0.35, 0.39);
+      expect(distBetween(0, 0.04)).toBeLessThan(cruiseStep * 0.45);
+      expect(distBetween(0.96, 1)).toBeLessThan(cruiseStep * 0.35);
+      expect(distBetween(0.85, 0.90)).toBeLessThan(distBetween(0.35, 0.40) * 0.65);
     }
   });
 });

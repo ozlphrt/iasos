@@ -1,3 +1,4 @@
+import { DAYLIGHT_SUN } from './sunDirection.ts';
 import * as THREE from 'three';
 import { AGORA_METRICS } from './agoraGeometry.ts';
 import { BOULEUTERION_METRICS } from './bouleuterionGeometry.ts';
@@ -147,7 +148,7 @@ export function buildCivicGiProxy(): ProxyBox[] {
 
   const marbleFloor: [number, number, number] = [0.80, 0.76, 0.68];
   const limestone: [number, number, number] = [0.64, 0.58, 0.48];
-  const terracotta: [number, number, number] = [0.56, 0.27, 0.19];
+  const terracotta: [number, number, number] = [0.46, 0.30, 0.23];
   const cedar: [number, number, number] = [0.30, 0.22, 0.16];
   const redFrieze: [number, number, number] = [0.58, 0.26, 0.19];
   const boulSeat: [number, number, number] = [0.76, 0.72, 0.63];
@@ -217,7 +218,7 @@ export function buildVillaGiProxy(): ProxyBox[] {
   const marbleCourt: [number, number, number] = [0.78, 0.74, 0.65];
   const warmPlaster: [number, number, number] = [0.78, 0.72, 0.60];
   const ochrePlaster: [number, number, number] = [0.72, 0.53, 0.34];
-  const terracotta: [number, number, number] = [0.56, 0.27, 0.19];
+  const terracotta: [number, number, number] = [0.46, 0.30, 0.23];
   const cedar: [number, number, number] = [0.30, 0.22, 0.16];
 
   return [
@@ -634,7 +635,7 @@ export function computeDynamicLightProbeSH(lightingPreset: LightingPreset): THRE
   const sunGlow = isAfternoon ? new THREE.Color('#ffbd72') : new THREE.Color('#fff2d6');
   const sunDir = (isAfternoon
     ? new THREE.Vector3(-190, 62, 120)
-    : new THREE.Vector3(140, 145, -90)
+    : new THREE.Vector3(...DAYLIGHT_SUN)
   ).normalize();
 
   const tmpDir = new THREE.Vector3();
@@ -685,7 +686,7 @@ export function bakeGiVolumes(
   const isAfternoon = lightingPreset === 'late_afternoon';
   const sunWorldDir = (isAfternoon
     ? new THREE.Vector3(-190, 62, 120)
-    : new THREE.Vector3(140, 145, -90)
+    : new THREE.Vector3(...DAYLIGHT_SUN)
   ).normalize();
 
   // Linear sky/sun/ground energy balanced for physical 2-bounce radiosity (no double-counting!)

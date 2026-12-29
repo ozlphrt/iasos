@@ -109,6 +109,14 @@ function BoatIcon() {
   );
 }
 
+function FlyToIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polygon points="3 11 22 2 13 21 11 13 3 11" />
+    </svg>
+  );
+}
+
 function CogIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -150,7 +158,7 @@ export function Hud() {
 
   const [savedFlight, setSavedFlight] = useState<DroneFlightWaypoint[]>(() => loadSavedDroneFlight());
   const [flightNotice, setFlightNotice] = useState('');
-  const [buildingsOpen, setBuildingsOpen] = useState(true);
+  const [buildingsOpen, setBuildingsOpen] = useState(false);
   const [activeFlyoverId, setActiveFlyoverId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -212,10 +220,14 @@ export function Hud() {
     if (isTourPlaying) {
       historianAudio.pauseTour();
     }
-    const startY =
-      cameraMode === 'drone' ? Math.max(playerPose.y, 12) : Math.max(playerPose.y + 4, 14);
-    const path = buildBuildingFlyoverPath({ x: playerPose.x, y: startY, z: playerPose.z }, b);
+    const startY = cameraMode === 'drone' ? playerPose.y : playerPose.y + 2.2;
+    const path = buildBuildingFlyoverPath(
+      { x: playerPose.x, y: startY, z: playerPose.z },
+      b,
+      { yawDeg: playerPose.yawDeg, pitchDeg: playerPose.pitchDeg }
+    );
     setActiveFlyoverId(b.id);
+    setBuildingsOpen(false);
     useIasosStore.setState({
       started: true,
       cameraMode: 'drone',
@@ -393,6 +405,17 @@ export function Hud() {
           )}
 
           <button
+            type="button"
+            className={`hud-btn hud-icon-btn ${buildingsOpen || (activeFlyoverId !== null && droneFlightStatus === 'playing' && isFlyoverPath) ? 'active' : ''}`}
+            onClick={() => setBuildingsOpen((v) => !v)}
+            title="Fly to a building"
+            aria-label="Fly to a building"
+            aria-expanded={buildingsOpen}
+          >
+            <FlyToIcon />
+          </button>
+
+          <button
             className="hud-btn hud-icon-btn"
             onClick={() => setShowSettings(!showSettings)}
             title={hasUncopiedChanges ? 'Settings (uncopied changes)' : 'Settings'}
@@ -406,37 +429,38 @@ export function Hud() {
         </div>
       </header>
 
-      {!(cameraMode === 'drone' && droneRecorderOpen) && (
+      {buildingsOpen && !(cameraMode === 'drone' && droneRecorderOpen) && (
         <nav className="building-fly-menu" aria-label="Fly to building">
-          <button
-            type="button"
-            className="building-fly-toggle"
-            onClick={() => setBuildingsOpen((v) => !v)}
-            aria-expanded={buildingsOpen}
-          >
-            <span>Buildings</span>
-            <span aria-hidden="true">{buildingsOpen ? '▾' : '▸'}</span>
-          </button>
-          {buildingsOpen && (
-            <div className="building-fly-list">
-              {BUILDING_FLYOVER_TARGETS.map((b) => {
-                const isActive =
-                  activeFlyoverId === b.id && droneFlightStatus === 'playing' && isFlyoverPath;
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    className={`building-fly-item ${isActive ? 'active' : ''}`}
-                    onClick={() => flyToBuilding(b)}
-                    title={isActive ? `Stop flying over ${b.label}` : `Fly drone over ${b.label}`}
-                  >
-                    <span>{b.label}</span>
-                    {isActive && <span className="building-fly-dot" aria-hidden="true" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="building-fly-header">
+            <strong>Buildings</strong>
+            <button
+              type="button"
+              className="building-fly-close"
+              onClick={() => setBuildingsOpen(false)}
+              aria-label="Close buildings list"
+              title="Close"
+            >
+              ×
+            </button>
+          </div>
+          <div className="building-fly-list">
+            {BUILDING_FLYOVER_TARGETS.map((b) => {
+              const isActive =
+                activeFlyoverId === b.id && droneFlightStatus === 'playing' && isFlyoverPath;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  className={`building-fly-item ${isActive ? 'active' : ''}`}
+                  onClick={() => flyToBuilding(b)}
+                  title={isActive ? `Stop flying over ${b.label}` : `Fly drone over ${b.label}`}
+                >
+                  <span>{b.label}</span>
+                  {isActive && <span className="building-fly-dot" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
         </nav>
       )}
 

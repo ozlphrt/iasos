@@ -1,4 +1,18 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useLayoutEffect, useState } from 'react';
+import { buildRockLedges } from './rockLedges.ts';
+import {
+  buildKitCacheKey,
+  getPrebuiltKit,
+  getPrebuiltPropGeometries,
+  getPrebuiltTerrainAssets,
+  isPrebuiltKitInstance,
+} from './startupPreloader.ts';
+import { GroundScatter } from './GroundScatter.tsx';
+import { roughenGround, terrainSurface } from './groundDetail.ts';
+import { PlayerController } from '../navigation/PlayerController.tsx';
+import { CameraRig } from '../navigation/CameraRig.tsx';
+import { architecturalSolids, CameraClearance, landscapeColliders } from '../navigation/cameraClearance.ts';
+import { buildSceneColliders, type StaticCollider } from '../navigation/collisionEngine.ts';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useIasosStore } from '../state/useIasosStore.ts';
@@ -48,7 +62,9 @@ import { SmallFeatureCuller } from './SmallFeatureCuller.tsx';
 import { SceneLighting } from './SceneLighting.tsx';
 import { AtmosphericEffects } from './AtmosphericEffects.tsx';
 import { AtmosphericParticles } from './AtmosphericParticles.tsx';
+import { ActiveLandmarkSign3D } from './ActiveLandmarkSign3D.tsx';
 import { AgoraComplex } from './AgoraComplex.tsx';
+import { BakdakhinTombComplex } from './BakdakhinTombComplex.tsx';
 import { BouleuterionComplex } from './BouleuterionComplex.tsx';
 import { SouthAgoraComplex } from './SouthAgoraComplex.tsx';
 import { TheatreComplex } from './TheatreComplex.tsx';
@@ -57,12 +73,12 @@ import { FortificationsAndHarbours } from './FortificationsAndHarbours.tsx';
 import { CityPathways } from './CityPathways.tsx';
 import { AegeanSea } from './AegeanSea.tsx';
 import {
-  EXCLUSION_ZONES,
   getSeededGroundClutter,
   getSeededHousePlacements,
   getSeededTreePlacements,
   minDistanceToCityWalls,
-  overlapsRect,
+  minDistanceToRoutes,
+  signedDistanceToMonuments,
 } from './cityBlockouts.ts';
 import type { Confidence } from '../data/schemas.ts';
 
@@ -88,9 +104,10 @@ function useInstancedLayout(
 
 interface IasosWorldProps {
   onSunMeshReady?: (mesh: THREE.Mesh | null) => void;
+  onFirstFrameReady?: () => void;
 }
 
-export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
+export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProps) {
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
@@ -172,24 +189,23 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
     noiseParams.variationIntensity,
   ]);
 
-  const kit = useMemo(
-    () =>
-      createMaterialKit(
-        normalizeTextureParams(textureParams),
-        qualityPreset
-      ),
-    [
-      textureParams.patternScale,
-      textureParams.patternDensity,
-      textureParams.contrast,
-      textureParams.variation,
-      textureParams.surfaceDetail,
-      textureParams.weathering,
-      textureParams.seed,
-      qualityPreset,
-    ]
-  );
-  useEffect(() => () => kit.dispose(), [kit]);
+  const kit = useMemo(() => {
+    const norm = normalizeTextureParams(textureParams);
+    const key = buildKitCacheKey(qualityPreset, norm);
+    return getPrebuiltKit(key) ?? createMaterialKit(norm, qualityPreset);
+  }, [
+    textureParams.patternScale,
+    textureParams.patternDensity,
+    textureParams.contrast,
+    textureParams.variation,
+    textureParams.surfaceDetail,
+    textureParams.weathering,
+    textureParams.seed,
+    qualityPreset,
+  ]);
+  useEffect(() => () => {
+    if (!isPrebuiltKitInstance(kit)) kit.dispose();
+  }, [kit]);
 
   // Sync live normal-mapping intensity, detail scale, and RNM blend without rebuilding shaders
   useEffect(() => {
@@ -200,16 +216,18 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   }, [kit, normalParams.normalIntensity, normalParams.detailScale, normalParams.detailBlend]);
 
   const triplanarMat = useTriplanarTerrainMaterial(qualityPreset);
-  const houseKit1 = useMemo(() => createGenericRomanHouseKit(1), []);
-  const houseKit2 = useMemo(() => createGenericRomanHouseKit(2), []);
-  const terraceBaseGeo = useMemo(() => createBeveledBoxGeometry(1, 1, 1, 0.035, 1), []);
-  const displacedBoulderGeo = useMemo(() => createDisplacedBoulderGeometry(77), []);
-  const grassTuftGeo = useMemo(() => createCrossGrassTuftGeometry(), []);
-  const maquisGeo = useMemo(() => createMaquisBushGeometry(303), []);
-  const fractalOlive = useMemo(() => createFractalOliveTreeGeometries(101), []);
-  const fractalCypress = useMemo(() => createFractalCypressGeometry(202), []);
+  const prebuiltProps = useMemo(() => getPrebuiltPropGeometries(), []);
+  const houseKit1 = useMemo(() => prebuiltProps?.houseKit1 ?? createGenericRomanHouseKit(1), [prebuiltProps]);
+  const houseKit2 = useMemo(() => prebuiltProps?.houseKit2 ?? createGenericRomanHouseKit(2), [prebuiltProps]);
+  const terraceBaseGeo = useMemo(() => prebuiltProps?.terraceBaseGeo ?? createBeveledBoxGeometry(1, 1, 1, 0.035, 1), [prebuiltProps]);
+  const displacedBoulderGeo = useMemo(() => prebuiltProps?.displacedBoulderGeo ?? createDisplacedBoulderGeometry(77), [prebuiltProps]);
+  const grassTuftGeo = useMemo(() => prebuiltProps?.grassTuftGeo ?? createCrossGrassTuftGeometry(), [prebuiltProps]);
+  const maquisGeo = useMemo(() => prebuiltProps?.maquisGeo ?? createMaquisBushGeometry(303), [prebuiltProps]);
+  const fractalOlive = useMemo(() => prebuiltProps?.fractalOlive ?? createFractalOliveTreeGeometries(101), [prebuiltProps]);
+  const fractalCypress = useMemo(() => prebuiltProps?.fractalCypress ?? createFractalCypressGeometry(202), [prebuiltProps]);
 
   useEffect(() => {
+    if (prebuiltProps) return;
     return () => {
       houseKit1.dispose();
       houseKit2.dispose();
@@ -222,16 +240,35 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
       fractalCypress.trunkGeo.dispose();
       fractalCypress.canopyGeo.dispose();
     };
-  }, [houseKit1, houseKit2, terraceBaseGeo, displacedBoulderGeo, grassTuftGeo, maquisGeo, fractalOlive, fractalCypress]);
+  }, [prebuiltProps, houseKit1, houseKit2, terraceBaseGeo, displacedBoulderGeo, grassTuftGeo, maquisGeo, fractalOlive, fractalCypress]);
 
-  const nearTerrainGeo = useMemo(() => buildPeninsulaTerrainGeometry(224, 264), []);
-  const distantTerrainGeo = useMemo(() => buildDistantTerrainGeometry(), []);
+  const prebuiltTerrain = useMemo(() => getPrebuiltTerrainAssets(), []);
+  const nearTerrainGeo = useMemo(() => {
+    if (prebuiltTerrain) return prebuiltTerrain.nearTerrainGeo;
+    const terrain = buildPeninsulaTerrainGeometry(224, 264);
+    roughenGround(terrain);
+    return terrain;
+  }, [prebuiltTerrain]);
+  const surface = useMemo(
+    () => prebuiltTerrain?.surface ?? terrainSurface(nearTerrainGeo, 224, 264),
+    [prebuiltTerrain, nearTerrainGeo]
+  );
+  const ledges = useMemo(
+    () => prebuiltTerrain?.ledges ?? buildRockLedges(nearTerrainGeo),
+    [prebuiltTerrain, nearTerrainGeo]
+  );
+  const distantTerrainGeo = useMemo(
+    () => prebuiltTerrain?.distantTerrainGeo ?? buildDistantTerrainGeometry(),
+    [prebuiltTerrain]
+  );
   useEffect(() => {
+    if (prebuiltTerrain) return;
     return () => {
       nearTerrainGeo.dispose();
+      ledges.geometry.dispose();
       distantTerrainGeo.dispose();
     };
-  }, [nearTerrainGeo, distantTerrainGeo]);
+  }, [prebuiltTerrain, nearTerrainGeo, distantTerrainGeo, ledges]);
 
   const mat = (normal: THREE.Material, conf: Confidence) =>
     evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
@@ -290,6 +327,17 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
     [cypressesAll, qualityPreset]
   );
 
+  const [structures,setStructures] = useState<StaticCollider[]>([]);
+  useLayoutEffect(() => {
+    if (worldRootRef.current) setStructures(architecturalSolids(worldRootRef.current));
+  },[historicalLayer, isStrict, procGeometry]);
+  const colliders = useMemo(() => [
+    ...buildSceneColliders(historicalLayer), ...ledges.colliders,
+    ...landscapeColliders([...olives,...cypresses],showD ? houses : [],showD),
+    ...structures,
+  ],[historicalLayer,ledges,olives,cypresses,houses,showD,structures]);
+  const clearance = useMemo(() => new CameraClearance(surface,colliders),[surface,colliders]);
+
   // Ground clutter: weathered displaced triplanar limestone boulders & low scrub bushes
   const allClutter = useMemo(() => getSeededGroundClutter(proceduralRules), [proceduralRules]);
   const boulders = useMemo(() => allClutter.filter((c) => c.kind === 'boulder'), [allClutter]);
@@ -318,8 +366,15 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
       const z = -220 + rand() * 880;
       const y = sampleTerrainHeight(x, z);
       if (y < SEA_LEVEL_Y + 1.2 || y > 52) continue;
-      if (EXCLUSION_ZONES.some((ex) => overlapsRect(x - 1.5, x + 1.5, z - 1.5, z + 1.5, ex))) continue;
+      const monDist = signedDistanceToMonuments(x, z);
+      if (monDist < 1.4) continue;
+      if (monDist < 16.0) {
+        const t = (monDist - 1.4) / (16.0 - 1.4);
+        const s = t * t * (3 - 2 * t);
+        if (rand() >= 0.25 + 0.75 * s) continue;
+      }
       if (minDistanceToCityWalls(x, z) < 3.0) continue;
+      if (minDistanceToRoutes(x, z) < 0.8) continue;
       out.push({ x, y, z, s: 0.9 + rand() * 1.15, rot: rand() * Math.PI * 2 });
       if (out.length >= maxGrass) break;
     }
@@ -331,6 +386,8 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
   }, [grassTuftsAll, qualityPreset]);
 
   const perfAccumRef = useRef({ frames: 0, time: 0 });
+  const firstFrameCountRef = useRef(0);
+  const firstFrameFiredRef = useRef(false);
   const worldRootRef = useRef<THREE.Group>(null);
   // Post-processing renders several passes per frame; accumulate render info across them
   // so the HUD reports real draw calls / triangles instead of just the final composite pass.
@@ -341,6 +398,13 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
     };
   }, [gl]);
   useFrame((_state, delta) => {
+    if (!firstFrameFiredRef.current) {
+      firstFrameCountRef.current += 1;
+      if (firstFrameCountRef.current >= 2) {
+        firstFrameFiredRef.current = true;
+        onFirstFrameReady?.();
+      }
+    }
     if (triplanarMat.userData.uTime) {
       triplanarMat.userData.uTime.value += delta;
     }
@@ -364,6 +428,8 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
 
   return (
     <group name="iasos-world" ref={worldRootRef}>
+      <PlayerController colliders={colliders} surface={surface} />
+      <CameraRig clearance={clearance} />
       <SmallFeatureCuller root={worldRootRef} />
       <SceneLighting
         lightingPreset={lightingPreset}
@@ -373,6 +439,7 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
 
       <AtmosphericEffects lightingPreset={lightingPreset} qualityPreset={qualityPreset} />
       <AtmosphericParticles qualityPreset={qualityPreset} reducedMotion={reducedMotion} />
+      <ActiveLandmarkSign3D />
 
       <mesh
         geometry={nearTerrainGeo}
@@ -381,7 +448,8 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
         onClick={clickFeature('acropolis-ridge')}
         name="terrain-peninsula-glo30"
       />
-      <mesh geometry={distantTerrainGeo} material={triplanarMat} name="terrain-distant-glo30" />
+      <mesh geometry={distantTerrainGeo} receiveShadow material={triplanarMat} name="terrain-distant-glo30" />
+      <mesh geometry={ledges.geometry} material={kit.ledgeRock} name="peninsula-rock-ledges" receiveShadow castShadow />
 
       <AegeanSea
         qualityPreset={qualityPreset}
@@ -455,6 +523,15 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
         qualityPreset={qualityPreset}
         lightingPreset={lightingPreset}
         onSelectFeature={selectFromChild}
+      />
+      <BakdakhinTombComplex
+        kit={kit}
+        isRoman={isRoman}
+        isStrict={isStrict}
+        evidenceOverlay={evidenceOverlay}
+        qualityPreset={qualityPreset}
+        seed={proceduralRules.seed}
+        onSelect={() => selectFromChild('baldachin-tomb')}
       />
 
       {/* Generic unattested courtyard houses (confidence D, hidden in Strict Evidence mode) */}
@@ -545,6 +622,9 @@ export function IasosWorld({ onSunMeshReady }: IasosWorldProps) {
 
       {/* #29/#31 Spatially tiled, frustum-culled fractal trees & foliage + displaced triplanar boulders */}
       <group name="foliage-instanced">
+        <GroundScatter surface={surface} seed={proceduralRules.seed} kit={kit} scrub={maquisGeo}
+          density={proceduralRules.vegetationDensity * (qualityPreset === 'low' ? 0.42 : 1)}
+          rockDensity={proceduralRules.rockDensity * (qualityPreset === 'low' ? 0.42 : 1)} />
         <TiledVegetation
           olives={olives}
           cypresses={cypresses}

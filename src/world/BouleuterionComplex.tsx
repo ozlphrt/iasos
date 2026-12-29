@@ -1,3 +1,4 @@
+import { buildCouncilSeating } from './theatreArchitecture.ts';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Line } from '@react-three/drei';
@@ -34,19 +35,15 @@ interface BouleuterionProps {
   onSelect: () => void;
 }
 
-const CAVEA_CENTER_Z = 35.8;
-const CAVEA_TIER_COUNT = 10;
-const CAVEA_INNER_R = 2.6;
-const CAVEA_STEP_W = 0.73;
-const CAVEA_STEP_RISE = 0.42;
-const THETA_START = -Math.PI * 0.56;
-const THETA_LENGTH = Math.PI * 1.12;
+const CAVEA_CENTER_Z = BOULEUTERION_METRICS.caveaCenterZ;
+const CAVEA_OUTER_R = BOULEUTERION_METRICS.caveaRadiusOuter;
+const THETA_START = -BOULEUTERION_METRICS.halfSpan;
+const THETA_LENGTH = 2 * BOULEUTERION_METRICS.halfSpan;
 
 /**
  * Rebuilt Open-Sky Horseshoe Bouleuterion (Council Hall, exact E02 Table 1 anchor):
- *   - True hollow-ring annular seating tiers via createCaveaTierArcGeometry (ZERO solid pie occlusion!)
- *   - Facing NORTH (-Z) toward the speaker's bema & E02 doorway 'a' (1.614 m), curving around SOUTH (+Z)
- *   - 10 recessed shadow-riser + overhanging travertine bench tiers, 3 radial klimax stairways,
+ *   - Ten rows of individual profiled seat blocks facing the speaker's bema to the north,
+ *     two radial stairways, a central cross aisle,
  *     carved lion's-paw seat-end cheek blocks (E10 p. 2), and semicircular inner masonry drum wall
  *   - Open-sky perimeter gallery cornice & inward-sloping terracotta perimeter eaves (D) so the iconic
  *     gleaming marble horseshoe amphitheater is unmistakably visible from BOTH aerial & eye-level views!
@@ -71,41 +68,20 @@ export function BouleuterionComplex({
   const measurePairs = useMemo(() => getBouleuterionMeasurementEndpoints(), []);
   const showD = !isStrict && isRoman;
 
-  // Build 10 true hollow-ring horseshoe marble seating tiers with inner diazoma break between tiers 5 & 6 (Source B)
-  const tierGeos = useMemo(() => {
-    const out: Array<{
-      riser: THREE.BufferGeometry;
-      tread: THREE.BufferGeometry;
-      y: number;
-      innerR: number;
-      outerR: number;
-    }> = [];
-    for (let i = 0; i < CAVEA_TIER_COUNT; i++) {
-      const diazomaGap = i >= 5 ? 0.55 : 0;
-      const innerR = CAVEA_INNER_R + i * 0.68 + diazomaGap;
-      const outerR = innerR + 0.68;
-      out.push({
-        riser: createCaveaTierArcGeometry(innerR + 0.08, outerR, 0.30, THETA_START, THETA_LENGTH, 52),
-        tread: createCaveaTierArcGeometry(innerR, outerR + 0.04, 0.12, THETA_START, THETA_LENGTH, 52),
-        y: m.baseY + 0.20 + i * CAVEA_STEP_RISE,
-        innerR,
-        outerR,
-      });
-    }
-    return out;
-  }, [m.baseY]);
+  const seating = useMemo(() => buildCouncilSeating(), []);
+  const walkwayR = m.caveaRadiusInner + m.walkwayAfter * m.rowRun;
 
   const innerDiazomaGeo = useMemo(
-    () => createCaveaTierArcGeometry(CAVEA_INNER_R + 5 * 0.68, CAVEA_INNER_R + 5 * 0.68 + 0.55, 0.18, THETA_START, THETA_LENGTH, 52),
-    []
+    () => createCaveaTierArcGeometry(walkwayR, walkwayR + m.walkwayWidth, 0.18, THETA_START, THETA_LENGTH, 52),
+    [walkwayR, m.walkwayWidth]
   );
 
   // Curved inner auditorium masonry drum wall wrapping behind tier 10
   const outerDrumGeo = useMemo(
     () =>
       createCaveaTierArcGeometry(
-        CAVEA_INNER_R + CAVEA_TIER_COUNT * CAVEA_STEP_W + 0.05,
-        CAVEA_INNER_R + CAVEA_TIER_COUNT * CAVEA_STEP_W + 0.75,
+        CAVEA_OUTER_R + 0.09,
+        CAVEA_OUTER_R + 0.75,
         5.0,
         THETA_START,
         THETA_LENGTH,
@@ -135,10 +111,7 @@ export function BouleuterionComplex({
 
   useEffect(() => {
     return () => {
-      tierGeos.forEach((t) => {
-        t.riser.dispose();
-        t.tread.dispose();
-      });
+      seating.dispose();
       innerDiazomaGeo.dispose();
       outerDrumGeo.dispose();
       eaveNSGeo.dispose();
@@ -156,13 +129,12 @@ export function BouleuterionComplex({
       bemaCapGeo.dispose();
       bemaPedGeo.dispose();
     };
-  }, [tierGeos, innerDiazomaGeo, outerDrumGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo, bemaBlockGeo, doorLintelGeo, pilasterBaseGeo, pilasterShaftGeo, pilasterCapGeo, stringcourseGeo, brazierGeo, coalBedGeo, bemaAtticGeo, bemaCapGeo, bemaPedGeo]);
+  }, [seating, innerDiazomaGeo, outerDrumGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo, bemaBlockGeo, doorLintelGeo, pilasterBaseGeo, pilasterShaftGeo, pilasterCapGeo, stringcourseGeo, brazierGeo, coalBedGeo, bemaAtticGeo, bemaCapGeo, bemaPedGeo]);
 
   // Moderate upper wall height (3.6 m) so daylight floods into the marble horseshoe seating
   const upperH = 3.6;
   const wallTopY = m.baseY + m.lowerWallHeight + upperH; // baseY + 5.15
   const midZ = (m.facadeZ + m.backZ) / 2;
-  const klimaxAnglesDeg = [-32, 32]; // 2 radial stairways dividing 3 seating wedges (kerkides) per Source B (Parapetti)
 
   return (
     <group name="feature-bouleuterion" onClick={(e) => { e.stopPropagation(); onSelect(); }}>
@@ -415,52 +387,16 @@ export function BouleuterionComplex({
 
       {/* Iconic 10-tier hollow-ring horseshoe marble amphitheater (ZERO solid pie occlusion, faces NORTH!) */}
       <group name="bouleuterion-horseshoe-cavea" position={[0, 0, CAVEA_CENTER_Z]}>
-        {tierGeos.map((t, idx) => (
-          <group key={`boul-tier-${idx}`}>
-            <mesh
-              position={[0, t.y, 0]}
-              geometry={t.riser}
-              castShadow
-              receiveShadow
-              material={mat(kit.limestoneDark, 'B')}
-            />
-            <mesh
-              position={[0, t.y + 0.30, 0]}
-              geometry={t.tread}
-              castShadow
-              receiveShadow
-              material={mat(kit.limestoneTrim, 'B')}
-            />
-          </group>
-        ))}
+        <mesh geometry={seating} position={[0, m.baseY + 0.20, 0]} castShadow receiveShadow
+          material={mat(kit.theatreSeatStone, 'B')} />
 
         {/* Inner diazoma walkway between tier 5 and tier 6 (Source B Parapetti) */}
         <mesh
-          position={[0, m.baseY + 0.20 + 5 * CAVEA_STEP_RISE, 0]}
+          position={[0, m.baseY + 0.20 + m.walkwayAfter * m.rowRise - 0.18, 0]}
           geometry={innerDiazomaGeo}
           receiveShadow
           material={mat(kit.stoneRoad, 'B')}
         />
-
-        {/* 2 radial stepped stone klimax stairways dividing 3 seating wedges (kerkides) */}
-        {klimaxAnglesDeg.map((deg) => {
-          const rad = (deg * Math.PI) / 180;
-          return (
-            <group key={`boul-klimax-${deg}`} rotation={[0, rad, 0]}>
-              {tierGeos.map((t, ti) => (
-                <mesh
-                  key={`bks-${deg}-${ti}`}
-                  position={[0, t.y + 0.38, t.innerR + CAVEA_STEP_W * 0.5]}
-                  castShadow
-                  receiveShadow
-                  material={mat(kit.limestoneDark, 'B')}
-                >
-                  <BeveledBox args={[0.78, 0.16, CAVEA_STEP_W + 0.08]} />
-                </mesh>
-              ))}
-            </group>
-          );
-        })}
 
         {/* Semicircular curved inner auditorium masonry drum wall behind tier 10 */}
         <mesh

@@ -1,11 +1,19 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { ProximityReflectorWater } from './ProximityReflectorWater.tsx';
 import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
-import { createAmphoraGeometry, createBrazierCoalBedGeometry, createBronzeBrazierGeometry, createShedRoofGeometry } from './architecturalGeometries.ts';
+import {
+  createAmphoraGeometry,
+  createBrazierCoalBedGeometry,
+  createBronzeBrazierGeometry,
+  createDisplacedBoulderGeometry,
+  createSlopedTiledRoofSlabGeometry,
+  createWeatheredGableRoofGeometry,
+} from './architecturalGeometries.ts';
+import { rngFrom } from './proceduralKit.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
 import { BeveledBox } from './BeveledBox.tsx';
 import { MOSAICS_BASE_Y } from './terrain.ts';
@@ -168,9 +176,23 @@ export function MosaicsHouseComplex({
   const r4MaxX = r5MaxX + v.room4W; // -0.88
   const r3MaxX = r4MaxX + v.room3W; // +3.05 (Room 2 spans +3.05..+8.25 = m.maxXLocal)
 
-  const northRoofGeo = useMemo(() => createShedRoofGeometry(totalW + 0.8, 14.4, 1.35, 0.14), [totalW]);
-  const southRoofGeo = useMemo(() => createShedRoofGeometry(totalW + 0.8, 3.8, 1.35, 0.12), [totalW]);
-  const sideRoofGeo = useMemo(() => createShedRoofGeometry(12.2, 3.2, 1.35, 0.12), []);
+  const northRoofGeo = useMemo(
+    () => createSlopedTiledRoofSlabGeometry(totalW + 0.7, 14.2, 1.32, 0.14, 0.24, 18, 6, 311),
+    [totalW]
+  );
+  const southRoofGeo = useMemo(
+    () => createSlopedTiledRoofSlabGeometry(totalW + 0.7, 3.6, 1.25, 0.12, 0.24, 16, 4, 347),
+    [totalW]
+  );
+  const sideRoofGeo = useMemo(
+    () => createSlopedTiledRoofSlabGeometry(10.2, 3.1, 1.22, 0.12, 0.24, 12, 4, 389),
+    []
+  );
+  const westWingRoofGeo = useMemo(
+    () => createWeatheredGableRoofGeometry(17.9, 4.0, 0.95, 0.30, 613),
+    []
+  );
+  const talusGeo = useMemo(() => createDisplacedBoulderGeometry(317), []);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
   const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
@@ -180,11 +202,71 @@ export function MosaicsHouseComplex({
       northRoofGeo.dispose();
       southRoofGeo.dispose();
       sideRoofGeo.dispose();
+      westWingRoofGeo.dispose();
+      talusGeo.dispose();
       brazierGeo.dispose();
       coalBedGeo.dispose();
       amphoraGeo.dispose();
     };
-  }, [northRoofGeo, southRoofGeo, sideRoofGeo, brazierGeo, coalBedGeo, amphoraGeo]);
+  }, [northRoofGeo, southRoofGeo, sideRoofGeo, westWingRoofGeo, talusGeo, brazierGeo, coalBedGeo, amphoraGeo]);
+
+  // Deterministic weathered limestone talus fragments grounding the downhill retaining walls & plinth
+  const talusRef = useRef<THREE.InstancedMesh>(null);
+  const talusItems = useMemo(() => {
+    const rng = rngFrom(42719);
+    const out: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number; ry: number; rz: number; tone: number }> = [];
+    for (let i = 0; i < 36; i++) {
+      const side = i % 4;
+      let x = 0;
+      let z = 0;
+      if (side === 0) {
+        x = m.minXLocal - 0.55 - rng() * 0.95;
+        z = m.northZLocal + rng() * totalD;
+      } else if (side === 1) {
+        x = m.maxXLocal + 0.55 + rng() * 0.95;
+        z = m.northZLocal + rng() * totalD;
+      } else if (side === 2) {
+        x = m.minXLocal + rng() * totalW;
+        z = m.southZLocal + 0.55 + rng() * 0.95;
+      } else {
+        x = m.minXLocal + rng() * totalW;
+        z = m.northZLocal - 0.55 - rng() * 0.85;
+      }
+      const sc = 0.28 + rng() * 0.56;
+      out.push({
+        x,
+        y: -0.02 + sc * 0.18 + rng() * 0.08,
+        z,
+        sx: sc * (0.85 + rng() * 0.5),
+        sy: sc * (0.42 + rng() * 0.34),
+        sz: sc * (0.8 + rng() * 0.48),
+        rx: (rng() - 0.5) * 0.45,
+        ry: rng() * Math.PI * 2,
+        rz: (rng() - 0.5) * 0.45,
+        tone: 0.66 + rng() * 0.26,
+      });
+    }
+    return out;
+  }, [m, totalW, totalD]);
+
+  useEffect(() => {
+    const mesh = talusRef.current;
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    for (let i = 0; i < talusItems.length; i++) {
+      const it = talusItems[i];
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(it.rx, it.ry, it.rz);
+      dummy.scale.set(it.sx, it.sy, it.sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      color.setRGB(it.tone * 1.02, it.tone * 0.98, it.tone * 0.90);
+      mesh.setColorAt(i, color);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [talusItems]);
 
   // 3-sided peristyle columns (W, S, E) + south colonnade of the open Room 1 pastas (N)
   const periCols = useMemo(() => {
@@ -217,8 +299,14 @@ export function MosaicsHouseComplex({
     >
       {/* Heavy ashlar downhill terrace retaining base */}
       <mesh position={[midX, -2.18, midZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')}>
-        <BeveledBox args={[totalW + 1.0, 4.2, totalD + 1.0]} />
+        <BeveledBox args={[totalW + 1.0, 4.2, totalD + 1.0]} bevel={0.12} />
       </mesh>
+      <instancedMesh
+        ref={talusRef}
+        args={[talusGeo, undefined, talusItems.length]}
+        receiveShadow
+        material={kit.boulderRock}
+      />
 
       {/* Main early-Roman lime/stone floor slab across Rooms 1–5 + peristyle (top +0.16) */}
       <mesh position={[midX, 0.04, midZ]} receiveShadow material={mat(kit.stoneRoad, 'B')}>
@@ -314,19 +402,19 @@ export function MosaicsHouseComplex({
 
       {/* Surviving lower exterior plinths matching Baldıran 2026 perimeter (2.0 m north entry at x_local=0) */}
       <mesh position={[(m.minXLocal - 1.0) / 2, 0.86, m.northZLocal]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <BeveledBox args={[-1.0 - m.minXLocal, 1.4, 0.65]} />
+        <BeveledBox args={[-1.0 - m.minXLocal, 1.4, 0.65]} bevel={0.09} />
       </mesh>
       <mesh position={[(1.0 + m.maxXLocal) / 2, 0.86, m.northZLocal]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <BeveledBox args={[m.maxXLocal - 1.0, 1.4, 0.65]} />
+        <BeveledBox args={[m.maxXLocal - 1.0, 1.4, 0.65]} bevel={0.09} />
       </mesh>
       <mesh position={[m.minXLocal, 0.86, midZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <BeveledBox args={[0.65, 1.4, totalD - 0.65]} />
+        <BeveledBox args={[0.65, 1.4, totalD - 0.65]} bevel={0.09} />
       </mesh>
       <mesh position={[m.maxXLocal, 0.86, midZ]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <BeveledBox args={[0.65, 1.4, totalD - 0.65]} />
+        <BeveledBox args={[0.65, 1.4, totalD - 0.65]} bevel={0.09} />
       </mesh>
       <mesh position={[midX, 0.86, m.southZLocal]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-        <BeveledBox args={[totalW + 0.65, 1.4, 0.65]} />
+        <BeveledBox args={[totalW + 0.65, 1.4, 0.65]} bevel={0.09} />
       </mesh>
 
       {/* Baldıran 2026 Fig. 4 interior dividers between Rooms 5, 4, 3, and 2 (opening south into Room 1 pastas) */}
@@ -373,41 +461,46 @@ export function MosaicsHouseComplex({
           </group>
         ))}
 
-      {/* Upper domestic walls & terracotta Corinthian-tile roofs (D, hidden in Strict Evidence mode) */}
+      {/* Upper weathered lime-plaster domestic walls & undulating terracotta Corinthian-tile roofs (D, hidden in Strict Evidence mode) */}
       {showD && (
         <group>
-          <mesh position={[(m.minXLocal - 1.0) / 2, 2.76, m.northZLocal]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
-            <BeveledBox args={[-1.0 - m.minXLocal, 2.4, 0.58]} />
+          <mesh position={[(m.minXLocal - 1.0) / 2, 2.76, m.northZLocal]} castShadow receiveShadow material={mat(kit.plasterWarm, 'D')}>
+            <BeveledBox args={[-1.0 - m.minXLocal, 2.4, 0.58]} bevel={0.10} />
           </mesh>
-          <mesh position={[(1.0 + m.maxXLocal) / 2, 2.76, m.northZLocal]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
-            <BeveledBox args={[m.maxXLocal - 1.0, 2.4, 0.58]} />
+          <mesh position={[(1.0 + m.maxXLocal) / 2, 2.76, m.northZLocal]} castShadow receiveShadow material={mat(kit.plasterWarm, 'D')}>
+            <BeveledBox args={[m.maxXLocal - 1.0, 2.4, 0.58]} bevel={0.10} />
           </mesh>
-          <mesh position={[0, 3.22, m.northZLocal]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-            <BeveledBox args={[2.5, 1.48, 0.68]} />
+          <mesh position={[0, 3.22, m.northZLocal]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+            <BeveledBox args={[2.5, 1.48, 0.68]} bevel={0.09} />
           </mesh>
-          <mesh position={[m.minXLocal, 2.76, midZ]} castShadow material={mat(kit.domesticFacadeOchre, 'D')}>
-            <BeveledBox args={[0.58, 2.4, totalD - 0.65]} />
+          <mesh position={[m.minXLocal, 2.76, midZ]} castShadow receiveShadow material={mat(kit.plasterOchre, 'D')}>
+            <BeveledBox args={[0.58, 2.4, totalD - 0.65]} bevel={0.10} />
           </mesh>
-          <mesh position={[m.maxXLocal, 2.76, midZ]} castShadow material={mat(kit.domesticFacadeOchre, 'D')}>
-            <BeveledBox args={[0.58, 2.4, totalD - 0.65]} />
+          <mesh position={[m.maxXLocal, 2.76, midZ]} castShadow receiveShadow material={mat(kit.plasterOchre, 'D')}>
+            <BeveledBox args={[0.58, 2.4, totalD - 0.65]} bevel={0.10} />
           </mesh>
-          <mesh position={[midX, 2.76, m.southZLocal]} castShadow material={mat(kit.domesticFacadeWarm, 'D')}>
-            <BeveledBox args={[totalW + 0.58, 2.4, 0.58]} />
+          <mesh position={[midX, 2.76, m.southZLocal]} castShadow receiveShadow material={mat(kit.plasterWarm, 'D')}>
+            <BeveledBox args={[totalW + 0.58, 2.4, 0.58]} bevel={0.10} />
           </mesh>
 
-          {/* Shed terracotta roof over north Rooms 2–5 + pastas, and 3-sided peristyle portico roofs */}
+          {/* Thin undulating sloped terracotta roof decks (ZERO vertical tile-walled backing slabs!) */}
           <mesh position={[midX, 3.98, -3.9]} geometry={northRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
           <mesh position={[midX, 3.98, 13.8]} rotation={[0, Math.PI, 0]} geometry={southRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
           <mesh position={[m.minXLocal + 1.4, 3.98, m.peristyleCenterZLocal]} rotation={[0, Math.PI / 2, 0]} geometry={sideRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
           <mesh position={[m.maxXLocal - 1.4, 3.98, m.peristyleCenterZLocal]} rotation={[0, -Math.PI / 2, 0]} geometry={sideRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
 
-          {/* Western upper-storey wing (E20 Tomasello) */}
-          <mesh position={[m.minXLocal + 1.9, 5.25, -2.0]} castShadow receiveShadow material={mat(kit.domesticFacadeOchre, 'D')}>
-            <BeveledBox args={[3.6, 2.3, 17.5]} />
+          {/* Western upper-storey wing with weathered lime plaster & proper pitched gable roof */}
+          <mesh position={[m.minXLocal + 1.9, 5.25, -2.0]} castShadow receiveShadow material={mat(kit.plasterOchre, 'D')}>
+            <BeveledBox args={[3.6, 2.3, 17.5]} bevel={0.11} />
           </mesh>
-          <mesh position={[m.minXLocal + 1.9, 6.52, -2.0]} castShadow material={mat(kit.terracottaRoof, 'D')}>
-            <BeveledBox args={[4.0, 0.24, 18.1]} />
-          </mesh>
+          <mesh
+            position={[m.minXLocal + 1.9, 6.40, -2.0]}
+            rotation={[0, Math.PI / 2, 0]}
+            geometry={westWingRoofGeo}
+            castShadow
+            receiveShadow
+            material={mat(kit.terracottaRoof, 'D')}
+          />
         </group>
       )}
 

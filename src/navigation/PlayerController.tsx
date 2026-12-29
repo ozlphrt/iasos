@@ -445,8 +445,15 @@ export function PlayerController({
           st.droneWaypoints !== prevWaypointsRef.current)
       ) {
         flightElapsedRef.current = 0;
-        flightSmoothPosRef.current = null;
-        flightSmoothTargetRef.current = null;
+        if (st.droneWaypoints[0]?.label === 'Flyover Start') {
+          // Seed directly from the live GPU camera pose so fly-over has zero 1-frame jump
+          camera.getWorldDirection(scratchDir);
+          flightSmoothPosRef.current = camera.position.clone();
+          flightSmoothTargetRef.current = camera.position.clone().addScaledVector(scratchDir, 70);
+        } else {
+          flightSmoothPosRef.current = null;
+          flightSmoothTargetRef.current = null;
+        }
       } else if (
         st.droneFlightStatus === 'playing' &&
         prevFlightStatusRef.current === 'paused'
@@ -598,8 +605,8 @@ export function PlayerController({
         pendingWheelRef.current = 0;
       }
 
-      pos.x = Math.max(-650, Math.min(750, pos.x));
-      pos.z = Math.max(-550, Math.min(950, pos.z));
+      pos.x = Math.max(-750, Math.min(850, pos.x));
+      pos.z = Math.max(-1150, Math.min(950, pos.z));
       const minY = Math.max(surface(pos.x, pos.z), 0) + 1.8;
       pos.y = Math.max(minY, Math.min(480, pos.y));
 

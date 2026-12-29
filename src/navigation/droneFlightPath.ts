@@ -213,16 +213,20 @@ export const BUILDING_FLYOVER_TARGETS: BuildingFlyoverTarget[] = [
 ];
 
 /**
- * Generates a smooth, collision-safe spline fly-over from the user's current camera
- * position directly over the tapped monument, settling at a scenic vantage point.
+ * Generates a smooth, collision-safe spline fly-over from the user's exact live camera
+ * position & sightline directly over the tapped monument, settling at a scenic vantage point.
  */
 export function buildBuildingFlyoverPath(
   fromPos: { x: number; y: number; z: number },
-  building: BuildingFlyoverTarget
+  building: BuildingFlyoverTarget,
+  fromLook?: { yawDeg: number; pitchDeg: number }
 ): DroneFlightWaypoint[] {
-  const startPos = { x: fromPos.x, y: Math.max(fromPos.y, 6), z: fromPos.z };
+  const startPos = { x: fromPos.x, y: Math.max(fromPos.y, 2.2), z: fromPos.z };
+  const startTarget = fromLook
+    ? computeCameraTarget(startPos, fromLook.yawDeg, fromLook.pitchDeg, Math.max(0, startPos.y - 6))
+    : building.target;
   const waypoints: DroneFlightWaypoint[] = [
-    createTargetedWaypoint(1, 'Flyover Start', startPos, building.target),
+    createTargetedWaypoint(1, 'Flyover Start', startPos, startTarget),
   ];
   const dist = Math.hypot(building.approach.x - startPos.x, building.approach.z - startPos.z);
   if (dist > 55) {
@@ -261,6 +265,24 @@ function easeInToCruise(p: number, ramp = 0.35): number {
 
 function easeOutFromCruise(p: number, ramp = 0.35): number {
   return 1 - easeInToCruise(1 - p, ramp);
+}
+
+/**
+ * Asymmetric C2-smooth quintic fly-over easing: gentle acceleration (22%) into cruise
+ * followed by a noticeably longer graceful deceleration (42%) settling over the monument.
+ */
+function easeFlyover(u: number, rampIn = 0.22, rampOut = 0.42): number {
+  const t = Math.max(0, Math.min(1, u));
+  const vMax = 1 / (1 - 0.5 * (rampIn + rampOut));
+  if (t < rampIn) {
+    const p = t / rampIn;
+    return vMax * rampIn * (p * p * p * p * (p * p - 3 * p + 2.5));
+  }
+  if (t > 1 - rampOut) {
+    const rem = (1 - t) / rampOut;
+    return 1 - vMax * rampOut * (rem * rem * rem * rem * (rem * rem - 3 * rem + 2.5));
+  }
+  return vMax * (t - 0.5 * rampIn);
 }
 
 /**
@@ -325,7 +347,7 @@ export function buildSmoothDroneFlight(
   const effSpeed = speedMps ?? (isQuickFlyover ? Math.max(24, totalLength / 9.5) : waypoints.length >= 6 ? 15 : 22);
   const rawDuration = totalLength / Math.max(1, effSpeed);
   const durationSec = isQuickFlyover
-    ? Math.max(4.0, Math.min(10.5, rawDuration))
+    ? Math.max(5.0, Math.min(11.5, rawDuration))
     : Math.max(3.5, rawDuration);
 
   return {
@@ -334,7 +356,7 @@ export function buildSmoothDroneFlight(
     totalLength,
     durationSec,
     sample(u: number): DroneFlightSample {
-      const s = easeCruise(u);
+      const s = isQuickFlyover ? easeFlyover(u) : easeCruise(u);
       const uCurve = positionCurve.getUtoTmapping(s, s * totalLength);
       return sampleCurvesAtParam(positionCurve, targetCurve, uCurve, s);
     },
