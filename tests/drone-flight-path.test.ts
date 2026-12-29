@@ -91,14 +91,12 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
     expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(15);
     const first = IASOS_GRAND_TOUR_FLIGHT[0];
     const last = IASOS_GRAND_TOUR_FLIGHT[IASOS_GRAND_TOUR_FLIGHT.length - 1];
-    expect(first.label).toBe('Balik Pazari Main Door');
-    expect(last.label).toBe('Balik Pazari Main Door');
-    expect(last.position).toEqual(first.position);
-    expect(last.target).toEqual(first.target);
+    expect(first.label).toBe('Balik Pazari South Portico');
+    expect(last.label).toBe('Iasos Peninsula Finale');
 
-    // Verify genuine undulating climbs and descents (>= 30 m vertical range)
+    // Verify genuine undulating climbs and descents (>= 40 m vertical range)
     const elevations = IASOS_GRAND_TOUR_FLIGHT.map((w) => w.position.y);
-    expect(Math.max(...elevations) - Math.min(...elevations)).toBeGreaterThanOrEqual(30);
+    expect(Math.max(...elevations) - Math.min(...elevations)).toBeGreaterThanOrEqual(40);
     let climbs = 0;
     let descents = 0;
     for (let i = 1; i < elevations.length; i++) {
