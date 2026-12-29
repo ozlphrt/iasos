@@ -13,7 +13,15 @@ import { sampleTerrainHeight } from '../world/terrain.ts';
 import { historianAudio } from '../audio/historianAudio.ts';
 import { compassCardinal } from '../world/coordinates.ts';
 
-const SAVED_FLIGHT_KEY = 'iasos150ce.savedDroneFlight.v1';
+const LEGACY_SAVED_FLIGHT_KEY = 'iasos150ce.savedDroneFlight.v1';
+const SAVED_FLIGHTS_KEY = 'iasos150ce.savedDroneFlights.v2';
+
+interface SavedDroneFlight {
+  id: string;
+  name: string;
+  waypoints: DroneFlightWaypoint[];
+  savedAt: number;
+}
 
 function isValidWaypoint(w: unknown): w is DroneFlightWaypoint {
   if (!w || typeof w !== 'object') return false;
@@ -30,22 +38,46 @@ function isValidWaypoint(w: unknown): w is DroneFlightWaypoint {
   return okVec(wp.position) && okVec(wp.target);
 }
 
-function loadSavedDroneFlight(): DroneFlightWaypoint[] {
+function loadSavedDroneFlights(): SavedDroneFlight[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(SAVED_FLIGHT_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length < 2) return [];
-    return parsed.every(isValidWaypoint) ? parsed : [];
+    const rawV2 = window.localStorage.getItem(SAVED_FLIGHTS_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2);
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
+          (item): item is SavedDroneFlight =>
+            !!item &&
+            typeof item === 'object' &&
+            typeof item.id === 'string' &&
+            typeof item.name === 'string' &&
+            Array.isArray(item.waypoints) &&
+            item.waypoints.length >= 2 &&
+            item.waypoints.every(isValidWaypoint)
+        );
+      }
+    }
+    // Migrate legacy single saved path (v1) cleanly on first load
+    const rawV1 = window.localStorage.getItem(LEGACY_SAVED_FLIGHT_KEY);
+    if (rawV1) {
+      const parsed = JSON.parse(rawV1);
+      if (Array.isArray(parsed) && parsed.length >= 2 && parsed.every(isValidWaypoint)) {
+        const migrated: SavedDroneFlight[] = [
+          { id: `path-${Date.now()}`, name: 'Saved Path 1', waypoints: parsed, savedAt: Date.now() },
+        ];
+        window.localStorage.setItem(SAVED_FLIGHTS_KEY, JSON.stringify(migrated));
+        return migrated;
+      }
+    }
+    return [];
   } catch {
     return [];
   }
 }
 
-function persistSavedDroneFlight(waypoints: DroneFlightWaypoint[]): boolean {
+function persistSavedDroneFlights(list: SavedDroneFlight[]): boolean {
   try {
-    window.localStorage.setItem(SAVED_FLIGHT_KEY, JSON.stringify(waypoints));
+    window.localStorage.setItem(SAVED_FLIGHTS_KEY, JSON.stringify(list));
     return true;
   } catch {
     return false;
@@ -163,13 +195,18 @@ export function Hud() {
   const historianTourActive = useIasosStore((s) => s.historianTourActive);
   const setDroneRecorderOpen = useIasosStore((s) => s.setDroneRecorderOpen);
   const requestDroneCapture = useIasosStore((s) => s.requestDroneCapture);
+  const requestDroneUpdate = useIasosStore((s) => s.requestDroneUpdate);
+  const deleteDroneWaypoint = useIasosStore((s) => s.deleteDroneWaypoint);
+  const jumpToDroneWaypoint = useIasosStore((s) => s.jumpToDroneWaypoint);
   const setDroneFlightStatus = useIasosStore((s) => s.setDroneFlightStatus);
   const replayDroneFlight = useIasosStore((s) => s.replayDroneFlight);
   const clearDroneFlight = useIasosStore((s) => s.clearDroneFlight);
   const cancelBenchmark = useIasosStore((s) => s.cancelBenchmark);
   const setRecoveryNotice = useIasosStore((s) => s.setRecoveryNotice);
 
-  const [savedFlight, setSavedFlight] = useState<DroneFlightWaypoint[]>(() => loadSavedDroneFlight());
+  const [savedFlights, setSavedFlights] = useState<SavedDroneFlight[]>(() => loadSavedDroneFlights());
+  const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
+  const [pathNameInput, setPathNameInput] = useState('');
   const [flightNotice, setFlightNotice] = useState('');
   const [buildingsOpen, setBuildingsOpen] = useState(false);
   const [activeFlyoverId, setActiveFlyoverId] = useState<string | null>(null);
@@ -188,25 +225,11 @@ export function Hud() {
 
   const isFlyoverPath = droneWaypoints[0]?.label === 'Flyover Start';
 
-  // Auto-rescue any live custom recorded flight path into localStorage so reloads keep it
-  useEffect(() => {
-    if (
-      droneWaypoints.length >= 2 &&
-      droneWaypoints !== HISTORIAN_TOUR_FLIGHT &&
-      !isFlyoverPath &&
-      savedFlight.length < 2
-    ) {
-      if (persistSavedDroneFlight(droneWaypoints)) {
-        setSavedFlight(droneWaypoints);
-      }
-    }
-  }, [droneWaypoints, isFlyoverPath, savedFlight.length]);
-
+  const activeSaved = savedFlights.find((p) => p.id === activeSavedId) ?? savedFlights[0] ?? null;
   const savedFlightAvailable =
-    savedFlight.length >= 2 ||
+    savedFlights.length > 0 ||
     (droneWaypoints.length >= 2 && droneWaypoints !== HISTORIAN_TOUR_FLIGHT && !isFlyoverPath);
-  const savedFlightCount =
-    savedFlight.length >= 2 ? savedFlight.length : droneWaypoints.length;
+  const savedFlightCount = activeSaved ? activeSaved.waypoints.length : droneWaypoints.length;
   const isTourPlaying =
     (historianTourActive && droneFlightStatus === 'playing') ||
     (cameraMode === 'drone' &&
@@ -311,12 +334,11 @@ export function Hud() {
   };
 
   const launchSavedFlight = () => {
-    const path =
-      savedFlight.length >= 2
-        ? savedFlight
-        : droneWaypoints !== HISTORIAN_TOUR_FLIGHT
-          ? droneWaypoints
-          : [];
+    const path = activeSaved
+      ? activeSaved.waypoints
+      : droneWaypoints !== HISTORIAN_TOUR_FLIGHT
+        ? droneWaypoints
+        : [];
     if (path.length < 2) return;
     if (isFlyingSaved) {
       useIasosStore.getState().setDroneFlightStatus('idle');
@@ -491,20 +513,15 @@ export function Hud() {
         <section className="drone-recorder-panel" aria-label="Drone flight recorder">
           <div className="drone-rec-header">
             <strong>Drone Path</strong>
-            <span className="drone-rec-status" style={{ fontSize: 10, opacity: 0.9 }}>
-              Cinematic Director
-            </span>
             <span className="drone-rec-status">
               {flightNotice ||
-                (droneFlightStatus === 'recording'
-                  ? `Recording (${droneWaypoints.length})`
-                  : droneFlightStatus === 'playing'
-                    ? `Flying ${Math.round(droneFlightProgress * 100)}%`
-                    : droneFlightStatus === 'paused'
-                      ? 'Paused'
-                      : droneFlightStatus === 'finished'
-                        ? 'Finished'
-                        : 'Ready')}
+                (droneFlightStatus === 'playing'
+                  ? `Flying ${Math.round(droneFlightProgress * 100)}%`
+                  : droneFlightStatus === 'paused'
+                    ? 'Paused'
+                    : droneWaypoints.length > 0
+                      ? `${droneWaypoints.length} pts`
+                      : 'Ready')}
             </span>
             <button
               type="button"
@@ -532,7 +549,7 @@ export function Hud() {
               onClick={() => requestDroneCapture('waypoint')}
               disabled={droneWaypoints.length === 0 || droneFlightStatus === 'playing'}
             >
-              Waypoint
+              + WP
             </button>
             <button
               type="button"
@@ -546,14 +563,55 @@ export function Hud() {
 
           {droneWaypoints.length > 0 && (
             <div className="drone-wp-list" role="list">
-              {droneWaypoints.map((wp) => (
-                <div key={wp.id} className="drone-wp-row" role="listitem">
-                  <span className="drone-wp-label">{wp.label}</span>
-                  <span className="drone-wp-meta">
-                    ({wp.position.x.toFixed(0)}, {wp.position.z.toFixed(0)}) · {wp.elevation.toFixed(1)} m → ({wp.target.x.toFixed(0)}, {wp.target.y.toFixed(0)}, {wp.target.z.toFixed(0)})
-                  </span>
+              {droneWaypoints.map((wp, idx) => (
+                <div key={`${wp.id}-${idx}`} className="drone-wp-row" role="listitem">
+                  <button
+                    type="button"
+                    className="drone-wp-go"
+                    onClick={() => {
+                      jumpToDroneWaypoint(idx);
+                      setFlightNotice(`Moved to ${wp.label}`);
+                    }}
+                    title={`Go to ${wp.label} (${wp.elevation.toFixed(1)} m)`}
+                  >
+                    {wp.label}
+                  </button>
+                  <button
+                    type="button"
+                    className="drone-wp-act"
+                    onClick={() => {
+                      requestDroneUpdate(idx);
+                      setFlightNotice(`Updated ${wp.label}`);
+                    }}
+                    disabled={droneFlightStatus === 'playing'}
+                    title="Update to current camera view"
+                    aria-label={`Update ${wp.label} to current camera view`}
+                  >
+                    ↻
+                  </button>
+                  <button
+                    type="button"
+                    className="drone-wp-act danger"
+                    onClick={() => {
+                      deleteDroneWaypoint(idx);
+                      setFlightNotice(`Removed ${wp.label}`);
+                    }}
+                    disabled={droneFlightStatus === 'playing'}
+                    title={`Delete ${wp.label}`}
+                    aria-label={`Delete ${wp.label}`}
+                  >
+                    ×
+                  </button>
                 </div>
               ))}
+            </div>
+          )}
+
+          {droneWaypoints.length === 1 && (
+            <div className="drone-rec-actions">
+              <button type="button" className="drone-rec-btn" onClick={clearDroneFlight}>
+                Clear
+              </button>
             </div>
           )}
 
@@ -578,6 +636,7 @@ export function Hud() {
                   <button
                     type="button"
                     className="drone-rec-btn primary"
+                    title="Plays with Cinematic Director smoothing and obstacle avoidance"
                     onClick={() => {
                       if (cameraMode !== 'drone') setCameraMode('drone');
                       replayDroneFlight();
@@ -595,21 +654,45 @@ export function Hud() {
                   Clear
                 </button>
               </div>
-              <div className="drone-rec-actions">
+              <div className="drone-save-row">
+                <input
+                  type="text"
+                  className="drone-save-input"
+                  placeholder={`Path ${savedFlights.length + 1}`}
+                  value={pathNameInput}
+                  onChange={(e) => setPathNameInput(e.target.value)}
+                  aria-label="Fly path name"
+                />
                 <button
                   type="button"
                   className="drone-rec-btn"
                   onClick={() => {
-                    const ok = persistSavedDroneFlight(droneWaypoints);
-                    if (ok) setSavedFlight(droneWaypoints);
-                    setFlightNotice(ok ? 'Path saved.' : 'Could not save path.');
+                    const trimmed = pathNameInput.trim();
+                    const nextNum = savedFlights.length + 1;
+                    const name = trimmed || `Path ${nextNum}`;
+                    const existing = savedFlights.find(
+                      (p) => p.name.toLowerCase() === name.toLowerCase()
+                    );
+                    const entry: SavedDroneFlight = existing
+                      ? { ...existing, name, waypoints: droneWaypoints, savedAt: Date.now() }
+                      : { id: `path-${Date.now()}`, name, waypoints: droneWaypoints, savedAt: Date.now() };
+                    const nextList = [entry, ...savedFlights.filter((p) => p.id !== entry.id)];
+                    if (persistSavedDroneFlights(nextList)) {
+                      setSavedFlights(nextList);
+                      setActiveSavedId(entry.id);
+                      setPathNameInput('');
+                      setFlightNotice(`Saved "${name}"`);
+                    } else {
+                      setFlightNotice('Could not save path.');
+                    }
                   }}
                 >
-                  Save Path
+                  Save
                 </button>
                 <button
                   type="button"
                   className="drone-rec-btn"
+                  title="Copy directed collision-free path JSON"
                   onClick={async () => {
                     const directed = directCinematicDroneWaypoints(
                       droneWaypoints,
@@ -617,13 +700,86 @@ export function Hud() {
                       sampleTerrainHeight
                     );
                     const ok = await copyFlightJson(directed);
-                    setFlightNotice(ok ? 'Directed path JSON copied.' : 'Copy failed.');
+                    setFlightNotice(ok ? 'Copied JSON' : 'Copy failed');
                   }}
                 >
-                  Copy JSON
+                  Copy
                 </button>
               </div>
             </>
+          )}
+
+          {savedFlights.length > 0 && (
+            <div className="drone-saved-section">
+              <div className="drone-saved-title">Saved Paths ({savedFlights.length})</div>
+              <div className="drone-saved-list" role="list">
+                {savedFlights.map((p) => (
+                  <div key={p.id} className="drone-wp-row" role="listitem">
+                    <button
+                      type="button"
+                      className="drone-wp-go"
+                      onClick={() => {
+                        setActiveSavedId(p.id);
+                        setPathNameInput(p.name);
+                        useIasosStore.setState({
+                          droneWaypoints: p.waypoints,
+                          droneFlightStatus: 'idle',
+                          droneFlightProgress: 0,
+                          historianTourActive: false,
+                          recoveryNotice: null,
+                        });
+                        useIasosStore.getState().jumpToDroneWaypoint(0);
+                        setFlightNotice(`Loaded "${p.name}"`);
+                      }}
+                      title={`Load "${p.name}" (${p.waypoints.length} pts)`}
+                    >
+                      {p.name}
+                    </button>
+                    <button
+                      type="button"
+                      className="drone-wp-act"
+                      onClick={() => {
+                        if (isTourPlaying) historianAudio.pauseTour();
+                        setActiveSavedId(p.id);
+                        useIasosStore.setState({
+                          started: true,
+                          cameraMode: 'drone',
+                          showMap: false,
+                          selectedFeatureId: null,
+                          tooltipFeature: null,
+                          droneWaypoints: p.waypoints,
+                          droneFlightProgress: 0,
+                          droneFlightStatus: 'playing',
+                          historianTourActive: false,
+                          recoveryNotice: null,
+                        });
+                        setFlightNotice(`Flying "${p.name}"`);
+                      }}
+                      title={`Fly "${p.name}"`}
+                      aria-label={`Fly ${p.name}`}
+                    >
+                      ▶
+                    </button>
+                    <button
+                      type="button"
+                      className="drone-wp-act danger"
+                      onClick={() => {
+                        const nextList = savedFlights.filter((x) => x.id !== p.id);
+                        if (persistSavedDroneFlights(nextList)) {
+                          setSavedFlights(nextList);
+                          if (activeSavedId === p.id) setActiveSavedId(null);
+                          setFlightNotice(`Deleted "${p.name}"`);
+                        }
+                      }}
+                      title={`Delete "${p.name}"`}
+                      aria-label={`Delete ${p.name}`}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </section>
       )}
