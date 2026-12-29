@@ -248,7 +248,7 @@ function settingsSnapshot(s: Partial<IasosState>) {
     shorelineMode: s.shorelineMode === 'uncertainty_band' || s.shorelineMode === 'minus_0_5m' ? s.shorelineMode : 'modern_approx' as const,
     showDevOverlay: s.showDevOverlay === true,
     procGeometry: s.procGeometry !== false,
-    dofEnabled: s.dofEnabled !== false,
+    dofEnabled: s.dofEnabled === true,
     giEnabled: s.giEnabled !== false,
     giIntensity: typeof s.giIntensity === 'number' ? Math.max(0, Math.min(4.8, s.giIntensity)) : 1,
     proceduralRules: normalizeProceduralRules(s.proceduralRules),
@@ -395,7 +395,7 @@ const INITIAL_SETTINGS_STATE: Partial<IasosState> = {
   geoParams: DEFAULT_GEO_PARAMS,
   procGeometry:
     typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('geo') !== 'legacy',
-  dofEnabled: true,
+  dofEnabled: false,
   giEnabled:
     typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('gi') !== 'off',
   giIntensity: 1.0,

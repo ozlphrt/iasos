@@ -144,7 +144,7 @@ export function ProceduralRocks({ kit, boulders, seed, geo, castShadow }: RocksP
     () => buildRockItems(boulders, seed, geo.irregularity, sampleTerrainHeight).map((r) => ({ ...r })),
     [boulders, seed, geo.irregularity]
   );
-  const nearD = (boulders.length > 1200 ? 40 : 58) * geo.lodScale;
+  const nearD = Math.min(82, (boulders.length > 1200 ? 36 : 52) * Math.min(geo.lodScale, 1.65));
   const farD = boulders.length > 1200 ? 320 : 430;
   return <LodInstances name="procedural-rocks" items={items} variants={variants} nearDist={nearD} farDist={farD} />;
 }

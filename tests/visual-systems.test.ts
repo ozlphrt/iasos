@@ -663,11 +663,13 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
     }
   });
 
-  it('boat tour starts west outside the peninsula, threads the harbour gates, and docks at the port quay', () => {
+  it('boat tour starts at Eastern Harbour, sweeps around the bay clear of shore & ships, threads the Western Harbour gate, and docks at the port quay', () => {
     const start = BOAT_DOCK_POINTS[0];
     const end = BOAT_DOCK_POINTS[BOAT_DOCK_POINTS.length - 1];
-    expect(start[0]).toBeLessThan(-120);
-    expect(start[1]).toBeGreaterThan(680);
+    expect(start[0]).toBeGreaterThanOrEqual(398);
+    expect(start[0]).toBeLessThanOrEqual(425);
+    expect(start[1]).toBeGreaterThanOrEqual(0);
+    expect(start[1]).toBeLessThanOrEqual(45);
     expect(end[0]).toBeGreaterThanOrEqual(-92);
     expect(end[0]).toBeLessThanOrEqual(-80);
     expect(end[1]).toBeGreaterThanOrEqual(105);
@@ -679,9 +681,13 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       'centripetal'
     );
     let passedGate = false;
-    for (let i = 0; i <= 60; i++) {
-      const p = curve.getPointAt(i / 60);
+    for (let i = 0; i <= 120; i++) {
+      const p = curve.getPointAt(i / 120);
       expect(sampleTerrainHeight(p.x, p.z), `boat@${i} (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`).toBeLessThan(-1.5);
+      for (const s of MOORED_SHIPS) {
+        const dist = Math.hypot(p.x - s.x, p.z - s.z);
+        expect(dist, `boat@${i} too close to ${s.id} (${dist.toFixed(1)} m)`).toBeGreaterThanOrEqual(14);
+      }
       if (Math.abs(p.z - 580) < 16 && p.x >= -15 && p.x <= 21) {
         passedGate = true;
       }

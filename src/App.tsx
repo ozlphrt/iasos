@@ -46,7 +46,7 @@ export function App() {
   const grCfg = computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset);
   // Adaptive resolution: lower pixel ratio as the frame-time monitor steps the perf level down.
   const baseDpr: [number, number] =
-    qualityPreset === 'low' ? [1, 1.0] : qualityPreset === 'balanced' ? [1, 1.25] : [1, 1.5];
+    qualityPreset === 'high' ? [1, 1.35] : [1, 1.0];
   const maxDpr: [number, number] =
     perfLevel >= 3 ? [0.75, 0.75] : perfLevel >= 2 ? [0.85, 0.85] : baseDpr;
   const aoOn = qualityPreset === 'high' && perfLevel === 0;
@@ -109,7 +109,7 @@ export function App() {
 
           {useComposer && (
             <EffectComposer
-              multisampling={qualityPreset === 'high' ? 4 : perfLevel === 0 ? 4 : 2}
+              multisampling={qualityPreset === 'high' ? (perfLevel === 0 ? 4 : 2) : perfLevel === 0 ? 2 : 0}
             >
               {/* #16 Ground-Truth Ambient Occlusion (half-res on Balanced; dropped by adaptive level 2) */}
               {aoOn ? (
@@ -125,13 +125,13 @@ export function App() {
               ) : (
                 <></>
               )}
-              {/* Subtle far-only Depth of Field (toggleable in Settings, Balanced & High at perfLevel 0) */}
+              {/* Ultra-subtle far-horizon Depth of Field (off by default; toggleable in Settings) */}
               {dofOn ? (
                 <DepthOfField
-                  worldFocusDistance={105}
-                  worldFocusRange={185}
-                  bokehScale={qualityPreset === 'high' ? 2.1 : 1.6}
-                  resolutionScale={0.5}
+                  worldFocusDistance={160}
+                  worldFocusRange={320}
+                  bokehScale={qualityPreset === 'high' ? 0.85 : 0.65}
+                  resolutionScale={0.35}
                 />
               ) : (
                 <></>

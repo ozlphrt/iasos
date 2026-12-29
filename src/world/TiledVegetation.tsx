@@ -34,8 +34,8 @@ interface TiledVegetationProps {
 const GRASS_CULL_DIST_SQ = 190 * 190;
 const SCRUB_CULL_DIST_SQ = 260 * 260;
 // Shadow-casting range: only tiles whose centre is within this distance render into the shadow map.
-const TREE_SHADOW_DIST_SQ = 150 * 150;
-const SCRUB_SHADOW_DIST_SQ = 95 * 95;
+const TREE_SHADOW_DIST_SQ = 115 * 115;
+const SCRUB_SHADOW_DIST_SQ = 45 * 45;
 
 const SCRUB_PALETTE: ReadonlyArray<[number, number, number]> = [
   [0.92, 0.96, 0.84], // silvery olive-sage
@@ -192,15 +192,23 @@ export function TiledVegetation({
         center: THREE.Vector3;
         cullDistSq: number;
         shadowDistSq: number;
+        isScrub: boolean;
       }
     >
   >(new Map());
 
   const makeRegister =
-    (key: string, bounds: THREE.Box3, center: THREE.Vector3, cullDistSq = 0, shadowDistSq = 0) =>
+    (
+      key: string,
+      bounds: THREE.Box3,
+      center: THREE.Vector3,
+      cullDistSq = 0,
+      shadowDistSq = 0,
+      isScrub = false
+    ) =>
     (group: THREE.Group | null) => {
       if (group) {
-        entriesRef.current.set(key, { group, bounds, center, cullDistSq, shadowDistSq });
+        entriesRef.current.set(key, { group, bounds, center, cullDistSq, shadowDistSq, isScrub });
       } else {
         entriesRef.current.delete(key);
       }
@@ -214,13 +222,14 @@ export function TiledVegetation({
     projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projScreenMatrix);
     const camPos = camera.position;
-    // Vegetation shadows are only visible at walking range; skip them from the air / boat view
-    // and when the adaptive frame-time monitor has stepped quality down.
     const st = useIasosStore.getState();
-    const shadowsAllowed = castTreeShadows && st.perfLevel < 2;
+    const treeShadowsAllowed = castTreeShadows && st.perfLevel < 2;
+    const scrubShadowsAllowed =
+      castTreeShadows && qualityPreset === 'high' && st.cameraMode === 'walk' && st.perfLevel === 0;
     const highDensity = olives.length > 1500 || scrubs.length > 6000;
     const cullScale = st.perfLevel >= 2 ? 0.55 : st.perfLevel >= 1 || highDensity ? 0.72 : 1.0;
-    const shadowScale = st.perfLevel >= 1 || highDensity ? 0.55 : 1.0;
+    const shadowScale =
+      st.perfLevel >= 1 ? 0.45 : highDensity || st.cameraMode !== 'walk' ? 0.65 : 1.0;
 
     for (const entry of entriesRef.current.values()) {
       const dx = entry.center.x - camPos.x;
@@ -230,7 +239,8 @@ export function TiledVegetation({
       if (entry.shadowDistSq > 0) {
         const mesh = entry.group.children[0] as THREE.Mesh | undefined;
         if (mesh) {
-          const want = shadowsAllowed && distSq < entry.shadowDistSq * shadowScale;
+          const allowed = entry.isScrub ? scrubShadowsAllowed : treeShadowsAllowed;
+          const want = allowed && distSq < entry.shadowDistSq * shadowScale;
           if (mesh.castShadow !== want) mesh.castShadow = want;
         }
       }
@@ -368,7 +378,7 @@ export function TiledVegetation({
           tintSpread={0.12}
           palette={SCRUB_PALETTE}
           configure={configScrub}
-          register={makeRegister(`sc-${tile.key}`, tile.bounds, tile.center, SCRUB_CULL_DIST_SQ, SCRUB_SHADOW_DIST_SQ)}
+          register={makeRegister(`sc-${tile.key}`, tile.bounds, tile.center, SCRUB_CULL_DIST_SQ, SCRUB_SHADOW_DIST_SQ, true)}
         />
       ))}
 
