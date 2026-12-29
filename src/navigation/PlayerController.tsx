@@ -47,6 +47,7 @@ export function PlayerController({
   const { camera, gl } = useThree();
 
   const started = useIasosStore((s) => s.started);
+  const worldReady = useIasosStore((s) => s.worldReady);
   const cameraMode = useIasosStore((s) => s.cameraMode);
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const poseVersion = useIasosStore((s) => s.poseVersion);
@@ -103,7 +104,6 @@ export function PlayerController({
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const rawCam = params.get('cam');
-    const rawShot = params.get('shot');
     if (rawCam) {
       const parts = rawCam.split(',').map(Number);
       if (parts.length !== 6 || !parts.every((n) => Number.isFinite(n))) return;
@@ -122,13 +122,20 @@ export function PlayerController({
       });
       return;
     }
-    if (!rawShot && useIasosStore.getState().historianTourActive) {
-      historianAudio.startTour(0);
-    }
     return () => {
       historianAudio.stopAll();
     };
   }, []);
+
+  // Begin historian narration right as the progressive startup overlay fades out on frame 1
+  useEffect(() => {
+    if (!worldReady) return;
+    const rawShot = new URLSearchParams(window.location.search).get('shot');
+    const rawCam = new URLSearchParams(window.location.search).get('cam');
+    if (!rawShot && !rawCam && useIasosStore.getState().historianTourActive) {
+      historianAudio.startTour(0);
+    }
+  }, [worldReady]);
 
   // Sync walk pose whenever teleport / waypoint jump triggers
   useEffect(() => {
@@ -419,7 +426,7 @@ export function PlayerController({
     }
 
     const dt = Math.min(rawDelta, PLAYER_PARAMS.maxAccumulator);
-    const paused = !started || showMap || selectedFeatureId !== null;
+    const paused = !started || !worldReady || showMap || selectedFeatureId !== null;
 
     if (cameraMode === 'drone') {
       eyeFloor.current = null;

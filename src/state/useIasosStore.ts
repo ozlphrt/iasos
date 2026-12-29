@@ -162,6 +162,7 @@ export interface IasosState {
   historianAudioBlocked: boolean;
   historianChapterIndex: number;
   historianFeatureAudioId: string | null;
+  worldReady: boolean;
   perfStats: PerfStats;
   benchmark: {
     running: boolean;
@@ -233,6 +234,7 @@ export interface IasosState {
   setHistorianAudioBlocked: (blocked: boolean) => void;
   setHistorianChapterIndex: (idx: number) => void;
   setHistorianFeatureAudioId: (id: string | null) => void;
+  setWorldReady: (ready: boolean) => void;
   setPerfStats: (stats: PerfStats) => void;
 }
 
@@ -468,6 +470,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   historianTourActive: true,
   historianMuted: false,
   historianAudioBlocked: false,
+  worldReady: false,
   historianChapterIndex: 0,
   historianFeatureAudioId: null,
   updateAgora: (group, patch) => set(s => ({
@@ -827,6 +830,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   setHistorianAudioBlocked: (blocked) => set({ historianAudioBlocked: blocked }),
   setHistorianChapterIndex: (idx) => set({ historianChapterIndex: Math.max(0, idx) }),
   setHistorianFeatureAudioId: (id) => set({ historianFeatureAudioId: id }),
+  setWorldReady: (worldReady) => set({ worldReady }),
 
   setPerfStats: (stats) => set({ perfStats: stats }),
 }));

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { PerformanceMonitor } from '@react-three/drei';
 import { Bloom, DepthOfField, EffectComposer, GodRays, N8AO, Noise, ToneMapping, Vignette } from '@react-three/postprocessing';
@@ -16,6 +16,14 @@ import { TouchControls } from './ui/TouchControls.tsx';
 import { useIasosStore } from './state/useIasosStore.ts';
 import { computeEffectiveGodRaysConfig } from './world/godRaysMath.ts';
 import { ActiveLandmarkOverlay } from './world/ActiveLandmarkSign3D.tsx';
+import { StartupProgressOverlay } from './ui/StartupProgressOverlay.tsx';
+import {
+  createInitialStartupProgress,
+  markShadersStageActive,
+  markStartupComplete,
+  runStartupAssetBuild,
+  type StartupProgressState,
+} from './world/startupPreloader.ts';
 
 export function App() {
   const started = useIasosStore((s) => s.started);
@@ -28,8 +36,63 @@ export function App() {
   const contextLost = useIasosStore((s) => s.contextLost);
   const setContextLost = useIasosStore((s) => s.setContextLost);
   const settings = useIasosStore((s) => s.settings);
+  const textureParams = useIasosStore((s) => s.textureParams);
+  const proceduralRules = useIasosStore((s) => s.proceduralRules);
+  const geoParams = useIasosStore((s) => s.geoParams);
+  const worldReady = useIasosStore((s) => s.worldReady);
+  const setWorldReady = useIasosStore((s) => s.setWorldReady);
   const [sunMesh, setSunMesh] = useState<THREE.Mesh | null>(null);
+  const [mountWorld, setMountWorld] = useState(false);
+  const [startupProgress, setStartupProgress] = useState<StartupProgressState>(() =>
+    createInitialStartupProgress()
+  );
+  const startupStartedAtRef = useRef(0);
   const lastPerfChangeRef = useRef(0);
+
+  // Progressively build heavy procedural terrain, PBR textures & geometry caches before mounting WebGL scene
+  useEffect(() => {
+    let active = true;
+    startupStartedAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const timer = window.setInterval(() => {
+      if (!active || useIasosStore.getState().worldReady) return;
+      const elapsedMs =
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
+        startupStartedAtRef.current;
+      setStartupProgress((prev) => (prev.done ? prev : { ...prev, elapsedMs }));
+    }, 250);
+
+    runStartupAssetBuild(
+      {
+        qualityPreset,
+        textureParams,
+        seed: proceduralRules.seed,
+        geoParams,
+      },
+      (state) => {
+        if (active) setStartupProgress(state);
+      }
+    ).then(() => {
+      if (!active) return;
+      const elapsedMs =
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
+        startupStartedAtRef.current;
+      setStartupProgress((prev) => markShadersStageActive(prev, elapsedMs));
+      setMountWorld(true);
+    });
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const handleFirstFrameReady = useCallback(() => {
+    const elapsedMs =
+      (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
+      startupStartedAtRef.current;
+    setStartupProgress((prev) => markStartupComplete(prev, elapsedMs));
+    setWorldReady(true);
+  }, [setWorldReady]);
 
   // Dev/QA helper: ?shot=A..F jumps straight to a validation camera (used for before/after captures)
   useEffect(() => {
@@ -83,7 +146,9 @@ export function App() {
             });
           }}
         >
-          <IasosWorld onSunMeshReady={setSunMesh} />
+          {mountWorld && (
+            <IasosWorld onSunMeshReady={setSunMesh} onFirstFrameReady={handleFirstFrameReady} />
+          )}
           <AtmosphericMist />
           <BenchmarkRunner />
 
@@ -201,6 +266,7 @@ export function App() {
       <SourceCard />
       <OrthoMapModal />
       <SettingsModal />
+      <StartupProgressOverlay progress={startupProgress} visible={!worldReady} />
     </div>
   );
 }
