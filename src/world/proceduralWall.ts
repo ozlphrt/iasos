@@ -69,30 +69,45 @@ interface FaceArgs {
   endCap: boolean;
 }
 
-/** One weathered hand-dressed ashlar block face with rounded/chipped corners & soft pillowed bevel normals. */
+/** One weathered hand-dressed ashlar block face with irregular chipped 8-point perimeter & worn bevels. */
 function ashlarBlock(b: MeshBuilder, a: FaceArgs, rng: () => number, irr: number): void {
   const { O, t, no, s0, s1, yb, yt, df } = a;
   const Wp = (s: number, y: number, d: number): V3 => [O[0] + t[0] * s + no[0] * d, O[1] + y, O[2] + t[2] * s + no[2] * d];
   const hw = (s1 - s0) / 2;
   const hh = (yt - yb) / 2;
-  const baseEs = Math.min(0.065 + rng() * 0.065, hw * 0.28);
-  const baseEy = Math.min(0.045 + rng() * 0.048, hh * 0.30);
-  const cornerChip = () => (rng() < 0.36 ? (0.024 + rng() * 0.036) * irr : 0);
-  const pp = 0.010 + (0.016 + rng() * 0.032) * irr;
-  const j = 0.014 * irr;
+  const sm = (s0 + s1) / 2;
+  const ym = (yb + yt) / 2;
+  // Tighter authentic mortar bevels (eliminating CNC chocolate-bar deep 45° pyramid edges!)
+  const baseEs = Math.min(0.022 + rng() * 0.036, hw * 0.22);
+  const baseEy = Math.min(0.018 + rng() * 0.028, hh * 0.24);
+  const cornerChip = () => (rng() < 0.42 ? (0.026 + rng() * 0.039) * irr : 0);
+  const spalled = rng() < 0.16;
+  const pp = (spalled ? -0.022 : 0.006) + (0.008 + rng() * 0.022) * irr;
+  const j = 0.016 * irr;
   const jit = () => (rng() - 0.5) * 2 * j;
   const yJit = () => (rng() - 0.5) * 0.024 * irr;
   const base: V3[] = [Wp(s0, yb, df), Wp(s1, yb, df), Wp(s1, yt, df), Wp(s0, yt, df)];
-  const front: V3[] = [
-    Wp(s0 + baseEs + cornerChip(), yb + baseEy + cornerChip(), df + pp + jit()),
-    Wp(s1 - baseEs - cornerChip(), yb + baseEy + cornerChip(), df + pp + jit()),
-    Wp(s1 - baseEs - cornerChip(), yt - baseEy - cornerChip(), df + pp + jit()),
-    Wp(s0 + baseEs + cornerChip(), yt - baseEy - cornerChip(), df + pp + jit()),
-  ];
-  const centre = Wp((s0 + s1) / 2, (yb + yt) / 2, df);
-  // Subtle per-block face seating tilt catches grazing Aegean light organically
-  const tiltN = vadd(no, vadd(vscale(t, (rng() - 0.5) * 0.11 * irr), [0, (rng() - 0.5) * 0.09 * irr, 0]));
-  b.quad(front[0], front[1], front[2], front[3], tiltN);
+  const c0 = Wp(s0 + baseEs + cornerChip(), yb + baseEy + cornerChip(), df + pp + jit());
+  const c1 = Wp(s1 - baseEs - cornerChip(), yb + baseEy + cornerChip(), df + pp + jit());
+  const c2 = Wp(s1 - baseEs - cornerChip(), yt - baseEy - cornerChip(), df + pp + jit());
+  const c3 = Wp(s0 + baseEs + cornerChip(), yt - baseEy - cornerChip(), df + pp + jit());
+  const front: V3[] = [c0, c1, c2, c3];
+  // 4 organic mid-edge chipped points + slightly varied center vertex (8-triangle fan)
+  const edgeNotch = () => (rng() < 0.32 ? (0.015 + rng() * 0.028) * irr : (rng() - 0.5) * 0.010 * irr);
+  const m01 = Wp(sm + (rng() - 0.5) * hw * 0.24, yb + baseEy + edgeNotch(), df + pp + jit());
+  const m12 = Wp(s1 - baseEs - edgeNotch(), ym + (rng() - 0.5) * hh * 0.24, df + pp + jit());
+  const m23 = Wp(sm + (rng() - 0.5) * hw * 0.24, yt - baseEy - edgeNotch(), df + pp + jit());
+  const m30 = Wp(s0 + baseEs + edgeNotch(), ym + (rng() - 0.5) * hh * 0.24, df + pp + jit());
+  const midFace = Wp(sm + (rng() - 0.5) * hw * 0.14, ym + (rng() - 0.5) * hh * 0.14, df + pp + (rng() - 0.5) * 0.022 * irr);
+  const centre = Wp(sm, ym, df);
+  const tiltN = vadd(no, vadd(vscale(t, (rng() - 0.5) * 0.13 * irr), [0, (rng() - 0.5) * 0.10 * irr, 0]));
+  const ring: V3[] = [c0, m01, c1, m12, c2, m23, c3, m30];
+  for (let i = 0; i < 8; i++) {
+    const pA = ring[i];
+    const pB = ring[(i + 1) % 8];
+    const fHint = vadd(tiltN, vscale(t, (rng() - 0.5) * 0.05 * irr));
+    b.tri(midFace, pA, pB, fHint);
+  }
   for (let i = 0; i < 4; i++) {
     const k = (i + 1) % 4;
     const mid: V3 = [(base[i][0] + base[k][0]) / 2, (base[i][1] + base[k][1]) / 2, (base[i][2] + base[k][2]) / 2];
@@ -100,7 +115,7 @@ function ashlarBlock(b: MeshBuilder, a: FaceArgs, rng: () => number, irr: number
     const dLen = Math.hypot(dir[0], dir[1], dir[2]) || 1;
     const edgeDir: V3 = [dir[0] / dLen, dir[1] / dLen, dir[2] / dLen];
     // Blend bevel normal strongly toward face normal to eliminate CNC-sharp 45° creases
-    b.quad(base[i], base[k], front[k], front[i], vadd(vscale(no, 0.68), vscale(edgeDir, 0.32)));
+    b.quad(base[i], base[k], front[k], front[i], vadd(vscale(no, 0.78), vscale(edgeDir, 0.22)));
   }
   b.quad(Wp(s0, yb, 0), Wp(s1, yb, 0), Wp(s1, yt, 0), Wp(s0, yt, 0), vscale(no, -1));
   if (a.top) b.quad(Wp(s0, yt + yJit(), df), Wp(s1, yt + yJit(), df), Wp(s1, yt + yJit(), 0), Wp(s0, yt + yJit(), 0), UP);
@@ -173,14 +188,14 @@ export function buildAshlarWallGeometry(
     const roll = rng();
     // Authentic Carian quarry palette: aged ochre, pale bleached limestone, cool dove-grey & occasional ironstone
     const baseHue: V3 =
-      roll < 0.24
-        ? [0.76, 0.75, 0.72]
-        : roll < 0.42
-          ? [0.91, 0.87, 0.79]
+      roll < 0.38
+        ? [0.66, 0.67, 0.66]
+        : roll < 0.72
+          ? [0.78, 0.77, 0.73]
           : roll > 0.88
-            ? [0.68, 0.61, 0.52]
-            : [0.85, 0.81, 0.73];
-    const c = tint(baseHue, rng, 0.19, 0.08);
+            ? [0.58, 0.58, 0.56]
+            : [0.72, 0.71, 0.68];
+    const c = tint(baseHue, rng, 0.19, 0.05);
     let kk = courseTone * (0.82 + 0.26 * nz) * (1 - 0.36 * damp);
     let gr = topExposed ? 0.95 : 1.0;
     if (nz > 0.72) gr *= 0.90;
@@ -305,25 +320,25 @@ export function buildAshlarWallGeometry(
       const capH = my * 0.44;
       const brokenCap = mrng() < 0.18 * irr;
 
-      // Course 1: wider weathered base block seated into parapet wall top
-      b.setColor(...tint([0.82, 0.78, 0.70], mrng, 0.18, 0.07));
+      // Course 1: wider weathered chipped base block seated into parapet wall top
+      b.setColor(...tint([0.70, 0.70, 0.67], mrng, 0.18, 0.05));
       const baseCen = vadd(
         vadd(P0, vscale(t, ms + ml / 2)),
         vadd(vscale(n, T / 2 - 0.32), [0, yTop + baseH / 2, 0])
       );
-      b.obox(baseCen, t, UP, n, ml / 2, baseH / 2, 0.32, { rng: mrng, jitter: 0.038 * irr, skip: '-y' });
+      b.chippedObox(baseCen, t, UP, n, ml / 2, baseH / 2, 0.32, { rng: mrng, bevel: 0.055, chip: 0.045 * irr, jitter: 0.048 * irr, skip: '-y' });
 
-      // Course 2: slightly inset, eroded/lichen-tinted capstone (skipped on broken merlons)
+      // Course 2: slightly inset, eroded/lichen-tinted chipped capstone (skipped on broken merlons)
       if (!brokenCap) {
         const capLen = ml * (0.86 + mrng() * 0.10);
         const capShift = (mrng() - 0.5) * 0.14 * irr;
         const capD = 0.28 + mrng() * 0.03;
-        b.setColor(...tint([0.76, 0.73, 0.65], mrng, 0.20, 0.08));
+        b.setColor(...tint([0.65, 0.65, 0.61], mrng, 0.20, 0.05));
         const capCen = vadd(
           vadd(P0, vscale(t, ms + ml / 2 + capShift)),
           vadd(vscale(n, T / 2 - 0.32 + (mrng() - 0.5) * 0.03), [0, yTop + baseH + capH / 2 - 0.015, 0])
         );
-        b.obox(capCen, t, UP, n, capLen / 2, capH / 2, capD, { rng: mrng, jitter: 0.055 * irr, skip: '-y' });
+        b.chippedObox(capCen, t, UP, n, capLen / 2, capH / 2, capD, { rng: mrng, bevel: 0.055, chip: 0.045 * irr, jitter: 0.052 * irr, skip: '-y' });
       }
     }
   }

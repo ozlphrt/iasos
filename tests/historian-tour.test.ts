@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  BUILDING_FLYOVER_TARGETS,
   buildTimedHistorianFlight,
   findChapterForFeature,
   getChapterIndexAtTime,
@@ -340,5 +341,25 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
 
     historianAudio.stopAll();
     expect(historianAudio.isTourPaused()).toBe(false);
+  });
+
+  it('keeps camera yaw changes balanced and minimal (<= 45°) across tour and building flyovers', () => {
+    const wrapDiff = (a: number, b: number) => ((b - a + 540) % 360) - 180;
+    for (let i = 1; i < HISTORIAN_TOUR_FLIGHT.length; i++) {
+      const prev = HISTORIAN_TOUR_FLIGHT[i - 1];
+      const cur = HISTORIAN_TOUR_FLIGHT[i];
+      const dy = Math.abs(wrapDiff(prev.yawDeg, cur.yawDeg));
+      expect(
+        dy,
+        `Large yaw sweep (${dy.toFixed(1)}°) between WP ${prev.id} (${prev.label}) and WP ${cur.id} (${cur.label})`
+      ).toBeLessThanOrEqual(45);
+    }
+
+    for (const b of BUILDING_FLYOVER_TARGETS) {
+      const aYaw = Math.atan2(b.approach.x - b.target.x, b.approach.z - b.target.z) * (180 / Math.PI);
+      const fYaw = Math.atan2(b.finish.x - b.target.x, b.finish.z - b.target.z) * (180 / Math.PI);
+      const dy = Math.abs(wrapDiff(aYaw, fYaw));
+      expect(dy, `Building flyover ${b.id} orbits too wide (${dy.toFixed(1)}°)`).toBeLessThanOrEqual(45);
+    }
   });
 });

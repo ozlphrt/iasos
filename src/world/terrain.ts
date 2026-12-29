@@ -134,6 +134,7 @@ export function sampleTerrainHeight(x: number, z: number): number {
     smoothstep(56, 74, Math.hypot(cl.x - 18, cl.z + 18)) *
     smoothstep(24, 38, Math.hypot(cl.x - 27, cl.z - 64)) *
     smoothstep(18, 28, Math.hypot(x - 207, z - 520)) *
+    smoothstep(12, 22, Math.hypot(x - 165, z - 576)) *
     smoothstep(32, 46, Math.hypot(x - 201, z - 150)) *
     smoothstep(14, 24, Math.hypot(x - 148, z - 284));
   const bakdakhinPadMask = smoothstep(14, 28, Math.hypot(x - 307.3, z + 825.1));

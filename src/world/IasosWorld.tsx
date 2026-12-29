@@ -582,59 +582,78 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
               </group>
             ))}
           </group>
-          <group
-            name="feature-demeter-kore"
-            position={[165, sampleTerrainHeight(165, 576), 576]}
-            onClick={clickFeature('demeter-kore')}
-          >
-            {/* Stepped weathered limestone temenos terrace platform (18 × 1.1 × 15 m, Confidence D) */}
-            <mesh position={[0, -0.05, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')}>
-              <BeveledBox args={[18.0, 1.1, 15.0]} bevel={0.12} />
-            </mesh>
-            <mesh position={[0, 0.56, 0]} receiveShadow material={mat(kit.stoneRoad, 'D')}>
-              <BeveledBox args={[16.8, 0.16, 13.8]} bevel={0.08} />
-            </mesh>
-            {/* Low perimeter temenos enclosure walls (open 3.2 m south entrance toward sea) */}
-            <mesh position={[0, 1.32, -6.58]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-              <BeveledBox args={[16.8, 1.45, 0.65]} bevel={0.08} />
-            </mesh>
-            <mesh position={[-8.08, 1.26, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-              <BeveledBox args={[0.65, 1.35, 12.6]} bevel={0.08} />
-            </mesh>
-            <mesh position={[8.08, 1.26, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-              <BeveledBox args={[0.65, 1.35, 12.6]} bevel={0.08} />
-            </mesh>
-            <mesh position={[-5.0, 1.22, 6.58]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-              <BeveledBox args={[6.8, 1.25, 0.65]} bevel={0.08} />
-            </mesh>
-            <mesh position={[5.0, 1.22, 6.58]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-              <BeveledBox args={[6.8, 1.25, 0.65]} bevel={0.08} />
-            </mesh>
-            {/* Conservative open-front votive naiskos / shrine (5.4 × 2.8 × 4.6 m) */}
-            <group position={[0, 0.64, -2.5]}>
-              <mesh position={[0, 1.4, -1.9]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-                <BeveledBox args={[5.4, 2.8, 0.55]} bevel={0.08} />
-              </mesh>
-              <mesh position={[-2.42, 1.4, 0.1]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-                <BeveledBox args={[0.55, 2.8, 3.8]} bevel={0.08} />
-              </mesh>
-              <mesh position={[2.42, 1.4, 0.1]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-                <BeveledBox args={[0.55, 2.8, 3.8]} bevel={0.08} />
-              </mesh>
-              <mesh position={[0, 2.94, 0.1]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-                <BeveledBox args={[5.8, 0.30, 4.9]} bevel={0.09} />
-              </mesh>
-            </group>
-            {/* Exterior carved limestone votive altar */}
-            <group position={[0, 0.64, 2.4]}>
-              <mesh position={[0, 0.14, 0]} receiveShadow material={mat(kit.limestoneDark, 'D')}>
-                <BeveledBox args={[2.1, 0.28, 1.55]} bevel={0.07} />
-              </mesh>
-              <mesh position={[0, 0.68, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-                <BeveledBox args={[1.65, 0.80, 1.15]} bevel={0.08} />
-              </mesh>
-            </group>
-          </group>
+          {(() => {
+            const cx = 165;
+            const cz = 576;
+            let minH = Infinity;
+            let maxH = -Infinity;
+            for (const dx of [-9.5, 0, 9.5]) {
+              for (const dz of [-8.0, 0, 8.0]) {
+                const h = sampleTerrainHeight(cx + dx, cz + dz);
+                if (h < minH) minH = h;
+                if (h > maxH) maxH = h;
+              }
+            }
+            const groupY = maxH - 0.15;
+            const plinthTopLocal = 0.56;
+            const plinthBottomWorld = minH - 1.8;
+            const plinthH = Math.max(1.8, groupY + plinthTopLocal - plinthBottomWorld);
+            return (
+              <group
+                name="feature-demeter-kore"
+                position={[cx, groupY, cz]}
+                onClick={clickFeature('demeter-kore')}
+              >
+                {/* Grounded stepped weathered limestone retaining plinth (sits deep below minH, top clears maxH!) */}
+                <mesh position={[0, plinthTopLocal - plinthH * 0.5, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                  <BeveledBox args={[18.0, plinthH, 15.0]} bevel={0.14} />
+                </mesh>
+                <mesh position={[0, 0.56, 0]} receiveShadow material={mat(kit.quayStone, 'D')}>
+                  <BeveledBox args={[16.8, 0.16, 13.8]} bevel={0.08} />
+                </mesh>
+                {/* Low perimeter temenos enclosure walls (open 3.2 m south entrance toward sea) */}
+                <mesh position={[0, 1.32, -6.58]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                  <BeveledBox args={[16.8, 1.45, 0.65]} bevel={0.08} />
+                </mesh>
+                <mesh position={[-8.08, 1.26, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                  <BeveledBox args={[0.65, 1.35, 12.6]} bevel={0.08} />
+                </mesh>
+                <mesh position={[8.08, 1.26, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                  <BeveledBox args={[0.65, 1.35, 12.6]} bevel={0.08} />
+                </mesh>
+                <mesh position={[-5.0, 1.22, 6.58]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                  <BeveledBox args={[6.8, 1.25, 0.65]} bevel={0.08} />
+                </mesh>
+                <mesh position={[5.0, 1.22, 6.58]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                  <BeveledBox args={[6.8, 1.25, 0.65]} bevel={0.08} />
+                </mesh>
+                {/* Conservative open-front votive naiskos / shrine (5.4 × 2.8 × 4.6 m) */}
+                <group position={[0, 0.64, -2.5]}>
+                  <mesh position={[0, 1.4, -1.9]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                    <BeveledBox args={[5.4, 2.8, 0.55]} bevel={0.08} />
+                  </mesh>
+                  <mesh position={[-2.42, 1.4, 0.1]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                    <BeveledBox args={[0.55, 2.8, 3.8]} bevel={0.08} />
+                  </mesh>
+                  <mesh position={[2.42, 1.4, 0.1]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+                    <BeveledBox args={[0.55, 2.8, 3.8]} bevel={0.08} />
+                  </mesh>
+                  <mesh position={[0, 2.94, 0.1]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+                    <BeveledBox args={[5.8, 0.30, 4.9]} bevel={0.09} />
+                  </mesh>
+                </group>
+                {/* Exterior carved limestone votive altar */}
+                <group position={[0, 0.64, 2.4]}>
+                  <mesh position={[0, 0.14, 0]} receiveShadow material={mat(kit.limestoneDark, 'D')}>
+                    <BeveledBox args={[2.1, 0.28, 1.55]} bevel={0.07} />
+                  </mesh>
+                  <mesh position={[0, 0.68, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+                    <BeveledBox args={[1.65, 0.80, 1.15]} bevel={0.08} />
+                  </mesh>
+                </group>
+              </group>
+            );
+          })()}
         </>
       )}
 

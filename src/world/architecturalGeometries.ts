@@ -1424,6 +1424,8 @@ export function weatherGeometryVertices(
   ampY = 0.02,
   seed = 101
 ): THREE.BufferGeometry {
+  const safeXZ = Math.min(Math.max(0, ampXZ), 0.5);
+  const safeY = Math.min(Math.max(0, ampY), 0.5);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -1434,9 +1436,9 @@ export function weatherGeometryVertices(
     const n3 = Math.sin(x * 0.87 - y * 2.91 + z * 1.63 + seed * 1.13);
     pos.setXYZ(
       i,
-      x + (n1 * 0.65 + n2 * 0.35) * ampXZ,
-      y + (n3 * 0.6 + n1 * 0.4) * ampY,
-      z + (n2 * 0.65 - n3 * 0.35) * ampXZ
+      x + (n1 * 0.65 + n2 * 0.35) * safeXZ,
+      y + (n3 * 0.6 + n1 * 0.4) * safeY,
+      z + (n2 * 0.65 - n3 * 0.35) * safeXZ
     );
   }
   pos.needsUpdate = true;

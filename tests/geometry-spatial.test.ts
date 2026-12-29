@@ -27,6 +27,7 @@ import {
   AGORA_ENTABLATURE_INWARD_EXT,
 } from '../src/world/AgoraComplex.tsx';
 import { OCCLUDER_GROUP_NAMES } from '../src/world/SceneLighting.tsx';
+import { computeSeamlessBathymetry } from '../src/world/AegeanSea.tsx';
 import {
   CIVIC_PIVOT_X,
   CIVIC_PIVOT_Z,
@@ -503,5 +504,37 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
     expect(OCCLUDER_GROUP_NAMES).toContain('fortifications-and-harbours');
     expect(OCCLUDER_GROUP_NAMES).toContain('terrain-distant-glo30');
     expect(OCCLUDER_GROUP_NAMES).not.toContain('feature-fortifications');
+  });
+
+  it('GEO-11: seamless EDT bathymetry eliminates near/distant seabed discontinuity while preserving land', () => {
+    const cols = 40;
+    const rows = 40;
+    const step = 4.0;
+    const raw = new Float32Array(cols * rows);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (c < 5) raw[r * cols + c] = 2.0; // land strip on left
+        else if (r < 20) raw[r * cols + c] = -7.5; // deep near-DEM water
+        else raw[r * cols + c] = -1.2; // shallow distant-DEM water
+      }
+    }
+    const smooth = computeSeamlessBathymetry(raw, cols, rows, step, step);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const val = smooth[r * cols + c];
+        if (c < 5) {
+          expect(val).toBeCloseTo(2.0, 5);
+        } else {
+          expect(val).toBeLessThan(0);
+        }
+      }
+    }
+    // Check former 6.3 m jump across r = 19 -> r = 20 is now completely continuous (< 0.5 m)
+    for (let c = 5; c < cols; c++) {
+      const diff = Math.abs(smooth[19 * cols + c] - smooth[20 * cols + c]);
+      expect(diff, `seam jump at col=${c}`).toBeLessThan(0.5);
+    }
+    // Verify depth generally deepens away from shore along a middle row
+    expect(Math.abs(smooth[10 * cols + 35])).toBeGreaterThan(Math.abs(smooth[10 * cols + 8]) + 2.0);
   });
 });
