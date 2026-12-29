@@ -8,7 +8,12 @@ import { useIasosStore } from '../state/useIasosStore.ts';
 export function TouchControls() {
   const cameraMode = useIasosStore((s) => s.cameraMode);
   const show = useIasosStore(
-    (s) => s.settings.showTouchControls && s.started && (s.cameraMode === 'walk' || s.cameraMode === 'drone')
+    (s) =>
+      s.settings.showTouchControls &&
+      s.started &&
+      (s.cameraMode === 'walk' || s.cameraMode === 'drone') &&
+      !s.historianTourActive &&
+      s.droneFlightStatus !== 'playing'
   );
   const setVirtualMove = useIasosStore((s) => s.setVirtualMove);
   const addLookDelta = useIasosStore((s) => s.addLookDelta);
