@@ -22,6 +22,9 @@ import {
   VIEWPORT_SAFE_X,
 } from '../src/world/ActiveLandmarkSign3D.tsx';
 import { historianAudio } from '../src/audio/historianAudio.ts';
+import { buildSceneColliders } from '../src/navigation/collisionEngine.ts';
+import { sampleTerrainHeight } from '../src/world/terrain.ts';
+import { worldToCivicLocal } from '../src/world/civicTransform.ts';
 
 describe('Female historian multi-era audio guide & synchronized flight path', () => {
   it('ships 13 valid ordered chapters with non-empty audio files on disk', () => {
@@ -67,19 +70,28 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
   });
 
   it('maps key monuments across eras to their matching narration chapter', () => {
-    expect(HISTORIAN_TOUR_CHAPTERS[0].id).toBe('ch01-bakdakhin');
-    expect(HISTORIAN_TOUR_CHAPTERS[1].id).toBe('ch02-mausoleum');
-    expect(findChapterForFeature('agora')?.id).toBe('ch03-agora');
-    expect(findChapterForFeature('tripartite-building')?.id).toBe('ch03-agora');
-    expect(findChapterForFeature('bouleuterion')?.id).toBe('ch04-bouleuterion');
-    expect(findChapterForFeature('theatre')?.id).toBe('ch06-theatre');
-    expect(findChapterForFeature('mosaics-house')?.id).toBe('ch10-mosaics-house');
-    expect(findChapterForFeature('demeter-kore')?.id).toBe('ch11-demeter');
-    expect(findChapterForFeature('harbour-west')?.id).toBe('ch12-west-harbour');
-    expect(findChapterForFeature('phase-late')?.id).toBe('ch12-west-harbour');
-    expect(findChapterForFeature('harbour-east')?.id).toBe('ch08-east-harbour');
-    expect(findChapterForFeature('mausoleum-fish-market')?.id).toBe('ch02-mausoleum');
-    expect(findChapterForFeature('baldachin-tomb')?.id).toBe('ch01-bakdakhin');
+    expect(HISTORIAN_TOUR_CHAPTERS[0].id).toBe('ch01-mausoleum');
+    expect(HISTORIAN_TOUR_CHAPTERS[11].id).toBe('ch12-bakdakhin');
+    expect(HISTORIAN_TOUR_CHAPTERS[12].id).toBe('ch13-finale');
+    expect(findChapterForFeature('mausoleum-fish-market')?.id).toBe('ch01-mausoleum');
+    expect(findChapterForFeature('agora')?.id).toBe('ch02-agora');
+    expect(findChapterForFeature('tripartite-building')?.id).toBe('ch02-agora');
+    expect(findChapterForFeature('bouleuterion')?.id).toBe('ch03-bouleuterion');
+    expect(findChapterForFeature('south-agora')?.id).toBe('ch04-south-agora');
+    expect(findChapterForFeature('east-gate')?.id).toBe('ch05-east-gate');
+    expect(findChapterForFeature('harbour-east')?.id).toBe('ch06-east-harbour');
+    expect(findChapterForFeature('theatre')?.id).toBe('ch07-theatre');
+    expect(findChapterForFeature('acropolis-ridge')?.id).toBe('ch08-acropolis-housing');
+    expect(findChapterForFeature('mosaics-house')?.id).toBe('ch09-mosaics-house');
+    expect(findChapterForFeature('demeter-kore')?.id).toBe('ch10-demeter');
+    expect(findChapterForFeature('harbour-west')?.id).toBe('ch11-west-harbour');
+    expect(findChapterForFeature('phase-late')?.id).toBe('ch11-west-harbour');
+    expect(findChapterForFeature('baldachin-tomb')?.id).toBe('ch12-bakdakhin');
+
+    const chAgora = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch02-agora')!;
+    const chTheatre = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch07-theatre')!;
+    expect(chAgora.durationSec, `Agora hero chapter too short (${chAgora.durationSec}s)`).toBeGreaterThanOrEqual(52);
+    expect(chTheatre.durationSec, `Theatre hero chapter too short (${chTheatre.durationSec}s)`).toBeGreaterThanOrEqual(44);
   });
 
   it('synchronizes undulating camera flight with exact narration duration', () => {
@@ -225,7 +237,7 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(computeConnectorOpacityFactor(7.5, 4.0)).toBe(0);
   });
 
-  it('keeps chapter waypoint ranges contiguous and starts Council Hall & South Agora near their monuments', () => {
+  it('keeps chapter waypoint ranges contiguous and tightly aligns every chapter voiceover to its monument', () => {
     expect(HISTORIAN_TOUR_CHAPTERS[0].waypointStart).toBe(0);
     for (let i = 1; i < HISTORIAN_TOUR_CHAPTERS.length; i++) {
       expect(HISTORIAN_TOUR_CHAPTERS[i].waypointStart).toBe(
@@ -237,45 +249,48 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     );
 
     const flight = buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS)!;
-    const chBak = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch01-bakdakhin')!;
-    const bakAnchor = CHAPTER_SIGN_ANCHORS['ch01-bakdakhin'];
-    let minBakDist = Infinity;
-    for (let s = chBak.startSec; s <= chBak.endSec; s += 1) {
-      const p = flight.sample(s / HISTORIAN_TOUR_TOTAL_SEC).position;
-      const d = Math.hypot(p.x - bakAnchor.x, p.y - bakAnchor.roofY, p.z - bakAnchor.z);
-      if (d < minBakDist) minBakDist = d;
+
+    for (let i = 0; i < 12; i++) {
+      const ch = HISTORIAN_TOUR_CHAPTERS[i];
+      const anchor = CHAPTER_SIGN_ANCHORS[ch.id];
+      expect(anchor, `Missing sign anchor for ${ch.id}`).toBeDefined();
+
+      // Exact zero-drift boundary sync at ch.startSec
+      const expectedStart = HISTORIAN_TOUR_FLIGHT[ch.waypointStart].position;
+      const actualStart = flight.sample(ch.startSec / HISTORIAN_TOUR_TOTAL_SEC).position;
+      const startDrift = Math.hypot(
+        actualStart.x - expectedStart.x,
+        actualStart.y - expectedStart.y,
+        actualStart.z - expectedStart.z
+      );
+      expect(
+        startDrift,
+        `${ch.id} boundary drifts ${startDrift.toFixed(2)} m from WP ${ch.waypointStart + 1}`
+      ).toBeLessThanOrEqual(0.15);
+
+      // Camera is close AND looking directly at the monument right as voiceover begins (+1.0 s)
+      const s1 = flight.sample((ch.startSec + 1.0) / HISTORIAN_TOUR_TOTAL_SEC);
+      const dx = anchor.x - s1.position.x;
+      const dy = anchor.roofY - s1.position.y;
+      const dz = anchor.z - s1.position.z;
+      const dist1 = Math.hypot(dx, dy, dz);
+      const fx = s1.target.x - s1.position.x;
+      const fy = s1.target.y - s1.position.y;
+      const fz = s1.target.z - s1.position.z;
+      const fl = Math.hypot(fx, fy, fz) || 1;
+      const gazeDot = (fx / fl) * (dx / (dist1 || 1)) + (fy / fl) * (dy / (dist1 || 1)) + (fz / fl) * (dz / (dist1 || 1));
+      expect(dist1, `${ch.id} starts too far away at +1s (${dist1.toFixed(1)} m)`).toBeLessThanOrEqual(75);
+      expect(gazeDot, `${ch.id} not looking at monument at +1s (dot=${gazeDot.toFixed(2)})`).toBeGreaterThanOrEqual(0.85);
+
+      // Camera comes right inside/close to every monument during its chapter
+      let minDist = Infinity;
+      for (let t = ch.startSec; t <= ch.endSec; t += 0.5) {
+        const p = flight.sample(t / HISTORIAN_TOUR_TOTAL_SEC).position;
+        const d = Math.hypot(p.x - anchor.x, p.y - anchor.roofY, p.z - anchor.z);
+        if (d < minDist) minDist = d;
+      }
+      expect(minDist, `${ch.id} never comes close to monument (${minDist.toFixed(1)} m)`).toBeLessThanOrEqual(28);
     }
-    expect(minBakDist, `Bakdakhin chapter never gets close (${minBakDist.toFixed(1)} m)`).toBeLessThan(40);
-
-    const chDem = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch11-demeter')!;
-    const demAnchor = CHAPTER_SIGN_ANCHORS['ch11-demeter'];
-    let minDemDist = Infinity;
-    for (let s = chDem.startSec; s <= chDem.endSec; s += 1) {
-      const p = flight.sample(s / HISTORIAN_TOUR_TOTAL_SEC).position;
-      const d = Math.hypot(p.x - demAnchor.x, p.y - demAnchor.roofY, p.z - demAnchor.z);
-      if (d < minDemDist) minDemDist = d;
-    }
-    expect(minDemDist, `Demeter chapter never gets close (${minDemDist.toFixed(1)} m)`).toBeLessThan(45);
-
-    const ch4 = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch04-bouleuterion')!;
-    const ch4Anchor = CHAPTER_SIGN_ANCHORS['ch04-bouleuterion'];
-    const ch4StartPos = flight.sample(ch4.startSec / HISTORIAN_TOUR_TOTAL_SEC).position;
-    const ch4Dist = Math.hypot(
-      ch4StartPos.x - ch4Anchor.x,
-      ch4StartPos.y - ch4Anchor.roofY,
-      ch4StartPos.z - ch4Anchor.z
-    );
-    expect(ch4Dist, `Bouleuterion chapter starts too far away (${ch4Dist.toFixed(1)} m)`).toBeLessThan(55);
-
-    const ch5 = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch05-south-agora')!;
-    const ch5Anchor = CHAPTER_SIGN_ANCHORS['ch05-south-agora'];
-    const ch5StartPos = flight.sample(ch5.startSec / HISTORIAN_TOUR_TOTAL_SEC).position;
-    const ch5Dist = Math.hypot(
-      ch5StartPos.x - ch5Anchor.x,
-      ch5StartPos.y - ch5Anchor.roofY,
-      ch5StartPos.z - ch5Anchor.z
-    );
-    expect(ch5Dist, `South Agora chapter starts too far away (${ch5Dist.toFixed(1)} m)`).toBeLessThan(45);
   });
 
   it('keeps camera transitions smooth across every chapter boundary without downward dives', () => {
@@ -313,9 +328,9 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       expect(s.pitchDeg, `Steep downward pitch (${s.pitchDeg.toFixed(1)}°) at u=${i / 250}`).toBeGreaterThan(-44);
     }
 
-    const chSouth = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch05-south-agora')!;
-    const chTheatre = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch06-theatre')!;
-    for (let t = chSouth.startSec; t <= chTheatre.endSec; t += 0.5) {
+    const chEastHarbour = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch06-east-harbour')!;
+    const chTheatre = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch07-theatre')!;
+    for (let t = chEastHarbour.startSec; t <= chTheatre.endSec; t += 0.5) {
       const s = flight.sample(t / HISTORIAN_TOUR_TOTAL_SEC);
       expect(s.pitchDeg, `Theatre approach dives down (${s.pitchDeg.toFixed(1)}°) at t=${t.toFixed(1)}s`).toBeGreaterThan(-32);
     }
@@ -360,6 +375,88 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       const fYaw = Math.atan2(b.finish.x - b.target.x, b.finish.z - b.target.z) * (180 / Math.PI);
       const dy = Math.abs(wrapDiff(aYaw, fYaw));
       expect(dy, `Building flyover ${b.id} orbits too wide (${dy.toFixed(1)}°)`).toBeLessThanOrEqual(45);
+    }
+  });
+
+  it('never clips terrain, colliders, or major building roofs and never stalls mid-tour', () => {
+    const flight = buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS)!;
+    const colliders = buildSceneColliders('roman_150ce');
+    const pad = 1.4;
+    const cosT = Math.cos(Math.PI * 0.25);
+    const sinT = Math.sin(Math.PI * 0.25);
+
+    for (let t = 0; t <= HISTORIAN_TOUR_TOTAL_SEC; t += 0.25) {
+      const p = flight.sample(t / HISTORIAN_TOUR_TOTAL_SEC).position;
+      const gY = Math.max(0, sampleTerrainHeight(p.x, p.z));
+      expect(
+        p.y,
+        `Camera clips terrain at t=${t.toFixed(2)}s (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}) gY=${gY.toFixed(1)}`
+      ).toBeGreaterThanOrEqual(gY + 1.8);
+
+      for (const c of colliders) {
+        if (c.kind !== 'box') continue;
+        const inside =
+          p.x >= c.minX - pad &&
+          p.x <= c.maxX + pad &&
+          p.y >= c.minY - pad &&
+          p.y <= c.maxY + pad &&
+          p.z >= c.minZ - pad &&
+          p.z <= c.maxZ + pad;
+        expect(
+          inside,
+          `Camera clips collider ${c.id} at t=${t.toFixed(2)}s (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`
+        ).toBe(false);
+      }
+
+      // Roman Agora colonnade roof clearance (must stay above roof outside open inner courtyard)
+      const loc = worldToCivicLocal(p.x, p.z);
+      const inAgoraOuter = loc.x >= -21 && loc.x <= 57 && loc.z >= -82 && loc.z <= 29;
+      const inAgoraOpenCourt = loc.x >= -11.5 && loc.x <= 47.5 && loc.z >= -65.5 && loc.z <= 13.5;
+      if (inAgoraOuter && !inAgoraOpenCourt) {
+        expect(
+          p.y,
+          `Camera clips Agora stoa roof at t=${t.toFixed(2)}s local=(${loc.x.toFixed(1)}, ${loc.z.toFixed(1)}) y=${p.y.toFixed(1)}`
+        ).toBeGreaterThanOrEqual(13.8);
+      }
+
+      // Balik Pazari portico & temple clearance
+      if (p.x >= -133 && p.x <= -91 && p.z >= -286 && p.z <= -236) {
+        const inInner = p.x >= -126 && p.x <= -98 && p.z >= -279 && p.z <= -243;
+        if (!inInner) {
+          expect(
+            p.y,
+            `Camera clips Balik Pazari portico at t=${t.toFixed(2)}s (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`
+          ).toBeGreaterThanOrEqual(9.2);
+        }
+        if (p.x >= -119.5 && p.x <= -103.5 && p.z >= -266.5 && p.z <= -255.5) {
+          expect(
+            p.y,
+            `Camera clips Balik Pazari temple at t=${t.toFixed(2)}s (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`
+          ).toBeGreaterThanOrEqual(13.4);
+        }
+      }
+
+      // Theatre skene building clearance in exact Theatre local coords (rotated -45° around (201, 27, 150))
+      const dxT = p.x - 201;
+      const dzT = p.z - 150;
+      const tLocalX = dxT * cosT - dzT * sinT;
+      const tLocalZ = dxT * sinT + dzT * cosT;
+      if (Math.abs(tLocalX) <= 13.5 && tLocalZ >= -16.8 && tLocalZ <= -7.6) {
+        expect(
+          p.y,
+          `Camera clips Theatre skene roof at t=${t.toFixed(2)}s local=(${tLocalX.toFixed(1)}, ${tLocalZ.toFixed(1)}) y=${p.y.toFixed(1)}`
+        ).toBeGreaterThanOrEqual(38.6);
+      }
+
+      // Non-stationary check outside opening/closing 5s ease-in/out
+      if (t >= 5 && t <= HISTORIAN_TOUR_TOTAL_SEC - 5.25) {
+        const pNext = flight.sample((t + 0.25) / HISTORIAN_TOUR_TOTAL_SEC).position;
+        const speed = Math.hypot(pNext.x - p.x, pNext.y - p.y, pNext.z - p.z) / 0.25;
+        expect(
+          speed,
+          `Camera nearly stationary (${speed.toFixed(2)} m/s) at t=${t.toFixed(2)}s`
+        ).toBeGreaterThanOrEqual(0.8);
+      }
     }
   });
 });

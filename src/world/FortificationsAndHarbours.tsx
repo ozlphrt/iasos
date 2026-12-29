@@ -8,6 +8,7 @@ import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import {
   createAmphoraGeometry,
   createAtticBaseGeometry,
+  createBeveledBoxGeometry,
   createBillowingSailGeometry,
   createBrazierCoalBedGeometry,
   createBronzeBrazierGeometry,
@@ -249,68 +250,224 @@ function AncientHarbourMoleTower({
 }) {
   const towerSeed = position[0] > 0 ? 711 : 947;
   const geos = useMemo(() => {
-    const mk = (w: number, h: number, d: number, sx: number, sy: number, sz: number, seedOff: number, ampXZ: number, ampY: number) =>
-      weatherGeometryVertices(new THREE.BoxGeometry(w, h, d, sx, sy, sz), ampXZ, ampY, towerSeed + seedOff);
-    return {
-      plinth: mk(7.45, 1.45, 7.45, 4, 2, 4, 1, 0.042, 0.038),
-      shaft: mk(6.72, 6.0, 6.72, 4, 4, 4, 11, 0.038, 0.035),
-      stringCourse: mk(7.12, 0.28, 7.12, 4, 1, 4, 23, 0.025, 0.024),
-      cornice: mk(7.42, 0.38, 7.42, 4, 1, 4, 37, 0.032, 0.030),
-      deck: mk(6.55, 0.16, 6.55, 3, 1, 3, 49, 0.020, 0.018),
-      parapetNS: mk(6.95, 0.94, 0.56, 5, 2, 1, 61, 0.036, 0.032),
-      parapetNSB: mk(6.95, 0.94, 0.56, 5, 2, 1, 67, 0.036, 0.032),
-      parapetEW: mk(0.56, 0.94, 5.75, 1, 2, 5, 73, 0.036, 0.032),
-      parapetEWB: mk(0.56, 0.94, 5.75, 1, 2, 5, 79, 0.036, 0.032),
-      merlons: [
-        mk(0.76, 0.44, 0.78, 2, 2, 2, 83, 0.034, 0.032),
-        mk(0.78, 0.39, 0.76, 2, 2, 2, 89, 0.038, 0.035),
-        mk(0.74, 0.34, 0.75, 2, 2, 2, 97, 0.040, 0.036),
-        mk(0.79, 0.46, 0.74, 2, 2, 2, 103, 0.032, 0.030),
-      ],
-      beaconPlinth: mk(1.55, 0.58, 1.55, 2, 2, 2, 113, 0.030, 0.028),
-      lintel: mk(0.28, 0.22, 0.76, 2, 1, 2, 127, 0.022, 0.020),
-      sill: mk(0.28, 0.16, 0.76, 2, 1, 2, 131, 0.018, 0.018),
-      corbel: mk(0.46, 0.68, 0.88, 2, 2, 2, 139, 0.028, 0.024),
+    const r = rngFrom(towerSeed);
+    const AX: V3 = [1, 0, 0];
+    const AY: V3 = [0, 1, 0];
+    const AZ: V3 = [0, 0, 1];
+    const mb = new MeshBuilder();
+    const palette: V3[] = [
+      [0.54, 0.51, 0.46],
+      [0.60, 0.56, 0.49],
+      [0.66, 0.62, 0.54],
+      [0.58, 0.55, 0.48],
+      [0.50, 0.48, 0.43],
+    ];
+    const plinthPalette: V3[] = [
+      [0.42, 0.40, 0.36],
+      [0.47, 0.44, 0.39],
+      [0.39, 0.38, 0.34],
+      [0.45, 0.43, 0.38],
+    ];
+    const pick = (pal: V3[], mult = 1): V3 => {
+      const base = pal[Math.floor(r() * pal.length)];
+      const k = (0.9 + r() * 0.2) * mult;
+      return [base[0] * k, base[1] * k, base[2] * k];
     };
+    const addBlock = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, col: V3, bev = 0.055, chip = 0.048, jit = 0.022) => {
+      mb.setColor(col[0], col[1], col[2]);
+      mb.chippedObox(
+        [cx, cy, cz],
+        AX,
+        AY,
+        AZ,
+        sx * 0.5,
+        sy * 0.5,
+        sz * 0.5,
+        { bevel: bev, chip, jitter: jit, rng: r }
+      );
+    };
+
+    // 1. Rugged 3-course cyclopean/ashlar battered plinth wrapping 7.45 × 7.45 m (y = 0.0..1.45)
+    const plinthRows: Array<[number, number, number]> = [
+      [0.24, 0.50, 3.74],
+      [0.73, 0.48, 3.68],
+      [1.20, 0.46, 3.60],
+    ];
+    plinthRows.forEach(([ry, rh, half], ri) => {
+      for (const side of [0, 1, 2, 3]) {
+        let u = -half + (ri % 2 === 0 ? 0.0 : 0.45);
+        while (u < half - 0.15) {
+          const bw = Math.min(half - u, 1.15 + r() * 0.65);
+          if (bw < 0.35) break;
+          const uc = u + bw * 0.5;
+          const dep = 0.62 + r() * 0.14;
+          const out = half - dep * 0.32 + (r() - 0.5) * 0.06;
+          const col = pick(plinthPalette, ri === 0 ? 0.90 : ri === 1 ? 0.98 : 1.06);
+          if (side === 0) addBlock(uc, ry, out, bw - 0.03, rh - 0.025, dep, col, 0.075, 0.065, 0.030);
+          else if (side === 1) addBlock(uc, ry, -out, bw - 0.03, rh - 0.025, dep, col, 0.075, 0.065, 0.030);
+          else if (side === 2) addBlock(out, ry, uc, dep, rh - 0.025, bw - 0.03, col, 0.075, 0.065, 0.030);
+          else addBlock(-out, ry, uc, dep, rh - 0.025, bw - 0.03, col, 0.075, 0.065, 0.030);
+          u += bw;
+        }
+      }
+    });
+
+    // 2. 3D alternating chipped corner quoins up all 4 vertical tower corners (y = 1.45..7.25)
+    const shaftHalf = 3.36;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        let qy = 1.48;
+        let step = 0;
+        while (qy < 7.22) {
+          const qh = Math.min(7.24 - qy, 0.48 + r() * 0.18);
+          if (qh < 0.25) break;
+          const longX = (step + (sx > 0 ? 1 : 0)) % 2 === 0;
+          const lenX = longX ? 0.96 + r() * 0.28 : 0.58 + r() * 0.16;
+          const lenZ = longX ? 0.58 + r() * 0.16 : 0.96 + r() * 0.28;
+          const pro = 0.07 + r() * 0.045;
+          const cx = sx * (shaftHalf + pro - lenX * 0.5);
+          const cz = sz * (shaftHalf + pro - lenZ * 0.5);
+          addBlock(cx, qy + qh * 0.5, cz, lenX, qh - 0.03, lenZ, pick(palette, 0.98 + (r() - 0.5) * 0.08), 0.06, 0.055, 0.024);
+          qy += qh;
+          step++;
+        }
+      }
+    }
+
+    // 3. Segmented chipped mid-height stringcourse (y = 4.45) & overhanging top cornice (y = 7.36)
+    const addBandCourse = (cy: number, ch: number, halfSpan: number, dep: number, mult: number, chip: number) => {
+      for (const side of [0, 1, 2, 3]) {
+        let u = -halfSpan;
+        while (u < halfSpan - 0.1) {
+          const bw = Math.min(halfSpan - u, 0.95 + r() * 0.48);
+          if (bw < 0.28) break;
+          const uc = u + bw * 0.5;
+          const dy = (r() - 0.5) * 0.035;
+          const out = halfSpan - dep * 0.5 + (r() - 0.5) * 0.045;
+          const bh = ch - 0.02 + (r() - 0.5) * 0.025;
+          const col = pick(palette, mult);
+          if (side === 0) addBlock(uc, cy + dy, out, bw - 0.035, bh, dep, col, 0.055, chip, 0.022);
+          else if (side === 1) addBlock(uc, cy + dy, -out, bw - 0.035, bh, dep, col, 0.055, chip, 0.022);
+          else if (side === 2) addBlock(out, cy + dy, uc, dep, bh, bw - 0.035, col, 0.055, chip, 0.022);
+          else addBlock(-out, cy + dy, uc, dep, bh, bw - 0.035, col, 0.055, chip, 0.022);
+          u += bw;
+        }
+      }
+    };
+    addBandCourse(4.46, 0.30, 3.60, 0.56, 1.03, 0.048);
+    addBandCourse(7.36, 0.38, 3.74, 0.72, 1.02, 0.062);
+
+    // 4. 2-course segmented chipped parapet walls (y = 7.62..8.58)
+    for (let pr = 0; pr < 2; pr++) {
+      const py = pr === 0 ? 7.82 : 8.30;
+      const ph = pr === 0 ? 0.46 : 0.44;
+      for (const side of [0, 1, 2, 3]) {
+        let u = -3.44 + (pr === 1 ? 0.25 : 0);
+        while (u < 3.44 - 0.12) {
+          const bw = Math.min(3.44 - u, 0.92 + r() * 0.55);
+          if (bw < 0.3) break;
+          const uc = u + bw * 0.5;
+          const erodeTop = pr === 1 ? (r() - 0.5) * 0.06 : 0;
+          const out = 3.12 + (r() - 0.5) * 0.04;
+          const col = pick(palette, pr === 1 ? 1.04 : 0.97);
+          if (side === 0) addBlock(uc, py + erodeTop * 0.5, out, bw - 0.035, ph + erodeTop, 0.60, col, 0.065, 0.058, 0.026);
+          else if (side === 1) addBlock(uc, py + erodeTop * 0.5, -out, bw - 0.035, ph + erodeTop, 0.60, col, 0.065, 0.058, 0.026);
+          else if (side === 2) addBlock(out, py + erodeTop * 0.5, uc, 0.60, ph + erodeTop, bw - 0.035, col, 0.065, 0.058, 0.026);
+          else addBlock(-out, py + erodeTop * 0.5, uc, 0.60, ph + erodeTop, bw - 0.035, col, 0.065, 0.058, 0.026);
+          u += bw;
+        }
+      }
+    }
+
+    // 5. Four eroded chipped corner merlons (2 stacked chipped cap blocks each)
+    const merlonSpots: Array<[number, number]> = [
+      [-3.12, -3.12],
+      [3.12, -3.12],
+      [-3.12, 3.12],
+      [3.12, 3.12],
+    ];
+    merlonSpots.forEach(([mx, mz]) => {
+      const h1 = 0.25 + r() * 0.06;
+      const h2 = 0.16 + r() * 0.09;
+      addBlock(mx, 8.54 + h1 * 0.5, mz, 0.80 + r() * 0.06, h1, 0.80 + r() * 0.06, pick(palette, 1.0), 0.055, 0.055, 0.026);
+      addBlock(mx + (r() - 0.5) * 0.04, 8.54 + h1 + h2 * 0.5, mz + (r() - 0.5) * 0.04, 0.68 + r() * 0.08, h2, 0.68 + r() * 0.08, pick(palette, 1.05), 0.065, 0.062, 0.028);
+    });
+
+    // 6. Chipped window surrounds (lintels, sills & multi-block jambs) for all 3 embrasures
+    const addWindowSurround = (wx: number, wy: number, wz: number, facing: '-x' | '+z' | '-z', h: number, w: number) => {
+      const alongZ = facing === '-x';
+      const nx = facing === '-x' ? -1 : 0;
+      const nz = facing === '+z' ? 1 : facing === '-z' ? -1 : 0;
+      const span = w + 0.30;
+      const lintelY = wy + h * 0.5 + 0.11;
+      const sillY = wy - h * 0.5 - 0.09;
+      if (alongZ) {
+        addBlock(wx + nx * 0.08, lintelY, wz, 0.30, 0.24, span + 0.14, pick(palette, 1.03), 0.042, 0.036, 0.014);
+        addBlock(wx + nx * 0.09, sillY, wz, 0.32, 0.18, span + 0.16, pick(palette, 0.96), 0.040, 0.034, 0.014);
+        for (const side of [-1, 1]) {
+          for (let j = 0; j < 3; j++) {
+            const jh = h / 3;
+            const jy = wy - h * 0.5 + jh * (j + 0.5);
+            addBlock(wx + nx * 0.06, jy, wz + side * (w * 0.5 + 0.09), 0.24, jh - 0.02, 0.18 + (j % 2 === 0 ? 0.06 : 0), pick(palette, 1.0), 0.035, 0.030, 0.012);
+          }
+        }
+      } else {
+        addBlock(wx, lintelY, wz + nz * 0.08, span + 0.14, 0.24, 0.30, pick(palette, 1.03), 0.042, 0.036, 0.014);
+        addBlock(wx, sillY, wz + nz * 0.09, span + 0.16, 0.18, 0.32, pick(palette, 0.96), 0.040, 0.034, 0.014);
+        for (const side of [-1, 1]) {
+          for (let j = 0; j < 3; j++) {
+            const jh = h / 3;
+            const jy = wy - h * 0.5 + jh * (j + 0.5);
+            addBlock(wx + side * (w * 0.5 + 0.09), jy, wz + nz * 0.06, 0.18 + (j % 2 === 0 ? 0.06 : 0), jh - 0.02, 0.24, pick(palette, 1.0), 0.035, 0.030, 0.012);
+          }
+        }
+      }
+    };
+    addWindowSurround(-3.36, 5.9, -1.55, '-x', 1.24, 0.48);
+    addWindowSurround(-3.36, 5.9, 1.55, '-x', 1.24, 0.48);
+    addWindowSurround(0, 5.9, 3.36, '+z', 1.32, 0.56);
+    addWindowSurround(0, 5.9, -3.36, '-z', 1.32, 0.56);
+
+    // 7. Chipped doorway surround on mole-facing (+X) entrance
+    addBlock(3.44, 3.84, 0, 0.36, 0.30, 2.02, pick(palette, 1.02), 0.048, 0.040, 0.016);
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 4; j++) {
+        const jh = 2.38 / 4;
+        addBlock(3.43, 1.40 + jh * (j + 0.5), side * 0.80, 0.30, jh - 0.02, 0.28 + (j % 2 === 0 ? 0.07 : 0), pick(palette, 0.99), 0.040, 0.035, 0.014);
+      }
+    }
+
+    // 8. Chipped mooring-ring corbel & rooftop beacon plinth
+    addBlock(-3.76, 1.15, 0, 0.52, 0.72, 0.94, pick(plinthPalette, 1.06), 0.06, 0.055, 0.024);
+    addBlock(-0.6, 8.0, 0.6, 1.58, 0.58, 1.58, pick(palette, 0.96), 0.06, 0.05, 0.022);
+
+    const towerStoneGeo = mb.build();
+    const shaft = createBeveledBoxGeometry(6.72, 6.0, 6.72, 0.14, 2);
+    const plinthCore = createBeveledBoxGeometry(7.05, 1.42, 7.05, 0.12, 1);
+    const deck = weatherGeometryVertices(new THREE.BoxGeometry(6.55, 0.16, 6.55, 3, 1, 3), 0.02, 0.018, towerSeed + 49);
+    return { shaft, plinthCore, deck, towerStoneGeo };
   }, [towerSeed]);
 
   useEffect(() => {
     return () => {
-      Object.values(geos).forEach((v) => {
-        if (Array.isArray(v)) v.forEach((g) => g.dispose());
-        else v.dispose();
-      });
+      geos.shaft.dispose();
+      geos.plinthCore.dispose();
+      geos.deck.dispose();
+      geos.towerStoneGeo.dispose();
     };
   }, [geos]);
-
-  const merlonSpots: Array<[number, number, number]> = [
-    [-3.12, 8.80, -3.12],
-    [3.12, 8.78, -3.12],
-    [-3.12, 8.75, 3.12],
-    [3.12, 8.81, 3.12],
-  ];
 
   // Local +X faces INTO the mole, local -X faces the 54 m entrance channel!
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Weathered battered ashlar plinth */}
-      <mesh position={[0, 0.7, 0]} geometry={geos.plinth} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')} />
-      {/* Main weathered square ashlar tower shaft */}
-      <mesh position={[0, 4.4, 0]} geometry={geos.shaft} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
-      {/* Chipped mid-height stringcourse molding */}
-      <mesh position={[0, 4.5, 0]} geometry={geos.stringCourse} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
-      {/* Chipped top molded cornice */}
-      <mesh position={[0, 7.42, 0]} geometry={geos.cornice} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
+      {/* Recessed weathered masonry core inside battered cyclopean plinth blocks */}
+      <mesh position={[0, 0.70, 0]} geometry={geos.plinthCore} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
+      {/* Soft-beveled square ashlar tower shaft (dead-level horizontal courses via fixed ashMetric) */}
+      <mesh position={[0, 4.42, 0]} geometry={geos.shaft} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
+      {/* Single merged chipped stonework layer: rugged plinth blocks, 3D quoins, cornice, parapet, merlons & window frames */}
+      <mesh geometry={geos.towerStoneGeo} castShadow receiveShadow material={mat(kit.masonryLimestone, 'D')} />
       {/* Watch deck floor */}
       <mesh position={[0, 7.66, 0]} geometry={geos.deck} receiveShadow material={mat(kit.quayStone, 'D')} />
-      {/* Weathered parapet walls around watch deck (4 sides + varied eroded corner merlons) */}
-      <mesh position={[0, 8.15, -3.12]} geometry={geos.parapetNS} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
-      <mesh position={[0, 8.15, 3.12]} geometry={geos.parapetNSB} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
-      <mesh position={[-3.12, 8.15, 0]} geometry={geos.parapetEW} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
-      <mesh position={[3.12, 8.15, 0]} geometry={geos.parapetEWB} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
-      {merlonSpots.map(([mx, my, mz], mi) => (
-        <mesh key={`mt-merl-${mi}`} position={[mx, my, mz]} geometry={geos.merlons[mi]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
-      ))}
       {/* Channel-facing (local -X) recessed stone embrasures with timber frames, bronze guard bars & warm lantern backing */}
       {[-1.55, 1.55].map((ez, ei) => (
         <group key={`mt-emb-c-${ei}`} position={[-3.38, 5.9, ez]}>
@@ -323,7 +480,6 @@ function AncientHarbourMoleTower({
               <meshStandardMaterial color="#d48c46" emissive="#c87028" emissiveIntensity={0.42} roughness={0.9} />
             </mesh>
           )}
-          {/* Timber inner frame + bronze vertical guard bars */}
           <mesh position={[-0.03, 0, -0.22]} material={kit.timberDark}>
             <boxGeometry args={[0.08, 1.24, 0.06]} />
           </mesh>
@@ -338,15 +494,6 @@ function AncientHarbourMoleTower({
           </mesh>
           <mesh position={[-0.03, 0.12, 0]} material={kit.bronzeHardware}>
             <boxGeometry args={[0.03, 0.03, 0.44]} />
-          </mesh>
-          {/* Weathered stone lintel, sill & jambs */}
-          <mesh position={[-0.06, 0.70, 0]} geometry={geos.lintel} castShadow material={mat(kit.limestoneTrim, 'D')} />
-          <mesh position={[-0.06, -0.68, 0]} geometry={geos.sill} castShadow material={mat(kit.limestoneTrim, 'D')} />
-          <mesh position={[-0.04, 0, -0.30]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-            <BeveledBox args={[0.18, 1.26, 0.14]} bevel={0.03} />
-          </mesh>
-          <mesh position={[-0.04, 0, 0.30]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-            <BeveledBox args={[0.18, 1.26, 0.14]} bevel={0.03} />
           </mesh>
         </group>
       ))}
@@ -373,14 +520,6 @@ function AncientHarbourMoleTower({
         <mesh position={[-0.03, 0, 0.09]} material={kit.bronzeHardware}>
           <cylinderGeometry args={[0.018, 0.018, 1.30, 6]} />
         </mesh>
-        <mesh position={[-0.06, 0.74, 0]} geometry={geos.lintel} castShadow material={mat(kit.limestoneTrim, 'D')} />
-        <mesh position={[-0.06, -0.72, 0]} geometry={geos.sill} castShadow material={mat(kit.limestoneTrim, 'D')} />
-        <mesh position={[-0.04, 0, -0.34]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-          <BeveledBox args={[0.18, 1.34, 0.14]} bevel={0.03} />
-        </mesh>
-        <mesh position={[-0.04, 0, 0.34]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-          <BeveledBox args={[0.18, 1.34, 0.14]} bevel={0.03} />
-        </mesh>
       </group>
       {/* Opposite-side (local -Z) recessed watch embrasure */}
       <group position={[0, 5.9, -3.38]} rotation={[0, -Math.PI / 2, 0]}>
@@ -393,8 +532,6 @@ function AncientHarbourMoleTower({
         <mesh position={[-0.03, 0, 0.09]} material={kit.bronzeHardware}>
           <cylinderGeometry args={[0.018, 0.018, 1.30, 6]} />
         </mesh>
-        <mesh position={[-0.06, 0.74, 0]} geometry={geos.lintel} castShadow material={mat(kit.limestoneTrim, 'D')} />
-        <mesh position={[-0.06, -0.72, 0]} geometry={geos.sill} castShadow material={mat(kit.limestoneTrim, 'D')} />
       </group>
       {/* Harbour-side / mole-facing recessed weathered timber planked door with bronze strap hinges */}
       <group position={[3.38, 2.55, 0]}>
@@ -414,25 +551,14 @@ function AncientHarbourMoleTower({
         <mesh position={[0.09, -0.06, 0.42]} rotation={[0, Math.PI / 2, 0]} material={kit.bronzeHardware}>
           <torusGeometry args={[0.09, 0.02, 8, 16]} />
         </mesh>
-        <mesh position={[0.06, 0, -0.78]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-          <BeveledBox args={[0.28, 2.48, 0.26]} bevel={0.05} />
-        </mesh>
-        <mesh position={[0.06, 0, 0.78]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-          <BeveledBox args={[0.28, 2.48, 0.26]} bevel={0.05} />
-        </mesh>
-        <mesh position={[0.08, 1.28, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-          <BeveledBox args={[0.32, 0.28, 1.92]} bevel={0.055} />
-        </mesh>
       </group>
-      {/* Low channel-facing cast-bronze chain-boom anchor ring & weathered corbel */}
-      <group position={[-3.76, 1.15, 0]}>
-        <mesh geometry={geos.corbel} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
-        <mesh position={[-0.24, -0.04, 0]} rotation={[0, Math.PI / 2, 0]} castShadow material={kit.bronzeHardware}>
+      {/* Low channel-facing cast-bronze chain-boom anchor ring */}
+      <group position={[-4.0, 1.11, 0]}>
+        <mesh rotation={[0, Math.PI / 2, 0]} castShadow material={kit.bronzeHardware}>
           <torusGeometry args={[0.34, 0.085, 12, 28]} />
         </mesh>
       </group>
-      {/* Weathered stone beacon plinth + Roman navigation brazier crowning the watch deck */}
-      <mesh position={[-0.6, 8.0, 0.6]} geometry={geos.beaconPlinth} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')} />
+      {/* Roman navigation brazier crowning the watch deck */}
       <RomanBrazier
         position={[-0.6, 8.28, 0.6]}
         scale={1.35}
@@ -444,6 +570,178 @@ function AncientHarbourMoleTower({
         lightDistance={14}
         reducedMotion={reducedMotion}
       />
+    </group>
+  );
+}
+
+/**
+ * East Gate Towers T.01 (North) & T.02 (South) with 3D chipped corner quoins,
+ * segmented chipped coping/cornices, and battered foundation blocks.
+ */
+function EastGateTowers({
+  kit,
+  mat,
+  showD,
+  onSelect,
+}: {
+  kit: MaterialKit;
+  mat: (normal: THREE.Material, conf: Confidence) => THREE.Material;
+  showD: boolean;
+  onSelect: () => void;
+}) {
+  const tyN = sampleTerrainHeight(286, 13.8);
+  const tyS = sampleTerrainHeight(286, 26.5);
+  const tyG = sampleTerrainHeight(286, 20.0);
+  const openHalf = FORTIFICATION_METRICS.eastGateOpeningW * 0.5;
+
+  const eastGateMasonryGeo = useMemo(() => {
+    const r = rngFrom(8821);
+    const AX: V3 = [1, 0, 0];
+    const AY: V3 = [0, 1, 0];
+    const AZ: V3 = [0, 0, 1];
+    const mb = new MeshBuilder();
+    const palette: V3[] = [
+      [0.54, 0.51, 0.46],
+      [0.60, 0.56, 0.49],
+      [0.65, 0.61, 0.53],
+      [0.50, 0.48, 0.43],
+    ];
+    const darkPalette: V3[] = [
+      [0.42, 0.40, 0.36],
+      [0.46, 0.44, 0.39],
+      [0.39, 0.38, 0.34],
+    ];
+    const pick = (pal: V3[], mult = 1): V3 => {
+      const b = pal[Math.floor(r() * pal.length)];
+      const k = (0.9 + r() * 0.2) * mult;
+      return [b[0] * k, b[1] * k, b[2] * k];
+    };
+    const addBlock = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, col: V3, bev = 0.06, chip = 0.052) => {
+      mb.setColor(col[0], col[1], col[2]);
+      mb.chippedObox([cx, cy, cz], AX, AY, AZ, sx * 0.5, sy * 0.5, sz * 0.5, { bevel: bev, chip, jitter: 0.024, rng: r });
+    };
+    const addQuoins = (tx: number, tz: number, halfX: number, halfZ: number, yMin: number, yMax: number) => {
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          let y = yMin;
+          let step = 0;
+          while (y < yMax - 0.15) {
+            const qh = Math.min(yMax - y, 0.52 + r() * 0.22);
+            const longX = step % 2 === 0;
+            const lx = longX ? 0.96 + r() * 0.26 : 0.58 + r() * 0.16;
+            const lz = longX ? 0.58 + r() * 0.16 : 0.96 + r() * 0.26;
+            const pro = 0.07 + r() * 0.05;
+            addBlock(tx + sx * (halfX + pro - lx * 0.5), y + qh * 0.5, tz + sz * (halfZ + pro - lz * 0.5), lx, qh - 0.03, lz, pick(palette), 0.065, 0.058);
+            y += qh;
+            step++;
+          }
+        }
+      }
+    };
+    const addCoping = (tx: number, tz: number, cy: number, halfX: number, halfZ: number, ch = 0.30, dep = 0.62) => {
+      for (const side of [0, 1, 2, 3]) {
+        const half = side < 2 ? halfX : halfZ;
+        let u = -half;
+        while (u < half - 0.1) {
+          const bw = Math.min(half - u, 0.95 + r() * 0.48);
+          if (bw < 0.28) break;
+          const uc = u + bw * 0.5;
+          const dy = (r() - 0.5) * 0.04;
+          const col = pick(palette, 1.02);
+          if (side === 0) addBlock(tx + uc, cy + dy, tz + halfZ - dep * 0.45, bw - 0.035, ch, dep, col, 0.06, 0.055);
+          else if (side === 1) addBlock(tx + uc, cy + dy, tz - halfZ + dep * 0.45, bw - 0.035, ch, dep, col, 0.06, 0.055);
+          else if (side === 2) addBlock(tx + halfX - dep * 0.45, cy + dy, tz + uc, dep, ch, bw - 0.035, col, 0.06, 0.055);
+          else addBlock(tx - halfX + dep * 0.45, cy + dy, tz + uc, dep, ch, bw - 0.035, col, 0.06, 0.055);
+          u += bw;
+        }
+      }
+    };
+
+    // T.01 North Tower quoins + segmented coping
+    const t1Half = FORTIFICATION_METRICS.t01Size * 0.5;
+    addQuoins(286, 13.8, t1Half, t1Half, tyN - 0.4, tyN + (showD ? 5.65 : 3.55));
+    if (showD) addCoping(286, 13.8, tyN + 5.84, t1Half + 0.16, t1Half + 0.16, 0.30, 0.65);
+
+    // T.02 South Tower battered dark foundation blocks + quoins + segmented coping
+    const t2HX = FORTIFICATION_METRICS.t02Width * 0.5;
+    const t2HZ = FORTIFICATION_METRICS.t02Depth * 0.5;
+    for (let row = 0; row < 2; row++) {
+      const ry = tyS + 0.25 + row * 0.54;
+      for (const side of [0, 1, 2, 3]) {
+        const half = side < 2 ? t2HX + 0.06 : t2HZ + 0.06;
+        let u = -half + (row % 2 === 1 ? 0.35 : 0);
+        while (u < half - 0.15) {
+          const bw = Math.min(half - u, 1.15 + r() * 0.60);
+          if (bw < 0.35) break;
+          const uc = u + bw * 0.5;
+          const col = pick(darkPalette, row === 0 ? 0.94 : 1.04);
+          if (side === 0) addBlock(286 + uc, ry, 26.5 + t2HZ + 0.05, bw - 0.03, 0.50, 0.60, col, 0.075, 0.068);
+          else if (side === 1) addBlock(286 + uc, ry, 26.5 - t2HZ - 0.05, bw - 0.03, 0.50, 0.60, col, 0.075, 0.068);
+          else if (side === 2) addBlock(286 + t2HX + 0.05, ry, 26.5 + uc, 0.60, 0.50, bw - 0.03, col, 0.075, 0.068);
+          else addBlock(286 - t2HX - 0.05, ry, 26.5 + uc, 0.60, 0.50, bw - 0.03, col, 0.075, 0.068);
+          u += bw;
+        }
+      }
+    }
+    addQuoins(286, 26.5, t2HX, t2HZ, tyS + 0.9, tyS + 3.50);
+    addQuoins(286, 26.5, t2HX - 0.21, t2HZ - 0.21, tyS + 3.50, tyS + 4.95);
+    addCoping(286, 26.5, tyS + 5.12, t2HX - 0.10, t2HZ - 0.10, 0.28, 0.58);
+
+    // Gate jamb chipped corner quoins framing the 2.23 m clear opening
+    for (const jz of [18.885, 21.115]) {
+      const sgnZ = jz < 20 ? -1 : 1;
+      for (const sx of [-1, 1]) {
+        let jy = tyG - 0.2;
+        while (jy < tyG + 2.75) {
+          const jh = Math.min(tyG + 2.8 - jy, 0.48 + r() * 0.16);
+          addBlock(286 + sx * (FORTIFICATION_METRICS.curtainThickness * 0.5 - 0.22), jy + jh * 0.5, jz + sgnZ * 0.24, 0.56, jh - 0.03, 0.52, pick(palette), 0.05, 0.045);
+          jy += jh;
+        }
+      }
+    }
+
+    return mb.build();
+  }, [tyN, tyS, tyG, showD]);
+
+  useEffect(() => () => eastGateMasonryGeo.dispose(), [eastGateMasonryGeo]);
+
+  return (
+    <group name="feature-east-gate" onClick={onSelect}>
+      {/* Dressed 2.0 m thick gate jamb curtains framing EXACT 2.23 m opening */}
+      <mesh position={[286, tyG + 1.4 - 1.0, 17.0 + (18.885 - 17.0) * 0.5]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+        <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness, 4.8, 1.885]} bevel={0.12} />
+      </mesh>
+      <mesh position={[286, tyG + 1.4 - 1.0, 21.115 + (23.1 - 21.115) * 0.5]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+        <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness, 4.8, 1.985]} bevel={0.12} />
+      </mesh>
+      <mesh position={[286, tyG + 0.08, 20.0]} receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
+        <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness + 0.3, 0.16, openHalf * 2 + 0.1]} bevel={0.05} />
+      </mesh>
+
+      {/* Tower T.01 (North, 6.4 × 6.4 m) */}
+      <group position={[286, 0, 13.8]}>
+        <mesh position={[0, tyN + 1.75 - 2.0, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+          <BeveledBox args={[FORTIFICATION_METRICS.t01Size, 7.5, FORTIFICATION_METRICS.t01Size]} bevel={0.14} />
+        </mesh>
+        {showD && (
+          <mesh position={[0, tyN + 4.6, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
+            <BeveledBox args={[FORTIFICATION_METRICS.t01Size - 0.12, 2.2, FORTIFICATION_METRICS.t01Size - 0.12]} bevel={0.12} />
+          </mesh>
+        )}
+      </group>
+
+      {/* Tower T.02 (South, 6.6 × 6.8 m): 3.50 m battered solid base (B) + 1.50 m surviving upper (C) = ~5.0 m total */}
+      <group position={[286, 0, 26.5]}>
+        <mesh position={[0, tyS + 1.75 - 2.0, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
+          <BeveledBox args={[FORTIFICATION_METRICS.t02Width, 7.5, FORTIFICATION_METRICS.t02Depth]} bevel={0.14} />
+        </mesh>
+        <mesh position={[0, tyS + 3.50 + 0.75, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+          <BeveledBox args={[FORTIFICATION_METRICS.t02Width - 0.42, FORTIFICATION_METRICS.t02UpperSurvivingH, FORTIFICATION_METRICS.t02Depth - 0.42]} bevel={0.12} />
+        </mesh>
+      </group>
+
+      {/* Merged 3D chipped quoins, segmented coping courses & battered foundation stones */}
+      <mesh geometry={eastGateMasonryGeo} castShadow receiveShadow material={mat(kit.masonryLimestone, 'B')} />
     </group>
   );
 }
@@ -1861,58 +2159,7 @@ export function FortificationsAndHarbours({
           <IsthmusGateRuins kit={kit} mat={mat} qualityPreset={qualityPreset} />
 
           {/* Piece-specific East Gate (WAL-02..04): exact 2.23 m clear opening, T.01 (N) & battered T.02 (S, 3.5+1.5 m = 5.0 m surviving) */}
-          <group name="feature-east-gate" onClick={select('east-gate')}>
-            {(() => {
-              const tyN = sampleTerrainHeight(286, 13.8);
-              const tyS = sampleTerrainHeight(286, 26.5);
-              const tyG = sampleTerrainHeight(286, 20.0);
-              const openHalf = FORTIFICATION_METRICS.eastGateOpeningW * 0.5; // 1.115 m
-              return (
-                <>
-                  {/* Dressed 2.0 m thick gate jamb curtains framing EXACT 2.23 m opening */}
-                  <mesh position={[286, tyG + 1.4 - 1.0, 17.0 + (18.885 - 17.0) * 0.5]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness, 4.8, 1.885]} bevel={0.11} />
-                  </mesh>
-                  <mesh position={[286, tyG + 1.4 - 1.0, 21.115 + (23.1 - 21.115) * 0.5]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness, 4.8, 1.985]} bevel={0.11} />
-                  </mesh>
-                  <mesh position={[286, tyG + 0.08, 20.0]} receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
-                    <BeveledBox args={[FORTIFICATION_METRICS.curtainThickness + 0.3, 0.16, openHalf * 2 + 0.1]} bevel={0.05} />
-                  </mesh>
-
-                  {/* Tower T.01 (North, 6.4 × 6.4 m) */}
-                  <group position={[286, 0, 13.8]}>
-                    <mesh position={[0, tyN + 1.75 - 2.0, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                      <BeveledBox args={[FORTIFICATION_METRICS.t01Size, 7.5, FORTIFICATION_METRICS.t01Size]} bevel={0.14} />
-                    </mesh>
-                    {showD && (
-                      <>
-                        <mesh position={[0, tyN + 4.6, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
-                          <BeveledBox args={[FORTIFICATION_METRICS.t01Size - 0.12, 2.2, FORTIFICATION_METRICS.t01Size - 0.12]} bevel={0.12} />
-                        </mesh>
-                        <mesh position={[0, tyN + 5.84, 0]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-                          <BeveledBox args={[FORTIFICATION_METRICS.t01Size + 0.3, 0.28, FORTIFICATION_METRICS.t01Size + 0.3]} bevel={0.10} />
-                        </mesh>
-                      </>
-                    )}
-                  </group>
-
-                  {/* Tower T.02 (South, 6.6 × 6.8 m): 3.50 m battered solid base (B) + 1.50 m surviving upper (C) = ~5.0 m total */}
-                  <group position={[286, 0, 26.5]}>
-                    <mesh position={[0, tyS + 1.75 - 2.0, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
-                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width, 7.5, FORTIFICATION_METRICS.t02Depth]} bevel={0.14} />
-                    </mesh>
-                    <mesh position={[0, tyS + 3.50 + 0.75, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width - 0.42, FORTIFICATION_METRICS.t02UpperSurvivingH, FORTIFICATION_METRICS.t02Depth - 0.42]} bevel={0.12} />
-                    </mesh>
-                    <mesh position={[0, tyS + 5.0 + 0.12, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-                      <BeveledBox args={[FORTIFICATION_METRICS.t02Width - 0.22, 0.24, FORTIFICATION_METRICS.t02Depth - 0.22]} bevel={0.10} />
-                    </mesh>
-                  </group>
-                </>
-              );
-            })()}
-          </group>
+          <EastGateTowers kit={kit} mat={mat} showD={showD} onSelect={() => onSelectFeature('east-gate')} />
         </group>
       )}
 

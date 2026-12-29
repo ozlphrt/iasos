@@ -88,8 +88,8 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
     expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(15);
     const first = IASOS_GRAND_TOUR_FLIGHT[0];
     const last = IASOS_GRAND_TOUR_FLIGHT[IASOS_GRAND_TOUR_FLIGHT.length - 1];
-    expect(first.label).toBe('Bakdakhin Start');
-    expect(last.label).toBe('Bakdakhin Start');
+    expect(first.label).toBe('Balik Pazari Low Reveal');
+    expect(last.label).toBe('Balik Pazari Low Reveal');
     expect(last.position).toEqual(first.position);
     expect(last.target).toEqual(first.target);
 
