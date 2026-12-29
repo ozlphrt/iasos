@@ -226,6 +226,11 @@ export function PlayerController({
     }
 
     if (cameraMode === 'drone' && prev !== 'drone') {
+      const stNow = useIasosStore.getState();
+      if (stNow.droneFlightStatus === 'playing' && stNow.historianTourActive) {
+        flightSmoothPosRef.current = null;
+        flightSmoothTargetRef.current = null;
+      }
       const minY = Math.max(surface(camera.position.x, camera.position.z), 0) + 1.4;
       dronePosRef.current.set(
         camera.position.x,
@@ -435,11 +440,18 @@ export function PlayerController({
       // Track transitions into 'playing' or waypoint swaps to start spline playback cleanly from t = 0
       if (
         st.droneFlightStatus === 'playing' &&
-        (prevFlightStatusRef.current !== 'playing' && prevFlightStatusRef.current !== 'paused' ||
+        ((prevFlightStatusRef.current !== 'playing' && prevFlightStatusRef.current !== 'paused') ||
           st.droneFlightProgress === 0 ||
           st.droneWaypoints !== prevWaypointsRef.current)
       ) {
         flightElapsedRef.current = 0;
+        flightSmoothPosRef.current = null;
+        flightSmoothTargetRef.current = null;
+      } else if (
+        st.droneFlightStatus === 'playing' &&
+        prevFlightStatusRef.current === 'paused'
+      ) {
+        // Snap cleanly onto the exact paused tour framing without stale manual-drone lag
         flightSmoothPosRef.current = null;
         flightSmoothTargetRef.current = null;
       }

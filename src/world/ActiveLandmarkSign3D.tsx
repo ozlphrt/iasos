@@ -161,6 +161,12 @@ export const CHAPTER_SIGN_ANCHORS: Record<string, ChapterAnchor> = {
     z: -261,
     subtitle: 'Temple-tomb & arcaded temenos court',
   },
+  'ch02b-bakdakhin': {
+    x: 307.3,
+    roofY: 17.5,
+    z: -825.1,
+    subtitle: '2nd–3rd c. CE · Two-storey vaulted tomb',
+  },
   'ch03-agora': {
     x: 34,
     roofY: 12.5,

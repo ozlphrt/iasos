@@ -128,11 +128,11 @@ describe('Dataset integrity & provenance gates (DATA-01..07, SEC-01)', () => {
     expect(gitignore).toContain('assets/authoring/');
   });
 
-  it('G4-COVERAGE: all 21 catalog features have valid phases, E01–E38 registered, and 7 routes exist', () => {
+  it('G4-COVERAGE: all 21 catalog features have valid phases, E01–E43 registered, and 7 routes exist', () => {
     const bundle = loadBundle();
     expect(bundle.features.length).toBe(21);
-    expect(bundle.manifest.sources.length).toBe(38);
-    for (const id of ['E27', 'E28', 'E29', 'E30', 'E32', 'E33', 'E34', 'E35', 'E36', 'E37', 'E38']) {
+    expect(bundle.manifest.sources.length).toBe(43);
+    for (const id of ['E27', 'E28', 'E29', 'E30', 'E32', 'E33', 'E34', 'E35', 'E36', 'E37', 'E38', 'E39', 'E40', 'E41', 'E42', 'E43']) {
       expect(bundle.manifest.sources.some((s) => s.id === id), `missing ${id}`).toBe(true);
     }
     const tripartite = bundle.features.find((f) => f.id === 'tripartite-building')!;

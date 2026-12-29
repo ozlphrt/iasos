@@ -389,6 +389,10 @@ class HistorianAudioController {
     this.playCurrentChapter(0);
   }
 
+  isTourPaused(): boolean {
+    return this.mode === 'tour' && this.paused;
+  }
+
   pauseTour() {
     if (this.mode !== 'tour' || this.paused) return;
     this.pausedElapsedSec = this.getTourElapsedSec();
@@ -404,12 +408,20 @@ class HistorianAudioController {
       }
     }
     this.ambient.setDucked(false);
+    useIasosStore.getState().setHistorianTourActive(false);
   }
 
   resumeTour() {
     if (this.mode !== 'tour' || !this.paused) return;
     this.paused = false;
     this.smoothClockActive = false;
+    useIasosStore.getState().setHistorianTourActive(true);
+    useIasosStore.getState().setHistorianChapterIndex(this.chapterIdx);
+    if (this.inGap) {
+      this.inGap = false;
+      this.playCurrentChapter(0);
+      return;
+    }
     const ch = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx];
     const offset = ch ? Math.max(0, this.pausedElapsedSec - ch.startSec) : 0;
     this.wallStartMs =
@@ -417,12 +429,15 @@ class HistorianAudioController {
     this.ambient.start();
     this.ambient.setMuted(this.muted);
     this.ambient.setDucked(true);
-    if (this.audio && this.audio.src) {
-      this.audio.play().catch(() => {
-        this.blocked = true;
-        useIasosStore.getState().setHistorianAudioBlocked(true);
-        this.bindUnlockListeners();
-      });
+    if (this.audio && this.audio.src && !this.audio.ended) {
+      const p = this.audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          this.blocked = true;
+          useIasosStore.getState().setHistorianAudioBlocked(true);
+          this.bindUnlockListeners();
+        });
+      }
     } else if (this.speechActive && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.resume();

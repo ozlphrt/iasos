@@ -378,5 +378,55 @@
     "pageOrFigure": "Cat. 1, 2, 4, 5 Figs. 7–12; Tober Fig. 1",
     "rightsCredit": "Institutional repository / Authors; factual measurements cited only",
     "accessStatus": "local_spec"
+  },
+  {
+    "id": "E39",
+    "title": "L'architettura funeraria antica di Iasos e il restauro della tomba dell'horologhion (B01)",
+    "authorsOrInstitution": "Masturzo, N.",
+    "year": 2008,
+    "urlOrRef": "https://www.academia.edu/5649759/N_Masturzo_L_architettura_funeraria_antica_di_Iasos_e_il_restauro_della_tomba_dell_horologhion_",
+    "pageOrFigure": "Atti Acc. Scienze di Ferrara 83–84 suppl., pp. 81–125, Figs. 1–23",
+    "rightsCredit": "Masturzo 2007/2008 (author-uploaded text; ISBN 8874000219)",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E40",
+    "title": "Carian Iasos (B02)",
+    "authorsOrInstitution": "Berti, F. et al.",
+    "year": 2004,
+    "urlOrRef": "https://www.academia.edu/16697699/Carian_Iasos",
+    "pageOrFigure": "pp. 124–125, Figs. 135–136 (Texier 1849 view & exterior photo)",
+    "rightsCredit": "Missione Archeologica Italiana di Iasos",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E41",
+    "title": "Iasos Excavation — Baldakhin Tomb (B03)",
+    "authorsOrInstitution": "Iasos Kazısı / Turkish Museums",
+    "year": 2024,
+    "urlOrRef": "https://iasoskazisi.selcuk.edu.tr/baldakhin.html",
+    "pageOrFigure": "Monument overview",
+    "rightsCredit": "Selçuk University Iasos Excavation / Republic of Türkiye Ministry of Culture and Tourism",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E42",
+    "title": "A Harbor City in Caria: Iasos (B04)",
+    "authorsOrInstitution": "Baldıran, A. & Pehlivan, E.",
+    "year": 2020,
+    "urlOrRef": "https://www.academia.edu/85192519/ANODOS_2015_Bald%C4%B1ran_Pehlivan_",
+    "pageOrFigure": "ANODOS 15/2015, pp. 37–38, Fig. 7",
+    "rightsCredit": "Trnava University ANODOS",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E43",
+    "title": "Iasos Saat Kulesi Anıt Mezarı (Monument 129337 / Vici 78313, B05)",
+    "authorsOrInstitution": "Kültür Envanteri & Vici.org",
+    "year": 2022,
+    "urlOrRef": "https://kulturenvanteri.com/asset/iasos-saat-kulesi-anit-mezari",
+    "pageOrFigure": "Geolocation 37.286854°N, 27.587519°E (±5–25 m)",
+    "rightsCredit": "Kültür Envanteri / Anıl Karadağ (CC BY-NC-ND 4.0) & Vici.org",
+    "accessStatus": "local_spec"
   }
 ]

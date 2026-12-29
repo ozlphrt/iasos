@@ -6,6 +6,7 @@ import { getSouthAgoraColliders } from '../world/SouthAgoraComplex.tsx';
 import { getMosaicsHouseColliders, MOSAICS_HOUSE_METRICS } from '../world/MosaicsHouseComplex.tsx';
 import { getTheatreColliders } from '../world/TheatreComplex.tsx';
 import { getEastGateColliders, getWestHarbourColliders } from '../world/FortificationsAndHarbours.tsx';
+import { getBakdakhinColliders } from '../world/bakdakhinGeometry.ts';
 import {
   CIVIC_PIVOT_X,
   CIVIC_PIVOT_Z,
@@ -167,6 +168,7 @@ export function buildSceneColliders(layer: HistoricalLayer): StaticCollider[] {
   const theatreCols = getTheatreColliders(layer);
   const gateCols = getEastGateColliders(layer);
   const harbourCols = getWestHarbourColliders(layer);
+  const bakdakhinCols = getBakdakhinColliders();
 
   return [
     ...agoraCols,
@@ -175,6 +177,7 @@ export function buildSceneColliders(layer: HistoricalLayer): StaticCollider[] {
     ...mosaicsCols,
     ...theatreCols,
     ...gateCols,
+    ...bakdakhinCols,
     ...harbourCols,
   ];
 }

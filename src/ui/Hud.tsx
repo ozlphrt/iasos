@@ -172,30 +172,34 @@ export function Hud() {
     (droneWaypoints.length >= 2 && droneWaypoints !== HISTORIAN_TOUR_FLIGHT);
   const savedFlightCount =
     savedFlight.length >= 2 ? savedFlight.length : droneWaypoints.length;
-  const isTourActive =
-    historianTourActive ||
+  const isTourPlaying =
+    (historianTourActive && droneFlightStatus === 'playing') ||
     (cameraMode === 'drone' &&
       droneFlightStatus === 'playing' &&
       droneWaypoints === HISTORIAN_TOUR_FLIGHT);
+  const isTourPaused =
+    !isTourPlaying &&
+    droneFlightStatus === 'paused' &&
+    droneWaypoints === HISTORIAN_TOUR_FLIGHT &&
+    historianAudio.isTourPaused();
   const isFlyingSaved =
-    !isTourActive &&
+    !isTourPlaying &&
     cameraMode === 'drone' &&
     droneFlightStatus === 'playing' &&
     droneWaypoints !== HISTORIAN_TOUR_FLIGHT;
 
   const toggleMode = (m: CameraMode) => {
-    if (historianTourActive) {
-      historianAudio.stopAll();
+    if (isTourPlaying) {
+      historianAudio.pauseTour();
+      useIasosStore.setState({
+        droneFlightStatus: 'paused',
+        historianTourActive: false,
+      });
     }
     setCameraMode(m);
   };
 
-  const launchGrandTour = () => {
-    if (isTourActive) {
-      historianAudio.stopAll();
-      useIasosStore.getState().setDroneFlightStatus('idle');
-      return;
-    }
+  const restartGrandTour = () => {
     useIasosStore.setState({
       started: true,
       cameraMode: 'drone',
@@ -210,6 +214,33 @@ export function Hud() {
       recoveryNotice: null,
     });
     historianAudio.startTour(0);
+  };
+
+  const launchGrandTour = () => {
+    if (isTourPlaying) {
+      historianAudio.pauseTour();
+      useIasosStore.setState({
+        droneFlightStatus: 'paused',
+        historianTourActive: false,
+      });
+      return;
+    }
+    if (isTourPaused) {
+      useIasosStore.setState({
+        started: true,
+        cameraMode: 'drone',
+        showMap: false,
+        selectedFeatureId: null,
+        tooltipFeature: null,
+        droneWaypoints: HISTORIAN_TOUR_FLIGHT,
+        droneFlightStatus: 'playing',
+        historianTourActive: true,
+        recoveryNotice: null,
+      });
+      historianAudio.resumeTour();
+      return;
+    }
+    restartGrandTour();
   };
 
   const launchSavedFlight = () => {
@@ -279,16 +310,30 @@ export function Hud() {
 
           <button
             type="button"
-            className={`hud-btn hud-fly-btn ${isTourActive ? 'active' : ''}`}
+            className={`hud-btn hud-fly-btn ${isTourPlaying ? 'active' : ''}`}
             onClick={launchGrandTour}
             title={
-              isTourActive
-                ? 'Stop narrated historian tour'
-                : 'Start narrated historian tour across ancient & Byzantine Iasos'
+              isTourPlaying
+                ? 'Pause narrated historian tour'
+                : isTourPaused
+                  ? 'Resume narrated historian tour from where you paused'
+                  : 'Start narrated historian tour across ancient & Byzantine Iasos'
             }
           >
-            {isTourActive ? '■ Stop' : '▶ Tour'}
+            {isTourPlaying ? '⏸ Pause' : isTourPaused ? '▶ Resume' : '▶ Tour'}
           </button>
+
+          {isTourPaused && (
+            <button
+              type="button"
+              className="hud-btn hud-icon-btn"
+              onClick={restartGrandTour}
+              title="Restart tour from beginning"
+              aria-label="Restart tour from beginning"
+            >
+              ↺
+            </button>
+          )}
 
           {savedFlightAvailable && (
             <button

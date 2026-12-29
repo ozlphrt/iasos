@@ -206,5 +206,18 @@
     "featureId": "theatre",
     "safeCapsuleMargin": 1.5,
     "note": "Inside the theatre orchestra looking SW up the Acropolis hillside cavea tiers."
+  },
+  {
+    "id": "wp-bakdakhin-tomb",
+    "label": "Bakdakhin Tomb (Horologhion)",
+    "district": "Mainland Approach",
+    "position": { "x": 307.3, "y": 7.4, "z": -815.5 },
+    "lookAtHeadingDeg": 0,
+    "lookAtPitchDeg": 12,
+    "routeType": "evidenced",
+    "sceneLayers": ["roman_150ce", "evidence_now"],
+    "featureId": "baldachin-tomb",
+    "safeCapsuleMargin": 1.5,
+    "note": "South facade of the two-storey Roman Bakdakhin tomb ('Saat Kulesi') in the northern mainland necropolis."
   }
 ]

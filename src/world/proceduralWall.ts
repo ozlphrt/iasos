@@ -69,33 +69,41 @@ interface FaceArgs {
   endCap: boolean;
 }
 
-/** One pillowed ashlar block face with chamfered joints (flat shaded, watertight joint lines). */
+/** One weathered hand-dressed ashlar block face with rounded/chipped corners & soft pillowed bevel normals. */
 function ashlarBlock(b: MeshBuilder, a: FaceArgs, rng: () => number, irr: number): void {
   const { O, t, no, s0, s1, yb, yt, df } = a;
   const Wp = (s: number, y: number, d: number): V3 => [O[0] + t[0] * s + no[0] * d, O[1] + y, O[2] + t[2] * s + no[2] * d];
   const hw = (s1 - s0) / 2;
   const hh = (yt - yb) / 2;
-  const es = Math.min(0.06 + rng() * 0.07, hw * 0.25);
-  const ey = Math.min(0.04 + rng() * 0.05, hh * 0.28);
-  const pp = 0.014 + (0.02 + rng() * 0.045) * irr;
-  const j = 0.012 * irr;
+  const baseEs = Math.min(0.065 + rng() * 0.065, hw * 0.28);
+  const baseEy = Math.min(0.045 + rng() * 0.048, hh * 0.30);
+  const cornerChip = () => (rng() < 0.36 ? (0.024 + rng() * 0.036) * irr : 0);
+  const pp = 0.010 + (0.016 + rng() * 0.032) * irr;
+  const j = 0.014 * irr;
   const jit = () => (rng() - 0.5) * 2 * j;
+  const yJit = () => (rng() - 0.5) * 0.024 * irr;
   const base: V3[] = [Wp(s0, yb, df), Wp(s1, yb, df), Wp(s1, yt, df), Wp(s0, yt, df)];
   const front: V3[] = [
-    Wp(s0 + es, yb + ey, df + pp + jit()),
-    Wp(s1 - es, yb + ey, df + pp + jit()),
-    Wp(s1 - es, yt - ey, df + pp + jit()),
-    Wp(s0 + es, yt - ey, df + pp + jit()),
+    Wp(s0 + baseEs + cornerChip(), yb + baseEy + cornerChip(), df + pp + jit()),
+    Wp(s1 - baseEs - cornerChip(), yb + baseEy + cornerChip(), df + pp + jit()),
+    Wp(s1 - baseEs - cornerChip(), yt - baseEy - cornerChip(), df + pp + jit()),
+    Wp(s0 + baseEs + cornerChip(), yt - baseEy - cornerChip(), df + pp + jit()),
   ];
   const centre = Wp((s0 + s1) / 2, (yb + yt) / 2, df);
-  b.quad(front[0], front[1], front[2], front[3], no);
+  // Subtle per-block face seating tilt catches grazing Aegean light organically
+  const tiltN = vadd(no, vadd(vscale(t, (rng() - 0.5) * 0.11 * irr), [0, (rng() - 0.5) * 0.09 * irr, 0]));
+  b.quad(front[0], front[1], front[2], front[3], tiltN);
   for (let i = 0; i < 4; i++) {
     const k = (i + 1) % 4;
     const mid: V3 = [(base[i][0] + base[k][0]) / 2, (base[i][1] + base[k][1]) / 2, (base[i][2] + base[k][2]) / 2];
-    b.quad(base[i], base[k], front[k], front[i], vadd(vsub(mid, centre), vscale(no, 0.12)));
+    const dir = vsub(mid, centre);
+    const dLen = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+    const edgeDir: V3 = [dir[0] / dLen, dir[1] / dLen, dir[2] / dLen];
+    // Blend bevel normal strongly toward face normal to eliminate CNC-sharp 45° creases
+    b.quad(base[i], base[k], front[k], front[i], vadd(vscale(no, 0.68), vscale(edgeDir, 0.32)));
   }
   b.quad(Wp(s0, yb, 0), Wp(s1, yb, 0), Wp(s1, yt, 0), Wp(s0, yt, 0), vscale(no, -1));
-  if (a.top) b.quad(Wp(s0, yt, df), Wp(s1, yt, df), Wp(s1, yt, 0), Wp(s0, yt, 0), UP);
+  if (a.top) b.quad(Wp(s0, yt + yJit(), df), Wp(s1, yt + yJit(), df), Wp(s1, yt + yJit(), 0), Wp(s0, yt + yJit(), 0), UP);
   if (a.startCap) b.quad(Wp(s0, yb, 0), Wp(s0, yb, df), Wp(s0, yt, df), Wp(s0, yt, 0), vscale(t, -1));
   if (a.endCap) b.quad(Wp(s1, yb, 0), Wp(s1, yb, df), Wp(s1, yt, df), Wp(s1, yt, 0), t);
 }
@@ -158,16 +166,27 @@ export function buildAshlarWallGeometry(
   const kMax = topK(gMax + H) + 1;
   const crenellate = part === 'upper';
 
-  const wallTone = (yb: number, g: number, sc: number, k: number, h: number, rng: () => number): V3 => {
-    const damp = 1 - smoothstep(0, 1.3, yb - g);
+  const wallTone = (yb: number, g: number, sc: number, k: number, h: number, rng: () => number, topExposed = false): V3 => {
+    const damp = 1 - smoothstep(0, 1.85, yb - g);
     const nz = valueNoise3(sc * 0.28, yb * 0.9, h * 3.1, seed & 0xffff);
-    const courseTone = 0.88 + 0.22 * hash01(seed, segIndex, k, 9);
-    const c = tint([0.98, 0.94, 0.86], rng, 0.17, 0.07);
-    let kk = courseTone * (0.88 + 0.22 * nz) * (1 - 0.24 * damp);
-    let gr = 1;
-    if (nz > 0.8) gr = 0.93;
-    kk = Math.max(0.4, kk);
-    return [c[0] * kk, c[1] * kk * gr, c[2] * kk * (gr * 0.99 - damp * 0.04)];
+    const courseTone = 0.84 + 0.24 * hash01(seed, segIndex, k, 9);
+    const roll = rng();
+    // Authentic Carian quarry palette: aged ochre, pale bleached limestone, cool dove-grey & occasional ironstone
+    const baseHue: V3 =
+      roll < 0.24
+        ? [0.76, 0.75, 0.72]
+        : roll < 0.42
+          ? [0.91, 0.87, 0.79]
+          : roll > 0.88
+            ? [0.68, 0.61, 0.52]
+            : [0.85, 0.81, 0.73];
+    const c = tint(baseHue, rng, 0.19, 0.08);
+    let kk = courseTone * (0.82 + 0.26 * nz) * (1 - 0.36 * damp);
+    let gr = topExposed ? 0.95 : 1.0;
+    if (nz > 0.72) gr *= 0.90;
+    if (topExposed) kk *= 0.92;
+    kk = Math.max(0.34, kk);
+    return [c[0] * kk, c[1] * kk * (gr * 1.01), c[2] * kk * (gr * 0.96 - damp * 0.06)];
   };
 
   for (const h of [1, -1]) {
@@ -199,7 +218,7 @@ export function buildAshlarWallGeometry(
           const pm = k === topL ? 0.06 : k === topL - 1 ? 0.014 : 0;
           if (pm > 0 && rng() < pm * irr) continue;
         }
-        b.setColor(...wallTone(yb, gc, sc, k, h, rng));
+        b.setColor(...wallTone(yb, gc, sc, k, h, rng, isTop || (part === 'lower' && k >= topL - 1)));
         ashlarBlock(
           b,
           {
@@ -270,21 +289,42 @@ export function buildAshlarWallGeometry(
     b.quad(c(-1, -1), c(1, -1), c(1, 1), c(-1, 1), UP);
   }
 
-  // Conjectural parapet: alternating merlons on the outer half
+  // Conjectural parapet: weathered 2-course irregular ashlar merlons (no crisp LEGO cubes)
   if (crenellate) {
     const mrng = rngFrom((Math.imul(seed | 0, 374761393) ^ Math.imul(segIndex + 5, 668265263)) >>> 0);
     const pitch = 2.3;
     for (let i = 0; i * pitch < L - 0.5; i++) {
-      const ms = i * pitch + 0.3 + (mrng() - 0.5) * 0.12 * irr;
-      const ml = 0.95 + mrng() * 0.45 * irr + 0.1;
+      const ms = i * pitch + 0.3 + (mrng() - 0.5) * 0.16 * irr;
+      const ml = 0.92 + mrng() * 0.48 * irr + 0.1;
       if (ms + ml > L) break;
-      if (mrng() < 0.1 * irr) continue; // collapsed merlon
+      if (mrng() < 0.12 * irr) continue; // collapsed merlon
       const bi = bin(ms + ml / 2);
       const yTop = B(topK(gC[bi] + H) + 1);
-      const my = 0.7 + (mrng() - 0.5) * 0.24 * irr;
-      b.setColor(...tint([0.98, 0.95, 0.88], mrng, 0.14, 0.05));
-      const cen = vadd(vadd(P0, vscale(t, ms + ml / 2)), vadd(vscale(n, T / 2 - 0.3), [0, yTop + my / 2, 0]));
-      b.obox(cen, t, UP, n, ml / 2, my / 2, 0.3, { rng: mrng, jitter: 0.02 * irr, skip: '-y' });
+      const my = 0.72 + (mrng() - 0.5) * 0.24 * irr;
+      const baseH = my * 0.56;
+      const capH = my * 0.44;
+      const brokenCap = mrng() < 0.18 * irr;
+
+      // Course 1: wider weathered base block seated into parapet wall top
+      b.setColor(...tint([0.82, 0.78, 0.70], mrng, 0.18, 0.07));
+      const baseCen = vadd(
+        vadd(P0, vscale(t, ms + ml / 2)),
+        vadd(vscale(n, T / 2 - 0.32), [0, yTop + baseH / 2, 0])
+      );
+      b.obox(baseCen, t, UP, n, ml / 2, baseH / 2, 0.32, { rng: mrng, jitter: 0.038 * irr, skip: '-y' });
+
+      // Course 2: slightly inset, eroded/lichen-tinted capstone (skipped on broken merlons)
+      if (!brokenCap) {
+        const capLen = ml * (0.86 + mrng() * 0.10);
+        const capShift = (mrng() - 0.5) * 0.14 * irr;
+        const capD = 0.28 + mrng() * 0.03;
+        b.setColor(...tint([0.76, 0.73, 0.65], mrng, 0.20, 0.08));
+        const capCen = vadd(
+          vadd(P0, vscale(t, ms + ml / 2 + capShift)),
+          vadd(vscale(n, T / 2 - 0.32 + (mrng() - 0.5) * 0.03), [0, yTop + baseH + capH / 2 - 0.015, 0])
+        );
+        b.obox(capCen, t, UP, n, capLen / 2, capH / 2, capD, { rng: mrng, jitter: 0.055 * irr, skip: '-y' });
+      }
     }
   }
   return b.build();

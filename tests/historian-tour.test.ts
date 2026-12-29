@@ -20,11 +20,12 @@ import {
   VIEWPORT_SAFE_TOP,
   VIEWPORT_SAFE_X,
 } from '../src/world/ActiveLandmarkSign3D.tsx';
+import { historianAudio } from '../src/audio/historianAudio.ts';
 
 describe('Female historian multi-era audio guide & synchronized flight path', () => {
-  it('ships 12 valid ordered chapters with non-empty audio files on disk', () => {
-    expect(HISTORIAN_TOUR_CHAPTERS.length).toBe(12);
-    expect(HISTORIAN_TOUR_TOTAL_SEC).toBeGreaterThan(150);
+  it('ships 13 valid ordered chapters with non-empty audio files on disk', () => {
+    expect(HISTORIAN_TOUR_CHAPTERS.length).toBe(13);
+    expect(HISTORIAN_TOUR_TOTAL_SEC).toBeGreaterThan(180);
 
     const audioDir = path.resolve(process.cwd(), 'public', 'audio', 'tour');
     let prevEnd = -1;
@@ -72,6 +73,7 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(findChapterForFeature('phase-late')?.id).toBe('ch11-west-harbour');
     expect(findChapterForFeature('harbour-east')?.id).toBe('ch08-east-harbour');
     expect(findChapterForFeature('mausoleum-fish-market')?.id).toBe('ch02-mausoleum');
+    expect(findChapterForFeature('baldachin-tomb')?.id).toBe('ch02b-bakdakhin');
   });
 
   it('synchronizes undulating camera flight with exact narration duration', () => {
@@ -96,7 +98,7 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
 
     const ch2 = HISTORIAN_TOUR_CHAPTERS[1];
     expect(getChapterIndexAtTime(ch2.startSec + 0.5)).toBe(1);
-    expect(getChapterIndexAtTime(HISTORIAN_TOUR_TOTAL_SEC + 10)).toBe(11);
+    expect(getChapterIndexAtTime(HISTORIAN_TOUR_TOTAL_SEC + 10)).toBe(12);
   });
 
   it('closes the loop at the exact start pose with zero back-and-forth reversals', () => {
@@ -228,7 +230,17 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     );
 
     const flight = buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS)!;
-    const ch4 = HISTORIAN_TOUR_CHAPTERS[3];
+    const chBak = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch02b-bakdakhin')!;
+    const bakAnchor = CHAPTER_SIGN_ANCHORS['ch02b-bakdakhin'];
+    let minBakDist = Infinity;
+    for (let s = chBak.startSec; s <= chBak.endSec; s += 1) {
+      const p = flight.sample(s / HISTORIAN_TOUR_TOTAL_SEC).position;
+      const d = Math.hypot(p.x - bakAnchor.x, p.y - bakAnchor.roofY, p.z - bakAnchor.z);
+      if (d < minBakDist) minBakDist = d;
+    }
+    expect(minBakDist, `Bakdakhin chapter never gets close (${minBakDist.toFixed(1)} m)`).toBeLessThan(40);
+
+    const ch4 = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch04-bouleuterion')!;
     const ch4Anchor = CHAPTER_SIGN_ANCHORS['ch04-bouleuterion'];
     const ch4StartPos = flight.sample(ch4.startSec / HISTORIAN_TOUR_TOTAL_SEC).position;
     const ch4Dist = Math.hypot(
@@ -238,7 +250,7 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     );
     expect(ch4Dist, `Bouleuterion chapter starts too far away (${ch4Dist.toFixed(1)} m)`).toBeLessThan(55);
 
-    const ch5 = HISTORIAN_TOUR_CHAPTERS[4];
+    const ch5 = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch05-south-agora')!;
     const ch5Anchor = CHAPTER_SIGN_ANCHORS['ch05-south-agora'];
     const ch5StartPos = flight.sample(ch5.startSec / HISTORIAN_TOUR_TOTAL_SEC).position;
     const ch5Dist = Math.hypot(
@@ -247,5 +259,27 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       ch5StartPos.z - ch5Anchor.z
     );
     expect(ch5Dist, `South Agora chapter starts too far away (${ch5Dist.toFixed(1)} m)`).toBeLessThan(45);
+  });
+
+  it('pauses and resumes historian tour without resetting elapsed time or chapter', () => {
+    historianAudio.stopAll();
+    expect(historianAudio.isTourPaused()).toBe(false);
+
+    historianAudio.startTour(2);
+    const ch = HISTORIAN_TOUR_CHAPTERS[2];
+    const beforePause = historianAudio.getTourElapsedSec();
+    expect(beforePause).toBeGreaterThanOrEqual(ch.startSec);
+
+    historianAudio.pauseTour();
+    expect(historianAudio.isTourPaused()).toBe(true);
+    const pausedAt = historianAudio.getTourElapsedSec();
+    expect(pausedAt).toBeCloseTo(beforePause, 1);
+
+    historianAudio.resumeTour();
+    expect(historianAudio.isTourPaused()).toBe(false);
+    expect(historianAudio.getTourElapsedSec()).toBeGreaterThanOrEqual(ch.startSec);
+
+    historianAudio.stopAll();
+    expect(historianAudio.isTourPaused()).toBe(false);
   });
 });

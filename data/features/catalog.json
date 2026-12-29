@@ -1718,64 +1718,134 @@
   },
   {
     "id": "baldachin-tomb",
-    "label": "Baldachin 'Clock' Tomb (post-150 CE / omitted)",
+    "label": "Bakdakhin / Horologhion Monumental Tomb (2nd–3rd c. CE)",
     "bilingualLabel": "Saat Kulesi / Baldaken Mezar",
     "type": "funerary",
     "district": "Mainland Approach",
     "priority": "omit",
     "provisional": true,
-    "conditionalInclusion": false,
+    "conditionalInclusion": true,
     "overlapNote": null,
     "phaseInterval": {
-      "label": "Later Roman period (excluded from 150 CE)",
-      "earliestYearCE": 200,
-      "latestYearCE": 400,
+      "label": "Roman Imperial (broadly 2nd–3rd c. CE; historical-composite visual reconstruction)",
+      "earliestYearCE": 180,
+      "latestYearCE": 300,
       "includes150CE": false,
-      "datingNote": "Not established for circa 150 CE; excluded from Roman mode."
+      "datingNote": "Post-150 CE monument included in the principal 3D historical composite per owner scope update (docs/IASOS_BAKDAKHIN_IMPLEMENTATION.md). Retains includes150CE=false for strict chronological filtering."
     },
     "center": {
-      "x": -80,
-      "z": -190
+      "x": 307.3,
+      "z": -825.1
     },
     "footprintPolygon": null,
-    "baseElevationMeters": null,
-    "orientationDeg": null,
+    "baseElevationMeters": 8.0,
+    "orientationDeg": 0,
     "attributeConfidence": {
       "position": "C",
-      "footprint": "D",
-      "elevation": "D",
+      "footprint": "C",
+      "elevation": "C",
       "dating": "C",
       "function": "B",
-      "facadeOrRoof": "D",
-      "materials": "D",
-      "accessibility": "D"
+      "facadeOrRoof": "C",
+      "materials": "C",
+      "accessibility": "B"
     },
-    "measuredSpans": [],
+    "measuredSpans": [
+      {
+        "marker": "BAK-01",
+        "description": "Approximate full monument height above rock datum (B04 / B01 design-foot sum)",
+        "traditionalMeters": 9.06,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E39",
+        "figureOrTable": "pp. 96–97 (15 + 15.6 Roman ft); B04 pp. 37–38",
+        "confidence": "C"
+      },
+      {
+        "marker": "BAK-02",
+        "description": "Upper aedicula exterior width (slightly irregular, non-square ~13.5–13.7 Roman ft)",
+        "traditionalMeters": 4.04,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E39",
+        "figureOrTable": "pp. 96–97",
+        "confidence": "C"
+      },
+      {
+        "marker": "BAK-03",
+        "description": "Upper aedicula exterior depth (~14 Roman ft)",
+        "traditionalMeters": 4.14,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E39",
+        "figureOrTable": "pp. 96–97",
+        "confidence": "C"
+      },
+      {
+        "marker": "BAK-04",
+        "description": "Lower chamber three arcosolia/niche widths",
+        "traditionalMeters": 2.29,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E39",
+        "figureOrTable": "p. 94 metric text",
+        "confidence": "B"
+      },
+      {
+        "marker": "BAK-05",
+        "description": "Upper south arch clear span (~7.2 Roman ft; E/W arches 2.07 m)",
+        "traditionalMeters": 2.13,
+        "photogrammetryMeters": null,
+        "laserMeters": null,
+        "sourceId": "E39",
+        "figureOrTable": "pp. 96–97",
+        "confidence": "C"
+      }
+    ],
     "components": [
       {
-        "id": "baldachin-record",
-        "label": "Archival later-period record",
-        "assetRef": null,
-        "geometryConfidence": "D",
+        "id": "bakdakhin-core",
+        "label": "Two-storey vaulted rubble-masonry shell (lower 3-niche chamber & upper 3-arch pavilion)",
+        "assetRef": "procedural:bakdakhin/core",
+        "geometryConfidence": "B",
+        "appearanceConfidence": "C",
+        "layerVisibility": "both",
+        "sourceIds": ["E39", "E40", "E42"],
+        "rationale": "Provisional metric reconstruction from Masturzo 2007/08 (B01) design feet and metric text; readable 1:50 survey plates pending."
+      },
+      {
+        "id": "bakdakhin-finishes",
+        "label": "Lower south dressed limestone facing, marble-imitating lime plaster & slender front columns",
+        "assetRef": "procedural:bakdakhin/finishes",
+        "geometryConfidence": "C",
         "appearanceConfidence": "D",
-        "layerVisibility": "evidence_now",
-        "sourceIds": [
-          "E01",
-          "E10"
-        ],
-        "rationale": "Excluded from 150 CE view until dated earlier."
+        "layerVisibility": "roman_150ce",
+        "sourceIds": ["E39", "E41"],
+        "rationale": "5 × 0.46 m south facing courses and alternating 0.43/0.38 m rear plaster false ashlar per B01; column order and original outer coping remain provisional."
       }
     ],
     "sourceIds": [
+      "E39",
+      "E40",
+      "E41",
+      "E42",
+      "E43",
       "E01",
       "E10"
     ],
-    "summary": "Later Roman funerary monument retained in the archive record only and omitted from the 150 CE snapshot.",
+    "summary": "Two-storey Roman imperial monumental tomb (~9.06 m tall) in the northern mainland necropolis (37.286854°N, 27.587519°E), locally known as Saat Kulesi ('Clock Tower'). No clock or bell ever existed. Included in the historical-composite 3D reconstruction per owner scope update while keeping post-150 CE chronological metadata.",
     "knownFacts": [
-      "Attributed to later Roman period; not established by 150 CE."
+      "Masturzo's 1996 conservation survey (B01, published 2007/08) documents a lower vaulted burial chamber with three arcosolia niches (~2.29 m wide; deeper rear niche 0.88 m vs side 0.52 m) beneath an open upper aedicula (~4.04 × 4.14 m) with three arched openings and closed north wall.",
+      "Lower south facade carried five dressed limestone courses averaging 0.46 m high terminating ~0.30 m from corners; rear and sides carried lime plaster incised with alternating 0.43 / 0.38 m false ashlar.",
+      "Modern nickname 'Saat Kulesi' (Clock) reflects its prominent tower silhouette; there is no archaeological evidence for a clock, face, bell, or mechanism."
     ],
-    "conjecturalNotes": [],
-    "alternatives": []
+    "conjecturalNotes": [
+      "Front slender column height (2.37 m) and shaft diameter (0.20 m) are Masturzo's reconstruction hypothesis; exact lower footprint awaits readable B01 Fig. 10a/11 plates.",
+      "Modern 1997 conservation iron grille, steel ties, and artificial repair brick are excluded from the ancient view."
+    ],
+    "alternatives": [
+      "Masturzo favours a 3rd-century CE date (corroborated by Baldıran & Pehlivan 2020); an alternative published 2nd-century CE date is also noted."
+    ]
   },
   {
     "id": "phase-late",

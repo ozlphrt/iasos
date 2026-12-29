@@ -12,6 +12,7 @@ import {
   createBrazierCoalBedGeometry,
   createBronzeBrazierGeometry,
   createCorinthianCapitalGeometry,
+  createDisplacedBoulderGeometry,
   createEntasisColumnShaftGeometry,
   createPedimentTriangleGeometry,
   createPitchedGableRoofGeometry,
@@ -25,6 +26,7 @@ import {
 import { RomanBrazier } from './RomanBrazier.tsx';
 import { BeveledBox } from './BeveledBox.tsx';
 import { PENINSULA_WALL_SEGMENTS, distancePointToSegment } from './cityBlockouts.ts';
+import { MeshBuilder, rngFrom, tint, type V3 } from './proceduralKit.ts';
 import { getAshlarWallGeometry, type WallPart } from './proceduralWall.ts';
 import { sampleTerrainHeight } from './terrain.ts';
 import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
@@ -767,6 +769,438 @@ function MaritimeFleet({
 }
 
 /**
+ * Eroded ancient limestone rubble-masonry ruins for the mainland Isthmus Gate (WAL-08):
+ * 22×22 m inner court, 3.0 m × 21.5 m walls, stepped hand-hewn courses with zero
+ * overlapping sharp box corners, plus instanced fallen talus boulders along the footings.
+ */
+function IsthmusGateRuins({
+  kit,
+  mat,
+  qualityPreset,
+}: {
+  kit: MaterialKit;
+  mat: (base: THREE.Material, conf: Confidence) => THREE.Material;
+  qualityPreset: QualityPreset;
+}) {
+  const gx = 18;
+  const gz = -142;
+  const gy = sampleTerrainHeight(gx, gz);
+  const c = FORTIFICATION_METRICS.isthmusCourtSize; // 22.0 m inner court
+  const wt = FORTIFICATION_METRICS.isthmusWallT; // 3.0 m thick
+  const wl = FORTIFICATION_METRICS.isthmusWallLen; // 21.5 m side wall length
+
+  const { wallsGeo, rubbleGeo, rubbleItems } = useMemo(() => {
+    const b = new MeshBuilder();
+    const rng = rngFrom(88421);
+    const UP: V3 = [0, 1, 0];
+
+    const addRuinedWall = (
+      x0: number,
+      z0: number,
+      x1: number,
+      z1: number,
+      thickness: number,
+      baseTopH: number,
+      taperStart: boolean,
+      taperEnd: boolean
+    ) => {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const L = Math.hypot(dx, dz);
+      const t: V3 = [dx / L, 0, dz / L];
+      const n: V3 = [-dz / L, 0, dx / L];
+      const courseH = 0.44;
+      const yMin = -1.6;
+      const maxK = Math.ceil((baseTopH + 0.5) / courseH);
+      for (let k = Math.floor(yMin / courseH); k < maxK; k++) {
+        const yb = k * courseH;
+        const yt = yb + courseH;
+        let s = 0;
+        while (s < L - 0.15) {
+          const bLen = Math.min(L - s, 1.05 + rng() * 0.95);
+          const sMid = s + bLen * 0.5;
+          const distEdge = Math.min(
+            taperStart ? sMid : 99,
+            taperEnd ? L - sMid : 99
+          );
+          const ruinDrop =
+            (Math.sin(sMid * 0.47 + x0 * 0.13) * 0.36 +
+              Math.cos(sMid * 0.91 - z0 * 0.19) * 0.22) *
+            (yb > 1.4 ? 1 : 0);
+          const edgeDrop = distEdge < 3.6 ? (1 - distEdge / 3.6) * 0.85 : 0;
+          const localTop = baseTopH + ruinDrop - edgeDrop;
+          if (yb > localTop) {
+            s += bLen;
+            continue;
+          }
+          if (yb > localTop - courseH && rng() < 0.28) {
+            s += bLen;
+            continue;
+          }
+          const damp = Math.max(0, 1 - Math.max(0, yb + 0.15) / 1.55);
+          const isCap = yt > localTop - 0.18;
+          const baseCol: V3 =
+            rng() < 0.26
+              ? [0.74, 0.72, 0.67]
+              : rng() > 0.82
+                ? [0.68, 0.62, 0.53]
+                : [0.82, 0.78, 0.70];
+          const col = tint(baseCol, rng, 0.18, 0.08);
+          const kDark = (1 - damp * 0.36) * (isCap ? 0.90 : 1.0);
+          b.setColor(col[0] * kDark, col[1] * kDark * (isCap ? 0.99 : 1), col[2] * kDark * (0.96 - damp * 0.05));
+          const cx = x0 + t[0] * sMid + n[0] * ((rng() - 0.5) * 0.05);
+          const cz = z0 + t[2] * sMid + n[2] * ((rng() - 0.5) * 0.05);
+          b.obox(
+            [cx, yb + courseH * 0.5, cz],
+            t,
+            UP,
+            n,
+            bLen * 0.5 + 0.01,
+            courseH * 0.5 + 0.01,
+            thickness * 0.5 + (rng() - 0.5) * 0.06,
+            { rng, jitter: isCap ? 0.058 : 0.032 }
+          );
+          s += bLen;
+        }
+      }
+    };
+
+    const sideX = c / 2 + wt / 2; // ±12.5 m
+    // Flanking west & east walls (exact outer-to-outer length wl = 21.5 m)
+    addRuinedWall(-sideX, -wl * 0.5, -sideX, wl * 0.5, wt, 2.95, true, true);
+    addRuinedWall(sideX, -wl * 0.5, sideX, wl * 0.5, wt, 3.05, true, true);
+    // Front & rear wings trimmed strictly inside flanking walls (zero overlapping corners!)
+    const wingOuter = c / 2; // 11.0 m inner face
+    const wingInner = 3.4; // wide central arrival passage (6.8 m clear)
+    addRuinedWall(-wingOuter, -c / 2, -wingInner, -c / 2, wt, 2.7, false, true);
+    addRuinedWall(wingInner, -c / 2, wingOuter, -c / 2, wt, 2.65, true, false);
+    addRuinedWall(-wingOuter, c / 2, -wingInner, c / 2, wt, 2.8, false, true);
+    addRuinedWall(wingInner, c / 2, wingOuter, c / 2, wt, 2.6, true, false);
+
+    // Tumbled talus rubble & fallen limestone blocks nestled along wall footings and broken ends
+    const talus: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number; ry: number; rz: number; tone: [number, number, number] }> = [];
+    const wallRuns: Array<[number, number, number, number]> = [
+      [-sideX, -wl * 0.5, -sideX, wl * 0.5],
+      [sideX, -wl * 0.5, sideX, wl * 0.5],
+      [-wingOuter, -c / 2, -wingInner, -c / 2],
+      [wingInner, -c / 2, wingOuter, -c / 2],
+      [-wingOuter, c / 2, -wingInner, c / 2],
+      [wingInner, c / 2, wingOuter, c / 2],
+    ];
+    for (let i = 0; i < 92; i++) {
+      const run = wallRuns[i % wallRuns.length];
+      const u = rng();
+      const side = rng() < 0.5 ? -1 : 1;
+      const dx = run[2] - run[0];
+      const dz = run[3] - run[1];
+      const L = Math.hypot(dx, dz) || 1;
+      const nx = -dz / L;
+      const nz = dx / L;
+      const off = side * (wt * 0.52 + 0.15 + rng() * 1.45);
+      const sx = 0.28 + rng() * 0.62;
+      const sy = 0.18 + rng() * 0.34;
+      const sz = 0.26 + rng() * 0.56;
+      const shade = 0.68 + rng() * 0.26;
+      talus.push({
+        x: run[0] + dx * u + nx * off,
+        y: -0.04 + sy * 0.25 + rng() * 0.12,
+        z: run[1] + dz * u + nz * off,
+        sx,
+        sy,
+        sz,
+        rx: (rng() - 0.5) * 0.5,
+        ry: rng() * Math.PI * 2,
+        rz: (rng() - 0.5) * 0.5,
+        tone: [shade * 1.02, shade * 0.98, shade * 0.89],
+      });
+    }
+
+    return {
+      wallsGeo: b.build(),
+      rubbleGeo: createDisplacedBoulderGeometry(211),
+      rubbleItems: talus,
+    };
+  }, [c, wt, wl]);
+
+  useEffect(() => {
+    return () => {
+      wallsGeo.dispose();
+      rubbleGeo.dispose();
+    };
+  }, [wallsGeo, rubbleGeo]);
+
+  const rubbleRef = useRef<THREE.InstancedMesh>(null);
+  useEffect(() => {
+    const mesh = rubbleRef.current;
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    for (let i = 0; i < rubbleItems.length; i++) {
+      const it = rubbleItems[i];
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(it.rx, it.ry, it.rz);
+      dummy.scale.set(it.sx, it.sy, it.sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      color.setRGB(it.tone[0], it.tone[1], it.tone[2]);
+      mesh.setColorAt(i, color);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [rubbleItems]);
+
+  return (
+    <group name="isthmus-gate-wal08" position={[gx, gy, gz]} rotation={[0, -Math.PI * 0.22, 0]}>
+      <mesh
+        geometry={wallsGeo}
+        castShadow
+        receiveShadow
+        material={mat(kit.masonryLimestone, 'B')}
+      />
+      <instancedMesh
+        ref={rubbleRef}
+        args={[rubbleGeo, undefined, rubbleItems.length]}
+        castShadow={qualityPreset === 'high'}
+        receiveShadow
+        material={kit.boulderRock}
+      />
+    </group>
+  );
+}
+
+/**
+ * 2-draw-call organic rubble-mound breakwater armour boulders + weathered cyclopean causeway
+ * stones wrapping both Western Harbour moles and molehead tower foundations.
+ */
+function BreakwaterRubbleMound({
+  kit,
+  qualityPreset,
+  isRoman,
+}: {
+  kit: MaterialKit;
+  qualityPreset: QualityPreset;
+  isRoman: boolean;
+}) {
+  const { boulderGeo, stoneGeo, boulders, causeway } = useMemo(() => {
+    const rng = rngFrom(51427);
+    const armours: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number; ry: number; rz: number; tone: [number, number, number] }> = [];
+    const slabs: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number; ry: number; rz: number; tone: [number, number, number] }> = [];
+
+    const populateMole = (
+      x0: number,
+      z0: number,
+      x1: number,
+      z1: number,
+      stepArmour: number,
+      stepSlab: number
+    ) => {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const L = Math.hypot(dx, dz);
+      const ux = dx / L;
+      const uz = dz / L;
+      const nx = -uz;
+      const nz = ux;
+      const yaw = Math.atan2(ux, uz);
+      const topShift = isRoman ? 0 : -0.82;
+
+      const count = Math.floor(L / stepArmour);
+      for (let i = 0; i <= count; i++) {
+        const s = (i / Math.max(1, count)) * L;
+        const bx = x0 + ux * s;
+        const bz = z0 + uz * s;
+        for (const side of [-1, 1]) {
+          // Tier 1: wet waterline armour boulder skirt (darker wet coastal limestone)
+          const off1 = side * (2.85 + rng() * 2.35);
+          const sc1 = 0.95 + rng() * 1.25;
+          const wet = 0.44 + rng() * 0.16;
+          armours.push({
+            x: bx + nx * off1 + (rng() - 0.5) * 0.85,
+            y: -0.32 + rng() * 0.58 + topShift * 0.45,
+            z: bz + nz * off1 + (rng() - 0.5) * 0.85,
+            sx: sc1 * (0.9 + rng() * 0.45),
+            sy: sc1 * (0.55 + rng() * 0.35),
+            sz: sc1 * (0.85 + rng() * 0.45),
+            rx: (rng() - 0.5) * 0.5,
+            ry: rng() * Math.PI * 2,
+            rz: (rng() - 0.5) * 0.5,
+            tone: [wet * 0.92, wet * 0.95, wet * 0.98],
+          });
+
+          // Tier 2: mid-slope coastal armour rock
+          if (rng() < 0.82) {
+            const off2 = side * (1.85 + rng() * 1.75);
+            const sc2 = 0.72 + rng() * 0.92;
+            const mid = 0.62 + rng() * 0.22;
+            armours.push({
+              x: bx + nx * off2 + (rng() - 0.5) * 0.65,
+              y: 0.16 + rng() * 0.72 + topShift * 0.7,
+              z: bz + nz * off2 + (rng() - 0.5) * 0.65,
+              sx: sc2 * (0.88 + rng() * 0.4),
+              sy: sc2 * (0.52 + rng() * 0.32),
+              sz: sc2 * (0.88 + rng() * 0.4),
+              rx: (rng() - 0.5) * 0.45,
+              ry: rng() * Math.PI * 2,
+              rz: (rng() - 0.5) * 0.45,
+              tone: [mid * 1.02, mid * 0.98, mid * 0.90],
+            });
+          }
+
+          // Tier 3: upper irregular shoulder rock framing the ancient causeway
+          if (isRoman && rng() < 0.55) {
+            const off3 = side * (1.32 + rng() * 1.08);
+            const sc3 = 0.52 + rng() * 0.62;
+            const hi = 0.76 + rng() * 0.20;
+            armours.push({
+              x: bx + nx * off3 + (rng() - 0.5) * 0.45,
+              y: 0.62 + rng() * 0.62,
+              z: bz + nz * off3 + (rng() - 0.5) * 0.45,
+              sx: sc3 * (0.9 + rng() * 0.35),
+              sy: sc3 * (0.48 + rng() * 0.28),
+              sz: sc3 * (0.9 + rng() * 0.35),
+              rx: (rng() - 0.5) * 0.35,
+              ry: rng() * Math.PI * 2,
+              rz: (rng() - 0.5) * 0.35,
+              tone: [hi * 1.04, hi * 0.99, hi * 0.89],
+            });
+          }
+        }
+      }
+
+      if (isRoman) {
+        const sCount = Math.floor(L / stepSlab);
+        for (let i = 0; i < sCount; i++) {
+          const s = (i + 0.5) * stepSlab + (rng() - 0.5) * 0.35;
+          const off = (rng() - 0.5) * 0.55;
+          const st = 0.72 + rng() * 0.24;
+          slabs.push({
+            x: x0 + ux * s + nx * off,
+            y: 1.02 + rng() * 0.24,
+            z: z0 + uz * s + nz * off,
+            sx: 1.9 + rng() * 1.15,
+            sy: 0.36 + rng() * 0.22,
+            sz: 1.45 + rng() * 0.9,
+            rx: (rng() - 0.5) * 0.14,
+            ry: yaw + (rng() - 0.5) * 0.16,
+            rz: (rng() - 0.5) * 0.14,
+            tone: [st * 1.03, st * 0.98, st * 0.88],
+          });
+        }
+      }
+    };
+
+    populateMole(33, 580, 104, 580, 2.75, 1.85);
+    populateMole(-158, 554, -27, 580, 3.15, 2.05);
+
+    // Riprap boulder rings protecting both molehead watchtower piers
+    for (const [px, pz] of [
+      [31.5, 580],
+      [-25.5, 580],
+    ]) {
+      for (let i = 0; i < 24; i++) {
+        const ang = (i / 24) * Math.PI * 2 + (rng() - 0.5) * 0.22;
+        const rad = 5.1 + rng() * 2.9;
+        const sc = 0.85 + rng() * 1.15;
+        const wet = i % 2 === 0 ? 0.48 + rng() * 0.16 : 0.68 + rng() * 0.18;
+        armours.push({
+          x: px + Math.cos(ang) * rad,
+          y: (i % 2 === 0 ? -0.25 : 0.28) + rng() * 0.42,
+          z: pz + Math.sin(ang) * rad,
+          sx: sc * (0.9 + rng() * 0.4),
+          sy: sc * (0.55 + rng() * 0.3),
+          sz: sc * (0.9 + rng() * 0.4),
+          rx: (rng() - 0.5) * 0.45,
+          ry: rng() * Math.PI * 2,
+          rz: (rng() - 0.5) * 0.45,
+          tone: [wet * 0.96, wet * 0.96, wet * 0.94],
+        });
+      }
+    }
+
+    const slabGeo = new THREE.BoxGeometry(1, 1, 1, 2, 1, 2);
+    const sp = slabGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < sp.count; i++) {
+      const vx = sp.getX(i);
+      const vy = sp.getY(i);
+      const vz = sp.getZ(i);
+      const h = Math.sin(vx * 7.3 + vz * 5.1 + vy * 3.7) * 0.06;
+      sp.setXYZ(i, vx * (1 + h * 0.8), vy * (1 + h * 0.5), vz * (1 + h * 0.8));
+    }
+    slabGeo.computeVertexNormals();
+
+    return {
+      boulderGeo: createDisplacedBoulderGeometry(191),
+      stoneGeo: slabGeo,
+      boulders: armours,
+      causeway: slabs,
+    };
+  }, [isRoman]);
+
+  useEffect(() => {
+    return () => {
+      boulderGeo.dispose();
+      stoneGeo.dispose();
+    };
+  }, [boulderGeo, stoneGeo]);
+
+  const armourRef = useRef<THREE.InstancedMesh>(null);
+  const causewayRef = useRef<THREE.InstancedMesh>(null);
+
+  useEffect(() => {
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    if (armourRef.current) {
+      for (let i = 0; i < boulders.length; i++) {
+        const it = boulders[i];
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.rotation.set(it.rx, it.ry, it.rz);
+        dummy.scale.set(it.sx, it.sy, it.sz);
+        dummy.updateMatrix();
+        armourRef.current.setMatrixAt(i, dummy.matrix);
+        color.setRGB(it.tone[0], it.tone[1], it.tone[2]);
+        armourRef.current.setColorAt(i, color);
+      }
+      armourRef.current.instanceMatrix.needsUpdate = true;
+      if (armourRef.current.instanceColor) armourRef.current.instanceColor.needsUpdate = true;
+    }
+    if (causewayRef.current) {
+      for (let i = 0; i < causeway.length; i++) {
+        const it = causeway[i];
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.rotation.set(it.rx, it.ry, it.rz);
+        dummy.scale.set(it.sx, it.sy, it.sz);
+        dummy.updateMatrix();
+        causewayRef.current.setMatrixAt(i, dummy.matrix);
+        color.setRGB(it.tone[0], it.tone[1], it.tone[2]);
+        causewayRef.current.setColorAt(i, color);
+      }
+      causewayRef.current.instanceMatrix.needsUpdate = true;
+      if (causewayRef.current.instanceColor) causewayRef.current.instanceColor.needsUpdate = true;
+    }
+  }, [boulders, causeway]);
+
+  return (
+    <group name="harbour-rubble-breakwaters">
+      <instancedMesh
+        ref={armourRef}
+        args={[boulderGeo, undefined, boulders.length]}
+        castShadow={qualityPreset === 'high'}
+        receiveShadow
+        material={kit.boulderRock}
+      />
+      {isRoman && causeway.length > 0 && (
+        <instancedMesh
+          ref={causewayRef}
+          args={[stoneGeo, undefined, causeway.length]}
+          receiveShadow
+          material={kit.limestoneDark}
+        />
+      )}
+    </group>
+  );
+}
+
+/**
  * Terrain-conforming pale Carian limestone city walls with parapet & 8 pitched-roof bastion towers,
  * East Gate flanking towers, waterfront harbour quays seated directly on the smoothed 0.0 m waterline,
  * sculpted Roman oneraria merchant ships, pitched-roof Mainland Mausoleum, and northern aqueduct fragment.
@@ -1106,39 +1540,8 @@ export function FortificationsAndHarbours({
             );
           })()}
 
-          {/* Documented Mainland Isthmus Gate (WAL-08, SW–NE oriented): 22×22 m inner court, 3.0 m × 21.5 m walls, open roadway */}
-          {(() => {
-            const gx = 18;
-            const gz = -142;
-            const gy = sampleTerrainHeight(gx, gz);
-            const c = FORTIFICATION_METRICS.isthmusCourtSize;
-            const wt = FORTIFICATION_METRICS.isthmusWallT;
-            const wl = FORTIFICATION_METRICS.isthmusWallLen;
-            const wh = 3.2;
-            return (
-              <group name="isthmus-gate-wal08" position={[gx, gy, gz]} rotation={[0, -Math.PI * 0.22, 0]}>
-                <mesh position={[-(c / 2 + wt / 2), wh * 0.5 - 1.0, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                  <BeveledBox args={[wt, wh + 2.0, wl]} />
-                </mesh>
-                <mesh position={[c / 2 + wt / 2, wh * 0.5 - 1.0, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                  <BeveledBox args={[wt, wh + 2.0, wl]} />
-                </mesh>
-                {/* Front & rear court wings leaving wide central arrival passage clear */}
-                <mesh position={[-7.2, wh * 0.5 - 1.0, -c / 2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                  <BeveledBox args={[7.6, wh + 2.0, wt]} />
-                </mesh>
-                <mesh position={[7.2, wh * 0.5 - 1.0, -c / 2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                  <BeveledBox args={[7.6, wh + 2.0, wt]} />
-                </mesh>
-                <mesh position={[-7.2, wh * 0.5 - 1.0, c / 2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                  <BeveledBox args={[7.6, wh + 2.0, wt]} />
-                </mesh>
-                <mesh position={[7.2, wh * 0.5 - 1.0, c / 2]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
-                  <BeveledBox args={[7.6, wh + 2.0, wt]} />
-                </mesh>
-              </group>
-            );
-          })()}
+          {/* Documented Mainland Isthmus Gate (WAL-08, SW–NE oriented): weathered ruined ashlar court with tumbled talus */}
+          <IsthmusGateRuins kit={kit} mat={mat} qualityPreset={qualityPreset} />
 
           {/* Piece-specific East Gate (WAL-02..04): exact 2.23 m clear opening, T.01 (N) & battered T.02 (S, 3.5+1.5 m = 5.0 m surviving) */}
           <group name="feature-east-gate" onClick={select('east-gate')}>
@@ -1199,8 +1602,8 @@ export function FortificationsAndHarbours({
       {/* Western Harbour: dual trapezoidal rubble-core moles framing EXACT 54 m entrance (HB-04..10, E11 Fig. 7 & Fig. 9) */}
       <group name="feature-harbour-west" onClick={select('harbour-west')}>
         {(() => {
-          const eastY = isRoman ? -3.2 : -4.1; // +1.45 m deck in 150 CE, +0.55 m low ruin in Evidence Mode
-          const westY = isRoman ? -3.2 : -4.9; // +1.45 m deck in 150 CE, -0.25 m submerged in Evidence Mode
+          const eastY = isRoman ? -3.42 : -4.1; // Core tucked beneath organic boulder mound & causeway
+          const westY = isRoman ? -3.42 : -4.9;
           const moleTopY = 1.45;
           const dxW = HARBOUR_MOLE_METRICS.westMoleTipX - HARBOUR_MOLE_METRICS.westMoleStartX;
           const dzW = HARBOUR_MOLE_METRICS.westMoleTipZ - HARBOUR_MOLE_METRICS.westMoleStartZ;
@@ -1247,23 +1650,12 @@ export function FortificationsAndHarbours({
                 material={mat(isRoman ? kit.quayStone : kit.limestoneDark, 'B')}
               />
 
-              {/* 150 CE dressed ashlar parapet curbs & flared molehead pier platforms */}
+              {/* Organic rubble-mound coastal boulder breakwaters & uneven cyclopean causeway stones */}
+              <BreakwaterRubbleMound kit={kit} qualityPreset={qualityPreset} isRoman={isRoman} />
+
+              {/* Flared molehead pier platforms seating twin towers */}
               {isRoman && (
                 <>
-                  {/* East mole seaward parapet curb */}
-                  <mesh position={[64, moleTopY + 0.21, HARBOUR_MOLE_METRICS.moleZ + 2.15]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-                    <BeveledBox args={[56, 0.42, 0.56]} />
-                  </mesh>
-                  {/* West mole seaward parapet curb (shifted NW so tip terminates flush at pier block) */}
-                  <mesh
-                    position={[westMidX - uxW * 10 - uzW * 2.55, moleTopY + 0.21, westMidZ - uzW * 10 + uxW * 2.55]}
-                    rotation={[0, westMoleAngleY, 0]}
-                    castShadow
-                    receiveShadow
-                    material={mat(kit.limestoneTrim, 'C')}
-                  >
-                    <BeveledBox args={[westMoleMarineLen + 14, 0.42, 0.56]} />
-                  </mesh>
                   {/* Flared East & West ashlar molehead pier blocks seating towers cleanly */}
                   <mesh position={[31.5, moleTopY - 2.325, HARBOUR_MOLE_METRICS.moleZ]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
                     <BeveledBox args={[9.6, 4.65, 9.6]} />

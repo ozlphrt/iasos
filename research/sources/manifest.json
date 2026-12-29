@@ -696,6 +696,97 @@
       "byteSize": null,
       "sha256": null,
       "notes": "Catalogue pedestal & Sopatros stoa dimensions (unresolved placement) plus Tober painted stucco reference (never applied as exterior stone)."
+    },
+    {
+      "id": "E39",
+      "title": "L'architettura funeraria antica di Iasos e il restauro della tomba dell'horologhion (B01)",
+      "authorsOrInstitution": "Masturzo, N.",
+      "year": 2008,
+      "urlOrRef": "https://www.academia.edu/5649759/N_Masturzo_L_architettura_funeraria_antica_di_Iasos_e_il_restauro_della_tomba_dell_horologhion_",
+      "secondaryUrls": [
+        "https://opacnow.provincia.rovigo.it/it/now/concordi/record/UFE0834357"
+      ],
+      "pageOrFigure": "Atti Acc. Scienze di Ferrara 83–84 suppl., pp. 81–125, Figs. 1–23",
+      "dateAccessed": "2026-12-29",
+      "rightsCredit": "Masturzo 2007/2008 (author-uploaded text; ISBN 8874000219)",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Controlling architectural reference for Bakdakhin / Horologhion monumental tomb (docs/IASOS_BAKDAKHIN_IMPLEMENTATION.md B01). Plates not yet visually traced."
+    },
+    {
+      "id": "E40",
+      "title": "Carian Iasos (B02)",
+      "authorsOrInstitution": "Berti, F. et al.",
+      "year": 2004,
+      "urlOrRef": "https://www.academia.edu/16697699/Carian_Iasos",
+      "secondaryUrls": [],
+      "pageOrFigure": "pp. 124–125, Figs. 135–136 (Texier 1849 view & exterior photo)",
+      "dateAccessed": "2026-12-29",
+      "rightsCredit": "Missione Archeologica Italiana di Iasos",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Historic view and exterior photograph of Bakdakhin tomb (B02)."
+    },
+    {
+      "id": "E41",
+      "title": "Iasos Excavation — Baldakhin Tomb (B03)",
+      "authorsOrInstitution": "Iasos Kazısı / Turkish Museums",
+      "year": 2024,
+      "urlOrRef": "https://iasoskazisi.selcuk.edu.tr/baldakhin.html",
+      "secondaryUrls": [
+        "https://turkishmuseums.kprod.kultur.gov.tr/museum/detail/2184-mugla-the-archaeological-site-of-iassos/2184/4"
+      ],
+      "pageOrFigure": "Monument overview",
+      "dateAccessed": "2026-12-29",
+      "rightsCredit": "Selçuk University Iasos Excavation / Republic of Türkiye Ministry of Culture and Tourism",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Corroborates two-chamber layout, upper three-sided arches, and marble-imitating plaster remnants (B03)."
+    },
+    {
+      "id": "E42",
+      "title": "A Harbor City in Caria: Iasos (B04)",
+      "authorsOrInstitution": "Baldıran, A. & Pehlivan, E.",
+      "year": 2020,
+      "urlOrRef": "https://www.academia.edu/85192519/ANODOS_2015_Bald%C4%B1ran_Pehlivan_",
+      "secondaryUrls": [],
+      "pageOrFigure": "ANODOS 15/2015, pp. 37–38, Fig. 7",
+      "dateAccessed": "2026-12-29",
+      "rightsCredit": "Trnava University ANODOS",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Independent corroboration of ~9 m height, two levels, rock base, and 3rd c. CE date (B04)."
+    },
+    {
+      "id": "E43",
+      "title": "Iasos Saat Kulesi Anıt Mezarı (Monument 129337 / Vici 78313, B05)",
+      "authorsOrInstitution": "Kültür Envanteri & Vici.org",
+      "year": 2022,
+      "urlOrRef": "https://kulturenvanteri.com/asset/iasos-saat-kulesi-anit-mezari",
+      "secondaryUrls": [
+        "https://vici.org/vici/78313/?lang=en"
+      ],
+      "pageOrFigure": "Geolocation 37.286854°N, 27.587519°E (±5–25 m)",
+      "dateAccessed": "2026-12-29",
+      "rightsCredit": "Kültür Envanteri / Anıl Karadağ (CC BY-NC-ND 4.0) & Vici.org",
+      "redistributableInPublicBuild": false,
+      "accessStatus": "local_spec",
+      "localRawPath": null,
+      "byteSize": null,
+      "sha256": null,
+      "notes": "Approximate WGS84 anchor for Bakdakhin tomb in northern mainland necropolis (B05)."
     }
   ]
 }

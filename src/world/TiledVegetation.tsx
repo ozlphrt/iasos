@@ -223,12 +223,13 @@ export function TiledVegetation({
     frustum.setFromProjectionMatrix(projScreenMatrix);
     const camPos = camera.position;
     const st = useIasosStore.getState();
-    const treeShadowsAllowed = castTreeShadows && st.perfLevel < 2;
+    const treeShadowsAllowed = castTreeShadows;
     const scrubShadowsAllowed =
       castTreeShadows && qualityPreset === 'high' && st.cameraMode === 'walk' && st.perfLevel === 0;
     const highDensity = olives.length > 1500 || scrubs.length > 6000;
     const cullScale = st.perfLevel >= 2 ? 0.55 : st.perfLevel >= 1 || highDensity ? 0.72 : 1.0;
-    const shadowScale = st.perfLevel >= 1 ? 0.75 : 1.0;
+    const baseShadowScale = qualityPreset === 'high' ? 1.0 : 0.46;
+    const shadowScale = (st.perfLevel >= 1 ? 0.72 : 1.0) * baseShadowScale;
 
     for (const entry of entriesRef.current.values()) {
       const dx = entry.center.x - camPos.x;

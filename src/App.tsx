@@ -104,7 +104,8 @@ export function App() {
   const rawGeo =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('rawGeo') === '1';
-  const useComposer = qualityPreset !== 'low' && !rawGeo;
+  const useComposer =
+    (qualityPreset === 'high' || (qualityPreset === 'balanced' && dofEnabled)) && !rawGeo;
   const grCfg = computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset);
   // Keep native DPR (>= 1.0) locked to preset so EffectComposer/MSAA never drop out or stair-step mid-flight.
   const baseDpr: [number, number] =

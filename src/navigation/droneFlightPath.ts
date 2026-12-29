@@ -158,30 +158,35 @@ export function createTargetedWaypoint(
 }
 
 /**
- * Curated 19-waypoint strictly forward-flowing clockwise closed loop synchronized with
- * the 12-chapter female-historian narration. Zero backtracking (positive forward dot
- * product at every interior waypoint), ending exactly at the starting pose & view.
+ * Curated 23-waypoint strictly forward-flowing clockwise closed loop synchronized with
+ * the 13-chapter female-historian narration (including the Bakdakhin / Horologhion tomb
+ * in the northern mainland necropolis). Zero backtracking (positive forward dot product
+ * at every interior waypoint), ending exactly at the starting pose & view.
  */
 export const IASOS_GRAND_TOUR_FLIGHT: DroneFlightWaypoint[] = [
   createTargetedWaypoint(1, 'Peninsula Start', { x: -128, y: 60, z: -140 }, { x: 40, y: 14, z: 40 }),
   createTargetedWaypoint(2, 'Mausoleum West Approach', { x: -142, y: 26, z: -246 }, { x: -112, y: 7.5, z: -261 }),
-  createTargetedWaypoint(3, 'Mausoleum Courtyard', { x: -82, y: 16, z: -288 }, { x: -112, y: 7.0, z: -261 }),
-  createTargetedWaypoint(4, 'Mausoleum East Portal', { x: -44, y: 15, z: -242 }, { x: -112, y: 7.5, z: -261 }),
-  createTargetedWaypoint(5, 'North Propylon', { x: 84, y: 17, z: -118 }, { x: 50, y: 8, z: -58 }),
-  createTargetedWaypoint(6, 'Roman Agora & Naiskos', { x: 58, y: 14, z: -30 }, { x: 26, y: 6, z: -16 }),
-  createTargetedWaypoint(7, 'Agora South Stoa & Bouleuterion', { x: 18, y: 18, z: 22 }, { x: -4, y: 8, z: 37 }),
-  createTargetedWaypoint(8, 'South Agora & Temple', { x: 32, y: 30, z: 84 }, { x: 16, y: 9, z: 64 }),
-  createTargetedWaypoint(9, 'Civic Core & Theatre Approach', { x: 138, y: 54, z: 118 }, { x: 201, y: 30, z: 150 }),
-  createTargetedWaypoint(10, 'Theatre', { x: 248, y: 36, z: 92 }, { x: 204, y: 28, z: 145 }),
-  createTargetedWaypoint(11, 'East Gate & Zeus', { x: 338, y: 22, z: 48 }, { x: 278, y: 10, z: 22 }),
-  createTargetedWaypoint(12, 'Eastern Harbour', { x: 436, y: 20, z: 130 }, { x: 356, y: 6, z: 26 }),
-  createTargetedWaypoint(13, 'Acropolis & Peninsula Summit', { x: 376, y: 82, z: 232 }, { x: 175, y: 42, z: 278 }),
-  createTargetedWaypoint(14, 'Hillside Settlement', { x: 292, y: 46, z: 396 }, { x: 176, y: 32, z: 428 }),
-  createTargetedWaypoint(15, 'House of the Mosaics', { x: 244, y: 32, z: 518 }, { x: 207, y: 25, z: 518 }),
-  createTargetedWaypoint(16, 'Demeter & South Cape', { x: 176, y: 24, z: 638 }, { x: 165, y: 16, z: 576 }),
-  createTargetedWaypoint(17, 'Western Harbour Gate', { x: -24, y: 18, z: 648 }, { x: -10, y: 8, z: 576 }),
-  createTargetedWaypoint(18, 'Western Harbour Bay', { x: -142, y: 38, z: 290 }, { x: 25, y: 16, z: 210 }),
-  createTargetedWaypoint(19, 'Peninsula Start', { x: -128, y: 60, z: -140 }, { x: 40, y: 14, z: 40 }),
+  createTargetedWaypoint(3, 'Mausoleum Courtyard', { x: -82, y: 18, z: -320 }, { x: -112, y: 7.0, z: -261 }),
+  createTargetedWaypoint(4, 'Northern Necropolis Approach', { x: 120, y: 42, z: -620 }, { x: 307.3, y: 13.0, z: -825.1 }),
+  createTargetedWaypoint(5, 'Bakdakhin South-West Facade', { x: 282, y: 16, z: -804 }, { x: 307.3, y: 12.6, z: -825.1 }),
+  createTargetedWaypoint(6, 'Bakdakhin South-East Arch View', { x: 326, y: 17, z: -812 }, { x: 307.3, y: 13.2, z: -825.1 }),
+  createTargetedWaypoint(7, 'Bakdakhin East Slope Turn', { x: 356, y: 28, z: -774 }, { x: 307.3, y: 12.8, z: -825.1 }),
+  createTargetedWaypoint(8, 'Northern Coast Return', { x: 300, y: 44, z: -460 }, { x: 120, y: 16, z: -120 }),
+  createTargetedWaypoint(9, 'North Propylon', { x: 96, y: 18, z: -120 }, { x: 50, y: 8, z: -58 }),
+  createTargetedWaypoint(10, 'Roman Agora & Naiskos', { x: 58, y: 14, z: -30 }, { x: 26, y: 6, z: -16 }),
+  createTargetedWaypoint(11, 'Agora South Stoa & Bouleuterion', { x: 18, y: 18, z: 22 }, { x: -4, y: 8, z: 37 }),
+  createTargetedWaypoint(12, 'South Agora & Temple', { x: 32, y: 30, z: 84 }, { x: 16, y: 9, z: 64 }),
+  createTargetedWaypoint(13, 'Civic Core & Theatre Approach', { x: 138, y: 54, z: 118 }, { x: 201, y: 30, z: 150 }),
+  createTargetedWaypoint(14, 'Theatre', { x: 248, y: 36, z: 92 }, { x: 204, y: 28, z: 145 }),
+  createTargetedWaypoint(15, 'East Gate & Zeus', { x: 338, y: 22, z: 48 }, { x: 278, y: 10, z: 22 }),
+  createTargetedWaypoint(16, 'Eastern Harbour', { x: 436, y: 20, z: 130 }, { x: 356, y: 6, z: 26 }),
+  createTargetedWaypoint(17, 'Acropolis & Peninsula Summit', { x: 376, y: 82, z: 232 }, { x: 175, y: 42, z: 278 }),
+  createTargetedWaypoint(18, 'Hillside Settlement', { x: 292, y: 46, z: 396 }, { x: 176, y: 32, z: 428 }),
+  createTargetedWaypoint(19, 'House of the Mosaics', { x: 244, y: 32, z: 518 }, { x: 207, y: 25, z: 518 }),
+  createTargetedWaypoint(20, 'Demeter & South Cape', { x: 176, y: 24, z: 638 }, { x: 165, y: 16, z: 576 }),
+  createTargetedWaypoint(21, 'Western Harbour Gate', { x: -24, y: 18, z: 648 }, { x: -10, y: 8, z: 576 }),
+  createTargetedWaypoint(22, 'Western Harbour Bay', { x: -142, y: 38, z: 290 }, { x: 25, y: 16, z: 210 }),
+  createTargetedWaypoint(23, 'Peninsula Start', { x: -128, y: 60, z: -140 }, { x: 40, y: 14, z: 40 }),
 ];
 
 export const HISTORIAN_TOUR_FLIGHT: DroneFlightWaypoint[] = IASOS_GRAND_TOUR_FLIGHT;

@@ -707,9 +707,9 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
                vec2 wTan = normalize(vec2(-wn.z, wn.x));
                return vec2(dot(wp.xz, wTan), wp.y);`}
         }
-        // Returns (isJoint, edgeDistM, rowId, colId, blockHash, bevelFactor, localXNorm, localYNorm)
-        void evalAshlar(vec2 rawM, float scl, float seed, out float isJoint, out float edgeDist, out vec2 cellId, out float bHash, out float bev, out vec2 gradEdge) {
-          vec2 warp = (vec2(wbNoise(rawM * 1.15 + seed * 0.13), wbNoise(rawM * 1.15 + vec2(9.2, 4.7) + seed * 0.17)) - 0.5) * 0.044;
+        // True rounded-rectangle SDF per ashlar block: worn chipped corners & soft pillowed bevels
+        void evalAshlar(vec2 rawM, float scl, float seed, out float isJoint, out float edgeDist, out vec2 cellId, out float bHash, out float bev, out vec2 gradEdge, out vec2 blockLocalP) {
+          vec2 warp = (vec2(wbNoise(rawM * 1.15 + seed * 0.13), wbNoise(rawM * 1.15 + vec2(9.2, 4.7) + seed * 0.17)) - 0.5) * 0.052;
           vec2 m = (rawM + warp) * scl;
           float rowH = uAshMetrics.x;
           float yScaled = m.y / rowH;
@@ -733,10 +733,6 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
             rowMax = 1.0 + (wbHash(vec2(rIdx + 1.0, seed * 0.071 + 1.3)) - 0.5) * 0.24;
             fy -= 1.0;
           }
-          float dyLo = (fy - rowMin) * rowH;
-          float dyHi = (rowMax - fy) * rowH;
-          float ly = min(dyLo, dyHi);
-          float gradY = dyLo < dyHi ? -1.0 : 1.0;
 
           // Non-repeating staggered irregular block widths per row
           float rowStagger = wbHash(vec2(rIdx * 3.17, seed * 0.193 + 5.7)) * 4.3;
@@ -757,17 +753,34 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
             xHi = 1.0 + (wbHash(vec2(cIdx + 1.0, rIdx * 7.13 + seed * 0.053)) - 0.5) * 0.34;
             fx -= 1.0;
           }
-          float dxLo = (fx - xLo) * blockW;
-          float dxHi = (xHi - fx) * blockW;
-          float lx = min(dxLo, dxHi);
-          float gradX = dxLo < dxHi ? -1.0 : 1.0;
 
-          edgeDist = min(lx, ly);
-          gradEdge = lx < ly ? vec2(gradX, 0.0) : vec2(0.0, gradY);
           cellId = vec2(cIdx, rIdx);
           bHash = wbHash(cellId + vec2(seed * 0.037, seed * 0.091));
-          float jointW = 0.019 + (wbNoise(rawM * 6.5 + seed * 0.23) - 0.5) * 0.010;
-          filterStoneJoint(m, vec2(lx, ly), jointW, 0.052, isJoint, bev);
+
+          // Rounded-rectangle SDF with per-corner randomized erosion & two-scale chipping
+          vec2 halfSz = vec2((xHi - xLo) * blockW * 0.5, (rowMax - rowMin) * rowH * 0.5);
+          vec2 pLoc = vec2((fx - 0.5 * (xLo + xHi)) * blockW, (fy - 0.5 * (rowMin + rowMax)) * rowH);
+          blockLocalP = pLoc;
+          float cornerR = min(
+            min(halfSz.x, halfSz.y) * 0.40,
+            0.045 + 0.048 * wbHash(cellId * 3.17 + step(vec2(0.0), pLoc) * 8.41 + seed * 0.19)
+          );
+          float edgeJitter = (wbNoise(rawM * 5.2 + seed * 0.29) - 0.5) * 0.026
+                           + (wbNoise(rawM * 15.0 + seed * 0.71) - 0.5) * 0.011;
+          vec2 q = abs(pLoc) - (halfSz - vec2(cornerR));
+          edgeDist = cornerR - (length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0)) + edgeJitter;
+
+          vec2 sgn = vec2(pLoc.x >= 0.0 ? 1.0 : -1.0, pLoc.y >= 0.0 ? 1.0 : -1.0);
+          gradEdge = (q.x > 0.0 && q.y > 0.0)
+            ? normalize(q) * sgn
+            : ((q.x > q.y) ? vec2(sgn.x, 0.0) : vec2(0.0, sgn.y));
+
+          // Anti-aliased earthy recessed joint + wide soft worn pillowed bevel shoulder
+          float jointW = 0.018 + wbNoise(rawM * 7.2 + seed * 0.23) * 0.014;
+          float pxW = max(length(fwidth(m)), 0.0015);
+          isJoint = 1.0 - smoothstep(jointW - pxW * 0.5, jointW + pxW * 0.5, edgeDist);
+          float resolved = 1.0 - smoothstep(0.30, 1.55, pxW / 0.082);
+          bev = mix(1.0, smoothstep(jointW, jointW + 0.082, edgeDist), resolved);
         }
       `;
       shader.fragmentShader = shader.fragmentShader
@@ -780,45 +793,77 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
            float _aE = 1.0;
            float _aBH = 0.5;
            float _aBev = 1.0;
+           float _aCrack = 0.0;
            vec2 _aCid = vec2(0.0);
            vec2 _aG = vec2(0.0);
+           vec2 _aLocP = vec2(0.0);
            #ifdef USE_MAP
              float _aScl = max(0.35, uPatternScale);
-             evalAshlar(_aM, _aScl, uNoiseSeed, _aJ, _aE, _aCid, _aBH, _aBev, _aG);
+             evalAshlar(_aM, _aScl, uNoiseSeed, _aJ, _aE, _aCid, _aBH, _aBev, _aG, _aLocP);
              vec2 _aGuv = wbBlockGrainUv(_aM, _aCid, uNoiseSeed, 0.55);
              vec3 _aTex = texture2D(map, _aGuv).rgb;
              float _aLumTex = dot(_aTex, vec3(0.299, 0.587, 0.114));
              float _aVarEff = wbSat(uPatternVariation, 0.62);
              float _aWeff = wbSat(uWeathering, 0.62);
+             float _aAge = mix(0.68, 1.0, _aWeff);
              float _aCeff = mix(0.75, 1.32, wbSat(max(0.0, uContrast - 0.45), 0.62));
              float _aNVarEff = wbSat(uNoiseVar, 0.55);
              float _aNFreqEff = clamp(0.65 + (uNoiseFreq - 1.0) * 0.25, 0.45, 1.45);
              float _aDetEff = mix(0.45, 1.25, wbSat(uSurfaceDetail, 0.55));
              float _aVert = 1.0 - smoothstep(0.45, 0.80, abs(_aN.y));
-             float _aNorth = smoothstep(-0.25, 0.70, -_aN.z) * 0.65 + 0.35;
-             // Per-block unique Carian limestone quarry tone + warm/cool drift
+             float _aTop = smoothstep(0.55, 0.85, _aN.y);
+             float _aNorth = smoothstep(-0.25, 0.70, -_aN.z) * 0.55 + 0.45;
+             // Diverse weathered Carian limestone quarry tones (chalk, honey ochre, dove-grey, ironstone)
              vec2 _aR2 = wbHash22(_aCid + vec2(17.1, 31.7));
-             float _aBlockTone = mix(1.0, 0.84 + _aBH * 0.30, clamp(_aVarEff * 0.92, 0.0, 1.0));
-             vec3 _aHue = mix(vec3(0.95, 0.97, 1.01), vec3(1.05, 1.00, 0.92), _aR2.x);
+             float _aRep = wbHash(_aCid + vec2(57.1, 13.7));
+             float _aBlockTone = mix(1.0, 0.76 + _aBH * 0.36, clamp(_aVarEff * 0.95, 0.0, 1.0));
+             vec3 _aHue = _aRep > 0.84
+               ? vec3(0.84, 0.86, 0.89)
+               : (_aRep < 0.16 ? vec3(0.89, 0.78, 0.66) : mix(vec3(0.92, 0.94, 0.98), vec3(1.06, 0.99, 0.89), _aR2.x));
              float _aBed = wbFbm(vec2(_aM.x * 0.35 + _aR2.y * 5.0, _aM.y * 2.2));
-             float _aRain = smoothstep(0.52, 0.92, lnDirectional(_aM * vec2(0.28, 0.08) * _aNFreqEff, uNoiseSeed + 19.0, vec2(0.0, 1.0), 3.6)) * 0.20 * _aWeff * _aNVarEff * _aVert;
-             float _aLichen = clamp(smoothstep(0.74, 0.95, wbFbm(_aM * 0.42 + vec2(14.3, -8.1))) * 0.14 * _aWeff * _aNorth, 0.0, 0.18);
+             float _aRain = smoothstep(0.46, 0.90, lnDirectional(_aM * vec2(0.28, 0.08) * _aNFreqEff, uNoiseSeed + 19.0, vec2(0.0, 1.0), 3.6)) * 0.34 * _aAge * _aNVarEff * _aVert;
+             float _aLichen = clamp(smoothstep(0.62, 0.90, wbFbm(_aM * 0.48 + vec2(14.3, -8.1))) * 0.26 * _aAge * max(_aNorth, _aTop), 0.0, 0.30);
+             float _aDustWash = smoothstep(0.42, 0.86, wbFbm(_aM * 0.20 + vec2(-9.2, 6.4))) * 0.24 * _aAge;
              float _aMacro18 = snValue2(_aM * 0.055 * _aScl, uNoiseSeed + 17.0);
              float _aMacro44 = snValue2(_aM * 0.023 * _aScl + vec2(31.4, -19.7), uNoiseSeed + 71.0);
-             float _aAnti = mix(0.93, 1.07, mix(_aMacro44, _aMacro18, 0.48));
+             float _aAnti = mix(0.89, 1.09, mix(_aMacro44, _aMacro18, 0.48));
 
-             vec3 _aBase = uAshBaseCol;
-             vec3 _aGrain = mix(vec3(1.0), vec3(0.86 + _aLumTex * 0.28), _aDetEff * 0.82);
+             vec3 _aBase = uAshBaseCol * 0.92;
+             vec3 _aGrain = mix(vec3(1.0), vec3(0.82 + _aLumTex * 0.34), _aDetEff * 0.86);
              vec3 _aStone = _aBase * _aGrain * _aBlockTone * _aHue * _aAnti;
-             _aStone *= (0.96 + (_aBed - 0.5) * 0.12 * _aCeff);
-             _aStone = mix(_aStone, _aStone * vec3(0.85, 0.83, 0.78), clamp(_aRain, 0.0, 0.22));
-             _aStone = mix(_aStone, _aStone * vec3(0.87, 0.88, 0.80), _aLichen);
-             // Slight dusty mortar veil along recessed block margins (never black outlines!)
-             vec3 _aJointCol = uAshJointCol * (0.89 + wbNoise(_aM * 12.0) * 0.20);
-             float _aEdgeDust = clamp((1.0 - _aBev) * 0.22 * _aWeff, 0.0, 0.32);
+             _aStone *= (0.94 + (_aBed - 0.5) * 0.16 * _aCeff);
+             _aStone = mix(_aStone, vec3(0.44, 0.40, 0.33), _aDustWash);
+             _aStone = mix(_aStone, _aStone * vec3(0.76, 0.74, 0.69), clamp(_aRain, 0.0, 0.36));
+             _aStone = mix(_aStone, vec3(0.46, 0.48, 0.34), _aLichen);
+
+             // Hairline brittle stone cleavage fractures (~25% of blocks, anti-aliased)
+             float _aCrGate = step(0.75, wbHash(_aCid + vec2(83.7, 29.3)));
+             float _aPxFoot = length(fwidth(_aM));
+             if (_aCrGate > 0.5 && _aPxFoot < 0.22) {
+               float _acAng = wbHash(_aCid + vec2(5.1, 11.3)) * 3.14159265;
+               float _acOff = (wbHash(_aCid + vec2(23.1, 37.9)) - 0.5) * 0.26;
+               float _acDef = (wbNoise(_aM * 4.2 + _aCid * 1.9) - 0.5) * 0.042 + (wbNoise(_aM * 14.0) - 0.5) * 0.011;
+               float _acLine = dot(_aLocP, vec2(-sin(_acAng), cos(_acAng))) - _acOff + _acDef;
+               float _acW = max(0.0045, _aPxFoot * 0.88);
+               _aCrack = (1.0 - smoothstep(0.0, _acW, abs(_acLine))) * (1.0 - smoothstep(0.09, 0.22, _aPxFoot)) * _aAge * (1.0 - _aJ);
+             }
+             _aStone = mix(_aStone, vec3(0.24, 0.21, 0.17), clamp(_aCrack * 0.44, 0.0, 0.46));
+
+             // Earthy recessed mortar joints with sparse crevice moss & dusty weathered shoulders
+             vec3 _aJointBase = uAshJointCol * (0.80 + wbNoise(_aM * 14.0) * 0.32);
+             float _aMoss = _aJ * smoothstep(0.68, 0.88, wbFbm(_aM * 1.75 + vec2(3.1, -9.4))) * _aAge;
+             vec3 _aJointCol = mix(_aJointBase, vec3(0.26, 0.29, 0.18), clamp(_aMoss * 0.58, 0.0, 0.58));
+             float _aEdgeDust = clamp((1.0 - _aBev) * 0.34 * _aAge, 0.0, 0.40);
              _aStone = mix(_aStone, _aJointCol, _aEdgeDust);
              vec3 _aFinal = mix(_aStone, _aJointCol, _aJ);
-             _aFinal = mix(vec3(0.45), _aFinal, mix(0.88, 1.12, clamp((_aCeff - 0.75) / 0.57, 0.0, 1.0)));
+             // Blend dusty weathered rubble-cap & lichen patina over horizontal exposed wall tops
+             if (_aTop > 0.01) {
+               float _aCapN = wbFbm(vBoxWPos.xz * 0.58 + vec2(4.3, -7.1));
+               float _aCapLich = smoothstep(0.54, 0.86, wbFbm(vBoxWPos.xz * 0.36 + vec2(-11.2, 3.8)));
+               vec3 _aCapCol = mix(vec3(0.45, 0.41, 0.34), vec3(0.36, 0.37, 0.27), _aCapLich * 0.52) * (0.86 + _aCapN * 0.28);
+               _aFinal = mix(_aFinal, _aCapCol, _aTop * 0.62 * _aAge);
+             }
+             _aFinal = mix(vec3(0.44), _aFinal, mix(0.88, 1.12, clamp((_aCeff - 0.75) / 0.57, 0.0, 1.0)));
              diffuseColor.rgb *= max(_aFinal, vec3(0.0));
            #endif`
         )
@@ -853,9 +898,10 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
                // Fix block-grain UV transpose/flip normal inversion!
                _anT.xy = wbTransformBlockNormal(_anT.xy, _anRnd);
                _anT.xy = wbClampNxy(_anT.xy * (uWorldNormalStrength * _anDet * _anInt * (1.0 - _aJ * 0.65)), 0.85);
-               // Analytical stone bevel gradient catches grazing sunlight crisply on every block edge
-               float _anBevSlope = (1.0 - _aBev) * (1.0 - _aJ) * 0.95 * _anInt;
-               _anT.xy = wbClampNxy(_anT.xy + _aG * _anBevSlope, 0.92);
+               // Subtle per-block seating tilt + soft pillowed bevel gradient (eliminates sharp machined creases)
+               _anT.xy += (_anRnd - 0.5) * 0.055 * (1.0 - _aJ);
+               float _anBevSlope = (1.0 - _aBev) * (1.0 - _aJ) * 0.52 * _anInt;
+               _anT.xy = wbClampNxy(_anT.xy + _aG * _anBevSlope, 0.90);
                _anT = normalize(_anT);
                ${dNorm ? `
                float _anDF = nmDetailDistanceFade(_anDist) * _anDBl * _anInt * (1.0 - _aJ * 0.72);
@@ -3042,14 +3088,14 @@ export function createMaterialKit(
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.72, strength: 0.68 },
     })),
     masonryLimestone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, roughnessMap: travertine.roughnessMap, color: '#e2dac7', vertexColors: true,
-      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.56,
+      map: travertine.map, roughnessMap: travertine.roughnessMap, color: '#d2c8b4', vertexColors: true,
+      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.54,
     }), {
       key: 'masonry-limestone-vc-v2',
       stoneWear: true,
-      worldBox: { tileMeters: 2.0, normalMap: travertine.normalMap, normalStrength: 1.0, patinaStrength: 0.16, minRoughness: 0.66, normalFadeRange },
+      worldBox: { tileMeters: 2.0, normalMap: travertine.normalMap, normalStrength: 1.0, patinaStrength: 0.34, minRoughness: 0.68, normalFadeRange },
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.80, strength: 0.56 },
-      basalDamp: { strength: 0.14 },
+      basalDamp: { strength: 0.30 },
       bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.12 },
     })),
     housePlaster: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
