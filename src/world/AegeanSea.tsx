@@ -18,6 +18,141 @@ const SEA_MAX_X = 900;
 const SEA_MIN_Z = -1250;
 const SEA_MAX_Z = 950;
 
+const EDT_INF = 1e12;
+
+function edt1d(
+  f: Float64Array,
+  n: number,
+  spacingSq: number,
+  d: Float64Array,
+  v: Int32Array,
+  z: Float64Array
+) {
+  let k = -1;
+  for (let q = 0; q < n; q++) {
+    if (f[q] >= EDT_INF * 0.5) continue;
+    if (k < 0) {
+      k = 0;
+      v[0] = q;
+      z[0] = -Infinity;
+      z[1] = Infinity;
+      continue;
+    }
+    let s = 0;
+    while (k >= 0) {
+      const r = v[k];
+      s =
+        (f[q] + q * q * spacingSq - (f[r] + r * r * spacingSq)) /
+        (2 * (q - r) * spacingSq);
+      if (s <= z[k]) {
+        k--;
+      } else {
+        break;
+      }
+    }
+    k++;
+    v[k] = q;
+    z[k] = k === 0 ? -Infinity : s;
+    z[k + 1] = Infinity;
+  }
+  if (k < 0) {
+    for (let q = 0; q < n; q++) d[q] = EDT_INF;
+    return;
+  }
+  let idx = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[idx + 1] < q) idx++;
+    const r = v[idx];
+    const diff = q - r;
+    d[q] = diff * diff * spacingSq + f[r];
+  }
+}
+
+function smooth01(e0: number, e1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Replaces inconsistent near/distant DEM seabed depths with a continuous,
+ * isotropic Euclidean distance-to-shore bathymetry profile (Felzenszwalb-Huttenlocher 2-pass EDT).
+ * Land cells (rawH >= 0) are preserved verbatim to keep the exact coastline contour.
+ */
+export function computeSeamlessBathymetry(
+  rawHeights: Float32Array,
+  cols: number,
+  rows: number,
+  stepX: number,
+  stepZ: number
+): Float32Array {
+  const count = cols * rows;
+  const distSq = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    distSq[i] = rawHeights[i] >= 0 ? 0 : EDT_INF;
+  }
+
+  const maxN = Math.max(cols, rows);
+  const f = new Float64Array(maxN);
+  const d = new Float64Array(maxN);
+  const v = new Int32Array(maxN);
+  const z = new Float64Array(maxN + 1);
+
+  // Pass 1: horizontal (X) with stepX^2
+  const stepXSq = stepX * stepX;
+  for (let r = 0; r < rows; r++) {
+    const off = r * cols;
+    for (let c = 0; c < cols; c++) f[c] = distSq[off + c];
+    edt1d(f, cols, stepXSq, d, v, z);
+    for (let c = 0; c < cols; c++) distSq[off + c] = d[c];
+  }
+
+  // Pass 2: vertical (Z) with stepZ^2
+  const stepZSq = stepZ * stepZ;
+  for (let c = 0; c < cols; c++) {
+    for (let r = 0; r < rows; r++) f[r] = distSq[r * cols + c];
+    edt1d(f, rows, stepZSq, d, v, z);
+    for (let r = 0; r < rows; r++) distSq[r * cols + c] = d[r];
+  }
+
+  const out = new Float32Array(count);
+  const shoreBlendDist = Math.max(stepX, stepZ) * 1.4;
+  for (let r = 0; r < rows; r++) {
+    const wz = r * stepZ;
+    for (let c = 0; c < cols; c++) {
+      const idx = r * cols + c;
+      const rawH = rawHeights[idx];
+      if (rawH >= 0) {
+        out[idx] = rawH;
+        continue;
+      }
+      const rawDistSq = distSq[idx];
+      const distM = rawDistSq >= EDT_INF * 0.5 ? 200 : Math.sqrt(rawDistSq);
+      let depth: number;
+      if (distM <= 32) {
+        depth = 3.0 * smooth01(0, 32, distM);
+      } else if (distM <= 95) {
+        depth = 3.0 + 3.8 * smooth01(32, 95, distM);
+      } else {
+        depth = Math.min(11.5, 6.8 + (distM - 95) * 0.025);
+      }
+      // Subtle deterministic shoal variation away from the immediate shoreline
+      const wx = c * stepX;
+      const shoalNoise =
+        Math.sin(wx * 0.043 + wz * 0.031) * 0.55 +
+        Math.cos(wx * 0.079 - wz * 0.067 + 1.4) * 0.45;
+      depth += shoalNoise * 0.32 * smooth01(6, 28, distM);
+      // Silky sub-pixel transition right along the coastline
+      if (distM < shoreBlendDist) {
+        const w = smooth01(0, shoreBlendDist, distM);
+        const clampedRawDepth = Math.min(1.5, Math.max(0.02, -rawH));
+        depth = clampedRawDepth * (1 - w) + depth * w;
+      }
+      out[idx] = -Math.max(0.02, depth);
+    }
+  }
+  return out;
+}
+
 interface AegeanSeaProps {
   qualityPreset: QualityPreset;
   lightingPreset: LightingPreset;
@@ -93,27 +228,27 @@ const FRAG = /* glsl */ `
     vec2 grad = vec2(0.0);
 
     // Octave 0: macro swell (anisotropic wind stretch)
-    float w0 = gust * (1.0 - smoothstep(450.0, 2200.0, dist) * 0.72);
+    float w0 = gust * (1.0 - smoothstep(450.0, 2200.0, dist) * 0.70);
     vec2 s0 = vec2(1.0, 1.55) * 0.032;
     vec3 n0 = wNoiseDeriv(p * s0 + vec2(t * 0.14, -t * 0.09));
-    grad += n0.yz * s0 * (0.042 / 0.032) * w0;
+    grad += n0.yz * s0 * (0.048 / 0.032) * w0;
 
     // Octave 1: medium swell (rotated 37 deg)
-    float w1 = gust * (1.0 - smoothstep(160.0, 720.0, dist));
+    float w1 = gust * (1.0 - smoothstep(180.0, 850.0, dist));
     if (w1 > 0.002) {
       mat2 r1 = mat2(0.7986, 0.6018, -0.6018, 0.7986);
       mat2 r1T = mat2(0.7986, -0.6018, 0.6018, 0.7986);
       vec3 n1 = wNoiseDeriv(r1 * p * 0.085 + vec2(-t * 0.24, t * 0.16) + vec2(17.3, -9.1));
-      grad += (r1T * n1.yz) * 0.046 * w1;
+      grad += (r1T * n1.yz) * 0.056 * w1;
     }
 
     // Octave 2: wind chop (rotated 79 deg)
-    float w2 = gust * (1.0 - smoothstep(70.0, 300.0, dist));
+    float w2 = gust * (1.0 - smoothstep(85.0, 360.0, dist));
     if (w2 > 0.002) {
       mat2 r2 = mat2(0.1908, 0.9816, -0.9816, 0.1908);
       mat2 r2T = mat2(0.1908, -0.9816, 0.9816, 0.1908);
       vec3 n2 = wNoiseDeriv(r2 * p * 0.21 + vec2(t * 0.38, t * 0.22) + vec2(-5.4, 23.8));
-      grad += (r2T * n2.yz) * 0.044 * w2;
+      grad += (r2T * n2.yz) * 0.054 * w2;
     }
 
     // Octave 3: fine ripples (rotated 127 deg; Balanced/High only)
@@ -122,7 +257,7 @@ const FRAG = /* glsl */ `
       mat2 r3 = mat2(-0.6018, 0.7986, -0.7986, -0.6018);
       mat2 r3T = mat2(-0.6018, -0.7986, 0.7986, -0.6018);
       vec3 n3 = wNoiseDeriv(r3 * p * 0.52 + vec2(-t * 0.52, -t * 0.35) + vec2(11.7, 31.2));
-      grad += (r3T * n3.yz) * 0.036 * w3;
+      grad += (r3T * n3.yz) * 0.044 * w3;
     }
 
     // Octave 4: capillary glints (rotated 163 deg; High only)
@@ -140,12 +275,12 @@ const FRAG = /* glsl */ `
   float sampleDepth(vec2 xz) {
     vec2 uv = (xz - uDemBounds.xz) / (uDemBounds.yw - uDemBounds.xz);
     if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) {
-      return 12.0;
+      return 11.5;
     }
     float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     float edgeW = smoothstep(0.0, 0.04, edge);
-    float terrH = texture2D(uDemTex, uv).r; // exact HalfFloat elevation covering peninsula & northern shore
-    return mix(12.0, uSeaY - terrH, edgeW);
+    float terrH = texture2D(uDemTex, uv).r; // seamless EDT bathymetry covering peninsula & northern shore
+    return mix(11.5, uSeaY - terrH, edgeW);
   }
 
   vec2 sampleFlow(vec2 xz) {
@@ -202,24 +337,31 @@ const FRAG = /* glsl */ `
     vec3 V = normalize(cameraPosition - vWorldPos);
     vec3 L = normalize(uSunDir);
 
-    // Rich depth-aware Aegean color ramp
-    float tMid = smoothstep(0.0, 2.8, depth);
-    float tDeep = smoothstep(2.0, 7.2, depth);
+    // Balanced depth-aware Aegean color ramp (rich blue-teal mid-tone)
+    float tMid = smoothstep(0.0, 3.6, depth);
+    float tDeep = smoothstep(2.4, 8.8, depth);
     vec3 waterBase = mix(uShallowColor, uMidColor, tMid);
     waterBase = mix(waterBase, uDeepColor, tDeep);
 
-    // Animated shallow-seabed caustics fading smoothly with depth (Balanced/High)
-    if (uQuality >= 0.5 && depth > 0.05 && depth < 3.4) {
+    // Subtle sunlit wave-crest teal subsurface scatter across open water
+    float sss =
+      pow(max(dot(V, -L + N * 0.45), 0.0), 3.0) *
+      smoothstep(0.4, 5.5, depth) *
+      (0.35 + 0.65 * clamp(1.0 - N.y, 0.0, 1.0) * 12.0);
+    waterBase += vec3(0.05, 0.17, 0.18) * clamp(sss, 0.0, 0.45) * specFade;
+
+    // Restrained shallow-seabed caustics fading smoothly with depth (Balanced/High)
+    if (uQuality >= 0.5 && depth > 0.08 && depth < 3.8) {
       float c1 = wFbm(vWorldPos.xz * 0.36 + vec2(uTime * 0.18, -uTime * 0.14));
       float c2 = wFbm(vWorldPos.xz * 0.48 - vec2(uTime * 0.12, uTime * 0.16));
-      float caust = pow(clamp(1.0 - abs(c1 - c2) * 3.8, 0.0, 1.0), 3.0);
-      float fade = (1.0 - smoothstep(0.6, 3.3, depth)) * smoothstep(0.05, 0.35, depth);
-      waterBase += vec3(0.16, 0.30, 0.28) * caust * fade * distFade;
+      float caust = pow(clamp(1.0 - abs(c1 - c2) * 3.5, 0.0, 1.0), 2.6);
+      float fade = (1.0 - smoothstep(0.8, 3.7, depth)) * smoothstep(0.08, 0.45, depth);
+      waterBase += vec3(0.075, 0.155, 0.145) * caust * fade * distFade;
     }
 
-    // Grazing Schlick Fresnel reflection of sky
+    // Grazing Schlick Fresnel reflection of sky (balanced so Aegean blue-teal stays rich)
     float fresnel = 0.03 + 0.88 * pow(1.0 - max(dot(N, V), 0.0), 4.5);
-    vec3 col = mix(waterBase, uSkyColor, clamp(fresnel * 0.72, 0.0, 0.78));
+    vec3 col = mix(waterBase, uSkyColor, clamp(fresnel * 0.62, 0.0, 0.68));
 
     // Refined sunlight sparkle (no chunky rectangular blotches)
     vec3 H = normalize(L + V);
@@ -255,24 +397,31 @@ const FRAG = /* glsl */ `
 export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: AegeanSeaProps) {
   const matRef = useRef<THREE.ShaderMaterial>(null);
 
-  // Bake 480x560 HalfFloat terrain heights covering the peninsula AND northern shore through Bakdakhin
+  // Bake 480x560 seamless EDT bathymetry HalfFloat texture covering peninsula AND northern shore
   const demTexture = useMemo(() => {
     const cols = 480;
     const rows = 560;
-    const data = new Uint16Array(cols * rows * 4);
     const spanX = SEA_MAX_X - SEA_MIN_X;
     const spanZ = SEA_MAX_Z - SEA_MIN_Z;
+    const stepX = spanX / (cols - 1);
+    const stepZ = spanZ / (rows - 1);
+    const raw = new Float32Array(cols * rows);
     for (let r = 0; r < rows; r++) {
-      const z = SEA_MIN_Z + (r / (rows - 1)) * spanZ;
+      const z = SEA_MIN_Z + r * stepZ;
       for (let c = 0; c < cols; c++) {
-        const x = SEA_MIN_X + (c / (cols - 1)) * spanX;
-        const hf = THREE.DataUtils.toHalfFloat(sampleTerrainHeight(x, z));
-        const idx = (r * cols + c) * 4;
-        data[idx] = hf;
-        data[idx + 1] = hf;
-        data[idx + 2] = hf;
-        data[idx + 3] = THREE.DataUtils.toHalfFloat(1.0);
+        const x = SEA_MIN_X + c * stepX;
+        raw[r * cols + c] = sampleTerrainHeight(x, z);
       }
+    }
+    const smoothHeights = computeSeamlessBathymetry(raw, cols, rows, stepX, stepZ);
+    const data = new Uint16Array(cols * rows * 4);
+    for (let i = 0; i < cols * rows; i++) {
+      const hf = THREE.DataUtils.toHalfFloat(smoothHeights[i]);
+      const idx = i * 4;
+      data[idx] = hf;
+      data[idx + 1] = hf;
+      data[idx + 2] = hf;
+      data[idx + 3] = THREE.DataUtils.toHalfFloat(1.0);
     }
     const tex = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat, THREE.HalfFloatType);
     tex.magFilter = THREE.LinearFilter;
@@ -284,20 +433,23 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
     return tex;
   }, []);
 
-  // #23 Bake 240x280 2D coastal flow map from exact sampleTerrainHeight gradient around all coves
+  // #23 Bake 240x280 2D coastal flow map from seamless bathymetry gradient around all coves
   const flowTexture = useMemo(() => {
     const cols = 240;
     const rows = 280;
     const spanX = SEA_MAX_X - SEA_MIN_X;
     const spanZ = SEA_MAX_Z - SEA_MIN_Z;
-    const heights = new Float32Array(cols * rows);
+    const stepX = spanX / (cols - 1);
+    const stepZ = spanZ / (rows - 1);
+    const raw = new Float32Array(cols * rows);
     for (let r = 0; r < rows; r++) {
-      const z = SEA_MIN_Z + (r / (rows - 1)) * spanZ;
+      const z = SEA_MIN_Z + r * stepZ;
       for (let c = 0; c < cols; c++) {
-        const x = SEA_MIN_X + (c / (cols - 1)) * spanX;
-        heights[r * cols + c] = sampleTerrainHeight(x, z);
+        const x = SEA_MIN_X + c * stepX;
+        raw[r * cols + c] = sampleTerrainHeight(x, z);
       }
     }
+    const heights = computeSeamlessBathymetry(raw, cols, rows, stepX, stepZ);
     const data = new Uint8Array(cols * rows * 4);
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -351,9 +503,9 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
       uDemBounds: { value: new THREE.Vector4(SEA_MIN_X, SEA_MAX_X, SEA_MIN_Z, SEA_MAX_Z) },
       uSunDir: { value: new THREE.Vector3(...DAYLIGHT_SUN).normalize() },
       uSunColor: { value: new THREE.Color('#fff5dc') },
-      uDeepColor: { value: new THREE.Color('#09344e') },
-      uMidColor: { value: new THREE.Color('#115d79') },
-      uShallowColor: { value: new THREE.Color('#288d8f') },
+      uDeepColor: { value: new THREE.Color('#0f4762') },
+      uMidColor: { value: new THREE.Color('#186982') },
+      uShallowColor: { value: new THREE.Color('#2c9492') },
       uSkyColor: { value: new THREE.Color('#6fa9db') },
       uFogColor: { value: new THREE.Color('#bdd4e5') },
     }),
@@ -398,7 +550,7 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
     if (lightingPreset === 'late_afternoon') {
       m.uniforms.uSunDir.value.set(-190, 62, 120).normalize();
       m.uniforms.uSunColor.value.set('#ffd093');
-      m.uniforms.uSkyColor.value.set('#d9aa84');
+      m.uniforms.uSkyColor.value.set('#b89b8a');
       m.uniforms.uFogColor.value.set('#dfbe9e');
     } else {
       m.uniforms.uSunDir.value.set(...DAYLIGHT_SUN).normalize();

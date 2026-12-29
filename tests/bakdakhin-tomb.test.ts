@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import {
   BAKDAKHIN_METRICS,
   buildBakdakhinGeometries,
   getBakdakhinColliders,
 } from '../src/world/bakdakhinGeometry.ts';
+import { weatherGeometryVertices } from '../src/world/architecturalGeometries.ts';
 import { sampleTerrainHeight } from '../src/world/terrain.ts';
 
 function boundingHeight(geo: { computeBoundingBox: () => void; boundingBox: { max: { y: number }; min: { y: number } } | null }): number {
@@ -85,5 +87,42 @@ describe('Bakdakhin / Horologhion Monumental Tomb (B01 Masturzo metrics)', () =>
         testZ <= c.maxZ
     );
     expect(blockedAtPier).toBe(true);
+  });
+
+  it('populates non-dark vertex colors on arch spandrels for vertexColors masonry materials', () => {
+    const geos = buildBakdakhinGeometries(1500);
+    for (const spandrel of [geos.southSpandrelGeo, geos.sideSpandrelGeo]) {
+      const col = spandrel.attributes.color;
+      expect(col).toBeDefined();
+      expect(col.count).toBe(spandrel.attributes.position.count);
+      for (let i = 0; i < col.count; i++) {
+        expect(col.getX(i)).toBeGreaterThan(0.4);
+        expect(col.getY(i)).toBeGreaterThan(0.35);
+        expect(col.getZ(i)).toBeGreaterThan(0.3);
+      }
+    }
+    geos.dispose();
+  });
+
+  it('clamps weatherGeometryVertices displacement to guard against seed/amplitude swaps', () => {
+    const subtle = weatherGeometryVertices(new THREE.BoxGeometry(2, 2, 2, 2, 2, 2), 0.04, 0.03, 712);
+    subtle.computeBoundingBox();
+    expect(Math.abs(subtle.boundingBox!.min.x)).toBeLessThanOrEqual(1.1);
+    expect(Math.abs(subtle.boundingBox!.max.x)).toBeLessThanOrEqual(1.1);
+    expect(Math.abs(subtle.boundingBox!.min.y)).toBeLessThanOrEqual(1.1);
+    expect(Math.abs(subtle.boundingBox!.max.y)).toBeLessThanOrEqual(1.1);
+    expect(Math.abs(subtle.boundingBox!.min.z)).toBeLessThanOrEqual(1.1);
+    expect(Math.abs(subtle.boundingBox!.max.z)).toBeLessThanOrEqual(1.1);
+    subtle.dispose();
+
+    const swapped = weatherGeometryVertices(new THREE.BoxGeometry(2, 2, 2, 2, 2, 2), 500, 500, 101);
+    swapped.computeBoundingBox();
+    expect(Math.abs(swapped.boundingBox!.min.x)).toBeLessThanOrEqual(1.6);
+    expect(Math.abs(swapped.boundingBox!.max.x)).toBeLessThanOrEqual(1.6);
+    expect(Math.abs(swapped.boundingBox!.min.y)).toBeLessThanOrEqual(1.6);
+    expect(Math.abs(swapped.boundingBox!.max.y)).toBeLessThanOrEqual(1.6);
+    expect(Math.abs(swapped.boundingBox!.min.z)).toBeLessThanOrEqual(1.6);
+    expect(Math.abs(swapped.boundingBox!.max.z)).toBeLessThanOrEqual(1.6);
+    swapped.dispose();
   });
 });

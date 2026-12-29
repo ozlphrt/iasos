@@ -249,28 +249,28 @@ function AncientHarbourMoleTower({
 }) {
   const towerSeed = position[0] > 0 ? 711 : 947;
   const geos = useMemo(() => {
-    const mk = (w: number, h: number, d: number, sx: number, sy: number, sz: number, seedOff: number, amp: number, cornerAmp: number) =>
-      weatherGeometryVertices(new THREE.BoxGeometry(w, h, d, sx, sy, sz), towerSeed + seedOff, amp, cornerAmp);
+    const mk = (w: number, h: number, d: number, sx: number, sy: number, sz: number, seedOff: number, ampXZ: number, ampY: number) =>
+      weatherGeometryVertices(new THREE.BoxGeometry(w, h, d, sx, sy, sz), ampXZ, ampY, towerSeed + seedOff);
     return {
-      plinth: mk(7.45, 1.45, 7.45, 4, 2, 4, 1, 0.045, 0.085),
-      shaft: mk(6.72, 6.0, 6.72, 4, 4, 4, 11, 0.04, 0.075),
-      stringCourse: mk(7.12, 0.28, 7.12, 4, 1, 4, 23, 0.025, 0.055),
-      cornice: mk(7.42, 0.38, 7.42, 4, 1, 4, 37, 0.032, 0.068),
-      deck: mk(6.55, 0.16, 6.55, 3, 1, 3, 49, 0.02, 0.035),
-      parapetNS: mk(6.95, 0.94, 0.56, 5, 2, 1, 61, 0.038, 0.068),
-      parapetNSB: mk(6.95, 0.94, 0.56, 5, 2, 1, 67, 0.038, 0.068),
-      parapetEW: mk(0.56, 0.94, 5.75, 1, 2, 5, 73, 0.038, 0.068),
-      parapetEWB: mk(0.56, 0.94, 5.75, 1, 2, 5, 79, 0.038, 0.068),
+      plinth: mk(7.45, 1.45, 7.45, 4, 2, 4, 1, 0.042, 0.038),
+      shaft: mk(6.72, 6.0, 6.72, 4, 4, 4, 11, 0.038, 0.035),
+      stringCourse: mk(7.12, 0.28, 7.12, 4, 1, 4, 23, 0.025, 0.024),
+      cornice: mk(7.42, 0.38, 7.42, 4, 1, 4, 37, 0.032, 0.030),
+      deck: mk(6.55, 0.16, 6.55, 3, 1, 3, 49, 0.020, 0.018),
+      parapetNS: mk(6.95, 0.94, 0.56, 5, 2, 1, 61, 0.036, 0.032),
+      parapetNSB: mk(6.95, 0.94, 0.56, 5, 2, 1, 67, 0.036, 0.032),
+      parapetEW: mk(0.56, 0.94, 5.75, 1, 2, 5, 73, 0.036, 0.032),
+      parapetEWB: mk(0.56, 0.94, 5.75, 1, 2, 5, 79, 0.036, 0.032),
       merlons: [
-        mk(0.76, 0.44, 0.78, 2, 2, 2, 83, 0.036, 0.065),
-        mk(0.78, 0.39, 0.76, 2, 2, 2, 89, 0.04, 0.072),
-        mk(0.74, 0.34, 0.75, 2, 2, 2, 97, 0.044, 0.078),
-        mk(0.79, 0.46, 0.74, 2, 2, 2, 103, 0.034, 0.062),
+        mk(0.76, 0.44, 0.78, 2, 2, 2, 83, 0.034, 0.032),
+        mk(0.78, 0.39, 0.76, 2, 2, 2, 89, 0.038, 0.035),
+        mk(0.74, 0.34, 0.75, 2, 2, 2, 97, 0.040, 0.036),
+        mk(0.79, 0.46, 0.74, 2, 2, 2, 103, 0.032, 0.030),
       ],
-      beaconPlinth: mk(1.55, 0.58, 1.55, 2, 2, 2, 113, 0.032, 0.058),
-      lintel: mk(0.28, 0.22, 0.76, 2, 1, 2, 127, 0.022, 0.04),
-      sill: mk(0.28, 0.16, 0.76, 2, 1, 2, 131, 0.018, 0.035),
-      corbel: mk(0.46, 0.68, 0.88, 2, 2, 2, 139, 0.028, 0.05),
+      beaconPlinth: mk(1.55, 0.58, 1.55, 2, 2, 2, 113, 0.030, 0.028),
+      lintel: mk(0.28, 0.22, 0.76, 2, 1, 2, 127, 0.022, 0.020),
+      sill: mk(0.28, 0.16, 0.76, 2, 1, 2, 131, 0.018, 0.018),
+      corbel: mk(0.46, 0.68, 0.88, 2, 2, 2, 139, 0.028, 0.024),
     };
   }, [towerSeed]);
 
@@ -939,29 +939,54 @@ function IsthmusGateRuins({
           }
           const damp = Math.max(0, 1 - Math.max(0, yb + 0.15) / 1.55);
           const isCap = yt > localTop - 0.18;
-          // Cool-neutral weathered Carian limestone matching peninsula walls (no orange cast!)
+          // Cool weathered Carian limestone matching peninsula walls (no orange cast!)
+          const roll = rng();
           const baseCol: V3 =
-            rng() < 0.30
-              ? [0.64, 0.65, 0.64]
-              : rng() > 0.78
-                ? [0.56, 0.56, 0.54]
-                : [0.71, 0.70, 0.67];
-          const col = tint(baseCol, rng, 0.16, 0.05);
-          const kDark = (1 - damp * 0.34) * (isCap ? 0.90 : 1.0);
-          b.setColor(col[0] * kDark, col[1] * kDark, col[2] * kDark * (0.99 - damp * 0.03));
-          const cx = x0 + t[0] * sMid + n[0] * ((rng() - 0.5) * 0.06);
-          const cz = z0 + t[2] * sMid + n[2] * ((rng() - 0.5) * 0.06);
-          // Hand-hewn chamfered/chipped stone block with subtle quarry-hammer relief on outer faces
-          b.obox(
+            roll < 0.36
+              ? [0.58, 0.60, 0.61]
+              : roll < 0.72
+                ? [0.67, 0.68, 0.66]
+                : [0.74, 0.73, 0.70];
+          const col = tint(baseCol, rng, 0.16, 0.04);
+          const kDark = (1 - damp * 0.34) * (isCap ? 0.92 : 1.0);
+          b.setColor(col[0] * kDark, col[1] * kDark, col[2] * kDark * (1.0 - damp * 0.02));
+          const cx = x0 + t[0] * sMid + n[0] * ((rng() - 0.5) * 0.07);
+          const cz = z0 + t[2] * sMid + n[2] * ((rng() - 0.5) * 0.07);
+          // True 3D chipped/chamfered stone block with worn edges & broken corners
+          b.chippedObox(
             [cx, yb + courseH * 0.5, cz],
             t,
             UP,
             n,
             bLen * 0.5 + 0.008,
             courseH * 0.5 + 0.008,
-            thickness * 0.5 + (rng() - 0.5) * 0.07,
-            { rng, jitter: isCap ? 0.072 : 0.044 }
+            thickness * 0.5 + (rng() - 0.5) * 0.08,
+            { rng, bevel: 0.052, chip: isCap ? 0.068 : 0.042, jitter: isCap ? 0.085 : 0.052 }
           );
+          // Scatter fractured rubble-core & broken cap stones across exposed wall crowns
+          if (isCap) {
+            const nCap = 1 + (rng() < 0.65 ? 1 : 0);
+            for (let cr = 0; cr < nCap; cr++) {
+              const rw = 0.35 + rng() * 0.40;
+              const rh = 0.14 + rng() * 0.18;
+              const rd = 0.38 + rng() * 0.45;
+              const rOffS = (rng() - 0.5) * Math.max(0.2, bLen - 0.35);
+              const rOffN = (rng() - 0.5) * (thickness - 0.7);
+              const cTone = rng() < 0.35 ? [0.76, 0.77, 0.73] : [0.62, 0.63, 0.62];
+              const rc = tint(cTone as V3, rng, 0.14, 0.03);
+              b.setColor(rc[0], rc[1], rc[2]);
+              b.chippedObox(
+                [cx + t[0] * rOffS + n[0] * rOffN, yt + rh * 0.28, cz + t[2] * rOffS + n[2] * rOffN],
+                t,
+                UP,
+                n,
+                rw * 0.5,
+                rh * 0.5,
+                rd * 0.5,
+                { rng, bevel: 0.042, chip: 0.048, jitter: 0.058 }
+              );
+            }
+          }
           s += bLen;
         }
       }
@@ -1142,7 +1167,7 @@ function BreakwaterRubbleMound({
       x1: number,
       z1: number,
       stepArmour: number,
-      stepSlab: number
+      _stepSlab: number
     ) => {
       const dx = x1 - x0;
       const dz = z1 - z0;
@@ -1156,60 +1181,77 @@ function BreakwaterRubbleMound({
 
       const count = Math.floor(L / stepArmour);
       for (let i = 0; i <= count; i++) {
-        // Organic irregular clustering along mole rather than evenly spaced rows
-        const s = Math.max(0, Math.min(L, (i + (rng() - 0.5) * 0.72) * (L / Math.max(1, count))));
+        // Dense organic irregular clustering covering BOTH sides of each mole completely
+        const s = Math.max(0, Math.min(L, (i + (rng() - 0.5) * 0.52) * (L / Math.max(1, count))));
         const bx = x0 + ux * s;
         const bz = z0 + uz * s;
         for (const side of [-1, 1]) {
-          // Tier 1: wet waterline angular armour blocks (mix of massive shelves & medium split stones)
-          if (rng() < 0.90) {
-            const off1 = side * (2.55 + rng() * 2.85);
-            const isMega = rng() < 0.24;
-            const base = isMega ? 1.55 + rng() * 1.15 : 0.78 + rng() * 0.82;
+          // Tier 1: 100% continuous wet waterline angular armour blocks
+          {
+            const off1 = side * (2.55 + rng() * 2.30);
+            const isMega = rng() < 0.28;
+            const base = isMega ? 1.55 + rng() * 1.15 : 0.92 + rng() * 0.85;
             const wet = 0.44 + rng() * 0.14;
             pushArmour({
-              x: bx + nx * off1 + (rng() - 0.5) * 1.25,
-              y: (isMega ? -0.18 : -0.34) + rng() * 0.52 + topShift * 0.45,
-              z: bz + nz * off1 + (rng() - 0.5) * 1.25,
-              sx: base * (0.85 + rng() * 0.65),
-              sy: base * (isMega ? 0.38 + rng() * 0.28 : 0.48 + rng() * 0.42),
-              sz: base * (0.72 + rng() * 0.62),
-              rx: (rng() - 0.5) * 0.62,
+              x: bx + nx * off1 + (rng() - 0.5) * 0.95,
+              y: -0.35 + rng() * 0.77 + topShift * 0.45,
+              z: bz + nz * off1 + (rng() - 0.5) * 0.95,
+              sx: base * (0.88 + rng() * 0.65),
+              sy: base * (isMega ? 0.44 + rng() * 0.30 : 0.52 + rng() * 0.40),
+              sz: base * (0.78 + rng() * 0.62),
+              rx: (rng() - 0.5) * 0.58,
               ry: rng() * Math.PI * 2,
-              rz: (rng() - 0.5) * 0.62,
+              rz: (rng() - 0.5) * 0.58,
               tone: [wet * 0.92, wet * 0.96, wet * 1.02],
             });
           }
 
-          // Tier 2: mid-slope angular split-limestone blocks
-          if (rng() < 0.76) {
-            const off2 = side * (1.75 + rng() * 1.95);
-            const sc2 = 0.65 + rng() * 0.95;
-            const mid = 0.62 + rng() * 0.18;
+          // Tier 2: 100% continuous mid-slope angular limestone bank masking straight core sides completely
+          {
+            const off2 = side * (1.75 + rng() * 1.35);
+            const sc2 = 0.82 + rng() * 0.95;
+            const mid = 0.60 + rng() * 0.20;
             pushArmour({
-              x: bx + nx * off2 + (rng() - 0.5) * 0.95,
-              y: 0.14 + rng() * 0.74 + topShift * 0.7,
-              z: bz + nz * off2 + (rng() - 0.5) * 0.95,
-              sx: sc2 * (0.82 + rng() * 0.62),
-              sy: sc2 * (0.44 + rng() * 0.38),
-              sz: sc2 * (0.74 + rng() * 0.55),
-              rx: (rng() - 0.5) * 0.55,
+              x: bx + nx * off2 + (rng() - 0.5) * 0.75,
+              y: 0.28 + rng() * 0.88 + topShift * 0.65,
+              z: bz + nz * off2 + (rng() - 0.5) * 0.75,
+              sx: sc2 * (0.88 + rng() * 0.60),
+              sy: sc2 * (0.50 + rng() * 0.38),
+              sz: sc2 * (0.82 + rng() * 0.55),
+              rx: (rng() - 0.5) * 0.50,
               ry: rng() * Math.PI * 2,
-              rz: (rng() - 0.5) * 0.55,
+              rz: (rng() - 0.5) * 0.50,
               tone: [mid * 0.97, mid * 0.99, mid * 1.02],
             });
           }
 
-          // Tier 3: chinking scree stones wedged between larger blocks
-          const nScree = rng() < 0.68 ? 1 + Math.floor(rng() * 2) : 0;
-          for (let k = 0; k < nScree; k++) {
-            const offS = side * (1.2 + rng() * 2.9);
-            const scS = 0.34 + rng() * 0.38;
-            const hi = 0.66 + rng() * 0.22;
+          // Tier 3: dense upper shoulder curb boulder bank flanking the paved Roman trail on BOTH sides
+          if (rng() < 0.90) {
+            const off3 = side * (1.55 + rng() * 0.90);
+            const sc3 = 0.58 + rng() * 0.62;
+            const hi = 0.66 + rng() * 0.20;
             pushArmour({
-              x: bx + nx * offS + (rng() - 0.5) * 1.4,
-              y: 0.22 + rng() * 0.78 + topShift * 0.5,
-              z: bz + nz * offS + (rng() - 0.5) * 1.4,
+              x: bx + nx * off3 + (rng() - 0.5) * 0.65,
+              y: 0.86 + rng() * 0.60 + topShift * 0.55,
+              z: bz + nz * off3 + (rng() - 0.5) * 0.65,
+              sx: sc3 * (0.88 + rng() * 0.62),
+              sy: sc3 * (0.48 + rng() * 0.36),
+              sz: sc3 * (0.80 + rng() * 0.56),
+              rx: (rng() - 0.5) * 0.55,
+              ry: rng() * Math.PI * 2,
+              rz: (rng() - 0.5) * 0.55,
+              tone: [hi * 0.98, hi * 1.0, hi * 1.02],
+            });
+          }
+          // Extra chinking scree stones wedged between larger blocks
+          if (rng() < 0.72) {
+            const offS = side * (1.6 + rng() * 2.5);
+            const scS = 0.36 + rng() * 0.38;
+            const hi = 0.64 + rng() * 0.20;
+            pushArmour({
+              x: bx + nx * offS + (rng() - 0.5) * 1.1,
+              y: 0.36 + rng() * 0.85 + topShift * 0.5,
+              z: bz + nz * offS + (rng() - 0.5) * 1.1,
               sx: scS * (0.85 + rng() * 0.65),
               sy: scS * (0.46 + rng() * 0.42),
               sz: scS * (0.78 + rng() * 0.60),
@@ -1223,45 +1265,41 @@ function BreakwaterRubbleMound({
       }
 
       if (isRoman) {
-        const sCount = Math.floor(L / stepSlab);
-        for (let i = 0; i < sCount; i++) {
-          const s = (i + 0.5) * stepSlab + (rng() - 0.5) * 0.35;
-          const off = (rng() - 0.5) * 0.55;
-          const st = 0.70 + rng() * 0.22;
-          slabs.push({
-            x: x0 + ux * s + nx * off,
-            y: 1.02 + rng() * 0.24,
-            z: z0 + uz * s + nz * off,
-            sx: 1.85 + rng() * 1.25,
-            sy: 0.36 + rng() * 0.22,
-            sz: 1.4 + rng() * 0.95,
-            rx: (rng() - 0.5) * 0.14,
-            ry: yaw + (rng() - 0.5) * 0.22,
-            rz: (rng() - 0.5) * 0.14,
-            tone: [st * 1.0, st * 0.98, st * 0.93],
-          });
-        }
+        // Place one clean, flat, continuous Agora-style Roman flagstone deck strip per mole
+        // (avoids non-uniformly scaling a weathered unit box which skewed normals 21×!)
+        slabs.push({
+          x: (x0 + x1) * 0.5,
+          y: 1.24,
+          z: (z0 + z1) * 0.5,
+          sx: 3.6,
+          sy: 0.44,
+          sz: L + 2.0,
+          rx: 0,
+          ry: yaw,
+          rz: 0,
+          tone: [0.96, 0.95, 0.93],
+        });
       }
     };
 
-    populateMole(33, 580, 104, 580, 2.8, 1.85);
-    populateMole(-158, 554, -27, 580, 3.2, 2.05);
+    populateMole(33, 580, 104, 580, 1.45, 2.2);
+    populateMole(-158, 554, -27, 580, 1.55, 2.2);
 
-    // Dense angular riprap boulder + scree collar embracing both molehead piers (hides sharp submerged corners)
+    // Dense 48-stone angular riprap boulder + scree collar embracing both molehead piers
     for (const [px, pz] of [
       [31.5, 580],
       [-25.5, 580],
     ]) {
-      for (let i = 0; i < 36; i++) {
-        const ang = (i / 36) * Math.PI * 2 + (rng() - 0.5) * 0.34;
+      for (let i = 0; i < 48; i++) {
+        const ang = (i / 48) * Math.PI * 2 + (rng() - 0.5) * 0.28;
         const ring = i % 3;
-        const rad = ring === 0 ? 4.4 + rng() * 1.3 : ring === 1 ? 5.2 + rng() * 1.8 : 6.0 + rng() * 2.2;
+        const rad = ring === 0 ? 4.3 + rng() * 1.2 : ring === 1 ? 5.1 + rng() * 1.7 : 5.9 + rng() * 2.1;
         const isMega = ring === 1 && rng() < 0.35;
-        const sc = isMega ? 1.55 + rng() * 1.0 : ring === 2 ? 0.52 + rng() * 0.65 : 0.9 + rng() * 0.9;
+        const sc = isMega ? 1.55 + rng() * 1.0 : ring === 2 ? 0.56 + rng() * 0.68 : 0.95 + rng() * 0.95;
         const wet = ring === 2 ? 0.44 + rng() * 0.14 : ring === 1 ? 0.56 + rng() * 0.16 : 0.68 + rng() * 0.18;
         pushArmour({
           x: px + Math.cos(ang) * rad,
-          y: (ring === 2 ? -0.32 : ring === 1 ? 0.08 : 0.44) + rng() * 0.45,
+          y: (ring === 2 ? -0.35 : ring === 1 ? 0.24 : 0.85) + rng() * 0.45,
           z: pz + Math.sin(ang) * rad,
           sx: sc * (0.82 + rng() * 0.65),
           sy: sc * (0.42 + rng() * 0.38),
@@ -1274,7 +1312,7 @@ function BreakwaterRubbleMound({
       }
     }
 
-    const slabGeo = weatherGeometryVertices(new THREE.BoxGeometry(1, 1, 1, 2, 1, 2), 317, 0.075, 0.09);
+    const slabGeo = new THREE.BoxGeometry(1, 1, 1);
 
     return {
       stoneGeo: slabGeo,
@@ -1290,6 +1328,7 @@ function BreakwaterRubbleMound({
   }, [stoneGeo]);
 
   const bucketRefs = useRef<Array<THREE.InstancedMesh | null>>([null, null, null, null, null]);
+  // Use crisp flat unit box for continuous Roman flagstone mole deck (normals stay 100% orthogonal!)
   const causewayRef = useRef<THREE.InstancedMesh>(null);
 
   useEffect(() => {
@@ -1349,7 +1388,7 @@ function BreakwaterRubbleMound({
           ref={causewayRef}
           args={[stoneGeo, undefined, causeway.length]}
           receiveShadow
-          material={kit.limestoneDark}
+          material={kit.quayStone}
         />
       )}
     </group>
@@ -2034,17 +2073,41 @@ export function FortificationsAndHarbours({
                 <torusGeometry args={[0.42, 0.08, 12, 28]} />
               </mesh>
             ))}
-            {/* Relocated inland/south clear of wp-harbour-west (-52, 110) with deep foundation & framed doors */}
+            {/* Relocated inland/south clear of wp-harbour-west (-52, 110) with stepped stone plinth & recessed planked doors */}
             <group position={[-50, 1.18, 136]}>
+              {/* Stepped weathered dark-stone foundation plinth seated firmly into beach sand */}
+              <mesh position={[0, -0.75, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')}>
+                <BeveledBox args={[9.3, 2.2, 21.9]} bevel={0.14} />
+              </mesh>
               <mesh position={[0, 0.7, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
                 <BeveledBox args={[8.8, 6.2, 21.4]} />
               </mesh>
               <mesh position={[0, 3.82, 0]} geometry={warehouseRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
               {[-6, 0, 6].map((dz) => (
                 <group key={`whd-${dz}`} position={[-4.42, 1.15, dz]}>
-                  <mesh material={kit.darkRecess}>
-                    <boxGeometry args={[0.08, 2.3, 2.4]} />
+                  {/* Stone doorstep sill meeting foundation plinth */}
+                  <mesh position={[-0.22, -1.16, 0]} receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+                    <BeveledBox args={[0.72, 0.24, 3.05]} bevel={0.05} />
                   </mesh>
+                  {/* Recessed weathered timber planked door with vertical seams & bronze strap hinges */}
+                  <mesh position={[0.02, 0, 0]} material={kit.timberDark}>
+                    <boxGeometry args={[0.10, 2.3, 2.4]} />
+                  </mesh>
+                  {[-0.8, -0.4, 0, 0.4, 0.8].map((pz, pi) => (
+                    <mesh key={`whd-seam-${pi}`} position={[-0.035, 0, pz]} material={kit.darkRecess}>
+                      <boxGeometry args={[0.02, 2.24, 0.03]} />
+                    </mesh>
+                  ))}
+                  {[-0.65, 0.65].map((hy, hi) => (
+                    <group key={`whd-strap-${hi}`}>
+                      <mesh position={[-0.045, hy, -0.78]} material={kit.bronzeHardware}>
+                        <boxGeometry args={[0.03, 0.09, 0.78]} />
+                      </mesh>
+                      <mesh position={[-0.045, hy, 0.78]} material={kit.bronzeHardware}>
+                        <boxGeometry args={[0.03, 0.09, 0.78]} />
+                      </mesh>
+                    </group>
+                  ))}
                   <mesh position={[-0.08, 0, -1.28]} castShadow material={mat(kit.limestoneTrim, 'D')}>
                     <BeveledBox args={[0.24, 2.45, 0.24]} />
                   </mesh>

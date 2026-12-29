@@ -242,6 +242,113 @@ export class MeshBuilder {
     this.obox([cx, cy, cz], [cs, 0, -sn], [0, 1, 0], [sn, 0, cs], sx / 2, sy / 2, sz / 2, opt);
   }
 
+  /**
+   * Weathered chamfered/chipped oriented box: 6 inset faces connected by 12 beveled edge strips
+   * and 8 broken corner triangles with subtle darker edge shading for authentic ancient masonry.
+   */
+  chippedObox(
+    c: V3,
+    ax: V3,
+    ay: V3,
+    az: V3,
+    hx: number,
+    hy: number,
+    hz: number,
+    opt: BoxOptions & { bevel?: number; chip?: number } = {}
+  ): void {
+    const bevel = Math.min(opt.bevel ?? 0.04, hx * 0.34, hy * 0.34, hz * 0.34);
+    const chipMax = opt.chip ?? bevel * 0.7;
+    const j = opt.jitter ?? 0;
+    const r = opt.rng;
+    const skip = opt.skip ?? '';
+    const rand = () => (r ? r() : 0.5);
+    const savedCol: V3 = [this.color[0], this.color[1], this.color[2]];
+
+    // Pre-generate 3-axis inset corner coordinates for each of the 6 faces
+    // Face corner ordering matches CCW outward view for each face
+    const pt = (sx: number, sy: number, sz: number): V3 => {
+      const p = vmad3(c, ax, sx, ay, sy, az, sz);
+      if (j > 0 && r) {
+        p[0] += (r() - 0.5) * 2 * j;
+        p[1] += (r() - 0.5) * 2 * j;
+        p[2] += (r() - 0.5) * 2 * j;
+      }
+      return p;
+    };
+
+    // Each of the 8 cube corners has independent chipped insets on X, Y, Z axes
+    const cxIn = new Float32Array(8);
+    const cyIn = new Float32Array(8);
+    const czIn = new Float32Array(8);
+    for (let i = 0; i < 8; i++) {
+      cxIn[i] = Math.min(hx * 0.42, bevel + rand() * chipMax);
+      cyIn[i] = Math.min(hy * 0.42, bevel + rand() * chipMax);
+      czIn[i] = Math.min(hz * 0.42, bevel + rand() * chipMax);
+    }
+
+    // For each corner i (x=1, y=2, z=4), compute its 3 inset vertices on the +X/-X, +Y/-Y, +Z/-Z faces
+    const vX: V3[] = [];
+    const vY: V3[] = [];
+    const vZ: V3[] = [];
+    for (let i = 0; i < 8; i++) {
+      const sx = i & 1 ? 1 : -1;
+      const sy = i & 2 ? 1 : -1;
+      const sz = i & 4 ? 1 : -1;
+      vX.push(pt(sx * hx, sy * (hy - cyIn[i]), sz * (hz - czIn[i])));
+      vY.push(pt(sx * (hx - cxIn[i]), sy * hy, sz * (hz - czIn[i])));
+      vZ.push(pt(sx * (hx - cxIn[i]), sy * (hy - cyIn[i]), sz * hz));
+    }
+
+    // 6 main inset faces
+    if (!skip.includes('+x')) this.quad(vX[1], vX[5], vX[7], vX[3], ax);
+    if (!skip.includes('-x')) this.quad(vX[0], vX[2], vX[6], vX[4], vscale(ax, -1));
+    if (!skip.includes('+y')) this.quad(vY[2], vY[3], vY[7], vY[6], ay);
+    if (!skip.includes('-y')) this.quad(vY[0], vY[4], vY[5], vY[1], vscale(ay, -1));
+    if (!skip.includes('+z')) this.quad(vZ[4], vZ[6], vZ[7], vZ[5], az);
+    if (!skip.includes('-z')) this.quad(vZ[0], vZ[1], vZ[3], vZ[2], vscale(az, -1));
+
+    // Slightly darken chamfered edges & chipped corners for authentic recessed wear
+    const edgeShade = 0.88 + rand() * 0.05;
+    this.setColor(savedCol[0] * edgeShade, savedCol[1] * edgeShade, savedCol[2] * edgeShade);
+
+    const emitEdge = (a: V3, b: V3, cPt: V3, d: V3, hint: V3, skipA: boolean, skipB: boolean) => {
+      if (skipA && skipB) return;
+      this.quad(a, b, cPt, d, hint);
+    };
+
+    // 4 edges parallel to X (joining Y and Z faces)
+    emitEdge(vY[0], vY[1], vZ[1], vZ[0], vadd(vscale(ay, -1), vscale(az, -1)), skip.includes('-y'), skip.includes('-z'));
+    emitEdge(vY[2], vY[3], vZ[3], vZ[2], vadd(ay, vscale(az, -1)), skip.includes('+y'), skip.includes('-z'));
+    emitEdge(vY[4], vY[5], vZ[5], vZ[4], vadd(vscale(ay, -1), az), skip.includes('-y'), skip.includes('+z'));
+    emitEdge(vY[6], vY[7], vZ[7], vZ[6], vadd(ay, az), skip.includes('+y'), skip.includes('+z'));
+
+    // 4 edges parallel to Y (joining X and Z faces)
+    emitEdge(vX[0], vX[2], vZ[2], vZ[0], vadd(vscale(ax, -1), vscale(az, -1)), skip.includes('-x'), skip.includes('-z'));
+    emitEdge(vX[1], vX[3], vZ[3], vZ[1], vadd(ax, vscale(az, -1)), skip.includes('+x'), skip.includes('-z'));
+    emitEdge(vX[4], vX[6], vZ[6], vZ[4], vadd(vscale(ax, -1), az), skip.includes('-x'), skip.includes('+z'));
+    emitEdge(vX[5], vX[7], vZ[7], vZ[5], vadd(ax, az), skip.includes('+x'), skip.includes('+z'));
+
+    // 4 edges parallel to Z (joining X and Y faces)
+    emitEdge(vX[0], vX[4], vY[4], vY[0], vadd(vscale(ax, -1), vscale(ay, -1)), skip.includes('-x'), skip.includes('-y'));
+    emitEdge(vX[1], vX[5], vY[5], vY[1], vadd(ax, vscale(ay, -1)), skip.includes('+x'), skip.includes('-y'));
+    emitEdge(vX[2], vX[6], vY[6], vY[2], vadd(vscale(ax, -1), ay), skip.includes('-x'), skip.includes('+y'));
+    emitEdge(vX[3], vX[7], vY[7], vY[3], vadd(ax, ay), skip.includes('+x'), skip.includes('+y'));
+
+    // 8 chipped corner triangles
+    for (let i = 0; i < 8; i++) {
+      const sx = i & 1 ? 1 : -1;
+      const sy = i & 2 ? 1 : -1;
+      const sz = i & 4 ? 1 : -1;
+      if (skip.includes(sy > 0 ? '+y' : '-y') && skip.includes(sx > 0 ? '+x' : '-x') && skip.includes(sz > 0 ? '+z' : '-z')) {
+        continue;
+      }
+      const outDir = vadd(vadd(vscale(ax, sx), vscale(ay, sy)), vscale(az, sz));
+      this.tri(vX[i], vY[i], vZ[i], outDir);
+    }
+
+    this.setColor(savedCol[0], savedCol[1], savedCol[2]);
+  }
+
   /** Append an existing (e.g. Extrude) geometry through a matrix with optional per-vertex colour. */
   addGeometry(geo: THREE.BufferGeometry, m: THREE.Matrix4): void {
     const pos = geo.attributes.position as THREE.BufferAttribute;

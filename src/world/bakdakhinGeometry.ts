@@ -7,9 +7,14 @@ import { sampleTerrainHeight } from './terrain.ts';
  * Bakdakhin / Horologhion Monumental Tomb ("Saat Kulesi") — Northern Mainland Cemetery No. 1.
  *
  * Metrics anchored to Masturzo 1996 / 2007-08 (B01), Berti et al. 2004 (B02), and
- * Baldıran & Pehlivan 2015/2020 (B04), using Masturzo's Roman design foot ≈ 0.296 m.
- * Upper pavilion is intentionally non-square (4.04 × 4.14 m) per B01 pp. 96-97.
- * No clock face, bell, clock mechanism, modern iron gate, or modern restoration brick.
+ * Baldıran & Pehlivan 2015/2020 (B04), refined visually against real-life field photographs:
+ *   - Flat top roofline enclosing the internal elliptical pendentive sail vault (no protruding dome)
+ *   - Unobstructed radial individual-brick terracotta voussoir arches (S 2.13 m, E/W 2.07 m)
+ *   - Thin-coursed Carian schist-rubble & mortar exterior masonry with weathered corners
+ *   - Pale-gray dressed limestone pier plinths, impost blocks, corner quoins & doorway framing
+ *   - Segmental relieving arch built directly above the south doorway lintel
+ *   - Warm aged golden-ochre lime plaster lining the interior closed North wall & sail vault
+ *   - Natural stratified pale-gray limestone bedrock ledges stepping along the slope
  */
 export const BAKDAKHIN_METRICS = {
   /** 37.286854° N, 27.587519° E relative to Agora origin (37.279420° N, 27.584050° E). */
@@ -38,7 +43,7 @@ export const BAKDAKHIN_METRICS = {
   /** Three open upper arches (south slightly wider than E/W). */
   southArchSpan: 2.13, // ~7.2 ft
   sideArchSpan: 2.07, // ~7.0 ft
-  /** Slender reconstructed front columns (H/D per B01). */
+  /** Slender reconstructed front columns (H/D per B01; historical reference). */
   frontColumnH: 2.37, // ~8 ft
   frontColumnDia: 0.20, // ~2/3 ft
   frontColumnRecess: 0.30, // ~1 ft behind face
@@ -72,8 +77,8 @@ export interface SailVaultOptions {
 
 /**
  * Generates a doubly-curved sail vault (pendentive dome trimmed to rectangular wall perimeter).
- * Lower burial vault is depressed (crownRise ≈ 0.85 m); upper pavilion vault is raised
- * elliptical (crownRise ≈ 1.48 m) with visibly distinct section curvature.
+ * Lower burial vault is depressed (crownRise ≈ 0.84 m); upper pavilion vault is raised
+ * elliptical (crownRise ≈ 1.48 m) fully enclosed inside the flat-roofed upper aedicula.
  */
 export function createSailVaultGeometry(opts: SailVaultOptions): THREE.BufferGeometry {
   const seg = Math.max(8, opts.segments ?? 16);
@@ -83,13 +88,11 @@ export function createSailVaultGeometry(opts: SailVaultOptions): THREE.BufferGeo
 
   const evalY = (nx: number, nz: number, rise: number): number => {
     if (opts.elliptical) {
-      // Corner pendentive transitions into higher central elliptical cupola
       const r2 = Math.min(1.0, (nx * nx + nz * nz) * 0.5);
       const sq = Math.max(0, 1.0 - r2);
       const center = Math.max(0, 1.0 - (nx * nx * 0.85 + nz * nz * 0.92));
       return rise * (0.48 * Math.sqrt(sq) + 0.52 * Math.pow(center, 0.72));
     }
-    // Depressed lower sail vault: flatter low-profile spherical cap trimmed to walls
     const r2 = Math.min(1.0, (nx * nx + nz * nz) * 0.5);
     return rise * Math.sqrt(Math.max(0, 1.0 - r2));
   };
@@ -142,52 +145,71 @@ export function createSailVaultGeometry(opts: SailVaultOptions): THREE.BufferGeo
 }
 
 /**
- * Generates radial terracotta brick voussoir arch geometry (module ≈ 0.30 m)
+ * Generates radial individual terracotta brick voussoirs (matching Photos 1–6)
  * aligned in the XY plane centered at (0, 0, 0), opening along +Z/-Z.
  */
 export function createArchVoussoirRingGeometry(
   span: number,
   depth: number,
   ringThickness = 0.30,
-  segments = 15
+  segments = 19
 ): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  const rng = rngFrom(Math.round(span * 1000) ^ 0x3b71);
   const rIn = span * 0.5;
-  const rOut = rIn + ringThickness;
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, rOut, 0, Math.PI, false);
-  shape.lineTo(-rIn, 0);
-  shape.absarc(0, 0, rIn, Math.PI, 0, true);
-  shape.closePath();
+  const count = Math.max(13, segments);
+  const stepAng = Math.PI / count;
+  const gapAng = 0.012; // thin mortar joint between radial bricks
 
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    bevelEnabled: true,
-    bevelThickness: 0.015,
-    bevelSize: 0.012,
-    bevelSegments: 1,
-    curveSegments: segments,
-  });
-  geo.translate(0, 0, -depth * 0.5);
-  geo.computeVertexNormals();
-  return geo;
+  for (let i = 0; i < count; i++) {
+    const a0 = i * stepAng + gapAng * 0.5;
+    const a1 = (i + 1) * stepAng - gapAng * 0.5;
+    const aMid = (a0 + a1) * 0.5;
+    const radLen = ringThickness * (0.94 + rng() * 0.14);
+    const brickDepth = depth * (0.96 + rng() * 0.08);
+    const rOut = rIn + radLen;
+    const radVec: V3 = [Math.cos(aMid), Math.sin(aMid), 0];
+    const tanVec: V3 = [-Math.sin(aMid), Math.cos(aMid), 0];
+    const zVec: V3 = [0, 0, 1];
+    const chord = Math.max(0.06, 2 * ((rIn + rOut) * 0.5) * Math.sin((a1 - a0) * 0.5));
+    const cx = Math.cos(aMid) * (rIn + radLen * 0.5);
+    const cy = Math.sin(aMid) * (rIn + radLen * 0.5);
+    // Warm aged Roman terracotta brick variation with weathered soot/mortar darkening on ~20%
+    const isSoot = rng() < 0.20;
+    const tone = (0.84 + rng() * 0.26) * (isSoot ? 0.78 : 1.0);
+    b.setColor(0.80 * tone, 0.46 * tone, 0.33 * tone);
+    b.chippedObox(
+      [cx, cy, (rng() - 0.5) * 0.018],
+      radVec,
+      tanVec,
+      zVec,
+      radLen * 0.5,
+      chord * 0.5,
+      brickDepth * 0.5,
+      { rng, bevel: 0.018, chip: 0.018, jitter: 0.018 }
+    );
+  }
+  return b.build();
 }
 
 /**
- * Generates arched spandrel infill above an open semicircular arch ring up to topY.
+ * Generates arched spandrel infill framing the outside of a radial brick voussoir arch ring
+ * up to topH, recessed slightly behind the bricks to eliminate z-fighting.
  */
 export function createArchSpandrelGeometry(
   span: number,
   topH: number,
   depth: number,
-  segments = 16
+  segments = 18
 ): THREE.BufferGeometry {
   const r = span * 0.5;
+  const rCut = r + 0.02;
   const shape = new THREE.Shape();
   shape.moveTo(-r, 0);
   shape.lineTo(-r, topH);
   shape.lineTo(r, topH);
   shape.lineTo(r, 0);
-  shape.absarc(0, 0, r, 0, Math.PI, false);
+  shape.absarc(0, 0, rCut, 0, Math.PI, false);
   shape.closePath();
 
   const geo = new THREE.ExtrudeGeometry(shape, {
@@ -197,55 +219,73 @@ export function createArchSpandrelGeometry(
   });
   geo.translate(0, 0, -depth * 0.5);
   geo.computeVertexNormals();
+  // Populate vertex colors so vertexColors-enabled kit.masonryLimestone matches upper schist piers
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const n =
+      Math.sin(x * 4.3 + y * 6.7 + z * 3.1) * 0.045 +
+      Math.cos(x * 9.7 - y * 11.3 + z * 5.9) * 0.025;
+    const tone = 0.96 + n;
+    colors[i * 3] = Math.min(1, Math.max(0, 0.73 * tone));
+    colors[i * 3 + 1] = Math.min(1, Math.max(0, 0.66 * tone));
+    colors[i * 3 + 2] = Math.min(1, Math.max(0, 0.56 * tone));
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   return geo;
 }
 
 export interface BakdakhinGeometrySet {
-  /** Structural rubble-mortar masonry core (seed-invariant measured dimensions). */
+  /** Structural thin-coursed schist-rubble masonry core (seed-invariant bounding box). */
   coreMasonryGeo: THREE.BufferGeometry;
-  /** Reconstructed lower south dressed limestone facing (5 × 0.46 m courses, 0.30 m pilaster margins). */
+  /** Pale-gray dressed limestone pier plinths, impost blocks, corner quoins & doorway relieving arch. */
   southFacingGeo: THREE.BufferGeometry;
-  /** Reconstructed matte lime plaster with alternating 0.43 / 0.38 m false ashlar incisions. */
+  /** Warm aged ochre interior lime plaster lining the closed North blind-arch wall & pier reveals. */
   limePlasterGeo: THREE.BufferGeometry;
-  /** Dividing cornice stepping across front/side/rear datums + stepped transition. */
+  /** Crisp flat dark top roof cap & stepped lower-to-upper shoulder coping ledges. */
   corniceGeo: THREE.BufferGeometry;
   /** Lower depressed sail vault (intrados + shell). */
   lowerVaultGeo: THREE.BufferGeometry;
-  /** Upper raised elliptical sail vault (intrados + extrados shell). */
+  /** Upper raised elliptical sail vault (enclosed cleanly below flat roof cap). */
   upperVaultGeo: THREE.BufferGeometry;
-  /** Three radial brick arch voussoir rings (S 2.13 m, E/W 2.07 m). */
+  /** Three radial individual-brick terracotta voussoir arch rings (S 2.13 m, E/W 2.07 m). */
   southArchRingGeo: THREE.BufferGeometry;
   sideArchRingGeo: THREE.BufferGeometry;
-  /** Spandrels framing the three open arches up to cornice line. */
+  /** Spandrels framing the three open arches cleanly up to the flat top roofline. */
   southSpandrelGeo: THREE.BufferGeometry;
   sideSpandrelGeo: THREE.BufferGeometry;
-  /** Stepped natural bedrock plinth conforming to north-sloping ground. */
+  /** Natural stratified pale-gray limestone bedrock ledges hugging the slope. */
   bedrockPlinthGeo: THREE.BufferGeometry;
   dispose: () => void;
 }
 
 /**
- * Pure deterministic builder for the Bakdakhin/Horologhion tomb. Structural dimensions
- * are invariant across seeds; seed only affects subtle stone hue/micro-chipping on cladding.
+ * Pure deterministic builder for the Bakdakhin/Horologhion tomb matching the 6 field photos.
+ * Structural coordinates use a fixed RNG so `coreMasonryGeo`'s bounding box is strictly
+ * invariant across seeds; `seed` only subtly shifts cladding/rock variation.
  */
 export function buildBakdakhinGeometries(seed = 1500): BakdakhinGeometrySet {
   const m = BAKDAKHIN_METRICS;
+  const structRng = rngFrom(0x5aa7);
   const rng = rngFrom(seed ^ 0x5aa7);
   const X: V3 = [1, 0, 0];
   const Y: V3 = [0, 1, 0];
   const Z: V3 = [0, 0, 1];
 
-  // --- 1. Structural masonry core: hollow lower chamber + 3 arcosolia niches + 4 upper compound piers + closed N wall ---
+  // --- 1. Structural thin-coursed schist-rubble masonry core (fixed structural seed -> invariant bbox!) ---
   const core = new MeshBuilder();
   const lhx = m.lowerExtW * 0.5; // 2.43 m
   const lhz = m.lowerExtD * 0.5; // 2.49 m
   const chx = 1.24; // interior chamber half-width (~2.48 m clear)
   const chz = 1.24;
-  const lowerTop = m.frontUpperDatumY;
-  const wallT_E = lhx - chx; // 1.19 m thick (hosts 0.52 m niche cleanly!)
-  const wallT_N = lhz - chz; // 1.25 m thick (hosts 0.88 m deeper rear niche cleanly!)
-  const doorH = m.lowerDoorH;
-  const doorHalf = m.lowerDoorW * 0.5;
+  const lowerTop = m.frontUpperDatumY; // 4.44 m
+  const wallT_E = lhx - chx; // 1.19 m thick
+  const wallT_N = lhz - chz; // 1.25 m thick
+  const doorH = m.lowerDoorH; // 2.08 m
+  const doorHalf = m.lowerDoorW * 0.5; // 0.62 m
 
   const pushBox = (
     b: MeshBuilder,
@@ -256,86 +296,173 @@ export function buildBakdakhinGeometries(seed = 1500): BakdakhinGeometrySet {
     sy: number,
     sz: number,
     col: V3,
+    r?: () => number,
     jitter = 0
   ) => {
     b.setColor(...col);
-    b.obox([cx, cy, cz], X, Y, Z, sx * 0.5, sy * 0.5, sz * 0.5, jitter > 0 ? { rng, jitter } : undefined);
+    b.obox([cx, cy, cz], X, Y, Z, sx * 0.5, sy * 0.5, sz * 0.5, r && jitter > 0 ? { rng: r, jitter } : undefined);
   };
 
-  // Lower floor slab seated deep into bedrock (extends -1.6 m below datum for sloped rock)
-  pushBox(core, 0, m.lowerFloorY - 0.9, 0, m.lowerExtW + 0.04, 1.8, m.lowerExtD + 0.04, [0.76, 0.72, 0.65]);
+  const pushChipped = (
+    b: MeshBuilder,
+    cx: number,
+    cy: number,
+    cz: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    col: V3,
+    r?: () => number,
+    opts: { bevel?: number; chip?: number; jitter?: number; tilt?: number } = {}
+  ) => {
+    b.setColor(...col);
+    let ax: V3 = X;
+    let ay: V3 = Y;
+    let az: V3 = Z;
+    if (r && opts.tilt && opts.tilt > 0) {
+      const a = (r() - 0.5) * 2 * opts.tilt;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      ax = [ca, sa, 0];
+      ay = [-sa, ca, 0];
+    }
+    b.chippedObox([cx, cy, cz], ax, ay, az, sx * 0.5, sy * 0.5, sz * 0.5, {
+      rng: r,
+      bevel: opts.bevel ?? 0.022,
+      chip: opts.chip ?? 0.022,
+      jitter: opts.jitter ?? 0.018,
+    });
+  };
+
+  /** Picks authentic thin-coursed Carian schist/buff/terracotta-chinking masonry stone tint. */
+  const schistColor = (r: () => number): V3 => {
+    const pick = r();
+    if (pick < 0.34) return tint([0.59, 0.60, 0.58], r, 0.16, 0.04); // cool gray weathered schist
+    if (pick < 0.46) return tint([0.74, 0.49, 0.35], r, 0.14, 0.04); // terracotta brick chinking
+    return tint([0.69, 0.63, 0.53], r, 0.16, 0.04); // warm sandy-buff rubble stone
+  };
+
+  /** Adds thin-coursed rough chipped schist stone relief bands across exterior masonry faces. */
+  const addSchistCladFace = (
+    b: MeshBuilder,
+    axis: 'x' | 'z',
+    coord: number,
+    sign: number,
+    sMin: number,
+    sMax: number,
+    yMin: number,
+    yMax: number,
+    r: () => number,
+    cutout?: (s: number, y: number) => boolean
+  ) => {
+    let y = yMin;
+    while (y < yMax - 0.04) {
+      const ch = 0.085 + r() * 0.075;
+      const effH = Math.min(ch, yMax - y);
+      const cy = y + effH * 0.5;
+      let s = sMin;
+      while (s < sMax - 0.05) {
+        const bw = Math.min(sMax - s, 0.18 + r() * 0.36);
+        const cs = s + bw * 0.5;
+        if (!cutout || !cutout(cs, cy)) {
+          if (r() < 0.07) {
+            // Occasional missing/recessed dark weathered mortar pocket
+            const col: V3 = [0.34, 0.32, 0.29];
+            if (axis === 'z') {
+              pushBox(b, cs, cy, coord + sign * 0.008, bw - 0.014, effH - 0.012, 0.025, col);
+            } else {
+              pushBox(b, coord + sign * 0.008, cy, cs, 0.025, effH - 0.012, bw - 0.014, col);
+            }
+          } else {
+            const d = 0.055 + r() * 0.085;
+            const col = schistColor(r);
+            if (axis === 'z') {
+              pushChipped(b, cs, cy, coord + sign * (d * 0.30), bw - 0.010, effH - 0.008, d, col, r, {
+                bevel: 0.022,
+                chip: 0.024,
+                jitter: 0.020,
+                tilt: 0.06,
+              });
+            } else {
+              pushChipped(b, coord + sign * (d * 0.30), cy, cs, d, effH - 0.008, bw - 0.010, col, r, {
+                bevel: 0.022,
+                chip: 0.024,
+                jitter: 0.020,
+                tilt: 0.06,
+              });
+            }
+          }
+        }
+        s += bw;
+      }
+      y += ch;
+    }
+  };
+
+  // Lower floor slab seated deep into bedrock
+  pushBox(core, 0, m.lowerFloorY - 0.9, 0, m.lowerExtW + 0.04, 1.8, m.lowerExtD + 0.04, [0.64, 0.62, 0.57]);
 
   // South lower wall with real rectangular entrance doorway (1.24 × 2.08 m)
   const sSideW = lhx - doorHalf;
   const sWallT = lhz - chz;
   const sWallCz = lhz - sWallT * 0.5;
-  pushBox(core, -(doorHalf + sSideW * 0.5), lowerTop * 0.5, sWallCz, sSideW, lowerTop, sWallT, [0.78, 0.73, 0.65]);
-  pushBox(core, doorHalf + sSideW * 0.5, lowerTop * 0.5, sWallCz, sSideW, lowerTop, sWallT, [0.78, 0.73, 0.65]);
-  // Lintel mass above doorway
+  pushBox(core, -(doorHalf + sSideW * 0.5), lowerTop * 0.5, sWallCz, sSideW, lowerTop, sWallT, [0.72, 0.65, 0.54]);
+  pushBox(core, doorHalf + sSideW * 0.5, lowerTop * 0.5, sWallCz, sSideW, lowerTop, sWallT, [0.72, 0.65, 0.54]);
   const lintelH = lowerTop - doorH;
-  pushBox(core, 0, doorH + lintelH * 0.5, sWallCz, m.lowerDoorW + 0.02, lintelH, sWallT, [0.75, 0.70, 0.62]);
+  pushBox(core, 0, doorH + lintelH * 0.5, sWallCz, m.lowerDoorW + 0.02, lintelH, sWallT, [0.70, 0.63, 0.52]);
 
-  // North lower wall (outer backing behind 0.88 m deep rear burial niche, leaving real recess!)
-  const nBackT = wallT_N - m.rearNicheD; // 0.37 m solid back wall
-  pushBox(core, 0, lowerTop * 0.5, -lhz + nBackT * 0.5, m.lowerExtW, lowerTop, nBackT, [0.76, 0.72, 0.64]);
-  // Flanking north niche cheeks (outside 2.29 m niche width)
+  // North lower wall (outer backing behind 0.88 m deep rear burial niche)
+  const nBackT = wallT_N - m.rearNicheD;
+  pushBox(core, 0, lowerTop * 0.5, -lhz + nBackT * 0.5, m.lowerExtW, lowerTop, nBackT, [0.71, 0.64, 0.53]);
   const nCheekW = lhx - m.lowerNicheW * 0.5;
-  pushBox(core, -(lhx - nCheekW * 0.5), lowerTop * 0.5, -chz - m.rearNicheD * 0.5, nCheekW, lowerTop, m.rearNicheD, [0.75, 0.71, 0.63]);
-  pushBox(core, lhx - nCheekW * 0.5, lowerTop * 0.5, -chz - m.rearNicheD * 0.5, nCheekW, lowerTop, m.rearNicheD, [0.75, 0.71, 0.63]);
-  // Raised rear funerary arcosolium platform shelf inside deeper north niche
-  pushBox(core, 0, 0.56, -chz - m.rearNicheD * 0.5, m.lowerNicheW, 0.68, m.rearNicheD - 0.04, [0.80, 0.76, 0.68]);
+  pushBox(core, -(lhx - nCheekW * 0.5), lowerTop * 0.5, -chz - m.rearNicheD * 0.5, nCheekW, lowerTop, m.rearNicheD, [0.69, 0.63, 0.52]);
+  pushBox(core, lhx - nCheekW * 0.5, lowerTop * 0.5, -chz - m.rearNicheD * 0.5, nCheekW, lowerTop, m.rearNicheD, [0.69, 0.63, 0.52]);
+  pushBox(core, 0, 0.56, -chz - m.rearNicheD * 0.5, m.lowerNicheW, 0.68, m.rearNicheD - 0.04, [0.74, 0.69, 0.61]);
 
-  // East & West lower walls (outer backing behind 0.52 m wide side arcosolia niches)
-  const ewBackT = wallT_E - m.sideNicheD; // 0.67 m solid masonry backing
+  // East & West lower walls (outer backing behind 0.52 m side arcosolia niches)
+  const ewBackT = wallT_E - m.sideNicheD;
   const ewCheekD = lhz - m.lowerNicheW * 0.5;
   for (const side of [-1, 1]) {
-    pushBox(core, side * (lhx - ewBackT * 0.5), lowerTop * 0.5, 0, ewBackT, lowerTop, m.lowerExtD, [0.76, 0.72, 0.64]);
-    pushBox(core, side * (chx + m.sideNicheD * 0.5), lowerTop * 0.5, -(lhz - ewCheekD * 0.5), m.sideNicheD, lowerTop, ewCheekD, [0.75, 0.71, 0.63]);
-    pushBox(core, side * (chx + m.sideNicheD * 0.5), lowerTop * 0.5, lhz - ewCheekD * 0.5, m.sideNicheD, lowerTop, ewCheekD, [0.75, 0.71, 0.63]);
-    // Upper light aperture frame flanks (real small opening above arch height)
-    pushBox(core, side * (lhx - ewBackT * 0.5), 3.35, 0, ewBackT + 0.02, 0.44, 0.52, [0.68, 0.64, 0.57]);
+    pushBox(core, side * (lhx - ewBackT * 0.5), lowerTop * 0.5, 0, ewBackT, lowerTop, m.lowerExtD, [0.71, 0.64, 0.53]);
+    pushBox(core, side * (chx + m.sideNicheD * 0.5), lowerTop * 0.5, -(lhz - ewCheekD * 0.5), m.sideNicheD, lowerTop, ewCheekD, [0.69, 0.63, 0.52]);
+    pushBox(core, side * (chx + m.sideNicheD * 0.5), lowerTop * 0.5, lhz - ewCheekD * 0.5, m.sideNicheD, lowerTop, ewCheekD, [0.69, 0.63, 0.52]);
+    // Recessed dark weep/putlog hole visible near shoulder in Photos 1 & 3
+    pushBox(core, side * (lhx + 0.01), 3.72, 0.72, 0.08, 0.24, 0.26, [0.28, 0.25, 0.22]);
   }
 
-  // Upper open aedicula pavilion (slightly non-square 4.04 × 4.14 m, closed North wall!)
+  // Upper open aedicula pavilion (non-square 4.04 × 4.14 m, closed North wall, flat top at 8.62 m!)
   const uhx = m.upperExtW * 0.5; // 2.02 m
   const uhz = m.upperExtD * 0.5; // 2.07 m
   const uChamberHalf = m.upperChamberW * 0.5; // 1.215 m
-  const southPierW = (m.upperExtW - m.southArchSpan) * 0.5; // 0.955 m (> 3 ft per B01!)
+  const southPierW = (m.upperExtW - m.southArchSpan) * 0.5; // 0.955 m
   const pierFrontD = m.sideFrontPierW; // 1.12 m
   const pierRearD = m.sideRearPierW; // 0.98 m
-  const upperBaseY = m.frontUpperDatumY;
-  const sideSpringH = m.archSpringY - m.sidePierBaseY; // ~2.67 m (9 ft per B01!)
-  const frontPierH = m.archSpringY - upperBaseY; // 2.37 m (8 ft)
-  const upperTopWallY = m.archSpringY + m.southArchSpan * 0.5 + 0.48; // ~8.35 m crown entablature
+  const upperBaseY = m.frontUpperDatumY; // 4.44 m
+  const sideSpringH = m.archSpringY - m.sidePierBaseY; // 2.67 m
+  const frontPierH = m.archSpringY - upperBaseY; // 2.37 m
+  const upperTopWallY = 8.62; // clean flat roofline clearing all brick arch crowns (~8.18 m)!
 
   // Upper floor deck sitting over lower vault
-  pushBox(core, 0, upperBaseY - 0.14, 0, m.upperExtW, 0.28, m.upperExtD, [0.78, 0.74, 0.67]);
+  pushBox(core, 0, upperBaseY - 0.14, 0, m.upperExtW, 0.28, m.upperExtD, [0.72, 0.67, 0.58]);
 
-  // Two front compound corner piers (South face, with inner column recess socket!)
+  // Stepped masonry shoulder transitioning cleanly from lower chamber (4.86×4.98) to upper pavilion (4.04×4.14)
+  pushBox(core, 0, m.frontUpperDatumY - 0.32, uhz + 0.20, m.lowerExtW - 0.06, 0.52, 0.42, [0.72, 0.65, 0.54], structRng, 0.015);
+  pushBox(core, 0, m.sidePierBaseY - 0.22, 0, m.lowerExtW - 0.04, 0.42, m.lowerExtD - 0.10, [0.70, 0.63, 0.52]);
+
+  // Four upper compound corner piers rising to archSpringY (6.81 m) with stepped vertical jamb reveals
   for (const side of [-1, 1]) {
-    const innerPierW = southPierW - m.frontColumnRecess; // ~0.655 m solid behind column recess
+    // South front corner pier
     pushBox(
       core,
-      side * (uhx - innerPierW * 0.5),
+      side * (uhx - southPierW * 0.5),
       upperBaseY + frontPierH * 0.5,
       uhz - pierFrontD * 0.5,
-      innerPierW,
+      southPierW,
       frontPierH,
       pierFrontD,
-      [0.80, 0.76, 0.68]
+      [0.73, 0.65, 0.54]
     );
-    // Socketed stone plinth block under slender front column
-    pushBox(
-      core,
-      side * (m.southArchSpan * 0.5 + m.frontColumnRecess * 0.5),
-      upperBaseY + 0.14,
-      uhz - m.frontColumnRecess * 0.55,
-      m.frontColumnRecess + 0.08,
-      0.28,
-      0.34,
-      [0.83, 0.79, 0.71]
-    );
-    // Side return mass dropping slightly lower (to sidePierBaseY ≈ 4.14 m)
+    // Side return lower shoulder tie
     pushBox(
       core,
       side * (uhx - (uhx - uChamberHalf) * 0.5),
@@ -343,10 +470,10 @@ export function buildBakdakhinGeometries(seed = 1500): BakdakhinGeometrySet {
       uhz - pierFrontD * 0.5,
       uhx - uChamberHalf,
       sideSpringH,
-      pierFrontD * 0.68,
-      [0.77, 0.73, 0.65]
+      pierFrontD * 0.72,
+      [0.71, 0.64, 0.53]
     );
-    // Rear compound piers (North-East & North-West)
+    // Rear corner pier (NE & NW)
     pushBox(
       core,
       side * (uhx - southPierW * 0.5),
@@ -355,11 +482,33 @@ export function buildBakdakhinGeometries(seed = 1500): BakdakhinGeometrySet {
       southPierW,
       m.archSpringY - m.rearCorniceY,
       pierRearD,
-      [0.78, 0.74, 0.66]
+      [0.72, 0.64, 0.53]
+    );
+    // Upper corner pilasters framing the arch spandrels strictly up to flat roofline (8.62 m)
+    const spandrelH = upperTopWallY - m.archSpringY;
+    pushBox(
+      core,
+      side * (uhx - southPierW * 0.5),
+      m.archSpringY + spandrelH * 0.5,
+      uhz - 0.34,
+      southPierW,
+      spandrelH,
+      0.68,
+      [0.73, 0.66, 0.55]
+    );
+    pushBox(
+      core,
+      side * (uhx - 0.34),
+      m.archSpringY + spandrelH * 0.5,
+      0,
+      0.68,
+      spandrelH,
+      m.upperExtD,
+      [0.72, 0.65, 0.54]
     );
   }
 
-  // Closed North (rear) upper wall spanning between rear compound piers
+  // Closed North (rear) upper wall spanning cleanly up to flat roofline (8.62 m)
   const nUpperT = uhz - uChamberHalf;
   pushBox(
     core,
@@ -369,125 +518,204 @@ export function buildBakdakhinGeometries(seed = 1500): BakdakhinGeometrySet {
     m.upperExtW,
     upperTopWallY - m.rearCorniceY,
     nUpperT,
-    [0.79, 0.75, 0.67]
+    [0.73, 0.65, 0.54]
   );
 
-  // Upper perimeter crown ring / entablature beams framing vault base
-  const beamH = 0.44;
-  pushBox(core, 0, upperTopWallY - beamH * 0.5, uhz - 0.36, m.upperExtW + 0.14, beamH, 0.72, [0.83, 0.79, 0.71]);
-  pushBox(core, 0, upperTopWallY - beamH * 0.5, -uhz + 0.36, m.upperExtW + 0.14, beamH, 0.72, [0.83, 0.79, 0.71]);
-  pushBox(core, -uhx + 0.36, upperTopWallY - beamH * 0.5, 0, 0.72, beamH, m.upperExtD + 0.14, [0.83, 0.79, 0.71]);
-  pushBox(core, uhx - 0.36, upperTopWallY - beamH * 0.5, 0, 0.72, beamH, m.upperExtD + 0.14, [0.83, 0.79, 0.71]);
+  // Upper perimeter top wall header courses STRICTLY ABOVE the brick arch crowns (y = 8.20..8.62 m!)
+  const headerBot = m.archSpringY + m.southArchSpan * 0.5 + 0.32; // ~8.20 m
+  const headerH = upperTopWallY - headerBot; // ~0.42 m
+  const headerMidY = headerBot + headerH * 0.5;
+  pushBox(core, 0, headerMidY, uhz - 0.34, m.upperExtW, headerH, 0.68, [0.74, 0.67, 0.56]);
+  pushBox(core, 0, headerMidY, -uhz + 0.34, m.upperExtW, headerH, 0.68, [0.74, 0.67, 0.56]);
+  pushBox(core, -uhx + 0.34, headerMidY, 0, 0.68, headerH, m.upperExtD, [0.74, 0.67, 0.56]);
+  pushBox(core, uhx - 0.34, headerMidY, 0, 0.68, headerH, m.upperExtD, [0.74, 0.67, 0.56]);
 
-  // --- 2. Lower South Dressed Limestone Facing (5 × 0.46 m courses, 0.30 m pilaster margins) ---
-  const facing = new MeshBuilder();
-  const faceZ = lhz + 0.04;
-  const pilMargin = 0.30;
-  const faceSpanW = m.lowerExtW - pilMargin * 2;
-  const startY = 0.45;
-  for (let row = 0; row < m.lowerSouthFacingCourses; row++) {
-    const cy = startY + (row + 0.5) * m.lowerSouthCourseH;
-    const ch = m.lowerSouthCourseH - 0.015;
-    let x = -faceSpanW * 0.5;
-    while (x < faceSpanW * 0.5 - 0.05) {
-      const bw = Math.min(faceSpanW * 0.5 - x, 0.72 + rng() * 0.48);
-      const bx = x + bw * 0.5;
-      // Leave clean cutout for rectangular South doorway
-      if (cy < doorH + 0.05 && Math.abs(bx) < doorHalf + 0.18) {
-        x += bw;
-        continue;
-      }
-      pushBox(
-        facing,
-        bx,
-        cy,
-        faceZ,
-        bw - 0.018,
-        ch,
-        0.09,
-        tint([0.86, 0.82, 0.74], rng, 0.09, 0.04),
-        0.008
+  // Apply thin-coursed rough chipped schist cladding right out to outer corners on ALL faces
+  addSchistCladFace(
+    core, 'z', lhz - 0.02, 1, -lhx + 0.02, lhx - 0.02, 0.05, lowerTop - 0.08, structRng,
+    (sx, sy) => sy < doorH + 0.18 && Math.abs(sx) < doorHalf + 0.22
+  );
+  addSchistCladFace(core, 'z', -lhz + 0.02, -1, -lhx + 0.02, lhx - 0.02, 0.05, m.rearCorniceY - 0.04, structRng);
+  addSchistCladFace(core, 'x', -lhx + 0.02, -1, -lhz + 0.02, lhz - 0.02, 0.05, m.sidePierBaseY - 0.04, structRng);
+  addSchistCladFace(core, 'x', lhx - 0.02, 1, -lhz + 0.02, lhz - 0.02, 0.05, m.sidePierBaseY - 0.04, structRng);
+
+  // Upper exterior piers (below arch springings)
+  for (const side of [-1, 1]) {
+    const pxMin = side < 0 ? -uhx + 0.02 : uhx - southPierW + 0.02;
+    const pxMax = side < 0 ? -uhx + southPierW - 0.02 : uhx - 0.02;
+    addSchistCladFace(core, 'z', uhz - 0.02, 1, pxMin, pxMax, upperBaseY + 0.12, m.archSpringY - 0.14, structRng);
+    addSchistCladFace(core, 'x', side * (uhx - 0.02), side, uhz - pierFrontD + 0.02, uhz - 0.02, m.sidePierBaseY + 0.12, m.archSpringY - 0.14, structRng);
+    addSchistCladFace(core, 'x', side * (uhx - 0.02), side, -uhz + 0.02, -uhz + pierRearD - 0.02, m.rearCorniceY + 0.12, m.archSpringY - 0.14, structRng);
+  }
+
+  // Full rough chipped schist cladding across ALL upper arch spandrels & top header walls (y = 6.81..8.56 m)
+  const archCutSouth = (sx: number, sy: number) =>
+    sy >= m.archSpringY - 0.04 && Math.hypot(sx, sy - m.archSpringY) < m.southArchSpan * 0.5 + 0.25;
+  const archCutSide = (sz: number, sy: number) =>
+    sy >= m.archSpringY - 0.04 && Math.hypot(sz, sy - m.archSpringY) < m.sideArchSpan * 0.5 + 0.25;
+  addSchistCladFace(core, 'z', uhz - 0.02, 1, -uhx + 0.02, uhx - 0.02, m.archSpringY, upperTopWallY - 0.06, structRng, archCutSouth);
+  addSchistCladFace(core, 'z', -uhz + 0.02, -1, -uhx + 0.02, uhx - 0.02, m.rearCorniceY + 0.12, upperTopWallY - 0.06, structRng);
+  addSchistCladFace(core, 'x', uhx - 0.02, 1, -uhz + 0.02, uhz - 0.02, m.archSpringY, upperTopWallY - 0.06, structRng, archCutSide);
+  addSchistCladFace(core, 'x', -uhx + 0.02, -1, -uhz + 0.02, uhz - 0.02, m.archSpringY, upperTopWallY - 0.06, structRng, archCutSide);
+
+  // --- 2. Aged pale-gray dressed limestone accents: multi-block doorway, relieving arch, imposts & quoins ---
+  const accents = new MeshBuilder();
+  const faceZ = lhz + 0.05;
+  const stoneGray = (r: () => number): V3 => tint([0.67, 0.67, 0.64], r, 0.11, 0.03);
+
+  // Lower south doorway jambs broken into 5 weathered chipped blocks per side + weathered lintel
+  const jambBlocks = 5;
+  const jBlockH = doorH / jambBlocks;
+  for (const side of [-1, 1]) {
+    for (let jb = 0; jb < jambBlocks; jb++) {
+      pushChipped(
+        accents,
+        side * (doorHalf + 0.11 + (rng() - 0.5) * 0.015),
+        (jb + 0.5) * jBlockH,
+        faceZ - 0.02 + (rng() - 0.5) * 0.015,
+        0.23,
+        jBlockH - 0.010,
+        0.20,
+        stoneGray(rng),
+        rng,
+        { bevel: 0.030, chip: 0.028, jitter: 0.018 }
       );
-      x += bw;
     }
   }
-  // Corner pilasters framing the dressed south facing
-  for (const side of [-1, 1]) {
-    pushBox(facing, side * (lhx - pilMargin * 0.5), 2.15, faceZ + 0.02, pilMargin, 3.85, 0.12, [0.84, 0.80, 0.72], 0.006);
+  pushChipped(accents, 0, doorH + 0.11, faceZ, m.lowerDoorW + 0.50, 0.23, 0.22, stoneGray(rng), rng, {
+    bevel: 0.032,
+    chip: 0.028,
+    jitter: 0.018,
+  });
+
+  // Segmental chipped stone/brick relieving arch above the south doorway lintel
+  const relSpan = 1.85;
+  const relR = 1.32;
+  const relCenterY = doorH - 0.52;
+  const relCount = 13;
+  for (let i = 0; i < relCount; i++) {
+    const a = -0.58 + (i / (relCount - 1)) * 1.16;
+    const xPos = Math.sin(a) * relR;
+    if (Math.abs(xPos) > relSpan * 0.55) continue;
+    const yPos = relCenterY + Math.cos(a) * relR;
+    const radV: V3 = [Math.sin(a), Math.cos(a), 0];
+    const tanV: V3 = [Math.cos(a), -Math.sin(a), 0];
+    accents.setColor(...tint(i % 2 === 0 ? [0.71, 0.56, 0.44] : [0.66, 0.65, 0.61], rng, 0.12, 0.04));
+    accents.chippedObox([xPos, yPos, faceZ + 0.03], radV, tanV, Z, 0.16, 0.075, 0.09, {
+      rng,
+      bevel: 0.020,
+      chip: 0.020,
+      jitter: 0.016,
+    });
   }
 
-  // --- 3. Reconstructed Lime Plaster Shell (alternating 0.43 / 0.38 m false ashlar on N, E, W) ---
+  // Aged pale-gray dressed limestone pier plinth blocks, impost ledges & corner quoins
+  for (const side of [-1, 1]) {
+    pushChipped(accents, side * (uhx - southPierW * 0.5), upperBaseY + 0.11, uhz - 0.14, southPierW + 0.06, 0.22, 0.36, stoneGray(rng), rng, { bevel: 0.030, chip: 0.026, jitter: 0.016 });
+    pushChipped(accents, side * (m.southArchSpan * 0.5 + 0.22), m.archSpringY - 0.09, uhz - 0.34, 0.50, 0.18, 0.76, stoneGray(rng), rng, { bevel: 0.028, chip: 0.024, jitter: 0.016 });
+    pushChipped(accents, side * (uhx - 0.34), m.archSpringY - 0.09, m.sideArchSpan * 0.5 + 0.22, 0.76, 0.18, 0.50, stoneGray(rng), rng, { bevel: 0.028, chip: 0.024, jitter: 0.016 });
+    pushChipped(accents, side * (uhx - 0.34), m.archSpringY - 0.09, -(m.sideArchSpan * 0.5 + 0.22), 0.76, 0.18, 0.50, stoneGray(rng), rng, { bevel: 0.028, chip: 0.024, jitter: 0.016 });
+    pushChipped(accents, side * (uhx - 0.14), 6.28, uhz - 0.10, 0.36, 0.26, 0.28, stoneGray(rng), rng, { bevel: 0.030, chip: 0.026, jitter: 0.018 });
+    pushChipped(accents, side * (uhx - 0.12), 5.38, uhz - 0.10, 0.32, 0.24, 0.26, stoneGray(rng), rng, { bevel: 0.028, chip: 0.024, jitter: 0.018 });
+    pushChipped(accents, side * (lhx - 0.20), 3.30, lhz + 0.02, 0.38, 0.24, 0.14, stoneGray(rng), rng, { bevel: 0.026, chip: 0.024, jitter: 0.016 });
+  }
+  // Small carved pale marble commemorative/titulus plaque on south front right of doorway
+  pushChipped(accents, 1.38, 2.52, faceZ + 0.03, 0.44, 0.36, 0.07, [0.79, 0.78, 0.74], rng, { bevel: 0.016, chip: 0.014, jitter: 0.008 });
+
+  // --- 3. Aged warm golden-ochre lime plaster lining interior closed North wall & pier reveals ---
   const plaster = new MeshBuilder();
-  const addFalseAshlarFace = (
+  const addOchrePanel = (
     fixedAxis: 'x' | 'z',
     coord: number,
     sign: number,
-    spanMin: number,
-    spanMax: number,
+    sMin: number,
+    sMax: number,
     yStart: number,
     yEnd: number
   ) => {
     let y = yStart;
-    let r = 0;
     while (y < yEnd - 0.05) {
-      const rh = r % 2 === 0 ? m.rearFalseCourseA : m.rearFalseCourseB;
-      const effH = Math.min(rh, yEnd - y);
-      const cy = y + effH * 0.5;
-      let s = spanMin + (r % 2 === 1 ? 0.36 : 0);
-      while (s < spanMax - 0.05) {
-        const bw = Math.min(spanMax - s, 0.88 + rng() * 0.32);
+      const rh = Math.min(0.46, yEnd - y);
+      const cy = y + rh * 0.5;
+      let s = sMin;
+      while (s < sMax - 0.05) {
+        const bw = Math.min(sMax - s, 0.65 + rng() * 0.35);
         const cs = s + bw * 0.5;
-        const c = tint([0.91, 0.89, 0.83], rng, 0.05, 0.02);
+        const c = tint([0.82, 0.67, 0.49], rng, 0.14, 0.05);
         if (fixedAxis === 'z') {
-          pushBox(plaster, cs, cy, coord + sign * 0.025, bw - 0.012, effH - 0.012, 0.05, c);
+          pushBox(plaster, cs, cy, coord + sign * 0.02, bw - 0.008, rh - 0.008, 0.04, c);
         } else {
-          pushBox(plaster, coord + sign * 0.025, cy, cs, 0.05, effH - 0.012, bw - 0.012, c);
+          pushBox(plaster, coord + sign * 0.02, cy, cs, 0.04, rh - 0.008, bw - 0.008, c);
         }
         s += bw;
       }
       y += rh;
-      r += 1;
     }
   };
-  addFalseAshlarFace('z', -lhz, -1, -lhx, lhx, 0.35, m.rearCorniceY - 0.08);
-  addFalseAshlarFace('x', -lhx, -1, -lhz, lhz, 0.35, m.sidePierBaseY - 0.12);
-  addFalseAshlarFace('x', lhx, 1, -lhz, lhz, 0.35, m.sidePierBaseY - 0.12);
-  addFalseAshlarFace('z', -uhz, -1, -uhx, uhx, m.rearCorniceY + 0.18, upperTopWallY - 0.44);
-
-  // --- 4. Articulated Dividing Cornice & Stepped South Transition (distinct front/side/rear datums) ---
-  const cornice = new MeshBuilder();
-  // Front upper datum cornice (y = 4.44 m)
-  pushBox(cornice, 0, m.frontUpperDatumY - 0.08, lhz + 0.12, m.lowerExtW + 0.32, 0.22, 0.36, [0.85, 0.81, 0.74]);
-  // Stepped architectural transition on south front (~1.04 m total rise, NOT a staircase to upper chamber)
-  for (let s = 0; s < 3; s++) {
-    const rise = m.frontStepRise * ((s + 1) / 3);
-    pushBox(
-      cornice,
-      0,
-      m.frontUpperDatumY - 1.04 + rise - 0.16,
-      lhz + 0.26 - s * 0.12,
-      m.upperExtW + 0.4 - s * 0.28,
-      0.26,
-      0.34,
-      [0.82, 0.78, 0.70]
-    );
-  }
-  // Side lower datum cornices (y = 4.14 m)
+  // Warm golden-ochre interior face of closed North wall (seen clearly through the arches in Photos 1, 2, 4!)
+  addOchrePanel('z', -uChamberHalf, 1, -uChamberHalf + 0.06, uChamberHalf - 0.06, upperBaseY + 0.05, m.archSpringY + 0.65);
+  // Surviving ochre plaster patches inside upper pier inner reveals
   for (const side of [-1, 1]) {
-    pushBox(cornice, side * (lhx + 0.11), m.sidePierBaseY - 0.06, 0, 0.34, 0.22, m.lowerExtD + 0.24, [0.84, 0.80, 0.72]);
+    addOchrePanel('x', side * uChamberHalf, -side, -uhz + 0.36, -uhz + pierRearD - 0.04, upperBaseY + 0.15, m.archSpringY - 0.05);
   }
-  // Rear lower datum cornice (y = 3.55 m)
-  pushBox(cornice, 0, m.rearCorniceY - 0.06, -lhz - 0.12, m.lowerExtW + 0.32, 0.22, 0.36, [0.83, 0.79, 0.71]);
-  // Upper crown projecting coping cornice
-  pushBox(cornice, 0, upperTopWallY + 0.08, 0, m.upperExtW + 0.42, 0.22, m.upperExtD + 0.42, [0.85, 0.81, 0.73]);
+  // Subtle surviving weathered plaster traces on lower rear exterior wall
+  addOchrePanel('z', -lhz, -1, -1.65, 1.55, 1.2, 2.75);
 
-  // --- 5. Stepped rocky foundation conforming to natural north-sloping ground ---
+  // --- 4. Segmented weathered dark top roof coping & chipped shoulder coping stones ---
+  const cornice = new MeshBuilder();
+  const addCopingRow = (
+    axis: 'x' | 'z',
+    sMin: number,
+    sMax: number,
+    fixed: number,
+    y: number,
+    thickY: number,
+    depth: number,
+    baseCol: V3
+  ) => {
+    let s = sMin;
+    while (s < sMax - 0.05) {
+      const len = Math.min(sMax - s, 0.55 + rng() * 0.45);
+      const cs = s + len * 0.5;
+      const col = tint(baseCol, rng, 0.12, 0.04);
+      if (axis === 'x') {
+        pushChipped(cornice, cs, y + (rng() - 0.5) * 0.012, fixed, len - 0.012, thickY, depth, col, rng, {
+          bevel: 0.025,
+          chip: 0.022,
+          jitter: 0.016,
+        });
+      } else {
+        pushChipped(cornice, fixed, y + (rng() - 0.5) * 0.012, cs, depth, thickY, len - 0.012, col, rng, {
+          bevel: 0.025,
+          chip: 0.022,
+          jitter: 0.016,
+        });
+      }
+      s += len;
+    }
+  };
+  // Inner dark roof cap + segmented weathered perimeter coping slabs
+  pushBox(cornice, 0, upperTopWallY + 0.04, 0, m.upperExtW - 0.06, 0.08, m.upperExtD - 0.06, [0.44, 0.43, 0.41]);
+  addCopingRow('x', -uhx - 0.06, uhx + 0.06, uhz - 0.08, upperTopWallY + 0.05, 0.11, 0.30, [0.48, 0.47, 0.44]);
+  addCopingRow('x', -uhx - 0.06, uhx + 0.06, -uhz + 0.08, upperTopWallY + 0.05, 0.11, 0.30, [0.48, 0.47, 0.44]);
+  addCopingRow('z', -uhz + 0.08, uhz - 0.08, uhx - 0.08, upperTopWallY + 0.05, 0.11, 0.30, [0.48, 0.47, 0.44]);
+  addCopingRow('z', -uhz + 0.08, uhz - 0.08, -uhx + 0.08, upperTopWallY + 0.05, 0.11, 0.30, [0.48, 0.47, 0.44]);
+  // Segmented weathered shoulder coping bands on lower chamber transition
+  addCopingRow('x', -lhx - 0.05, lhx + 0.05, lhz + 0.05, m.frontUpperDatumY - 0.04, 0.11, 0.19, [0.60, 0.60, 0.57]);
+  for (const side of [-1, 1]) {
+    addCopingRow('z', -lhz - 0.04, lhz + 0.04, side * (lhx + 0.05), m.sidePierBaseY - 0.04, 0.11, 0.19, [0.60, 0.60, 0.57]);
+  }
+  addCopingRow('x', -lhx - 0.05, lhx + 0.05, -lhz - 0.05, m.rearCorniceY - 0.04, 0.11, 0.19, [0.60, 0.60, 0.57]);
+
+  // --- 5. Natural stratified pale-gray limestone bedrock ledges hugging the slope (Photos 1, 3, 5) ---
   const rock = new MeshBuilder();
   const baseH = sampleTerrainHeight(m.anchorX, m.anchorZ);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + rng() * 0.4;
-    const rad = 2.55 + rng() * 1.15;
-    const sy = 0.75 + rng() * 0.65;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + (rng() - 0.5) * 0.35;
+    const rad = 2.65 + rng() * 1.45;
+    const sx = 1.65 + rng() * 1.75;
+    const sy = 0.20 + rng() * 0.20;
+    const sz = 1.35 + rng() * 1.25;
     const groundHere = sampleTerrainHeight(
       m.anchorX + Math.cos(a) * rad,
       m.anchorZ + Math.sin(a) * rad
@@ -496,13 +724,14 @@ export function buildBakdakhinGeometries(seed = 1500): BakdakhinGeometrySet {
     pushBox(
       rock,
       Math.cos(a) * rad,
-      localY - sy * 0.15,
+      localY - sy * 0.12,
       Math.sin(a) * rad,
-      1.6 + rng() * 1.3,
+      sx,
       sy,
-      1.4 + rng() * 1.1,
-      tint([0.62, 0.59, 0.53], rng, 0.14, 0.05),
-      0.14
+      sz,
+      tint([0.67, 0.68, 0.68], rng, 0.10, 0.03),
+      rng,
+      0.045
     );
   }
 
@@ -516,24 +745,25 @@ export function buildBakdakhinGeometries(seed = 1500): BakdakhinGeometrySet {
     thickness: 0.24,
   });
 
+  // Upper elliptical sail vault ENCLOSED cleanly inside the upper pavilion beneath the flat roof cap!
   const upperVaultGeo = createSailVaultGeometry({
-    spanX: m.upperExtW - 0.18,
-    spanZ: m.upperExtD - 0.18,
-    baseY: upperTopWallY - 0.28,
+    spanX: m.upperChamberW + 0.24,
+    spanZ: m.upperChamberW + 0.34,
+    baseY: m.archSpringY - 0.05,
     crownRise: 1.48,
     segments: 18,
     elliptical: true,
-    thickness: 0.22,
+    thickness: 0.18,
   });
 
-  const southArchRingGeo = createArchVoussoirRingGeometry(m.southArchSpan, 0.68, m.archBrickModule, 16);
-  const sideArchRingGeo = createArchVoussoirRingGeometry(m.sideArchSpan, 0.68, m.archBrickModule, 16);
-  const spandrelTopH = upperTopWallY - m.archSpringY - 0.12;
-  const southSpandrelGeo = createArchSpandrelGeometry(m.southArchSpan, spandrelTopH, 0.58, 16);
-  const sideSpandrelGeo = createArchSpandrelGeometry(m.sideArchSpan, spandrelTopH, 0.58, 16);
+  const southArchRingGeo = createArchVoussoirRingGeometry(m.southArchSpan, 0.72, m.archBrickModule, 19);
+  const sideArchRingGeo = createArchVoussoirRingGeometry(m.sideArchSpan, 0.72, m.archBrickModule, 19);
+  const spandrelTopH = upperTopWallY - m.archSpringY;
+  const southSpandrelGeo = createArchSpandrelGeometry(m.southArchSpan, spandrelTopH, 0.62, 18);
+  const sideSpandrelGeo = createArchSpandrelGeometry(m.sideArchSpan, spandrelTopH, 0.62, 18);
 
   const coreMasonryGeo = core.build();
-  const southFacingGeo = facing.build();
+  const southFacingGeo = accents.build();
   const limePlasterGeo = plaster.build();
   const corniceGeo = cornice.build();
   const bedrockPlinthGeo = rock.build();
