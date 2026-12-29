@@ -15,42 +15,42 @@ const CHAPTERS = [
   {
     id: 'ch01-peninsula',
     title: 'The Peninsula of Iasos',
-    era: 'Bronze Age – 150 CE',
+    era: 'Bronze Age – Present',
     featureIds: ['acropolis-ridge'],
     waypointStart: 0,
     waypointEnd: 1,
     narrationText:
-      'Welcome to Iasos, a maritime city of ancient Caria on the southwestern coast of Türkiye, seen here at its Roman Imperial height around the year one hundred and fifty of the Common Era. Originally an island settled since the Bronze Age, the rocky peninsula was linked to the mainland by a narrow isthmus and flanked by two sheltered bays.',
+      'Welcome to Iasos, a maritime city of ancient Caria on the southwestern coast of Türkiye. Settled continuously for over four thousand years—from Bronze Age Minoan and Mycenaean seafarers through Classical Greece, Imperial Rome, and the Byzantine Middle Ages—this rocky peninsula was linked to the mainland by a narrow isthmus and flanked by two sheltered bays.',
   },
   {
     id: 'ch02-mausoleum',
     title: 'Mainland Mausoleum (Balık Pazarı)',
-    era: '1st–2nd c. CE',
+    era: '1st–2nd c. CE – Modern',
     featureIds: ['mausoleum-fish-market', 'aqueduct-north', 'chamber-tombs'],
     waypointStart: 1,
     waypointEnd: 3,
     narrationText:
-      'Here on the mainland stands the second-century Roman Mausoleum, long nicknamed Balik Pazari—the Fish Market. Inside its four-sided arcaded courtyard rises a stepped podium and East-facing Corinthian temple tomb, standing beside fragments of the first-century Roman aqueduct.',
+      'Here on the mainland stands the second-century Roman Mausoleum, long nicknamed Balik Pazari—the Fish Market. Inside its four-sided arcaded courtyard rises a stepped podium and East-facing Corinthian temple tomb, standing beside the first-century Roman aqueduct. Today, this monumental court preserves finds from across Iasos as an open-air archaeological museum.',
   },
   {
     id: 'ch03-agora',
     title: 'North Propylon & Roman Agora',
-    era: '135–139 CE',
-    featureIds: ['agora', 'agora-naiskos'],
+    era: '4th c. BCE – 6th c. CE',
+    featureIds: ['agora', 'agora-naiskos', 'tripartite-building'],
     waypointStart: 3,
     waypointEnd: 5,
     narrationText:
-      'Entering through the North Propylon, we glide into the monumental Roman Agora. Built over a fourth-century BCE civic square, its sixty-two by eighty-two meter marble courtyard was framed by Corinthian porticoes dedicated under Emperors Hadrian and Antoninus Pius between one thirty-five and one thirty-nine CE. At its heart stands a small Late Hellenistic marble shrine, or naiskos.',
+      'Entering through the North Propylon, we glide into the Roman Agora. Built over a fourth-century BCE civic square, its sixty-two by eighty-two meter marble plaza was framed by Corinthian porticoes dedicated under Hadrian and Antoninus Pius in the one thirties CE, with a Late Hellenistic naiskos at its heart. Centuries later, Early Byzantine builders raised a fifth-century Christian basilica right across this square, and the brick-vaulted Tripartite Building rose beside its southeast corner.',
   },
   {
     id: 'ch04-bouleuterion',
     title: 'Bouleuterion (Council Hall)',
-    era: '4th c. BCE; 1st c. CE',
+    era: '4th c. BCE – 1st c. CE',
     featureIds: ['bouleuterion'],
     waypointStart: 5,
     waypointEnd: 6,
     narrationText:
-      "Just behind the southwest portico lies the Bouleuterion, the city's council hall. Founded in the fourth century BCE and remodeled in the first century CE, its stepped semicircular seating hosted Iasos's civic assembly and today serves as the most precisely laser-surveyed architectural anchor of the entire site.",
+      "Just behind the southwest portico lies the Bouleuterion, the city's council hall. Founded in the fourth century BCE and remodeled in the first century CE, its stepped semicircular stone seating hosted Iasos's civic assembly and remains one of the best-preserved council houses on the Aegean coast.",
   },
   {
     id: 'ch05-south-agora',
@@ -60,67 +60,67 @@ const CHAPTERS = [
     waypointStart: 6,
     waypointEnd: 7,
     narrationText:
-      'Immediately south opens the elongated South Agora sanctuary, built around a fourth-century BCE Hecatomnid temple and enclosed by Roman Imperial porticoes. Traditionally linked to Artemis Astias, its exact civic and sacred identity remains a lively debate among archaeologists.',
+      'Immediately south opens the elongated South Agora sanctuary, built around a fourth-century BCE Hecatomnid temple and enclosed by Roman Imperial porticoes. Traditionally linked to Artemis Astias, its exact civic and sacred identity remains a lively debate among historians and archaeologists.',
   },
   {
     id: 'ch06-theatre',
     title: 'The Hillside Theatre',
-    era: 'Hellenistic – Roman',
+    era: 'Hellenistic – 1887',
     featureIds: ['theatre'],
     waypointStart: 7,
     waypointEnd: 9,
     narrationText:
-      'Carved directly into the eastern slope of the acropolis sits the Hellenistic Theatre, later adapted in the Roman era. Its dressed stone seating terraces overlooked the eastern bay, allowing thousands of citizens to enjoy drama, civic assemblies, and festivals above the Aegean.',
+      'Carved directly into the eastern slope of the acropolis sits the Hellenistic Theatre, later adapted in Roman times for drama and civic assemblies overlooking the bay. Though much of its fine marble seating was stripped in eighteen eighty-seven to build quays in Istanbul, its stone cavea and retaining walls still command the hillside.',
   },
   {
     id: 'ch07-east-gate',
     title: 'East Gate, Walls & Zeus Precinct',
-    era: '4th c. BCE – Roman',
+    era: '4th c. BCE – Byzantine',
     featureIds: ['east-gate', 'walls-peninsula', 'zeus-precinct'],
     waypointStart: 9,
     waypointEnd: 10,
     narrationText:
-      'Descending to the East Gate, we pass the sacred precinct of Zeus Megistos and the fourth-century BCE peninsula fortification walls. Built in fitted ashlar and polygonal courses following the natural coastal ridges, these walls protected Iasos for centuries.',
+      'Descending to the East Gate, we pass the sacred precinct of Zeus Megistos and the fourth-century BCE peninsula fortification walls. Built in fitted ashlar and polygonal courses along the coastal ridges, these defences were repeatedly repaired in Late Antique and Byzantine times, with an Early Christian basilica rising nearby.',
   },
   {
     id: 'ch08-east-harbour',
     title: 'Eastern Harbour',
-    era: 'Commercial Anchorage',
+    era: 'Ancient – Medieval Trade',
     featureIds: ['harbour-east'],
     waypointStart: 10,
     waypointEnd: 11,
     narrationText:
-      'Beyond the gate stretches the Eastern Harbour—a broad, natural commercial anchorage where merchant vessels loaded famed Carian red-veined marble, olive oil, and salted fish for trade across the Roman Mediterranean.',
+      'Beyond the gate stretches the Eastern Harbour—a broad natural commercial anchorage where merchant vessels loaded famed Carian red-veined marble, olive oil, and salted fish for trade across the Roman and Byzantine Mediterranean.',
   },
   {
     id: 'ch09-acropolis-housing',
     title: 'Acropolis & Residential Terraces',
-    era: 'Hellenistic – Roman',
+    era: 'Hellenistic – 13th c. CE',
     featureIds: ['housing-se', 'housing-south'],
     waypointStart: 11,
     waypointEnd: 13,
     narrationText:
-      "Climbing high above the rocky Acropolis summit—still clear of the later medieval fortress—we look across Iasos's residential quarters. Hellenistic and Roman courtyard houses step organically along the hillside contours, framed by olive groves and fragrant Mediterranean maquis.",
+      'Climbing high above the rocky Acropolis summit, we look across residential quarters where Hellenistic and Roman courtyard houses step organically along olive-clad contours. In the Middle Ages, Byzantine builders crowned this very ridge with a fortified stone castle—the Kastron—watching over both bays and the surrounding gulf.',
   },
   {
     id: 'ch10-mosaics-house',
     title: 'House of the Mosaics (Villa I)',
-    era: 'Late 1st c. BCE – 3rd c. CE',
+    era: '1st c. BCE – 3rd c. CE',
     featureIds: ['mosaics-house'],
     waypointStart: 13,
     waypointEnd: 14,
     narrationText:
-      'On the southern slope sits Villa One, known as the House of the Mosaics. First built in the late first century BCE around a columned peristyle courtyard, this prosperous Roman townhouse was later adorned with elaborate geometric and figured mosaics in the late second and third centuries.',
+      'On the southern slope sits Villa One, known as the House of the Mosaics. First built in the late first century BCE around a columned peristyle courtyard, this prosperous Roman townhouse was richly renovated in the late second and third centuries with geometric and figured mosaic floors.',
   },
   {
     id: 'ch11-west-harbour',
     title: 'Demeter & Western Harbour Gate',
-    era: 'Hellenistic – Early Imperial',
-    featureIds: ['demeter-kore', 'harbour-west'],
+    era: 'Hellenistic – Byzantine',
+    featureIds: ['demeter-kore', 'harbour-west', 'phase-late'],
     waypointStart: 14,
     waypointEnd: 16,
     narrationText:
-      'Rounding the southern sanctuary of Demeter and Kore, we skim toward the sheltered Western Harbour—a five-hundred-seventy-five-meter artificial basin protected by twin stone breakwaters and a narrow fifty-four-meter sea entrance, guarded by harbour towers.',
+      'Rounding the southern sanctuary of Demeter and Kore, we skim toward the sheltered Western Harbour—a five-hundred-seventy-five-meter basin enclosed by twin stone breakwaters and a fifty-four-meter sea entrance. In the Byzantine era, a formidable buttressed stone watchtower was erected on the eastern mole to guard the harbour chain—still standing dramatically in the water today.',
   },
   {
     id: 'ch12-finale',
@@ -130,7 +130,7 @@ const CHAPTERS = [
     waypointStart: 16,
     waypointEnd: 18,
     narrationText:
-      'As we rise above the Western Harbour for a final look across ancient Iasos, the peninsula is now yours to explore. Now get into Drone mode, fly over to the monuments and artifacts, walk inside the buildings, and listen to their stories.',
+      'As we rise above the Western Harbour for a final view across four millennia of history at Iasos, the peninsula is now yours to explore. Now get into Drone mode, fly over to the monuments and artifacts, walk inside the buildings, and listen to their stories.',
   },
 ];
 
@@ -154,9 +154,9 @@ function getWavDurationSec(filePath) {
   return Number((dataSize / byteRate).toFixed(2));
 }
 
-function getMp348kDurationSec(filePath) {
+function getMp3DurationSec(filePath) {
   const buf = fs.readFileSync(filePath);
-  // 48 kbps CBR MP3 => 6000 bytes/sec (skip ID3v2 header if present)
+  // 96 kbps CBR MP3 => 12000 bytes/sec (skip ID3v2 header if present)
   let start = 0;
   if (buf.length >= 10 && buf.toString('ascii', 0, 3) === 'ID3') {
     const tagSize =
@@ -167,7 +167,7 @@ function getMp348kDurationSec(filePath) {
     start = 10 + tagSize;
   }
   const bytes = Math.max(0, buf.length - start);
-  return Number((bytes / 6000).toFixed(2));
+  return Number((bytes / 12000).toFixed(2));
 }
 
 async function generateWithEdgeTts() {
@@ -180,10 +180,10 @@ async function generateWithEdgeTts() {
     const outPath = path.join(OUT_DIR, outFile);
     const tts = new MsEdgeTTS();
     await tts.setMetadata(
-      'en-GB-SoniaNeural',
-      OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3
+      'en-US-AvaMultilingualNeural',
+      OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3
     );
-    const { audioStream } = tts.toStream(ch.narrationText, { rate: '-5%' });
+    const { audioStream } = tts.toStream(ch.narrationText, { rate: '0%' });
     await new Promise((resolve, reject) => {
       const ws = fs.createWriteStream(outPath);
       audioStream.pipe(ws);
@@ -192,10 +192,10 @@ async function generateWithEdgeTts() {
       audioStream.on('error', reject);
     });
     const stat = fs.statSync(outPath);
-    if (stat.size < 10000) {
+    if (stat.size < 100000) {
       throw new Error(`Generated MP3 too small: ${outFile} (${stat.size} bytes)`);
     }
-    const dur = getMp348kDurationSec(outPath);
+    const dur = getMp3DurationSec(outPath);
     console.log(`[edge-tts] ${outFile}: ${stat.size} bytes, ${dur}s`);
     results.push({ ...ch, audioFile: outFile, durationSec: dur });
     if (typeof tts.close === 'function') tts.close();
@@ -245,7 +245,7 @@ async function main() {
   }
 
   let items;
-  let engine = 'edge-tts (en-GB-SoniaNeural)';
+  let engine = 'edge-tts (en-US-AvaMultilingualNeural 96kbps)';
   try {
     items = await generateWithEdgeTts();
   } catch (err) {
