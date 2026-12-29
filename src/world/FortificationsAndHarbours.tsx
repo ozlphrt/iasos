@@ -1820,7 +1820,9 @@ export function FortificationsAndHarbours({
       pushTile(i * 1.05, 4.38, -19.55, Math.PI, Math.PI / 2 - 0.14);
       pushTile(i * 1.05, 4.38, 19.55, 0, Math.PI / 2 - 0.14);
       pushTile(-15.55, 4.38, i * 1.02, -Math.PI / 2, Math.PI / 2 - 0.14);
-      pushTile(15.55, 4.38, i * 1.02, Math.PI / 2, Math.PI / 2 - 0.14);
+      if (Math.abs(i * 1.02) > 2.4) {
+        pushTile(15.55, 4.38, i * 1.02, Math.PI / 2, Math.PI / 2 - 0.14);
+      }
     }
     // Uneven ridge cap tiles along temple roof
     for (let i = -5; i <= 5; i++) {

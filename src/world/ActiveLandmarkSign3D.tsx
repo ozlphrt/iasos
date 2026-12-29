@@ -43,6 +43,8 @@ interface LandmarkOverlayFrame {
 export const LABEL_MIN_DIST_M = 6;
 export const LABEL_READABLE_FADE_START_M = 145;
 export const LABEL_READABLE_MAX_DIST_M = 195;
+export const LABEL_MAX_DISPLAY_SEC = 10;
+export const LABEL_DURATION_FADE_SEC = 0.5;
 export const VIEWPORT_SAFE_X = 0.94;
 export const VIEWPORT_SAFE_TOP = 0.82;
 export const VIEWPORT_SAFE_BOTTOM = -0.84;
@@ -100,6 +102,22 @@ export function computeLabelReadability(
   const edgeExcess = Math.max(Math.abs(anchorNdcX) - 1.06, Math.abs(anchorNdcY) - 1.04, 0);
   const frustumFade = 1 - smoothstep(0, 0.24, edgeExcess);
   return nearFade * farFade * frustumFade;
+}
+
+/**
+ * Caps how long a single landmark label stays on screen: full opacity up to
+ * `maxDisplaySec - LABEL_DURATION_FADE_SEC`, smooth fade-out across the final
+ * half-second, and strictly 0 at or beyond `maxDisplaySec`.
+ */
+export function computeLabelDurationFactor(
+  visibleSec: number,
+  maxDisplaySec = LABEL_MAX_DISPLAY_SEC
+): number {
+  if (visibleSec <= 0) return 1;
+  if (visibleSec >= maxDisplaySec) return 0;
+  const fadeStart = Math.max(0, maxDisplaySec - LABEL_DURATION_FADE_SEC);
+  if (visibleSec <= fadeStart) return 1;
+  return 1 - smoothstep(fadeStart, maxDisplaySec, visibleSec);
 }
 
 /**
@@ -288,6 +306,7 @@ export function ActiveLandmarkSign3D() {
   const historianTourActive = useIasosStore((s) => s.historianTourActive);
   const historianChapterIndex = useIasosStore((s) => s.historianChapterIndex);
   const historianFeatureAudioId = useIasosStore((s) => s.historianFeatureAudioId);
+  const droneFlightStatus = useIasosStore((s) => s.droneFlightStatus);
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
 
   const signData = useMemo(
@@ -305,6 +324,9 @@ export function ActiveLandmarkSign3D() {
   const displayedSignRef = useRef<ActiveLandmarkSignData | null>(displayedSign);
   const animAlphaRef = useRef(0);
   const pendingSwapKeyRef = useRef<string | null>(null);
+  const visibleSecRef = useRef(0);
+  const visibleKeyRef = useRef<string | null>(null);
+  const prevProgressRef = useRef(0);
 
   targetSignRef.current = signData;
   displayedSignRef.current = displayedSign;
@@ -313,6 +335,8 @@ export function ActiveLandmarkSign3D() {
     if (displayedSign === null && signData !== null) {
       animAlphaRef.current = 0;
       pendingSwapKeyRef.current = null;
+      visibleSecRef.current = 0;
+      visibleKeyRef.current = null;
       setDisplayedSign(signData);
     }
   }, [displayedSign, signData]);
@@ -344,6 +368,8 @@ export function ActiveLandmarkSign3D() {
   useFrame(({ camera, size, clock }, delta) => {
     const displayed = displayedSignRef.current;
     if (!displayed || size.width <= 0 || size.height <= 0) {
+      visibleSecRef.current = 0;
+      visibleKeyRef.current = null;
       emitHidden();
       return;
     }
@@ -352,6 +378,22 @@ export function ActiveLandmarkSign3D() {
     const t = clock.elapsedTime;
     const target = targetSignRef.current;
     const isSwitchingOut = !target || target.key !== displayed.key;
+
+    const curProgress = useIasosStore.getState().droneFlightProgress;
+    if (
+      historianTourActive &&
+      !historianFeatureAudioId &&
+      prevProgressRef.current > 0.01 &&
+      curProgress < 0.005
+    ) {
+      visibleSecRef.current = 0;
+    }
+    prevProgressRef.current = curProgress;
+
+    if (visibleKeyRef.current !== displayed.key) {
+      visibleKeyRef.current = displayed.key;
+      visibleSecRef.current = 0;
+    }
 
     const { vAnchor, vToAnchor, vCamFwd, vNdc } = scratch;
 
@@ -362,9 +404,18 @@ export function ActiveLandmarkSign3D() {
     const forwardDist = vToAnchor.dot(vCamFwd);
 
     vNdc.copy(vAnchor).project(camera);
-    const readability = isSwitchingOut
+    const baseReadability = isSwitchingOut
       ? 0
       : computeLabelReadability(dist, forwardDist, vNdc.x, vNdc.y, vNdc.z);
+
+    const isPaused =
+      !historianFeatureAudioId && historianTourActive && droneFlightStatus === 'paused';
+    if (!isSwitchingOut && !isPaused && (baseReadability > 0.05 || visibleSecRef.current > 0)) {
+      visibleSecRef.current = Math.min(LABEL_MAX_DISPLAY_SEC + 1, visibleSecRef.current + dt);
+    }
+
+    const durationFactor = computeLabelDurationFactor(visibleSecRef.current);
+    const readability = baseReadability * durationFactor;
 
     if (readability > animAlphaRef.current) {
       animAlphaRef.current = Math.min(readability, animAlphaRef.current + dt / 0.48);
@@ -375,11 +426,17 @@ export function ActiveLandmarkSign3D() {
       );
     }
 
+    if (!isSwitchingOut) {
+      animAlphaRef.current = Math.min(animAlphaRef.current, durationFactor);
+    }
+
     if (isSwitchingOut && animAlphaRef.current <= 0.005) {
       const nextKey = target?.key ?? '__none__';
       if (pendingSwapKeyRef.current !== nextKey) {
         pendingSwapKeyRef.current = nextKey;
         animAlphaRef.current = 0;
+        visibleSecRef.current = 0;
+        visibleKeyRef.current = null;
         setDisplayedSign(target);
       }
       emitHidden();

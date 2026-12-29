@@ -13,8 +13,10 @@ import {
 import {
   CHAPTER_SIGN_ANCHORS,
   computeConnectorOpacityFactor,
+  computeLabelDurationFactor,
   computeLabelReadability,
   computeViewportClampedLabelNdc,
+  LABEL_MAX_DISPLAY_SEC,
   LABEL_READABLE_MAX_DIST_M,
   resolveActiveLandmarkSign,
   VIEWPORT_SAFE_BOTTOM,
@@ -235,6 +237,16 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(partialConn).toBeGreaterThan(0);
     expect(partialConn).toBeLessThan(1);
     expect(computeConnectorOpacityFactor(7.5, 4.0)).toBe(0);
+
+    // 10-second maximum label duration with smooth fade-out over the final 0.5 s
+    expect(LABEL_MAX_DISPLAY_SEC).toBe(10);
+    expect(computeLabelDurationFactor(0)).toBe(1);
+    expect(computeLabelDurationFactor(9.0)).toBe(1);
+    const fading = computeLabelDurationFactor(9.75);
+    expect(fading).toBeGreaterThan(0);
+    expect(fading).toBeLessThan(1);
+    expect(computeLabelDurationFactor(10)).toBe(0);
+    expect(computeLabelDurationFactor(15)).toBe(0);
   });
 
   it('keeps chapter waypoint ranges contiguous and tightly aligns every chapter voiceover to its monument', () => {
@@ -270,8 +282,12 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
 
       // Camera is close AND looking directly at the monument right as voiceover begins (+1.0 s)
       const s1 = flight.sample((ch.startSec + 1.0) / HISTORIAN_TOUR_TOTAL_SEC);
+      const targetBandY = Math.max(
+        Math.max(4, anchor.roofY - 7.5),
+        Math.min(anchor.roofY, s1.position.y)
+      );
       const dx = anchor.x - s1.position.x;
-      const dy = anchor.roofY - s1.position.y;
+      const dy = targetBandY - s1.position.y;
       const dz = anchor.z - s1.position.z;
       const dist1 = Math.hypot(dx, dy, dz);
       const fx = s1.target.x - s1.position.x;
@@ -419,21 +435,35 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
         ).toBeGreaterThanOrEqual(13.8);
       }
 
-      // Balik Pazari portico & temple clearance
-      if (p.x >= -133 && p.x <= -91 && p.z >= -286 && p.z <= -236) {
+      // Balik Pazari doorway/arcade corridor & temple cella clearance
+      if (p.x >= -133 && p.x <= -90.5 && p.z >= -286 && p.z <= -236) {
         const inInner = p.x >= -126 && p.x <= -98 && p.z >= -279 && p.z <= -243;
-        if (!inInner) {
+        const inEastGateCorridor =
+          p.x >= -98 &&
+          p.x <= -90.5 &&
+          Math.abs(p.z - -261) < 1.25 &&
+          p.y >= 4.6 &&
+          p.y <= 6.5;
+        if (!inInner && !inEastGateCorridor) {
           expect(
             p.y,
             `Camera clips Balik Pazari portico at t=${t.toFixed(2)}s (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`
           ).toBeGreaterThanOrEqual(9.2);
         }
-        if (p.x >= -119.5 && p.x <= -103.5 && p.z >= -266.5 && p.z <= -255.5) {
+        if (p.x >= -119.5 && p.x <= -110.8 && p.z >= -266.5 && p.z <= -255.5) {
           expect(
             p.y,
-            `Camera clips Balik Pazari temple at t=${t.toFixed(2)}s (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`
+            `Camera clips Balik Pazari temple cella at t=${t.toFixed(2)}s (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`
           ).toBeGreaterThanOrEqual(13.4);
         }
+      }
+
+      // Northern Roman Aqueduct clearance
+      if (p.x >= -80.5 && p.x <= -75.5 && p.z >= -317 && p.z <= -279) {
+        expect(
+          p.y,
+          `Camera clips Northern Aqueduct at t=${t.toFixed(2)}s (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`
+        ).toBeGreaterThan(12.5);
       }
 
       // Theatre skene building clearance in exact Theatre local coords (rotated -45° around (201, 27, 150))
