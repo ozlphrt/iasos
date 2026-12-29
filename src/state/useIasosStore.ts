@@ -29,7 +29,7 @@ import {
   type LayeredNoiseParams,
 } from '../world/seededNoise.ts';
 
-export type CameraMode = 'walk' | 'drone' | 'boat';
+export type CameraMode = 'walk' | 'drone' | 'orbit' | 'boat';
 export type EvidenceOverlay = 'off' | 'confidence' | 'strict';
 export type QualityPreset = 'low' | 'balanced' | 'high';
 export type LightingPreset = 'daylight' | 'late_afternoon';
@@ -468,7 +468,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   droneFlightProgress: 0,
   droneCaptureRequest: null,
   historianTourActive: true,
-  historianMuted: false,
+  historianMuted: true, // voiceover paused while iterating on flight path; set false to resume
   historianAudioBlocked: false,
   worldReady: false,
   historianChapterIndex: 0,

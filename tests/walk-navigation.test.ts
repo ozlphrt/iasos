@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   buildSceneColliders,
+  computeDroneHoldRamp,
   PLAYER_PARAMS,
   resolveSafePositionAfterLayerSwap,
   stepDroneVelocity,
@@ -9,6 +10,7 @@ import {
   stepVerticalJump,
   type PlayerState,
 } from '../src/navigation/collisionEngine.ts';
+import { useIasosStore } from '../src/state/useIasosStore.ts';
 import { architecturalSolids } from '../src/navigation/cameraClearance.ts';
 import { sampleTerrainHeight, sampleWalkFloorHeight } from '../src/world/terrain.ts';
 import { civicLocalToWorld } from '../src/world/civicTransform.ts';
@@ -386,5 +388,25 @@ describe('First-person walking & collision tests (WALK-01, 02, 04, 05, 06, 07)',
       damped = stepDroneVelocity(damped, { forward: 0, right: 0, vertical: 0, boost: false }, 0, 10, 0.05);
     }
     expect(Math.hypot(damped.x, damped.y, damped.z)).toBeLessThan(0.5);
+  });
+
+  it('DRONE-RAMP & ORBIT: starts really small, ramps smoothly, and supports orbit camera mode', () => {
+    expect(computeDroneHoldRamp(0)).toBeLessThan(0.15);
+    expect(computeDroneHoldRamp(0.5)).toBeGreaterThan(computeDroneHoldRamp(0));
+    expect(computeDroneHoldRamp(1.2)).toBeGreaterThan(computeDroneHoldRamp(0.5));
+    expect(computeDroneHoldRamp(2.2)).toBeCloseTo(1.0, 5);
+    expect(computeDroneHoldRamp(5.0)).toBeCloseTo(1.0, 5);
+
+    const gentle = stepDroneVelocity({ x: 0, y: 0, z: 0 }, { forward: 1, right: 0, vertical: 0, boost: false }, 0, 10, 0.1, 0);
+    const full = stepDroneVelocity({ x: 0, y: 0, z: 0 }, { forward: 1, right: 0, vertical: 0, boost: false }, 0, 10, 0.1, 2.5);
+    expect(Math.abs(gentle.z)).toBeLessThan(Math.abs(full.z) * 0.25);
+
+    const prevMode = useIasosStore.getState().cameraMode;
+    try {
+      useIasosStore.getState().setCameraMode('orbit');
+      expect(useIasosStore.getState().cameraMode).toBe('orbit');
+    } finally {
+      useIasosStore.getState().setCameraMode(prevMode);
+    }
   });
 });

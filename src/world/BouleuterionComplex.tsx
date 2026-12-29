@@ -190,6 +190,38 @@ export function BouleuterionComplex({
       <mesh position={[0, m.baseY + 0.82, m.orchestraZ - 2.3]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
         <BeveledBox args={[7.7, 0.12, 1.32]} />
       </mesh>
+      {/* Flanking 3-step marble access stairs onto both ends of the speaker's bema */}
+      {[-1, 1].map((side) => (
+        <group key={`bema-stairs-${side}`} name={`bouleuterion-bema-stairs-${side < 0 ? 'w' : 'e'}`}>
+          {[0, 1, 2].map((si) => {
+            const sx = side * (4.12 + (2 - si) * 0.34);
+            const sh = 0.22 + si * 0.21;
+            return (
+              <mesh
+                key={`bema-step-${side}-${si}`}
+                position={[sx, m.baseY + 0.18 + sh * 0.5, m.orchestraZ - 2.3]}
+                castShadow
+                receiveShadow
+                material={mat(kit.dressedPaleStone, 'B')}
+              >
+                <BeveledBox args={[0.36, sh, 1.18]} bevel={0.025} />
+              </mesh>
+            );
+          })}
+        </group>
+      ))}
+      {/* Central carved marble speaker's rostrum / lectern facing the semicircle */}
+      <group name="bouleuterion-bema-rostrum" position={[0, m.baseY + 0.88, m.orchestraZ - 1.95]}>
+        <mesh position={[0, 0.06, 0]} castShadow receiveShadow material={mat(kit.columnMarbleTrim, 'B')}>
+          <BeveledBox args={[0.92, 0.12, 0.56]} bevel={0.02} />
+        </mesh>
+        <mesh position={[0, 0.40, 0]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
+          <BeveledBox args={[0.68, 0.58, 0.42]} bevel={0.024} />
+        </mesh>
+        <mesh position={[0, 0.72, 0.03]} rotation={[0.16, 0, 0]} castShadow receiveShadow material={mat(kit.columnMarbleTrim, 'B')}>
+          <BeveledBox args={[0.88, 0.10, 0.54]} bevel={0.02} />
+        </mesh>
+      </group>
       {/* Cohesive two-order Roman aedicula colonnade screen seated on rear of bema */}
       {isRoman && (
         <group name="bouleuterion-bema-aedicula" position={[0, m.baseY + 0.88, m.orchestraZ - 2.62]}>

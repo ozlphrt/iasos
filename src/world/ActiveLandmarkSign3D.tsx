@@ -191,23 +191,23 @@ export const CHAPTER_SIGN_ANCHORS: Record<string, ChapterAnchor> = {
     z: 72.6,
     subtitle: 'Hecatomnid sanctuary & porticoes',
   },
-  'ch05-east-gate': {
+  'ch05-theatre': {
+    x: 201,
+    roofY: 41.5,
+    z: 150,
+    subtitle: '25-row stone cavea & stage',
+  },
+  'ch06-east-gate': {
     x: 278,
     roofY: 15.0,
     z: 20,
     subtitle: 'Fortifications & Zeus Megistos',
   },
-  'ch06-east-harbour': {
+  'ch07-east-harbour': {
     x: 376,
     roofY: 7.5,
     z: 30,
     subtitle: 'Commercial bay · marble & olive oil',
-  },
-  'ch07-theatre': {
-    x: 201,
-    roofY: 41.5,
-    z: 150,
-    subtitle: '25-row stone cavea & stage',
   },
   'ch08-acropolis-housing': {
     x: 156,

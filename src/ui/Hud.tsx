@@ -3,10 +3,13 @@ import { getUncopiedSettingsMarks, useIasosStore, type CameraMode } from '../sta
 import {
   BUILDING_FLYOVER_TARGETS,
   buildBuildingFlyoverPath,
+  directCinematicDroneWaypoints,
   HISTORIAN_TOUR_FLIGHT,
   type BuildingFlyoverTarget,
   type DroneFlightWaypoint,
 } from '../navigation/droneFlightPath.ts';
+import { buildSceneColliders } from '../navigation/collisionEngine.ts';
+import { sampleTerrainHeight } from '../world/terrain.ts';
 import { historianAudio } from '../audio/historianAudio.ts';
 import { compassCardinal } from '../world/coordinates.ts';
 
@@ -95,6 +98,16 @@ function DroneIcon() {
       <circle cx="19" cy="6" r="2.2" />
       <circle cx="5" cy="18" r="2.2" />
       <circle cx="19" cy="18" r="2.2" />
+    </svg>
+  );
+}
+
+function OrbitIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <ellipse cx="12" cy="12" rx="9.5" ry="4.5" transform="rotate(-24 12 12)" />
+      <circle cx="19.5" cy="8.7" r="1.4" fill="currentColor" />
     </svg>
   );
 }
@@ -220,7 +233,7 @@ export function Hud() {
     if (isTourPlaying) {
       historianAudio.pauseTour();
     }
-    const startY = cameraMode === 'drone' ? playerPose.y : playerPose.y + 2.2;
+    const startY = cameraMode === 'drone' || cameraMode === 'orbit' ? playerPose.y : playerPose.y + 2.2;
     const path = buildBuildingFlyoverPath(
       { x: playerPose.x, y: startY, z: playerPose.z },
       b,
@@ -344,8 +357,15 @@ export function Hud() {
 
         <div className="hud-controls">
           <div className="segmented" role="group" aria-label="Camera mode">
-            {(['walk', 'drone', 'boat'] as CameraMode[]).map((m) => {
-              const label = m === 'walk' ? 'Walk mode' : m === 'drone' ? 'Drone mode' : 'Boat cruise';
+            {(['walk', 'drone', 'orbit', 'boat'] as CameraMode[]).map((m) => {
+              const label =
+                m === 'walk'
+                  ? 'Walk mode'
+                  : m === 'drone'
+                    ? 'Drone mode'
+                    : m === 'orbit'
+                      ? 'Orbit mode'
+                      : 'Boat cruise';
               return (
                 <button
                   key={m}
@@ -356,7 +376,7 @@ export function Hud() {
                   aria-label={label}
                   aria-pressed={cameraMode === m}
                 >
-                  {m === 'walk' ? <WalkIcon /> : m === 'drone' ? <DroneIcon /> : <BoatIcon />}
+                  {m === 'walk' ? <WalkIcon /> : m === 'drone' ? <DroneIcon /> : m === 'orbit' ? <OrbitIcon /> : <BoatIcon />}
                 </button>
               );
             })}
@@ -432,7 +452,7 @@ export function Hud() {
         </div>
       </header>
 
-      {buildingsOpen && !(cameraMode === 'drone' && droneRecorderOpen) && (
+      {buildingsOpen && !((cameraMode === 'drone' || cameraMode === 'orbit') && droneRecorderOpen) && (
         <nav className="building-fly-menu" aria-label="Fly to building">
           <div className="building-fly-header">
             <strong>Buildings</strong>
@@ -467,10 +487,13 @@ export function Hud() {
         </nav>
       )}
 
-      {cameraMode === 'drone' && droneRecorderOpen && (
+      {(cameraMode === 'drone' || cameraMode === 'orbit') && droneRecorderOpen && (
         <section className="drone-recorder-panel" aria-label="Drone flight recorder">
           <div className="drone-rec-header">
             <strong>Drone Path</strong>
+            <span className="drone-rec-status" style={{ fontSize: 10, opacity: 0.9 }}>
+              Cinematic Director
+            </span>
             <span className="drone-rec-status">
               {flightNotice ||
                 (droneFlightStatus === 'recording'
@@ -552,7 +575,14 @@ export function Hud() {
                     Resume
                   </button>
                 ) : (
-                  <button type="button" className="drone-rec-btn primary" onClick={replayDroneFlight}>
+                  <button
+                    type="button"
+                    className="drone-rec-btn primary"
+                    onClick={() => {
+                      if (cameraMode !== 'drone') setCameraMode('drone');
+                      replayDroneFlight();
+                    }}
+                  >
                     {droneFlightStatus === 'finished' ? 'Replay' : 'Fly Path'}
                   </button>
                 )}
@@ -581,8 +611,13 @@ export function Hud() {
                   type="button"
                   className="drone-rec-btn"
                   onClick={async () => {
-                    const ok = await copyFlightJson(droneWaypoints);
-                    setFlightNotice(ok ? 'Path JSON copied.' : 'Copy failed.');
+                    const directed = directCinematicDroneWaypoints(
+                      droneWaypoints,
+                      buildSceneColliders(historicalLayer),
+                      sampleTerrainHeight
+                    );
+                    const ok = await copyFlightJson(directed);
+                    setFlightNotice(ok ? 'Directed path JSON copied.' : 'Copy failed.');
                   }}
                 >
                   Copy JSON
@@ -643,7 +678,9 @@ export function Hud() {
                   : 'WASD move · Space jump · Shift sprint · Drag look'
                 : cameraMode === 'drone'
                   ? 'WASD fly · Q elevate · E descend · Shift boost · Drag look'
-                  : 'Auto peninsula cruise · Switch to Walk or Drone anytime'}
+                  : cameraMode === 'orbit'
+                    ? 'Left-drag orbit · Right-drag pan · Scroll zoom · Q raise · E lower'
+                    : 'Auto peninsula cruise · Switch to Walk or Drone anytime'}
             </div>
           )}
           <div className={isTourPlaying ? 'hud-pill hud-stats hud-stats-tour' : 'hud-pill hud-stats'}>

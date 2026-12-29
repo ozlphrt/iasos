@@ -119,6 +119,7 @@ export function getBakedTextureRebuildCount(): number {
 
 export interface MaterialKit {
   limestoneWall: THREE.MeshStandardMaterial;
+  limestoneWallShaded: THREE.MeshStandardMaterial;
   limestoneDark: THREE.MeshStandardMaterial;
   limestoneTrim: THREE.MeshStandardMaterial;
   dressedPaleStone: THREE.MeshStandardMaterial;
@@ -1671,6 +1672,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
            {
              float _swDist = length(cameraPosition - vBoxWPos);
              float _swFade = 1.0 - smoothstep(18.0, 95.0, _swDist);
+             float _swToolFade = 1.0 - smoothstep(6.0, 32.0, _swDist);
              float _swWEff = wbSat(uWeathering, 0.62);
              if (_swFade > 0.001 && _swWEff > 0.001) {
                vec3 _swNW = normalize(vBoxWNorm);
@@ -1678,19 +1680,31 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
                vec3 _swBy = normalize(cross(_swNW, _swAx));
                _swAx = normalize(cross(_swBy, _swNW));
                vec2 _swUv = vec2(dot(vBoxWPos, _swAx), dot(vBoxWPos, _swBy)) + mod(uNoiseSeed, 997.0) * 0.17;
-               float _s0 = smoothstep(0.74, 0.96, wbRidged2(_swUv * 0.85)) * 0.65
-                         + smoothstep(0.78, 0.96, wbRidged2(_swUv * 2.4 + vec2(3.1, -5.7))) * 0.42
-                         + (wbFbm(_swUv * 6.5) - 0.5) * 0.28;
-               float _sx = smoothstep(0.74, 0.96, wbRidged2((_swUv + vec2(0.018, 0.0)) * 0.85)) * 0.65
-                         + smoothstep(0.78, 0.96, wbRidged2((_swUv + vec2(0.018, 0.0)) * 2.4 + vec2(3.1, -5.7))) * 0.42
-                         + (wbFbm((_swUv + vec2(0.018, 0.0)) * 6.5) - 0.5) * 0.28;
-               float _sy = smoothstep(0.74, 0.96, wbRidged2((_swUv + vec2(0.0, 0.018)) * 0.85)) * 0.65
-                         + smoothstep(0.78, 0.96, wbRidged2((_swUv + vec2(0.0, 0.018)) * 2.4 + vec2(3.1, -5.7))) * 0.42
-                         + (wbFbm((_swUv + vec2(0.0, 0.018)) * 6.5) - 0.5) * 0.28;
-               vec2 _sg = clamp(vec2(_s0 - _sx, _s0 - _sy) * 18.0, vec2(-1.2), vec2(1.2));
+               float _s0 = smoothstep(0.68, 0.93, wbRidged2(_swUv * 0.85)) * 0.72
+                         + smoothstep(0.72, 0.94, wbRidged2(_swUv * 2.4 + vec2(3.1, -5.7))) * 0.48
+                         + (wbFbm(_swUv * 6.5) - 0.5) * 0.30;
+               float _sx = smoothstep(0.68, 0.93, wbRidged2((_swUv + vec2(0.018, 0.0)) * 0.85)) * 0.72
+                         + smoothstep(0.72, 0.94, wbRidged2((_swUv + vec2(0.018, 0.0)) * 2.4 + vec2(3.1, -5.7))) * 0.48
+                         + (wbFbm((_swUv + vec2(0.018, 0.0)) * 6.5) - 0.5) * 0.30;
+               float _sy = smoothstep(0.68, 0.93, wbRidged2((_swUv + vec2(0.0, 0.018)) * 0.85)) * 0.72
+                         + smoothstep(0.72, 0.94, wbRidged2((_swUv + vec2(0.0, 0.018)) * 2.4 + vec2(3.1, -5.7))) * 0.48
+                         + (wbFbm((_swUv + vec2(0.0, 0.018)) * 6.5) - 0.5) * 0.30;
+               vec2 _sg = clamp(vec2(_s0 - _sx, _s0 - _sy) * 20.0, vec2(-1.35), vec2(1.35));
+               if (_swToolFade > 0.001) {
+                 float _chAng = (wbHash(floor(_swUv * 0.75)) - 0.5) * 0.7 + 0.62;
+                 vec2 _chDir = vec2(cos(_chAng), sin(_chAng));
+                 float _chWob = wbNoise(_swUv * 12.0) * 1.9;
+                 float _ch0 = sin(dot(_swUv, _chDir) * 92.0 + _chWob) * 0.045
+                            + smoothstep(0.68, 0.94, wbNoise(_swUv * 29.0 + vec2(4.7, -8.3))) * 0.12;
+                 float _chx = sin(dot(_swUv + vec2(0.006, 0.0), _chDir) * 92.0 + _chWob) * 0.045
+                            + smoothstep(0.68, 0.94, wbNoise((_swUv + vec2(0.006, 0.0)) * 29.0 + vec2(4.7, -8.3))) * 0.12;
+                 float _chy = sin(dot(_swUv + vec2(0.0, 0.006), _chDir) * 92.0 + _chWob) * 0.045
+                            + smoothstep(0.68, 0.94, wbNoise((_swUv + vec2(0.0, 0.006)) * 29.0 + vec2(4.7, -8.3))) * 0.12;
+                 _sg += clamp(vec2(_ch0 - _chx, _ch0 - _chy) * 6.5, vec2(-0.85), vec2(0.85)) * (_swToolFade * 0.18);
+               }
                vec3 _swGradW = _swAx * _sg.x + _swBy * _sg.y;
                vec3 _swGradV = mat3(viewMatrix) * _swGradW;
-               normal = normalize(normal + _swGradV * (_swFade * _swWEff * 0.58 * clamp(uNormalIntensity, 0.4, 2.2)));
+               normal = normalize(normal + _swGradV * (_swFade * _swWEff * 0.64 * clamp(uNormalIntensity, 0.4, 2.2)));
              }
            }`
         )
@@ -1727,21 +1741,24 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.78, 0.81, 0.70), clamp(lichen * 0.14 * wEff, 0.0, 0.16));
              roughnessFactor = clamp(roughnessFactor + wEff * (0.09 * patina - 0.055 * contact), 0.14, 0.98);
 
-             // Distance-faded branched stone fractures, hairline cracks, spalled pale chips & weathering pores
-             float nearWear = 1.0 - smoothstep(24.0, 115.0, length(cameraPosition - pos));
+             // Distance-faded branched stone fractures, hairline cracks, spalled pale chips & mason's hammer marks
+             float _swCamD = length(cameraPosition - pos);
+             float nearWear = 1.0 - smoothstep(24.0, 115.0, _swCamD);
+             float _swToolFade = 1.0 - smoothstep(6.0, 32.0, _swCamD);
              if (nearWear > 0.0 && wEff > 0.001) {
                vec2 p = vec2(hWall, pos.y + pos.z * 0.31) + seedOff + ${block} * vec2(13.2, 7.1);
                float fleck = wbNoise(p * 22.0);
-               float macroCrack = smoothstep(0.76, 0.95, wbRidged2(p * 0.88 + vec2(mottle * 0.42, -mottle * 0.30)));
-               float hairCrack = smoothstep(0.80, 0.96, wbRidged2(p * 2.35 + vec2(3.1, -5.7)));
-               float crack = clamp(macroCrack * 0.85 + hairCrack * 0.55, 0.0, 1.0);
-               float chip = (1.0 - ${bevel}) * smoothstep(0.56, 0.88, fleck);
-               float spall = smoothstep(0.76, 0.94, wbFbm(p * 3.1 + vec2(7.4, -2.9))) * (1.0 - crack * 0.65);
-               float pits = smoothstep(0.80, 0.96, fleck) * patina;
-               float loss = clamp(wEff * nearWear * (0.48 * crack * cEff + 0.22 * chip + 0.14 * pits), 0.0, 0.58);
-               vec3 crevice = diffuseColor.rgb * 0.36 + vec3(0.035, 0.032, 0.028);
+               float macroCrack = smoothstep(0.68, 0.93, wbRidged2(p * 0.88 + vec2(mottle * 0.42, -mottle * 0.30)));
+               float hairCrack = smoothstep(0.72, 0.94, wbRidged2(p * 2.35 + vec2(3.1, -5.7)));
+               float crack = clamp(macroCrack * 0.90 + hairCrack * 0.60, 0.0, 1.0);
+               float chip = (1.0 - ${bevel}) * smoothstep(0.52, 0.86, fleck);
+               float spall = smoothstep(0.74, 0.93, wbFbm(p * 3.1 + vec2(7.4, -2.9))) * (1.0 - crack * 0.65);
+               float pits = smoothstep(0.76, 0.95, fleck) * patina;
+               float hammerPit = smoothstep(0.68, 0.94, wbNoise(p * 29.0 + vec2(4.7, -8.3))) * _swToolFade;
+               float loss = clamp(wEff * nearWear * (0.54 * crack * cEff + 0.25 * chip + 0.14 * pits + 0.025 * hammerPit), 0.0, 0.66);
+               vec3 crevice = diffuseColor.rgb * 0.33 + vec3(0.032, 0.029, 0.026);
                diffuseColor.rgb = mix(diffuseColor.rgb, crevice, loss);
-               diffuseColor.rgb += vec3(0.060, 0.058, 0.052) * clamp(spall * nearWear * wEff * 0.42, 0.0, 0.07);
+               diffuseColor.rgb += vec3(0.062, 0.059, 0.053) * clamp(spall * nearWear * wEff * 0.45, 0.0, 0.075);
                roughnessFactor = mix(roughnessFactor, 0.97, clamp(loss * 1.4 + spall * 0.35, 0.0, 0.92));
              }
            }`
@@ -2826,7 +2843,7 @@ export function createMaterialKit(
       map: travertine.map, roughnessMap: travertine.roughnessMap,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.44,
     }), {
-      key: 'ashlar-wall-proc-v3',
+      key: 'ashlar-wall-proc-v4',
       stoneWear: true,
       proceduralAshlar: {
         useMeshUv: false,
@@ -2843,6 +2860,28 @@ export function createMaterialKit(
       basalDamp: bd(0.24),
       fresnelRim: { color: [0.96, 0.91, 0.80], strength: 0.04, power: 4.4 },
       bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.13 },
+      giVolume: true,
+    })),
+    limestoneWallShaded: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: travertine.map, roughnessMap: travertine.roughnessMap,
+      roughness: 0.97, metalness: 0.0, envMapIntensity: 0.22,
+    }), {
+      key: 'ashlar-wall-shaded-proc-v1',
+      stoneWear: true,
+      proceduralAshlar: {
+        useMeshUv: false,
+        baseColor: [0.34, 0.30, 0.25],
+        jointColor: [0.21, 0.18, 0.15],
+        courseHeightM: 0.62,
+        blockWidthM: 1.28,
+        stoneNormalStrength: 0.86,
+        normalMap: travertine.normalMap,
+        normalFadeRange,
+        minRoughness: 0.74,
+      },
+      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.85, strength: 0.62 },
+      basalDamp: bd(0.28),
+      bakedGI: { bounceColor: [0.76, 0.66, 0.48], strength: 0.08 },
       giVolume: true,
     })),
     theatreCurvedWall: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
@@ -2882,7 +2921,7 @@ export function createMaterialKit(
       map: travertine.map, color: '#d4cab6', roughnessMap: travertine.roughnessMap,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.48,
     }), {
-      key: 'travertine-trim-v8',
+      key: 'travertine-trim-v9',
       stoneWear: true,
       worldBox: { tileMeters: 1.8, normalMap: travertine.normalMap, normalStrength: 0.95, patinaStrength: 0.34, minRoughness: 0.72, normalFadeRange },
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.75, strength: 0.56 },
@@ -3212,10 +3251,10 @@ export function createMaterialKit(
       map: travertine.map, roughnessMap: travertine.roughnessMap, color: '#babdb9', vertexColors: true,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.54,
     }), {
-      key: 'masonry-limestone-vc-v4',
+      key: 'masonry-limestone-vc-v6',
       stoneWear: true,
-      worldBox: { tileMeters: 2.0, normalMap: rock.normalMap, normalStrength: 1.45, patinaStrength: 0.56, minRoughness: 0.68, normalFadeRange },
-      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.80, strength: 0.85 },
+      worldBox: { tileMeters: 2.0, normalMap: rock.normalMap, normalStrength: 1.05, patinaStrength: 0.56, minRoughness: 0.68, normalFadeRange },
+      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.80, strength: 0.52 },
       basalDamp: bd(0.34),
       bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.12 },
     })),
