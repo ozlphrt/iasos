@@ -68,6 +68,8 @@ export function PlayerController({
   const flightElapsedRef = useRef(0);
   const flightSmoothPosRef = useRef<THREE.Vector3 | null>(null);
   const flightSmoothTargetRef = useRef<THREE.Vector3 | null>(null);
+  const flightPrevYawRef = useRef<number | null>(null);
+  const flightRollRef = useRef(0);
   const prevFlightStatusRef = useRef(droneFlightStatus);
   const prevWaypointsRef = useRef(droneWaypoints);
   const lastHandledCaptureSeqRef = useRef(0);
@@ -490,6 +492,8 @@ export function PlayerController({
           st.droneWaypoints !== prevWaypointsRef.current)
       ) {
         flightElapsedRef.current = 0;
+        flightPrevYawRef.current = null;
+        flightRollRef.current = 0;
         if (st.droneWaypoints[0]?.label === 'Flyover Start') {
           // Seed directly from the live GPU camera pose so fly-over has zero 1-frame jump
           camera.getWorldDirection(scratchDir);
@@ -506,6 +510,8 @@ export function PlayerController({
         // Snap cleanly onto the exact paused tour framing without stale manual-drone lag
         flightSmoothPosRef.current = null;
         flightSmoothTargetRef.current = null;
+        flightPrevYawRef.current = null;
+        flightRollRef.current = 0;
       }
       prevFlightStatusRef.current = st.droneFlightStatus;
       prevWaypointsRef.current = st.droneWaypoints;
@@ -561,24 +567,46 @@ export function PlayerController({
         } else if (!paused) {
           const sp = flightSmoothPosRef.current;
           const stgt = flightSmoothTargetRef.current;
-          sp.x = THREE.MathUtils.damp(sp.x, sample.position.x, 6.5, dt);
-          sp.y = Math.max(minY, THREE.MathUtils.damp(sp.y, safeY, 6.5, dt));
-          sp.z = THREE.MathUtils.damp(sp.z, sample.position.z, 6.5, dt);
-          stgt.x = THREE.MathUtils.damp(stgt.x, sample.target.x, 4.2, dt);
-          stgt.y = THREE.MathUtils.damp(stgt.y, sample.target.y, 4.2, dt);
-          stgt.z = THREE.MathUtils.damp(stgt.z, sample.target.z, 4.2, dt);
+          sp.x = THREE.MathUtils.damp(sp.x, sample.position.x, 5.2, dt);
+          sp.y = Math.max(minY, THREE.MathUtils.damp(sp.y, safeY, 5.2, dt));
+          sp.z = THREE.MathUtils.damp(sp.z, sample.position.z, 5.2, dt);
+          stgt.x = THREE.MathUtils.damp(stgt.x, sample.target.x, 3.2, dt);
+          stgt.y = THREE.MathUtils.damp(stgt.y, sample.target.y, 3.2, dt);
+          stgt.z = THREE.MathUtils.damp(stgt.z, sample.target.z, 3.2, dt);
         }
 
         const curPos = flightSmoothPosRef.current;
         const curTgt = flightSmoothTargetRef.current;
-        dronePosRef.current.copy(curPos);
+        const breathY =
+          !settings.reducedMotion && !paused
+            ? Math.sin(flightElapsedRef.current * Math.PI * 2 * 0.17) * 0.07
+            : 0;
+        dronePosRef.current.set(curPos.x, Math.max(minY, curPos.y + breathY), curPos.z);
         droneLookRef.current = yawPitchFromLook(
-          curTgt.x - curPos.x,
-          curTgt.y - curPos.y,
-          curTgt.z - curPos.z
+          curTgt.x - dronePosRef.current.x,
+          curTgt.y - dronePosRef.current.y,
+          curTgt.z - dronePosRef.current.z
         );
+        if (!settings.reducedMotion && !paused) {
+          const prevYaw = flightPrevYawRef.current;
+          let targetRoll = 0;
+          if (prevYaw !== null && dt > 1e-4) {
+            const dYaw = ((droneLookRef.current.yawDeg - prevYaw + 540) % 360) - 180;
+            const yawRateRad = (dYaw * Math.PI) / 180 / dt;
+            targetRoll = THREE.MathUtils.clamp(-yawRateRad * 0.095, -0.052, 0.052);
+          }
+          const breathRoll = Math.sin(flightElapsedRef.current * Math.PI * 2 * 0.11 + 0.8) * 0.0018;
+          flightRollRef.current = THREE.MathUtils.damp(flightRollRef.current, targetRoll + breathRoll, 2.6, dt);
+          flightPrevYawRef.current = droneLookRef.current.yawDeg;
+        } else {
+          flightRollRef.current = 0;
+          flightPrevYawRef.current = null;
+        }
         camera.position.copy(dronePosRef.current);
         camera.lookAt(curTgt.x, curTgt.y, curTgt.z);
+        if (Math.abs(flightRollRef.current) > 1e-5) {
+          camera.rotateZ(flightRollRef.current);
+        }
         camera.updateMatrixWorld();
 
         lastSyncRef.current += rawDelta;

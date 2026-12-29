@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Euler, Vector3 } from 'three';
 import { DEG2RAD, RAD2DEG, normalizeHeadingDeg } from '../world/coordinates.ts';
+import { civicLocalToWorld } from '../world/civicTransform.ts';
 import historianTourChaptersJson from '../data/historianTourChapters.json';
 
 export interface DroneFlightWaypoint {
@@ -157,43 +158,107 @@ export function createTargetedWaypoint(
   };
 }
 
+const cw = (lx: number, lz: number, y: number): { x: number; y: number; z: number } => {
+  const p = civicLocalToWorld(lx, lz);
+  return { x: round2(p.x), y, z: round2(p.z) };
+};
+
 /**
- * Curated 28-waypoint strictly forward-flowing clockwise closed loop synchronized with
- * the 13-chapter female-historian narration. Opens dramatically at ground level behind the
- * Bakdakhin / Horologhion Monumental Tomb silhouetted against the late-afternoon sun, pans
- * sideways to reveal the sun halo and rises up along the northern shore toward Balık Pazarı,
- * circles the peninsula monuments (including Villa I's courtyard and Demeter & Kore), and
- * returns over the Western Harbour to Bakdakhin.
+ * Curated 62-waypoint strictly forward-flowing clockwise closed loop synchronized with
+ * the 13-chapter female-historian narration. Opens at Balık Pazarı (Mainland Mausoleum),
+ * glides cleanly inside and out of every major monument with zero collisions (Balık Pazarı,
+ * Roman Agora, Bouleuterion, South Agora, Hillside Theatre, Villa I, Demeter & Kore),
+ * dedicates extended showcase time to the Agora and Theatre, culminates at the Bakdakhin /
+ * Horologhion Monumental Tomb, and returns smoothly along the northern coast to Balık Pazarı.
  */
 export const IASOS_GRAND_TOUR_FLIGHT: DroneFlightWaypoint[] = [
-  createTargetedWaypoint(1, 'Bakdakhin Start', { x: 320.5, y: 10.2, z: -833.4 }, { x: 307.3, y: 14.5, z: -825.1 }),
-  createTargetedWaypoint(2, 'Bakdakhin Sun Reveal', { x: 324.2, y: 11.6, z: -825.8 }, { x: 307.3, y: 14.0, z: -825.1 }),
-  createTargetedWaypoint(3, 'Bakdakhin Rising Ascent', { x: 318.0, y: 20.5, z: -808.0 }, { x: 295.0, y: 12.5, z: -812.0 }),
-  createTargetedWaypoint(4, 'Bakdakhin Coastal Overlook', { x: 262.0, y: 32.0, z: -748.0 }, { x: 180.0, y: 13.0, z: -692.0 }),
-  createTargetedWaypoint(5, 'Northern Coast Glide', { x: 105.0, y: 36.0, z: -555.0 }, { x: -112.0, y: 8.0, z: -261.0 }),
-  createTargetedWaypoint(6, 'Mausoleum Approach', { x: -48.0, y: 21.0, z: -324.0 }, { x: -112.0, y: 7.5, z: -261.0 }),
-  createTargetedWaypoint(7, 'Mausoleum Courtyard', { x: -80.0, y: 18.5, z: -296.0 }, { x: -108.0, y: 7.2, z: -252.0 }),
-  createTargetedWaypoint(8, 'Mausoleum to Isthmus Glide', { x: -68.0, y: 24.0, z: -212.0 }, { x: -52.0, y: 8.0, z: -110.0 }),
-  createTargetedWaypoint(9, 'North Propylon', { x: -14.0, y: 20.0, z: -120.0 }, { x: 36.0, y: 8.0, z: -32.0 }),
-  createTargetedWaypoint(10, 'Roman Agora & Naiskos', { x: 14.0, y: 17.5, z: -48.0 }, { x: 36.0, y: 7.0, z: 12.0 }),
-  createTargetedWaypoint(11, 'Agora South & Bouleuterion', { x: 16.0, y: 18.0, z: 6.0 }, { x: 2.0, y: 8.0, z: 52.0 }),
-  createTargetedWaypoint(12, 'South Agora Precinct', { x: 22.0, y: 20.0, z: 48.0 }, { x: 42.0, y: 9.5, z: 92.0 }),
-  createTargetedWaypoint(13, 'Civic Core to Theatre Climb', { x: 86.0, y: 35.0, z: 98.0 }, { x: 172.0, y: 24.0, z: 152.0 }),
-  createTargetedWaypoint(14, 'Hillside Theatre', { x: 152.0, y: 43.0, z: 120.0 }, { x: 218.0, y: 29.0, z: 146.0 }),
-  createTargetedWaypoint(15, 'East Gate & Zeus', { x: 238.0, y: 28.0, z: 72.0 }, { x: 312.0, y: 10.0, z: 84.0 }),
-  createTargetedWaypoint(16, 'Eastern Harbour', { x: 348.0, y: 28.0, z: 48.0 }, { x: 408.0, y: 8.0, z: 118.0 }),
-  createTargetedWaypoint(17, 'East Bay Ridge', { x: 388.0, y: 62.0, z: 178.0 }, { x: 392.0, y: 38.0, z: 286.0 }),
-  createTargetedWaypoint(18, 'Acropolis & Hillside Settlement', { x: 312.0, y: 60.0, z: 344.0 }, { x: 230.0, y: 38.0, z: 460.0 }),
-  createTargetedWaypoint(19, 'House of the Mosaics Approach', { x: 238.0, y: 34.0, z: 486.0 }, { x: 205.0, y: 24.5, z: 522.0 }),
-  createTargetedWaypoint(20, 'House of the Mosaics Courtyard', { x: 218.0, y: 30.0, z: 514.0 }, { x: 202.0, y: 24.0, z: 528.0 }),
-  createTargetedWaypoint(21, 'Sanctuary of Demeter and Kore', { x: 188.0, y: 25.0, z: 560.0 }, { x: 165.0, y: 13.5, z: 576.0 }),
-  createTargetedWaypoint(22, 'Demeter South Cape', { x: 148.0, y: 23.0, z: 612.0 }, { x: 100.0, y: 11.5, z: 608.0 }),
-  createTargetedWaypoint(23, 'Western Harbour Gate', { x: 52.0, y: 22.0, z: 626.0 }, { x: 6.0, y: 8.0, z: 584.0 }),
-  createTargetedWaypoint(24, 'Western Harbour Bay', { x: -98.0, y: 38.0, z: 476.0 }, { x: -116.0, y: 16.0, z: 330.0 }),
-  createTargetedWaypoint(25, 'Northern Bay Return', { x: -116.0, y: 54.0, z: 70.0 }, { x: -155.0, y: 16.0, z: -70.0 }),
-  createTargetedWaypoint(26, 'Mainland Hills Return', { x: 62.0, y: 54.0, z: -540.0 }, { x: -58.0, y: 16.0, z: -630.0 }),
-  createTargetedWaypoint(27, 'Bakdakhin East Approach', { x: 285.0, y: 24.0, z: -836.0 }, { x: 165.0, y: 14.0, z: -836.0 }),
-  createTargetedWaypoint(28, 'Bakdakhin Start', { x: 320.5, y: 10.2, z: -833.4 }, { x: 307.3, y: 14.5, z: -825.1 }),
+  // Ch 0: Balik Pazari (indices 0..7) — enters over west arcade, drops into south courtyard, lifts cleanly over east portal
+  createTargetedWaypoint(1, 'Balik Pazari Low Reveal', { x: -148, y: 9.5, z: -294 }, { x: -112, y: 7.2, z: -261 }),
+  createTargetedWaypoint(2, 'Balik Pazari West Arcade Over', { x: -126, y: 11.6, z: -262 }, { x: -110, y: 6.5, z: -259 }),
+  createTargetedWaypoint(3, 'Balik Pazari Courtyard Inside', { x: -115, y: 7.4, z: -248 }, { x: -98, y: 6.2, z: -249 }),
+  createTargetedWaypoint(4, 'Balik Pazari Stairs & Altars', { x: -99, y: 10.6, z: -253 }, { x: -78, y: 6.8, z: -241 }),
+  createTargetedWaypoint(5, 'Balik Pazari Portal Exit Up', { x: -80, y: 13.8, z: -240 }, { x: -26, y: 9.0, z: -182 }),
+  createTargetedWaypoint(6, 'Isthmus Wall & Gate', { x: -4, y: 20.0, z: -156 }, { x: 56, y: 10.0, z: -102 }),
+  createTargetedWaypoint(7, 'Propylon Approach', { x: 54, y: 17.5, z: -104 }, { x: 64, y: 8.5, z: -62 }),
+
+  // Ch 1: HERO #1 Roman Agora (indices 7..14) — enters over North Propylon, swoops low inside plaza, cranes up before South Stoa
+  createTargetedWaypoint(8, 'North Propylon Over', cw(20, -86, 16.0), cw(22, -40, 7.5)),
+  createTargetedWaypoint(9, 'Agora North Court Entry', cw(24, -60, 14.8), cw(20, -24, 6.8)),
+  createTargetedWaypoint(10, 'Agora East Colonnade Low', cw(34, -38, 8.6), cw(18, -14, 6.6)),
+  createTargetedWaypoint(11, 'Agora Central Naiskos Low', cw(30, -16, 8.2), cw(14, 4, 6.6)),
+  createTargetedWaypoint(12, 'Agora South Plaza Low', cw(20, 4, 8.8), cw(6, 24, 6.8)),
+  createTargetedWaypoint(13, 'Agora South Court Crane-Up', cw(12, 12, 14.8), cw(0, 34, 6.4)),
+  createTargetedWaypoint(14, 'Agora South Stoa Over', cw(6, 20, 16.0), cw(-2, 36, 6.2)),
+
+  // Ch 2: Bouleuterion / Senate open-sky marble horseshoe reveal & dip (indices 14..17)
+  createTargetedWaypoint(15, 'Bouleuterion Bema Reveal', cw(3, 25, 16.2), cw(-1, 38, 6.2)),
+  createTargetedWaypoint(16, 'Bouleuterion Orchestra Inside', cw(0, 33, 13.6), cw(0, 43, 6.4)),
+  createTargetedWaypoint(17, 'Bouleuterion Tiers Exit', cw(5, 42, 15.2), cw(16, 60, 6.8)),
+
+  // Ch 3: South Agora Precinct (indices 17..22)
+  createTargetedWaypoint(18, 'South Agora North Entry', { x: 12, y: 15.6, z: 48 }, { x: 6.5, y: 6.8, z: 72.5 }),
+  createTargetedWaypoint(19, 'South Agora Portico Court', { x: 10, y: 13.2, z: 60 }, { x: 8.5, y: 6.8, z: 75.0 }),
+  createTargetedWaypoint(20, 'South Agora Temple Facade', { x: 11, y: 14.2, z: 72 }, { x: 24.0, y: 7.5, z: 95.0 }),
+  createTargetedWaypoint(21, 'Civic East Terrace', { x: 68, y: 22.5, z: 84 }, { x: 146.0, y: 13.0, z: 114.0 }),
+  createTargetedWaypoint(22, 'East Gate Approach', { x: 194, y: 20.5, z: 48 }, { x: 276.0, y: 11.0, z: 20.0 }),
+
+  // Ch 4: East Gate, Walls & Zeus Precinct (indices 22..25)
+  createTargetedWaypoint(23, 'East Gate & Zeus Precinct', { x: 246, y: 17.5, z: 31 }, { x: 280.0, y: 10.5, z: 20.0 }),
+  createTargetedWaypoint(24, 'East Gate Twin Towers', { x: 272, y: 16.5, z: 22 }, { x: 304.0, y: 9.5, z: 20.0 }),
+  createTargetedWaypoint(25, 'East Gate Archway Exit', { x: 304, y: 15.5, z: 20 }, { x: 368.0, y: 6.0, z: 26.0 }),
+
+  // Ch 5: Eastern Harbour low water-skim & rising bay curve (indices 25..30)
+  createTargetedWaypoint(26, 'Eastern Harbour Quays', { x: 346, y: 15.5, z: 24 }, { x: 386.0, y: 5.0, z: 42.0 }),
+  createTargetedWaypoint(27, 'Eastern Harbour Basin Low', { x: 378, y: 14.5, z: 42 }, { x: 408.0, y: 5.5, z: 82.0 }),
+  createTargetedWaypoint(28, 'Eastern Harbour Ships Skim', { x: 392, y: 17.5, z: 78 }, { x: 388.5, y: 8.0, z: 128.0 }),
+  createTargetedWaypoint(29, 'Eastern Bay Rising Curve', { x: 370, y: 26.0, z: 120 }, { x: 325.0, y: 20.0, z: 165.0 }),
+  createTargetedWaypoint(30, 'Theatre Bay Alignment', { x: 306, y: 34.5, z: 122 }, { x: 204.0, y: 29.5, z: 150.0 }),
+
+  // Ch 6: HERO #2 Hillside Theatre (indices 30..35) — clears skene gable cleanly, dips into sunlit orchestra bowl, cranes out
+  createTargetedWaypoint(31, 'Theatre Front Panorama', { x: 256, y: 40.5, z: 124 }, { x: 201.0, y: 30.0, z: 150.0 }),
+  createTargetedWaypoint(32, 'Theatre Skene Over', { x: 214, y: 43.2, z: 140 }, { x: 195.0, y: 30.5, z: 156.0 }),
+  createTargetedWaypoint(33, 'Theatre Orchestra Bowl Dip', { x: 198, y: 34.8, z: 153 }, { x: 184.0, y: 32.5, z: 168.0 }),
+  createTargetedWaypoint(34, 'Theatre Diazoma & 25 Tiers', { x: 188, y: 38.4, z: 164 }, { x: 177.0, y: 36.5, z: 178.0 }),
+  createTargetedWaypoint(35, 'Theatre Upper Rim Crane-Up', { x: 180, y: 47.0, z: 179 }, { x: 164.0, y: 46.0, z: 236.0 }),
+
+  // Ch 7: Acropolis, Kastron & Residential Terraces (indices 35..39)
+  createTargetedWaypoint(36, 'Acropolis Kastron Approach', { x: 172, y: 58.0, z: 226 }, { x: 156.0, y: 53.0, z: 286.0 }),
+  createTargetedWaypoint(37, 'Acropolis Kastron Summit', { x: 165, y: 66.0, z: 282 }, { x: 172.0, y: 44.0, z: 362.0 }),
+  createTargetedWaypoint(38, 'Hillside Residential Terraces', { x: 188, y: 48.0, z: 388 }, { x: 202.0, y: 30.0, z: 468.0 }),
+  createTargetedWaypoint(39, 'Villa I Approach', { x: 214, y: 34.5, z: 476 }, { x: 205.0, y: 24.5, z: 522.0 }),
+
+  // Ch 8: House of the Mosaics / Villa I intimate low peristyle skim (indices 39..42)
+  createTargetedWaypoint(40, 'Villa I Peristyle North', { x: 214, y: 30.0, z: 502 }, { x: 204.0, y: 24.0, z: 525.0 }),
+  createTargetedWaypoint(41, 'Villa I Courtyard Mosaics', { x: 208, y: 29.2, z: 515 }, { x: 202.0, y: 24.0, z: 527.0 }),
+  createTargetedWaypoint(42, 'Villa I South Portico', { x: 200, y: 28.8, z: 528 }, { x: 176.0, y: 16.5, z: 564.0 }),
+
+  // Ch 9: Sanctuary of Demeter & Kore intimate headland skim (indices 42..46)
+  createTargetedWaypoint(43, 'Demeter Temenos Entry', { x: 183, y: 20.5, z: 558 }, { x: 165.0, y: 14.5, z: 576.0 }),
+  createTargetedWaypoint(44, 'Demeter Shrine & Altar', { x: 170, y: 19.0, z: 572 }, { x: 161.0, y: 14.2, z: 580.0 }),
+  createTargetedWaypoint(45, 'Demeter Headland Vista', { x: 155, y: 19.5, z: 587 }, { x: 106.0, y: 11.5, z: 608.0 }),
+  createTargetedWaypoint(46, 'South Headland to West Gate', { x: 94, y: 18.5, z: 616 }, { x: 20.0, y: 9.0, z: 600.0 }),
+
+  // Ch 10: Western Harbour low gate-tower skim & ridge soar (indices 46..52)
+  createTargetedWaypoint(47, 'Western Harbour Breakwaters', { x: 50, y: 15.0, z: 606 }, { x: 4.0, y: 8.5, z: 579.0 }),
+  createTargetedWaypoint(48, 'Byzantine Tower Channel Skim', { x: 2, y: 13.8, z: 570 }, { x: -52.0, y: 8.0, z: 450.0 }),
+  createTargetedWaypoint(49, 'Western Harbour Basin Skim', { x: -58, y: 20.0, z: 340 }, { x: -62.0, y: 9.0, z: 140.0 }),
+  createTargetedWaypoint(50, 'Western Quay & Warehouse', { x: -56, y: 28.0, z: 95 }, { x: -12.0, y: 14.0, z: -90.0 }),
+  createTargetedWaypoint(51, 'Northern Necropolis Ridge', { x: 72, y: 50.0, z: -340 }, { x: 215.0, y: 18.0, z: -640.0 }),
+  createTargetedWaypoint(52, 'Bakdakhin South Approach', { x: 244, y: 19.0, z: -754 }, { x: 307.3, y: 13.2, z: -825.1 }),
+
+  // Ch 11: Bakdakhin Tomb / Horologhion — heroic low-angle golden-hour finale (indices 52..57)
+  createTargetedWaypoint(53, 'Bakdakhin Hero Low Reveal', { x: 272, y: 12.2, z: -790 }, { x: 307.3, y: 13.4, z: -825.1 }),
+  createTargetedWaypoint(54, 'Bakdakhin Doorway & Arches', { x: 293, y: 11.4, z: -801 }, { x: 307.3, y: 13.2, z: -825.1 }),
+  createTargetedWaypoint(55, 'Bakdakhin South Pavilion', { x: 312, y: 11.8, z: -801 }, { x: 307.3, y: 13.2, z: -825.1 }),
+  createTargetedWaypoint(56, 'Bakdakhin Southeast Arches', { x: 328, y: 12.8, z: -807 }, { x: 307.3, y: 13.4, z: -825.1 }),
+  createTargetedWaypoint(57, 'Bakdakhin East & Sun Glow', { x: 336, y: 15.0, z: -823 }, { x: 307.3, y: 13.5, z: -825.1 }),
+
+  // Ch 12: Finale — smooth northern coast return settling into low Balik Pazari start (indices 57..61)
+  createTargetedWaypoint(58, 'Bakdakhin North Overlook', { x: 316, y: 24.0, z: -848 }, { x: 220.0, y: 14.0, z: -816.0 }),
+  createTargetedWaypoint(59, 'Northern Hills Coast', { x: 166, y: 36.0, z: -754 }, { x: 40.0, y: 14.0, z: -618.0 }),
+  createTargetedWaypoint(60, 'Northern Coast Panorama', { x: -10, y: 32.0, z: -560 }, { x: -94.0, y: 12.0, z: -400.0 }),
+  createTargetedWaypoint(61, 'Aqueduct & Mainland Return', { x: -134, y: 15.5, z: -372 }, { x: -120.0, y: 9.0, z: -302.0 }),
+  createTargetedWaypoint(62, 'Balik Pazari Low Reveal', { x: -148, y: 9.5, z: -294 }, { x: -112, y: 7.2, z: -261 }),
 ];
 
 export interface BuildingFlyoverTarget {
@@ -207,7 +272,7 @@ export interface BuildingFlyoverTarget {
 export const BUILDING_FLYOVER_TARGETS: BuildingFlyoverTarget[] = [
   { id: 'agora', label: 'Roman Agora', target: { x: 34, y: 8, z: -18 }, approach: { x: 78, y: 28, z: -64 }, finish: { x: 52, y: 18, z: -48 } },
   { id: 'bouleuterion', label: 'Bouleuterion', target: { x: -4, y: 8, z: 37 }, approach: { x: 24, y: 24, z: 8 }, finish: { x: 8, y: 16, z: 16 } },
-  { id: 'south-agora', label: 'South Agora', target: { x: 14, y: 9, z: 66 }, approach: { x: 46, y: 26, z: 42 }, finish: { x: 34, y: 17, z: 54 } },
+  { id: 'south-agora', label: 'South Agora', target: { x: 6.2, y: 8.5, z: 72.6 }, approach: { x: 46, y: 26, z: 42 }, finish: { x: 34, y: 17, z: 54 } },
   { id: 'theatre', label: 'Theatre', target: { x: 201, y: 30, z: 150 }, approach: { x: 262, y: 50, z: 102 }, finish: { x: 244, y: 40, z: 126 } },
   { id: 'mosaics-house', label: 'House of the Mosaics', target: { x: 204, y: 24.2, z: 524 }, approach: { x: 236, y: 37, z: 492 }, finish: { x: 218, y: 30.5, z: 502 } },
   { id: 'demeter-kore', label: 'Sanctuary of Demeter & Kore', target: { x: 165, y: 13.5, z: 576 }, approach: { x: 204, y: 28, z: 604 }, finish: { x: 182, y: 21, z: 602 } },
@@ -373,7 +438,7 @@ export function buildTimedHistorianFlight(
 
   const positionCurve = new CatmullRomCurve3(posPts, false, 'centripetal');
   const targetCurve = new CatmullRomCurve3(tgtPts, false, 'centripetal');
-  positionCurve.arcLengthDivisions = Math.max(800, waypoints.length * 48);
+  positionCurve.arcLengthDivisions = Math.max(1200, waypoints.length * 48);
   const totalLength = positionCurve.getLength();
   const durationSec = chapters[chapters.length - 1].endSec;
   if (!Number.isFinite(totalLength) || !Number.isFinite(durationSec) || durationSec <= 0) {
@@ -381,13 +446,21 @@ export function buildTimedHistorianFlight(
   }
 
   const maxIdx = waypoints.length - 1;
+  const lengths = positionCurve.getLengths(positionCurve.arcLengthDivisions);
+  const arcAtU = (u: number): number => {
+    const idxF = Math.max(0, Math.min(1, u)) * positionCurve.arcLengthDivisions;
+    const i0 = Math.floor(idxF);
+    const i1 = Math.min(positionCurve.arcLengthDivisions, i0 + 1);
+    return (lengths[i0] + (lengths[i1] - lengths[i0]) * (idxF - i0)) / totalLength;
+  };
 
-  // Knots across full duration [0 .. durationSec] -> normalized curve parameter [0 .. 1]
+  // Arc-length parameterized PCHIP across [0 .. durationSec] -> normalized arc length [0 .. 1]
+  // Guarantees exact 0.000s chapter-boundary sync with uniform physical cruise speeds inside chapters
   const ts: number[] = [0];
   const ys: number[] = [0];
   for (let i = 1; i < chapters.length; i++) {
     ts.push(chapters[i].startSec);
-    ys.push(Math.max(0, Math.min(1, chapters[i].waypointStart / maxIdx)));
+    ys.push(Math.max(0, Math.min(1, arcAtU(chapters[i].waypointStart / maxIdx))));
   }
   ts.push(durationSec);
   ys.push(1);
@@ -414,22 +487,6 @@ export function buildTimedHistorianFlight(
   ms[0] = 0;
   ms[n - 1] = 0;
 
-  // Soft C2 endpoint time-warp on opening/closing ~3.5% for ultra-graceful launch & landing
-  const warpEnds = (u: number): number => {
-    const t = Math.max(0, Math.min(1, u));
-    const r = 0.04;
-    const vMax = 1 / (1 - r);
-    if (t < r) {
-      const p = t / r;
-      return vMax * r * (p * p * p * p * (p * p - 3 * p + 2.5));
-    }
-    if (t > 1 - r) {
-      const rem = (1 - t) / r;
-      return 1 - vMax * r * (rem * rem * rem * rem * (rem * rem - 3 * rem + 2.5));
-    }
-    return vMax * (t - r * 0.5);
-  };
-
   const evalPchip = (tSec: number): number => {
     if (tSec <= 0) return 0;
     if (tSec >= durationSec) return 1;
@@ -442,6 +499,16 @@ export function buildTimedHistorianFlight(
     }
     const h = hs[lo];
     const q = Math.max(0, Math.min(1, (tSec - ts[lo]) / h));
+    if (lo === n - 2) {
+      // Exact monotonic quintic landing settle on final chapter (preserves C1 entry, silky deceleration to 0)
+      const dy = ys[lo + 1] - ys[lo];
+      const m0 = Math.min(h * ms[lo], 2.0 * dy);
+      const r = 1 - q;
+      const r4 = r * r * r * r;
+      const a = m0 - 4 * dy;
+      const b = 5 * dy - m0;
+      return Math.max(0, Math.min(1, ys[lo + 1] - (a * r4 * r + b * r4)));
+    }
     const q2 = q * q;
     const q3 = q2 * q;
     const h00 = 2 * q3 - 3 * q2 + 1;
@@ -459,8 +526,8 @@ export function buildTimedHistorianFlight(
     durationSec,
     sample(u: number): DroneFlightSample {
       const clampedU = Math.max(0, Math.min(1, u));
-      const tSec = warpEnds(clampedU) * durationSec;
-      const uCurve = evalPchip(tSec);
+      const sNorm = evalPchip(clampedU * durationSec);
+      const uCurve = positionCurve.getUtoTmapping(sNorm, sNorm * totalLength);
       return sampleCurvesAtParam(positionCurve, targetCurve, uCurve, clampedU);
     },
   };

@@ -463,7 +463,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   const useWBox = Boolean(opts.worldBox) && !hasProcSurface && !useLocalWood;
   const usePerSlabMacro = Boolean(opts.worldBox?.perSlabMacro);
   const useAlignedWBox = Boolean(useWBox && opts.worldBox?.alignToModelXZ);
-  const needAlignedXZ = Boolean(pFlag || pPoly || useAlignedWBox);
+  const needAlignedXZ = Boolean(pFlag || pPoly || useAlignedWBox || (pAshlar && !pAshlar.useMeshUv));
   const useTri = Boolean(opts.triplanarRock);
   const useColDrums = Boolean(opts.columnDrums);
   const wet = opts.waterlineWetness;
@@ -710,7 +710,20 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
           ${useMeshUv
             ? 'return vAshlarUv * vec2(3.0, 2.0);'
             : `if (abs(wn.y) > 0.65) return wp.xz;
-               vec2 wTan = normalize(vec2(-wn.z, wn.x));
+               vec2 mR = normalize(vModelRightXZ);
+               vec2 mF = vec2(-mR.y, mR.x);
+               float lNx = dot(wn.xz, mR);
+               float lNz = dot(wn.xz, mF);
+               float aNx = abs(lNx);
+               float aNz = abs(lNz);
+               vec2 wTan;
+               if (aNx > aNz * 1.35) {
+                 wTan = mF;
+               } else if (aNz > aNx * 1.35) {
+                 wTan = mR;
+               } else {
+                 wTan = normalize(mR * (lNz >= 0.0 ? -1.0 : 1.0) + mF * (lNx >= 0.0 ? 1.0 : -1.0));
+               }
                return vec2(dot(wp.xz, wTan), wp.y);`}
         }
         // True rounded-rectangle SDF per ashlar block: worn chipped corners & soft pillowed bevels
@@ -2813,7 +2826,7 @@ export function createMaterialKit(
       map: travertine.map, roughnessMap: travertine.roughnessMap,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.44,
     }), {
-      key: 'ashlar-wall-proc-v2',
+      key: 'ashlar-wall-proc-v3',
       stoneWear: true,
       proceduralAshlar: {
         useMeshUv: false,

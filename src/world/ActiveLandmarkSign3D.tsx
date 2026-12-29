@@ -149,82 +149,82 @@ export function computeConnectorOpacityFactor(segLen: number, maxShortLen: numbe
  * floating label hovers cleanly outside each active monument.
  */
 export const CHAPTER_SIGN_ANCHORS: Record<string, ChapterAnchor> = {
-  'ch01-bakdakhin': {
-    x: 307.3,
-    roofY: 17.5,
-    z: -825.1,
-    subtitle: '2nd–3rd c. CE · Two-storey vaulted tomb',
-  },
-  'ch02-mausoleum': {
+  'ch01-mausoleum': {
     x: -112,
     roofY: 13.5,
     z: -261,
     subtitle: 'Temple-tomb & arcaded temenos court',
   },
-  'ch03-agora': {
-    x: 34,
+  'ch02-agora': {
+    x: 41.9,
     roofY: 12.5,
-    z: -18,
+    z: -10.6,
     subtitle: '62 × 82 m Corinthian civic plaza',
   },
-  'ch04-bouleuterion': {
-    x: -4,
-    roofY: 12.0,
-    z: 36,
-    subtitle: 'Laser-surveyed council assembly hall',
-  },
-  'ch05-south-agora': {
-    x: 14,
+  'ch03-bouleuterion': {
+    x: -3.8,
     roofY: 11.5,
-    z: 66,
+    z: 34.8,
+    subtitle: 'Open-sky marble council amphitheater',
+  },
+  'ch04-south-agora': {
+    x: 6.2,
+    roofY: 12.0,
+    z: 72.6,
     subtitle: 'Hecatomnid sanctuary & porticoes',
   },
-  'ch06-theatre': {
-    x: 201,
-    roofY: 41.5,
-    z: 150,
-    subtitle: 'Cavea carved into acropolis slope',
-  },
-  'ch07-east-gate': {
+  'ch05-east-gate': {
     x: 278,
     roofY: 15.0,
     z: 20,
     subtitle: 'Fortifications & Zeus Megistos',
   },
-  'ch08-east-harbour': {
-    x: 356,
+  'ch06-east-harbour': {
+    x: 376,
     roofY: 7.5,
-    z: 26,
+    z: 30,
     subtitle: 'Commercial bay · marble & olive oil',
   },
-  'ch09-acropolis-housing': {
+  'ch07-theatre': {
+    x: 201,
+    roofY: 41.5,
+    z: 150,
+    subtitle: '25-row stone cavea & stage',
+  },
+  'ch08-acropolis-housing': {
     x: 156,
     roofY: 56.5,
     z: 286,
     subtitle: 'Terraced homes & medieval Kastron',
   },
-  'ch10-mosaics-house': {
-    x: 205,
+  'ch09-mosaics-house': {
+    x: 204,
     roofY: 28.5,
-    z: 523,
+    z: 525,
     subtitle: 'Peristyle Villa I & floor mosaics',
   },
-  'ch11-demeter': {
+  'ch10-demeter': {
     x: 165,
     roofY: 17.5,
     z: 576,
     subtitle: 'Southern headland sanctuary · terracotta votives',
   },
-  'ch12-west-harbour': {
+  'ch11-west-harbour': {
     x: 26,
     roofY: 11.0,
     z: 579,
     subtitle: 'Twin breakwaters & Byzantine tower',
   },
-  'ch13-finale': {
+  'ch12-bakdakhin': {
     x: 307.3,
-    roofY: 19.5,
+    roofY: 17.5,
     z: -825.1,
+    subtitle: '2nd–3rd c. CE · Two-storey vaulted tomb',
+  },
+  'ch13-finale': {
+    x: -112,
+    roofY: 14.5,
+    z: -261,
     subtitle: 'Drone · Walk inside · Listen',
   },
 };
