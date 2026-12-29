@@ -26,12 +26,12 @@
       "chamber-tombs"
     ],
     "audioFile": "ch02-mausoleum.mp3",
-    "durationSec": 24.38,
+    "durationSec": 36.34,
     "startSec": 24.62,
-    "endSec": 49,
-    "narrationText": "Here on the mainland stands the second-century Roman Mausoleum, long nicknamed Balik Pazari—the Fish Market. Inside its four-sided arcaded courtyard rises a stepped podium and East-facing Corinthian temple tomb, standing beside the first-century Roman aqueduct. Today, this monumental court preserves finds from across Iasos as an open-air archaeological museum.",
+    "endSec": 60.96,
+    "narrationText": "Here on the mainland stands the second-century Roman Mausoleum, long nicknamed Balik Pazari—the Fish Market. Inside its four-sided arcaded courtyard rises a stepped podium and East-facing Corinthian temple tomb, standing beside the first-century Roman aqueduct and rock-cut chamber tombs of the mainland necropolis. Today, this monumental court preserves sculpted sarcophagi and inscriptions from across Iasos as an open-air archaeological museum. Leaving the necropolis behind, we cross the low isthmus that once joined this rocky island to the Carian shore.",
     "waypointStart": 1,
-    "waypointEnd": 3
+    "waypointEnd": 3.45
   },
   {
     "id": "ch03-agora",
@@ -44,12 +44,12 @@
       "tripartite-building"
     ],
     "audioFile": "ch03-agora.mp3",
-    "durationSec": 31.42,
-    "startSec": 49.55,
-    "endSec": 80.97,
-    "narrationText": "Entering through the North Propylon, we glide into the Roman Agora. Built over a fourth-century BCE civic square, its sixty-two by eighty-two meter marble plaza was framed by Corinthian porticoes dedicated under Hadrian and Antoninus Pius in the one thirties CE, with a Late Hellenistic naiskos at its heart. Centuries later, Early Byzantine builders raised a fifth-century Christian basilica right across this square, and the brick-vaulted Tripartite Building rose beside its southeast corner.",
-    "waypointStart": 3,
-    "waypointEnd": 5
+    "durationSec": 49.66,
+    "startSec": 61.51,
+    "endSec": 111.17,
+    "narrationText": "Entering through the North Propylon, we glide into the Roman Agora—the ceremonial and commercial heart of ancient Iasos. Built over a fourth-century BCE civic square, its sixty-two by eighty-two meter marble plaza was framed by double-aisled Corinthian porticoes dedicated under Hadrian and Antoninus Pius in the one thirties CE, with a Late Hellenistic naiskos at its center. Beneath these shaded colonnades, merchants traded local marble and amphorae while hundreds of inscribed civic decrees recorded treaties, festivals, and benefactors in stone. Centuries later, Early Byzantine builders raised a fifth-century Christian basilica right across this paved court, and the brick-vaulted Tripartite Building rose beside its southeast corner before we reach the Agora's southern stoa.",
+    "waypointStart": 3.45,
+    "waypointEnd": 5.75
   },
   {
     "id": "ch04-bouleuterion",
@@ -61,11 +61,11 @@
     ],
     "audioFile": "ch04-bouleuterion.mp3",
     "durationSec": 19.42,
-    "startSec": 81.52,
-    "endSec": 100.94,
+    "startSec": 111.72,
+    "endSec": 131.14,
     "narrationText": "Just behind the southwest portico lies the Bouleuterion, the city's council hall. Founded in the fourth century BCE and remodeled in the first century CE, its stepped semicircular stone seating hosted Iasos's civic assembly and remains one of the best-preserved council houses on the Aegean coast.",
-    "waypointStart": 5,
-    "waypointEnd": 6
+    "waypointStart": 5.75,
+    "waypointEnd": 6.65
   },
   {
     "id": "ch05-south-agora",
@@ -77,11 +77,11 @@
     ],
     "audioFile": "ch05-south-agora.mp3",
     "durationSec": 20.23,
-    "startSec": 101.49,
-    "endSec": 121.72,
+    "startSec": 131.69,
+    "endSec": 151.92,
     "narrationText": "Immediately south opens the elongated South Agora sanctuary, built around a fourth-century BCE Hecatomnid temple and enclosed by Roman Imperial porticoes. Traditionally linked to Artemis Astias, its exact civic and sacred identity remains a lively debate among historians and archaeologists.",
-    "waypointStart": 6,
-    "waypointEnd": 7
+    "waypointStart": 6.65,
+    "waypointEnd": 7.7
   },
   {
     "id": "ch06-theatre",
@@ -93,10 +93,10 @@
     ],
     "audioFile": "ch06-theatre.mp3",
     "durationSec": 19.66,
-    "startSec": 122.27,
-    "endSec": 141.93,
+    "startSec": 152.47,
+    "endSec": 172.13,
     "narrationText": "Carved directly into the eastern slope of the acropolis sits the Hellenistic Theatre, later adapted in Roman times for drama and civic assemblies overlooking the bay. Though much of its fine marble seating was stripped in eighteen eighty-seven to build quays in Istanbul, its stone cavea and retaining walls still command the hillside.",
-    "waypointStart": 7,
+    "waypointStart": 7.7,
     "waypointEnd": 9
   },
   {
@@ -111,8 +111,8 @@
     ],
     "audioFile": "ch07-east-gate.mp3",
     "durationSec": 21.12,
-    "startSec": 142.48,
-    "endSec": 163.6,
+    "startSec": 172.68,
+    "endSec": 193.8,
     "narrationText": "Descending to the East Gate, we pass the sacred precinct of Zeus Megistos and the fourth-century BCE peninsula fortification walls. Built in fitted ashlar and polygonal courses along the coastal ridges, these defences were repeatedly repaired in Late Antique and Byzantine times, with an Early Christian basilica rising nearby.",
     "waypointStart": 9,
     "waypointEnd": 10
@@ -127,8 +127,8 @@
     ],
     "audioFile": "ch08-east-harbour.mp3",
     "durationSec": 14.18,
-    "startSec": 164.15,
-    "endSec": 178.33,
+    "startSec": 194.35,
+    "endSec": 208.53,
     "narrationText": "Beyond the gate stretches the Eastern Harbour—a broad natural commercial anchorage where merchant vessels loaded famed Carian red-veined marble, olive oil, and salted fish for trade across the Roman and Byzantine Mediterranean.",
     "waypointStart": 10,
     "waypointEnd": 11
@@ -144,8 +144,8 @@
     ],
     "audioFile": "ch09-acropolis-housing.mp3",
     "durationSec": 21.29,
-    "startSec": 178.88,
-    "endSec": 200.17,
+    "startSec": 209.08,
+    "endSec": 230.37,
     "narrationText": "Climbing high above the rocky Acropolis summit, we look across residential quarters where Hellenistic and Roman courtyard houses step organically along olive-clad contours. In the Middle Ages, Byzantine builders crowned this very ridge with a fortified stone castle—the Kastron—watching over both bays and the surrounding gulf.",
     "waypointStart": 11,
     "waypointEnd": 13
@@ -160,8 +160,8 @@
     ],
     "audioFile": "ch10-mosaics-house.mp3",
     "durationSec": 18.34,
-    "startSec": 200.72,
-    "endSec": 219.06,
+    "startSec": 230.92,
+    "endSec": 249.26,
     "narrationText": "On the southern slope sits Villa One, known as the House of the Mosaics. First built in the late first century BCE around a columned peristyle courtyard, this prosperous Roman townhouse was richly renovated in the late second and third centuries with geometric and figured mosaic floors.",
     "waypointStart": 13,
     "waypointEnd": 14
@@ -178,8 +178,8 @@
     ],
     "audioFile": "ch11-west-harbour.mp3",
     "durationSec": 23.06,
-    "startSec": 219.61,
-    "endSec": 242.67,
+    "startSec": 249.81,
+    "endSec": 272.87,
     "narrationText": "Rounding the southern sanctuary of Demeter and Kore, we skim toward the sheltered Western Harbour—a five-hundred-seventy-five-meter basin enclosed by twin stone breakwaters and a fifty-four-meter sea entrance. In the Byzantine era, a formidable buttressed stone watchtower was erected on the eastern mole to guard the harbour chain—still standing dramatically in the water today.",
     "waypointStart": 14,
     "waypointEnd": 16
@@ -192,8 +192,8 @@
     "featureIds": [],
     "audioFile": "ch12-finale.mp3",
     "durationSec": 15.55,
-    "startSec": 243.22,
-    "endSec": 258.77,
+    "startSec": 273.42,
+    "endSec": 288.97,
     "narrationText": "As we rise above the Western Harbour for a final view across four millennia of history at Iasos, the peninsula is now yours to explore. Now get into Drone mode, fly over to the monuments and artifacts, walk inside the buildings, and listen to their stories.",
     "waypointStart": 16,
     "waypointEnd": 18

@@ -10,6 +10,7 @@ import {
   HISTORIAN_TOUR_TOTAL_SEC,
 } from '../src/navigation/droneFlightPath.ts';
 import {
+  CHAPTER_SIGN_ANCHORS,
   computeConnectorOpacityFactor,
   computeLabelReadability,
   computeViewportClampedLabelNdc,
@@ -213,5 +214,38 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(partialConn).toBeGreaterThan(0);
     expect(partialConn).toBeLessThan(1);
     expect(computeConnectorOpacityFactor(7.5, 4.0)).toBe(0);
+  });
+
+  it('keeps chapter waypoint ranges contiguous and starts Council Hall & South Agora near their monuments', () => {
+    expect(HISTORIAN_TOUR_CHAPTERS[0].waypointStart).toBe(0);
+    for (let i = 1; i < HISTORIAN_TOUR_CHAPTERS.length; i++) {
+      expect(HISTORIAN_TOUR_CHAPTERS[i].waypointStart).toBe(
+        HISTORIAN_TOUR_CHAPTERS[i - 1].waypointEnd
+      );
+    }
+    expect(HISTORIAN_TOUR_CHAPTERS[HISTORIAN_TOUR_CHAPTERS.length - 1].waypointEnd).toBe(
+      HISTORIAN_TOUR_FLIGHT.length - 1
+    );
+
+    const flight = buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS)!;
+    const ch4 = HISTORIAN_TOUR_CHAPTERS[3];
+    const ch4Anchor = CHAPTER_SIGN_ANCHORS['ch04-bouleuterion'];
+    const ch4StartPos = flight.sample(ch4.startSec / HISTORIAN_TOUR_TOTAL_SEC).position;
+    const ch4Dist = Math.hypot(
+      ch4StartPos.x - ch4Anchor.x,
+      ch4StartPos.y - ch4Anchor.roofY,
+      ch4StartPos.z - ch4Anchor.z
+    );
+    expect(ch4Dist, `Bouleuterion chapter starts too far away (${ch4Dist.toFixed(1)} m)`).toBeLessThan(55);
+
+    const ch5 = HISTORIAN_TOUR_CHAPTERS[4];
+    const ch5Anchor = CHAPTER_SIGN_ANCHORS['ch05-south-agora'];
+    const ch5StartPos = flight.sample(ch5.startSec / HISTORIAN_TOUR_TOTAL_SEC).position;
+    const ch5Dist = Math.hypot(
+      ch5StartPos.x - ch5Anchor.x,
+      ch5StartPos.y - ch5Anchor.roofY,
+      ch5StartPos.z - ch5Anchor.z
+    );
+    expect(ch5Dist, `South Agora chapter starts too far away (${ch5Dist.toFixed(1)} m)`).toBeLessThan(45);
   });
 });

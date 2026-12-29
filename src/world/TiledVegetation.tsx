@@ -217,7 +217,7 @@ export function TiledVegetation({
     // Vegetation shadows are only visible at walking range; skip them from the air / boat view
     // and when the adaptive frame-time monitor has stepped quality down.
     const st = useIasosStore.getState();
-    const shadowsAllowed = castTreeShadows && st.cameraMode === 'walk' && st.perfLevel < 2;
+    const shadowsAllowed = castTreeShadows && st.perfLevel < 2;
     const highDensity = olives.length > 1500 || scrubs.length > 6000;
     const cullScale = st.perfLevel >= 2 ? 0.55 : st.perfLevel >= 1 || highDensity ? 0.72 : 1.0;
     const shadowScale = st.perfLevel >= 1 || highDensity ? 0.55 : 1.0;

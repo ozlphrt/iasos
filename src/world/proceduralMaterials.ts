@@ -1798,8 +1798,8 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   return mat;
 }
 
-/** Lightweight shared aerial-perspective hook for simpler un-enhanced materials (trunks, domestic plaster). */
-function enhanceAtmosphereOnly<T extends THREE.MeshStandardMaterial>(mat: T): T {
+/** Lightweight shared aerial-perspective hook for simpler un-enhanced materials (trunks, domestic plaster, recesses, glass, grilles). */
+export function enhanceAtmosphereOnly<T extends THREE.MeshStandardMaterial>(mat: T): T {
   mat.onBeforeCompile = (shader) => {
     bindAtmosphereUniforms(shader);
     shader.vertexShader = shader.vertexShader
@@ -2891,7 +2891,7 @@ export function createMaterialKit(
       bakedGI: { bounceColor: [0.96, 0.82, 0.56], strength: 0.22 },
       giVolume: true,
     })),
-    darkRecess: trackMat(new THREE.MeshStandardMaterial({ color: '#1b1612', roughness: 0.98, metalness: 0.0, envMapIntensity: 0.2 })),
+    darkRecess: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({ color: '#241e19', roughness: 0.98, metalness: 0.0, envMapIntensity: 0.25 }))),
     bronzeHardware: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: bronzePatina.map,
       metalnessMap: bronzePatina.metalnessMap,
@@ -3087,7 +3087,7 @@ export function createMaterialKit(
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.78, strength: 0.62 },
     })),
     // Fast Fresnel clearcoat glass (ZERO extra full-scene render pass on Low/Balanced!)
-    romanGlass: trackMat(new THREE.MeshPhysicalMaterial({
+    romanGlass: trackMat(enhanceAtmosphereOnly(new THREE.MeshPhysicalMaterial({
       color: '#bfe0d9',
       roughnessMap: blownGlass.roughnessMap,
       normalMap: blownGlass.normalMap,
@@ -3102,9 +3102,9 @@ export function createMaterialKit(
       envMapIntensity: 1.35,
       side: THREE.DoubleSide,
       depthWrite: false,
-    })),
+    }))),
     // True refractive transmission glass (High preset only, half-res buffer)
-    romanGlassTransmissive: trackMat(new THREE.MeshPhysicalMaterial({
+    romanGlassTransmissive: trackMat(enhanceAtmosphereOnly(new THREE.MeshPhysicalMaterial({
       color: '#e0f2ee',
       roughnessMap: blownGlass.roughnessMap,
       normalMap: blownGlass.normalMap,
@@ -3120,8 +3120,8 @@ export function createMaterialKit(
       attenuationColor: new THREE.Color('#8ec8bc'),
       attenuationDistance: 1.5,
       side: THREE.DoubleSide,
-    })),
-    bronzeGrille: trackMat(new THREE.MeshStandardMaterial({
+    }))),
+    bronzeGrille: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
       map: bronzeGrilleTex,
       metalnessMap: bronzePatina.metalnessMap,
       roughnessMap: bronzeWearRoughTex,
@@ -3133,8 +3133,8 @@ export function createMaterialKit(
       metalness: 0.95,
       roughness: 0.9,
       envMapIntensity: 1.1,
-    })),
-    brazierEmber: trackMat(new THREE.MeshStandardMaterial({
+    }))),
+    brazierEmber: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
       map: brazierCoals.map,
       roughnessMap: brazierCoals.roughnessMap,
       normalMap: brazierCoalNormal,
@@ -3146,7 +3146,7 @@ export function createMaterialKit(
       roughness: 0.94,
       metalness: 0.0,
       toneMapped: true,
-    })),
+    }))),
     oliveDepthMat: trackMat(new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
       map: oliveSprite,
@@ -3183,11 +3183,11 @@ export function createMaterialKit(
     })),
     evidenceWire: trackMat(new THREE.MeshBasicMaterial({ color: '#f59e0b', wireframe: true, transparent: true, opacity: 0.78 })),
     confidenceMaterials: {
-      A: trackMat(new THREE.MeshStandardMaterial({ map: confTexA, roughness: 0.72, metalness: 0.0 })),
-      B: trackMat(new THREE.MeshStandardMaterial({ map: confTexB, roughness: 0.72, metalness: 0.0 })),
-      C: trackMat(new THREE.MeshStandardMaterial({ map: confTexC, roughness: 0.72, metalness: 0.0 })),
-      D: trackMat(new THREE.MeshStandardMaterial({ map: confTexD, roughness: 0.72, metalness: 0.0 })),
-      null: trackMat(new THREE.MeshStandardMaterial({ map: confTexN, roughness: 0.72, metalness: 0.0 })),
+      A: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({ map: confTexA, roughness: 0.72, metalness: 0.0 }))),
+      B: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({ map: confTexB, roughness: 0.72, metalness: 0.0 }))),
+      C: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({ map: confTexC, roughness: 0.72, metalness: 0.0 }))),
+      D: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({ map: confTexD, roughness: 0.72, metalness: 0.0 }))),
+      null: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({ map: confTexN, roughness: 0.72, metalness: 0.0 }))),
     },
     setNormalIntensity: (intensity: number) => {
       const k = Math.max(0, Math.min(2, Number.isFinite(intensity) ? intensity : 1));

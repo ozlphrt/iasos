@@ -28,27 +28,27 @@ const CHAPTERS = [
     era: '1st–2nd c. CE – Modern',
     featureIds: ['mausoleum-fish-market', 'aqueduct-north', 'chamber-tombs'],
     waypointStart: 1,
-    waypointEnd: 3,
+    waypointEnd: 3.45,
     narrationText:
-      'Here on the mainland stands the second-century Roman Mausoleum, long nicknamed Balik Pazari—the Fish Market. Inside its four-sided arcaded courtyard rises a stepped podium and East-facing Corinthian temple tomb, standing beside the first-century Roman aqueduct. Today, this monumental court preserves finds from across Iasos as an open-air archaeological museum.',
+      'Here on the mainland stands the second-century Roman Mausoleum, long nicknamed Balik Pazari—the Fish Market. Inside its four-sided arcaded courtyard rises a stepped podium and East-facing Corinthian temple tomb, standing beside the first-century Roman aqueduct and rock-cut chamber tombs of the mainland necropolis. Today, this monumental court preserves sculpted sarcophagi and inscriptions from across Iasos as an open-air archaeological museum. Leaving the necropolis behind, we cross the low isthmus that once joined this rocky island to the Carian shore.',
   },
   {
     id: 'ch03-agora',
     title: 'North Propylon & Roman Agora',
     era: '4th c. BCE – 6th c. CE',
     featureIds: ['agora', 'agora-naiskos', 'tripartite-building'],
-    waypointStart: 3,
-    waypointEnd: 5,
+    waypointStart: 3.45,
+    waypointEnd: 5.75,
     narrationText:
-      'Entering through the North Propylon, we glide into the Roman Agora. Built over a fourth-century BCE civic square, its sixty-two by eighty-two meter marble plaza was framed by Corinthian porticoes dedicated under Hadrian and Antoninus Pius in the one thirties CE, with a Late Hellenistic naiskos at its heart. Centuries later, Early Byzantine builders raised a fifth-century Christian basilica right across this square, and the brick-vaulted Tripartite Building rose beside its southeast corner.',
+      "Entering through the North Propylon, we glide into the Roman Agora—the ceremonial and commercial heart of ancient Iasos. Built over a fourth-century BCE civic square, its sixty-two by eighty-two meter marble plaza was framed by double-aisled Corinthian porticoes dedicated under Hadrian and Antoninus Pius in the one thirties CE, with a Late Hellenistic naiskos at its center. Beneath these shaded colonnades, merchants traded local marble and amphorae while hundreds of inscribed civic decrees recorded treaties, festivals, and benefactors in stone. Centuries later, Early Byzantine builders raised a fifth-century Christian basilica right across this paved court, and the brick-vaulted Tripartite Building rose beside its southeast corner before we reach the Agora's southern stoa.",
   },
   {
     id: 'ch04-bouleuterion',
     title: 'Bouleuterion (Council Hall)',
     era: '4th c. BCE – 1st c. CE',
     featureIds: ['bouleuterion'],
-    waypointStart: 5,
-    waypointEnd: 6,
+    waypointStart: 5.75,
+    waypointEnd: 6.65,
     narrationText:
       "Just behind the southwest portico lies the Bouleuterion, the city's council hall. Founded in the fourth century BCE and remodeled in the first century CE, its stepped semicircular stone seating hosted Iasos's civic assembly and remains one of the best-preserved council houses on the Aegean coast.",
   },
@@ -57,8 +57,8 @@ const CHAPTERS = [
     title: 'South Agora Precinct',
     era: '4th c. BCE – Roman',
     featureIds: ['south-agora'],
-    waypointStart: 6,
-    waypointEnd: 7,
+    waypointStart: 6.65,
+    waypointEnd: 7.7,
     narrationText:
       'Immediately south opens the elongated South Agora sanctuary, built around a fourth-century BCE Hecatomnid temple and enclosed by Roman Imperial porticoes. Traditionally linked to Artemis Astias, its exact civic and sacred identity remains a lively debate among historians and archaeologists.',
   },
@@ -67,7 +67,7 @@ const CHAPTERS = [
     title: 'The Hillside Theatre',
     era: 'Hellenistic – 1887',
     featureIds: ['theatre'],
-    waypointStart: 7,
+    waypointStart: 7.7,
     waypointEnd: 9,
     narrationText:
       'Carved directly into the eastern slope of the acropolis sits the Hellenistic Theatre, later adapted in Roman times for drama and civic assemblies overlooking the bay. Though much of its fine marble seating was stripped in eighteen eighty-seven to build quays in Istanbul, its stone cavea and retaining walls still command the hillside.',
@@ -170,7 +170,7 @@ function getMp3DurationSec(filePath) {
   return Number((bytes / 12000).toFixed(2));
 }
 
-async function generateWithEdgeTts() {
+async function generateWithEdgeTts(onlySet = null) {
   const req = createRequire(import.meta.url);
   const pkgPath = path.join(TTS_SCRATCH, 'node_modules', 'msedge-tts');
   const { MsEdgeTTS, OUTPUT_FORMAT } = req(pkgPath);
@@ -178,6 +178,16 @@ async function generateWithEdgeTts() {
   for (const ch of CHAPTERS) {
     const outFile = `${ch.id}.mp3`;
     const outPath = path.join(OUT_DIR, outFile);
+    if (onlySet && !onlySet.has(ch.id)) {
+      if (!fs.existsSync(outPath)) {
+        throw new Error(`--only specified, but existing MP3 is missing: ${outFile}`);
+      }
+      const stat = fs.statSync(outPath);
+      const dur = getMp3DurationSec(outPath);
+      console.log(`[reuse]    ${outFile}: ${stat.size} bytes, ${dur}s`);
+      results.push({ ...ch, audioFile: outFile, durationSec: dur });
+      continue;
+    }
     const tts = new MsEdgeTTS();
     await tts.setMetadata(
       'en-US-AvaMultilingualNeural',
@@ -237,18 +247,34 @@ function generateWithWindowsSapi() {
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.mkdirSync(path.dirname(MANIFEST_PATH), { recursive: true });
-  // Remove stale files from prior engine runs
-  for (const existing of fs.readdirSync(OUT_DIR)) {
-    if (existing.endsWith('.mp3') || existing.endsWith('.wav')) {
-      fs.unlinkSync(path.join(OUT_DIR, existing));
+  const onlyArg = process.argv.find((a) => a.startsWith('--only='));
+  const onlySet = onlyArg
+    ? new Set(
+        onlyArg
+          .slice('--only='.length)
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )
+    : null;
+
+  if (!onlySet) {
+    // Remove stale files from prior full engine runs
+    for (const existing of fs.readdirSync(OUT_DIR)) {
+      if (existing.endsWith('.mp3') || existing.endsWith('.wav')) {
+        fs.unlinkSync(path.join(OUT_DIR, existing));
+      }
     }
   }
 
   let items;
   let engine = 'edge-tts (en-US-AvaMultilingualNeural 96kbps)';
   try {
-    items = await generateWithEdgeTts();
+    items = await generateWithEdgeTts(onlySet);
   } catch (err) {
+    if (onlySet) {
+      throw new Error(`msedge-tts failed during --only run (${err.message}); aborting to avoid mixing engines.`);
+    }
     console.warn(`msedge-tts failed (${err.message}); falling back to Windows SAPI (Microsoft Zira Desktop).`);
     for (const existing of fs.readdirSync(OUT_DIR)) {
       if (existing.endsWith('.mp3') || existing.endsWith('.wav')) {
