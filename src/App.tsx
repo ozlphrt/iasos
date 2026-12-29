@@ -29,7 +29,6 @@ export function App() {
   const started = useIasosStore((s) => s.started);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
   const dofEnabled = useIasosStore((s) => s.dofEnabled);
-  const perfLevel = useIasosStore((s) => s.perfLevel);
   const setPerfLevel = useIasosStore((s) => s.setPerfLevel);
   const lightingPreset = useIasosStore((s) => s.lightingPreset);
   const godRaysParams = useIasosStore((s) => s.godRaysParams);
@@ -111,10 +110,11 @@ export function App() {
   const baseDpr: [number, number] =
     qualityPreset === 'high' ? [1, 1.35] : [1, 1.0];
   const maxDpr: [number, number] = baseDpr;
-  const aoOn = qualityPreset === 'high' && perfLevel === 0;
-  const dofOn = dofEnabled && perfLevel === 0 && (qualityPreset === 'high' || qualityPreset === 'balanced');
-  const bloomOn = perfLevel < 2;
-  const godRaysOn = perfLevel < 2;
+  // Decouple EffectComposer passes completely from perfLevel so adaptive culling never mutates WebGL FBO passes mid-flight.
+  const aoOn = qualityPreset === 'high';
+  const dofOn = dofEnabled && (qualityPreset === 'high' || qualityPreset === 'balanced');
+  const hasGodRays = Boolean(sunMesh) && grCfg.screenSpaceEnabled;
+  const composerKey = `${qualityPreset}-${dofOn ? 1 : 0}-${hasGodRays ? 1 : 0}`;
 
   return (
     <div className="app-shell">
@@ -174,6 +174,7 @@ export function App() {
 
           {useComposer && (
             <EffectComposer
+              key={composerKey}
               multisampling={qualityPreset === 'high' ? 4 : 2}
             >
               {/* #16 Ground-Truth Ambient Occlusion (half-res on Balanced; dropped by adaptive level 2) */}
@@ -201,8 +202,8 @@ export function App() {
               ) : (
                 <></>
               )}
-              {/* Black Pro-Mist lens diffusion Bloom (gently shed at perfLevel >= 2 while keeping MSAA & composer stable) */}
-              {bloomOn && qualityPreset === 'high' ? (
+              {/* Black Pro-Mist lens diffusion Bloom (always stable inside EffectComposer on Balanced & High) */}
+              {qualityPreset === 'high' ? (
                 <Bloom
                   mipmapBlur
                   luminanceThreshold={0.72}
@@ -210,7 +211,7 @@ export function App() {
                   intensity={0.30}
                   radius={0.78}
                 />
-              ) : bloomOn && qualityPreset === 'balanced' ? (
+              ) : (
                 <Bloom
                   mipmapBlur
                   luminanceThreshold={0.74}
@@ -218,13 +219,11 @@ export function App() {
                   intensity={0.22}
                   radius={0.78}
                 />
-              ) : (
-                <></>
               )}
               {/* #27 Depth-aware screen-space god rays synchronized with volumetric light shafts */}
-              {sunMesh && grCfg.screenSpaceEnabled && godRaysOn ? (
+              {hasGodRays ? (
                 <GodRays
-                  sun={sunMesh}
+                  sun={sunMesh!}
                   samples={grCfg.samples}
                   resolutionScale={grCfg.resolutionScale}
                   density={grCfg.density}
