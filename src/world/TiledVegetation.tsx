@@ -38,19 +38,19 @@ const TREE_SHADOW_DIST_SQ = 150 * 150;
 const SCRUB_SHADOW_DIST_SQ = 95 * 95;
 
 const SCRUB_PALETTE: ReadonlyArray<[number, number, number]> = [
-  [0.88, 0.92, 0.80], // silvery olive-sage
-  [0.80, 0.86, 0.78], // dusty rosemary grey-green
-  [0.64, 0.72, 0.58], // muted evergreen kermes oak
-  [0.90, 0.88, 0.72], // dry warm phrygana
-  [0.82, 0.78, 0.64], // tawny dry thyme
-  [0.74, 0.80, 0.68], // muted lentisk sage
+  [0.92, 0.96, 0.84], // silvery olive-sage
+  [0.86, 0.92, 0.84], // dusty rosemary grey-green
+  [0.80, 0.88, 0.74], // Mediterranean kermes oak
+  [0.96, 0.94, 0.80], // warm sunlit phrygana
+  [0.90, 0.86, 0.72], // tawny dry thyme
+  [0.84, 0.90, 0.78], // lentisk sage
 ];
 
 const OLIVE_PALETTE: ReadonlyArray<[number, number, number]> = [
-  [0.96, 0.98, 0.92], // cool silvery olive leaf
-  [0.86, 0.90, 0.84], // weathered ash-sage canopy
-  [1.00, 1.00, 0.92], // sunlit dusty silver-green
-  [0.88, 0.92, 0.88], // Mediterranean grey-green
+  [0.98, 1.02, 0.94], // cool silvery olive leaf
+  [0.92, 0.96, 0.90], // weathered ash-sage canopy
+  [1.04, 1.04, 0.96], // sunlit dusty silver-green
+  [0.94, 0.98, 0.92], // Mediterranean grey-green
 ];
 
 interface SingleTileGroupProps<T extends { x: number; y: number; z: number }> {
@@ -117,9 +117,9 @@ function TileInstancedLayer<T extends { x: number; y: number; z: number }>({
         bb = pick[2];
       }
       color.setRGB(
-        Math.max(0.2, Math.min(1.25, br + shift)),
-        Math.max(0.2, Math.min(1.25, bg + shift * 0.92)),
-        Math.max(0.2, Math.min(1.25, bb + shift * 0.72))
+        Math.max(0.48, Math.min(1.25, br + shift)),
+        Math.max(0.48, Math.min(1.25, bg + shift * 0.92)),
+        Math.max(0.48, Math.min(1.25, bb + shift * 0.72))
       );
       mesh.setColorAt(i, color);
     }

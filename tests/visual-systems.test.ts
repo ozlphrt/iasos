@@ -26,7 +26,22 @@ import {
   normalizeTextureParams,
 } from '../src/world/proceduralMaterials.ts';
 import { computeSunScreenFade } from '../src/world/godRaysMath.ts';
-import { computeScaledBevel, createBeveledBoxGeometry } from '../src/world/architecturalGeometries.ts';
+import {
+  computeScaledBevel,
+  createBeveledBoxGeometry,
+  createRomanFishingBoatGeometry,
+  createRomanShipHullGeometry,
+} from '../src/world/architecturalGeometries.ts';
+import {
+  bakeCarianAshlarLimestone,
+  bakeDomesticLimePlaster,
+  bakeFiredTerracottaClay,
+  bakeProconnesosMarblePaving,
+  bakeRomanTegulaImbrexRoof,
+} from '../src/world/multilayerTextures.ts';
+import { MOORED_SHIPS, SAILING_SHIP_ROUTES } from '../src/world/FortificationsAndHarbours.tsx';
+import { BOAT_DOCK_POINTS } from '../src/navigation/CameraRig.tsx';
+import { sampleTerrainHeight } from '../src/world/terrain.ts';
 import {
   DEFAULT_PROCEDURAL_RULES,
   getProceduralCacheStats,
@@ -478,5 +493,189 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       (globalThis as { document?: unknown }).document = prevDoc;
       (globalThis as { ImageData?: unknown }).ImageData = prevImgData;
     }
+  });
+
+  it('soft-saturated weathering stays physically bounded even at maximum slider settings', () => {
+    const makePixelMockCanvas = () => {
+      let cw = 64;
+      let ch = 64;
+      let stored: { width: number; height: number; data: Uint8ClampedArray<ArrayBufferLike> } = {
+        width: cw,
+        height: ch,
+        data: new Uint8ClampedArray(cw * ch * 4),
+      };
+      const noop = () => {};
+      const ctx = {
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        fillRect: noop,
+        strokeRect: noop,
+        clearRect: noop,
+        createImageData: (w: number, h: number) => ({
+          width: w,
+          height: h,
+          data: new Uint8ClampedArray(w * h * 4),
+        }),
+        getImageData: (_x: number, _y: number, w: number, h: number) =>
+          stored.width === w && stored.height === h
+            ? stored
+            : { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) },
+        putImageData: (img: { width: number; height: number; data: Uint8ClampedArray }) => {
+          stored = img;
+        },
+      };
+      return {
+        get width() { return cw; },
+        set width(v: number) { cw = v; },
+        get height() { return ch; },
+        set height(v: number) { ch = v; },
+        getContext: () => ctx,
+        get pixels() { return stored.data; },
+      };
+    };
+
+    const lumStats = (tex: THREE.CanvasTexture) => {
+      const data = (tex.image as { pixels: Uint8ClampedArray }).pixels;
+      let min = 255;
+      let max = 0;
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const lum = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+        if (lum < min) min = lum;
+        if (lum > max) max = lum;
+        sum += lum;
+      }
+      return { min, max, mean: sum / (data.length / 4), span: max - min };
+    };
+
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const prevImgData = (globalThis as { ImageData?: unknown }).ImageData;
+    (globalThis as { document?: unknown }).document = {
+      createElement: (tag: string) => (tag === 'canvas' ? makePixelMockCanvas() : {}),
+    };
+    (globalThis as { ImageData?: unknown }).ImageData = class MockImageData {
+      width: number;
+      height: number;
+      data: Uint8ClampedArray;
+      constructor(w: number, h: number) {
+        this.width = w;
+        this.height = h;
+        this.data = new Uint8ClampedArray(w * h * 4);
+      }
+    };
+
+    try {
+      const defOpts = {
+        seed: 1500,
+        size: 64,
+        aniso: 4,
+        patternDensity: 2.25,
+        contrast: 2.7,
+        colorVariation: 2.35,
+        surfaceDetail: 4.5,
+        weathering: 1.9,
+      };
+      const maxOpts = {
+        ...defOpts,
+        contrast: 4.8,
+        colorVariation: 4.5,
+        surfaceDetail: 5.4,
+        weathering: 4.8,
+      };
+
+      const generators = [
+        (o: typeof defOpts) => bakeCarianAshlarLimestone(o, '#c9bda7', '#9b8f7c', 6),
+        (o: typeof defOpts) => bakeProconnesosMarblePaving(o),
+        (o: typeof defOpts) => bakeFiredTerracottaClay(o, true),
+        (o: typeof defOpts) => bakeDomesticLimePlaster(o, '#e4d8c0'),
+        (o: typeof defOpts) => bakeRomanTegulaImbrexRoof(o),
+      ];
+
+      for (const gen of generators) {
+        const a = gen(defOpts);
+        const b = gen(maxOpts);
+        const sDef = lumStats(a.map);
+        const sMax = lumStats(b.map);
+        expect(sDef.min).toBeGreaterThan(45);
+        expect(sMax.min).toBeGreaterThan(45);
+        expect(sDef.span).toBeGreaterThan(6);
+        expect(sMax.span).toBeGreaterThan(6);
+        expect(Math.abs(sMax.mean - sDef.mean)).toBeLessThan(28);
+        [a, b].forEach((set) => {
+          set.map.dispose();
+          set.roughnessMap.dispose();
+          set.normalMap.dispose();
+        });
+      }
+    } finally {
+      (globalThis as { document?: unknown }).document = prevDoc;
+      (globalThis as { ImageData?: unknown }).ImageData = prevImgData;
+    }
+  });
+
+  it('ship hulls are watertight with upward decks, proud freeboard, and deep-water routes', () => {
+    const oneraria = createRomanShipHullGeometry();
+    const lembos = createRomanFishingBoatGeometry();
+
+    const checkHull = (geo: THREE.BufferGeometry, minFreeboard: number, maxDraft: number) => {
+      geo.computeBoundingBox();
+      const box = geo.boundingBox!;
+      expect(box.max.y).toBeGreaterThan(minFreeboard);
+      expect(box.min.y).toBeLessThan(maxDraft);
+      const nrm = geo.getAttribute('normal') as THREE.BufferAttribute;
+      let upCount = 0;
+      for (let i = 0; i < nrm.count; i++) {
+        if (nrm.getY(i) > 0.5) upCount++;
+      }
+      expect(upCount).toBeGreaterThan(8);
+    };
+
+    checkHull(oneraria, 1.5, -0.5);
+    checkHull(lembos, 0.8, -0.5);
+    oneraria.dispose();
+    lembos.dispose();
+
+    for (const s of MOORED_SHIPS) {
+      expect(sampleTerrainHeight(s.x, s.z), `${s.id} depth`).toBeLessThan(-1.5);
+    }
+
+    for (const r of SAILING_SHIP_ROUTES) {
+      const curve = new THREE.CatmullRomCurve3(
+        r.points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+        true,
+        'centripetal'
+      );
+      for (let i = 0; i < 48; i++) {
+        const p = curve.getPointAt(i / 48);
+        expect(sampleTerrainHeight(p.x, p.z), `${r.id}@${i}`).toBeLessThan(-1.5);
+      }
+    }
+  });
+
+  it('boat tour starts west outside the peninsula, threads the harbour gates, and docks at the port quay', () => {
+    const start = BOAT_DOCK_POINTS[0];
+    const end = BOAT_DOCK_POINTS[BOAT_DOCK_POINTS.length - 1];
+    expect(start[0]).toBeLessThan(-120);
+    expect(start[1]).toBeGreaterThan(680);
+    expect(end[0]).toBeGreaterThanOrEqual(-92);
+    expect(end[0]).toBeLessThanOrEqual(-80);
+    expect(end[1]).toBeGreaterThanOrEqual(105);
+    expect(end[1]).toBeLessThanOrEqual(125);
+
+    const curve = new THREE.CatmullRomCurve3(
+      BOAT_DOCK_POINTS.map(([x, z]) => new THREE.Vector3(x, 4.6, z)),
+      false,
+      'centripetal'
+    );
+    let passedGate = false;
+    for (let i = 0; i <= 60; i++) {
+      const p = curve.getPointAt(i / 60);
+      expect(sampleTerrainHeight(p.x, p.z), `boat@${i} (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`).toBeLessThan(-1.5);
+      if (Math.abs(p.z - 580) < 16 && p.x >= -15 && p.x <= 21) {
+        passedGate = true;
+      }
+    }
+    expect(passedGate).toBe(true);
   });
 });

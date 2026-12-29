@@ -9,6 +9,7 @@ import {
   HISTORIAN_TOUR_FLIGHT,
   HISTORIAN_TOUR_TOTAL_SEC,
 } from '../src/navigation/droneFlightPath.ts';
+import { resolveActiveLandmarkSign } from '../src/world/ActiveLandmarkSign3D.tsx';
 
 describe('Female historian multi-era audio guide & synchronized flight path', () => {
   it('ships 12 valid ordered chapters with non-empty audio files on disk', () => {
@@ -134,5 +135,35 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     };
     expect(distBetween(0, 0.005)).toBeLessThan(distBetween(0.04, 0.045) * 0.35);
     expect(distBetween(0.995, 1)).toBeLessThan(distBetween(0.955, 0.96) * 0.35);
+  });
+
+  it('resolves animated 3D landmark signs for all 12 chapters and individual buildings', () => {
+    expect(resolveActiveLandmarkSign(false, 0, null)).toBeNull();
+
+    for (let i = 0; i < HISTORIAN_TOUR_CHAPTERS.length; i++) {
+      const sign = resolveActiveLandmarkSign(true, i, null);
+      expect(sign).not.toBeNull();
+      expect(sign!.title.length).toBeGreaterThan(3);
+      expect(sign!.era.length).toBeGreaterThan(3);
+      expect(sign!.subtitle.length).toBeGreaterThan(3);
+      expect(Number.isFinite(sign!.x)).toBe(true);
+      expect(Number.isFinite(sign!.roofY)).toBe(true);
+      expect(Number.isFinite(sign!.z)).toBe(true);
+    }
+
+    for (const id of [
+      'agora',
+      'bouleuterion',
+      'mosaics-house',
+      'theatre',
+      'mausoleum-fish-market',
+    ]) {
+      const sign = resolveActiveLandmarkSign(false, 0, id);
+      expect(sign, `Missing 3D sign for ${id}`).not.toBeNull();
+      expect(sign!.key).toBe(`feat:${id}`);
+      expect(Number.isFinite(sign!.x)).toBe(true);
+      expect(Number.isFinite(sign!.roofY)).toBe(true);
+      expect(Number.isFinite(sign!.z)).toBe(true);
+    }
   });
 });

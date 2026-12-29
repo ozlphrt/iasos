@@ -16,6 +16,7 @@ import {
   createPedimentTriangleGeometry,
   createPitchedGableRoofGeometry,
   createRomanArchBayGeometry,
+  createRomanFishingBoatGeometry,
   createRomanShipHullGeometry,
   createShedRoofGeometry,
   createTerrainConformingWallGeometry,
@@ -353,6 +354,418 @@ function AncientHarbourMoleTower({
   );
 }
 
+export interface MooredShipSpec {
+  id: string;
+  kind: 'oneraria' | 'lembos';
+  x: number;
+  z: number;
+  rotY: number;
+  furled?: boolean;
+}
+
+export interface SailingRouteSpec {
+  id: string;
+  kind: 'oneraria' | 'lembos';
+  periodSec: number;
+  phaseOffset: number;
+  points: ReadonlyArray<readonly [number, number]>;
+}
+
+/** Moored vessels in verified deep water, kept clear of the incoming Western Harbour boat tour lane. */
+export const MOORED_SHIPS: ReadonlyArray<MooredShipSpec> = [
+  { id: 'wh-oneraria-1', kind: 'oneraria', x: -112, z: 195, rotY: 0.28, furled: true },
+  { id: 'wh-oneraria-2', kind: 'oneraria', x: -124, z: 305, rotY: -0.22, furled: true },
+  { id: 'eh-oneraria-1', kind: 'oneraria', x: 428, z: 48, rotY: -0.45, furled: true },
+  { id: 'wh-lembos-1', kind: 'lembos', x: -132, z: 260, rotY: 0.55, furled: true },
+  { id: 'wh-lembos-2', kind: 'lembos', x: -145, z: 420, rotY: 1.05, furled: false },
+  { id: 'eh-lembos-1', kind: 'lembos', x: 435, z: 120, rotY: -0.78, furled: false },
+];
+
+/** Five closed deep-water sailing loops (all points verified clear of shore & moles). */
+export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
+  {
+    id: 'sail-south-oneraria',
+    kind: 'oneraria',
+    periodSec: 165,
+    phaseOffset: 0.12,
+    points: [
+      [20, 690],
+      [200, 820],
+      [420, 760],
+      [510, 580],
+      [340, 710],
+      [120, 735],
+    ],
+  },
+  {
+    id: 'sail-east-bay-oneraria',
+    kind: 'oneraria',
+    periodSec: 150,
+    phaseOffset: 0.35,
+    points: [
+      [465, -40],
+      [530, 140],
+      [535, 360],
+      [485, 470],
+      [450, 260],
+      [445, 70],
+    ],
+  },
+  {
+    id: 'sail-east-gulf-oneraria',
+    kind: 'oneraria',
+    periodSec: 190,
+    phaseOffset: 0.68,
+    points: [
+      [520, -70],
+      [610, 150],
+      [600, 420],
+      [520, 610],
+      [470, 380],
+      [480, 100],
+    ],
+  },
+  {
+    id: 'sail-west-bay-lembos',
+    kind: 'lembos',
+    periodSec: 95,
+    phaseOffset: 0.22,
+    points: [
+      [-118, 225],
+      [-108, 340],
+      [-108, 455],
+      [-142, 460],
+      [-152, 345],
+      [-140, 230],
+    ],
+  },
+  {
+    id: 'sail-south-bay-lembos',
+    kind: 'lembos',
+    periodSec: 120,
+    phaseOffset: 0.52,
+    points: [
+      [10, 650],
+      [125, 760],
+      [275, 755],
+      [190, 845],
+      [35, 815],
+      [-45, 720],
+    ],
+  },
+];
+
+function RomanOneraria({
+  kit,
+  hullGeo,
+  sailGeo,
+  amphoraGeo,
+  wakeMat,
+  furled = false,
+  moving = false,
+}: {
+  kit: MaterialKit;
+  hullGeo: THREE.BufferGeometry;
+  sailGeo: THREE.BufferGeometry;
+  amphoraGeo: THREE.BufferGeometry;
+  wakeMat?: THREE.Material;
+  furled?: boolean;
+  moving?: boolean;
+}) {
+  return (
+    <group>
+      {/* Solid watertight hull with upward-facing deck & proud 1.65 m freeboard */}
+      <mesh geometry={hullGeo} castShadow receiveShadow material={kit.timberDark} />
+      {/* Aft deckhouse / captain's cabin (tugurium) */}
+      <mesh position={[0, 1.92, -3.55]} castShadow receiveShadow material={kit.timberCeiling}>
+        <BeveledBox args={[2.35, 1.15, 2.55]} bevel={0.05} />
+      </mesh>
+      <mesh position={[0, 2.56, -3.55]} castShadow material={kit.terracottaRoof}>
+        <BeveledBox args={[2.62, 0.14, 2.82]} bevel={0.03} />
+      </mesh>
+      {/* Central cargo hatch coaming + deck amphora cluster */}
+      <mesh position={[0, 1.44, 1.55]} castShadow receiveShadow material={kit.timberCeiling}>
+        <BeveledBox args={[1.95, 0.38, 2.45]} bevel={0.04} />
+      </mesh>
+      {[-0.45, 0.0, 0.45].map((ax, ai) => (
+        <mesh key={`s-amp-${ai}`} position={[ax, 1.28, 3.25 + (ai === 1 ? 0.35 : 0)]} scale={[0.78, 0.78, 0.78]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
+      ))}
+      {/* Twin steering oars (gubernacula) mounted snugly on port & starboard stern quarters */}
+      {([-1, 1] as const).map((side) => (
+        <group key={`oar-${side}`} position={[side * 1.48, 1.05, -4.55]} rotation={[0.52, 0, side * -0.18]}>
+          <mesh castShadow material={kit.timberDark}>
+            <cylinderGeometry args={[0.065, 0.05, 3.3, 8]} />
+          </mesh>
+          <mesh position={[0, -1.6, 0]} material={kit.timberCeiling}>
+            <BeveledBox args={[0.10, 1.15, 0.42]} bevel={0.02} />
+          </mesh>
+        </group>
+      ))}
+      {/* Deck-stepped mast, yardarm & rigging stays */}
+      <mesh position={[0, 4.75, 0.15]} castShadow material={kit.timberDark}>
+        <cylinderGeometry args={[0.12, 0.19, 7.3, 10]} />
+      </mesh>
+      <mesh position={[0, 6.9, 0.25]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.timberDark}>
+        <cylinderGeometry args={[0.075, 0.085, 6.6, 8]} />
+      </mesh>
+      {/* Forestay & backstay ropes */}
+      <mesh position={[0, 5.15, 3.45]} rotation={[0.72, 0, 0]} material={kit.linenCanopy}>
+        <cylinderGeometry args={[0.025, 0.025, 7.6, 6]} />
+      </mesh>
+      <mesh position={[0, 5.15, -2.9]} rotation={[-0.68, 0, 0]} material={kit.linenCanopy}>
+        <cylinderGeometry args={[0.025, 0.025, 7.2, 6]} />
+      </mesh>
+      {furled ? (
+        <mesh position={[0, 6.72, 0.34]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.linenCanopy}>
+          <cylinderGeometry args={[0.20, 0.22, 6.1, 10]} />
+        </mesh>
+      ) : (
+        <mesh position={[0, 5.0, 0.38]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
+      )}
+      {/* Trailing V-wake on moving ships */}
+      {moving && wakeMat && (
+        <mesh position={[0, 0.06, -9.8]} rotation={[-Math.PI / 2, 0, 0]} material={wakeMat}>
+          <planeGeometry args={[5.8, 12.5]} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+function RomanLembos({
+  kit,
+  hullGeo,
+  sailGeo,
+  wakeMat,
+  furled = false,
+  moving = false,
+}: {
+  kit: MaterialKit;
+  hullGeo: THREE.BufferGeometry;
+  sailGeo: THREE.BufferGeometry;
+  wakeMat?: THREE.Material;
+  furled?: boolean;
+  moving?: boolean;
+}) {
+  return (
+    <group>
+      <mesh geometry={hullGeo} castShadow receiveShadow material={kit.timberDark} />
+      {/* Transverse rowing thwarts / bench */}
+      <mesh position={[0, 0.68, -0.7]} receiveShadow material={kit.timberCeiling}>
+        <BeveledBox args={[1.65, 0.08, 0.42]} bevel={0.018} />
+      </mesh>
+      <mesh position={[0, 0.68, 1.05]} receiveShadow material={kit.timberCeiling}>
+        <BeveledBox args={[1.42, 0.08, 0.40]} bevel={0.018} />
+      </mesh>
+      {/* Stern steering oar mounted snugly on starboard quarter */}
+      <mesh position={[0.72, 0.56, -2.25]} rotation={[0.56, 0, -0.22]} castShadow material={kit.timberDark}>
+        <cylinderGeometry args={[0.04, 0.032, 2.0, 6]} />
+      </mesh>
+      {/* Short coastal mast + spritsail/square sail */}
+      <mesh position={[0, 2.45, 0.15]} castShadow material={kit.timberDark}>
+        <cylinderGeometry args={[0.065, 0.095, 3.9, 8]} />
+      </mesh>
+      <mesh position={[0, 3.65, 0.22]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.timberDark}>
+        <cylinderGeometry args={[0.042, 0.048, 3.2, 6]} />
+      </mesh>
+      {furled ? (
+        <mesh position={[0, 3.55, 0.26]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.linenCanopy}>
+          <cylinderGeometry args={[0.11, 0.12, 2.9, 8]} />
+        </mesh>
+      ) : (
+        <mesh position={[0, 2.65, 0.30]} scale={[0.52, 0.52, 0.52]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
+      )}
+      {moving && wakeMat && (
+        <mesh position={[0, 0.05, -5.6]} rotation={[-Math.PI / 2, 0, 0]} material={wakeMat}>
+          <planeGeometry args={[2.8, 6.8]} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+function createWakeTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const W = 128;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, W, H);
+  // Subtle V-wake fanning backward from bow/stern (+Y top of canvas sits closest to stern)
+  const gradL = ctx.createLinearGradient(0, 0, 0, H);
+  gradL.addColorStop(0, 'rgba(235, 244, 248, 0.52)');
+  gradL.addColorStop(0.55, 'rgba(220, 236, 244, 0.18)');
+  gradL.addColorStop(1, 'rgba(220, 236, 244, 0.0)');
+  ctx.strokeStyle = gradL;
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(W * 0.42, 6);
+  ctx.quadraticCurveTo(W * 0.24, H * 0.48, W * 0.08, H - 8);
+  ctx.moveTo(W * 0.58, 6);
+  ctx.quadraticCurveTo(W * 0.76, H * 0.48, W * 0.92, H - 8);
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function MaritimeFleet({
+  kit,
+  shipHullGeo,
+  fishingHullGeo,
+  sailGeo,
+  amphoraGeo,
+  reducedMotion,
+}: {
+  kit: MaterialKit;
+  shipHullGeo: THREE.BufferGeometry;
+  fishingHullGeo: THREE.BufferGeometry;
+  sailGeo: THREE.BufferGeometry;
+  amphoraGeo: THREE.BufferGeometry;
+  reducedMotion: boolean;
+}) {
+  const mooredRefs = useRef<Array<THREE.Group | null>>([]);
+  const sailingRefs = useRef<Array<THREE.Group | null>>([]);
+
+  const routes = useMemo(
+    () =>
+      SAILING_SHIP_ROUTES.map((r) => ({
+        ...r,
+        curve: new THREE.CatmullRomCurve3(
+          r.points.map(([x, z]) => new THREE.Vector3(x, 0.0, z)),
+          true,
+          'centripetal'
+        ),
+      })),
+    []
+  );
+
+  const wakeTex = useMemo(() => createWakeTexture(), []);
+  const wakeMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        map: wakeTex ?? undefined,
+        color: '#eef6f8',
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    [wakeTex]
+  );
+
+  useEffect(() => {
+    return () => {
+      wakeTex?.dispose();
+      wakeMat.dispose();
+    };
+  }, [wakeTex, wakeMat]);
+
+  const scratchPos = useMemo(() => new THREE.Vector3(), []);
+  const scratchTan = useMemo(() => new THREE.Vector3(), []);
+  const simTimeRef = useRef(0);
+
+  useFrame((_state, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.1);
+    if (!reducedMotion) simTimeRef.current += dt;
+    const t = simTimeRef.current;
+
+    for (let i = 0; i < MOORED_SHIPS.length; i++) {
+      const g = mooredRefs.current[i];
+      if (!g) continue;
+      const spec = MOORED_SHIPS[i];
+      const ph = i * 1.73;
+      g.position.set(spec.x, 0.06 + Math.sin(t * 1.15 + ph) * 0.07, spec.z);
+      g.rotation.set(
+        Math.sin(t * 0.92 + ph) * 0.018,
+        spec.rotY,
+        Math.cos(t * 1.05 + ph) * 0.028
+      );
+    }
+
+    for (let i = 0; i < routes.length; i++) {
+      const g = sailingRefs.current[i];
+      if (!g) continue;
+      const r = routes[i];
+      const u = (r.phaseOffset + t / r.periodSec) % 1;
+      r.curve.getPointAt(u, scratchPos);
+      r.curve.getTangentAt(u, scratchTan);
+      const ph = i * 2.17;
+      g.position.set(scratchPos.x, 0.08 + Math.sin(t * 1.3 + ph) * 0.10, scratchPos.z);
+      // Orient ship strictly bow-first along travel tangent (+Z is bow in hull geometry)
+      g.rotation.set(
+        Math.sin(t * 1.1 + ph) * 0.022,
+        Math.atan2(scratchTan.x, scratchTan.z),
+        Math.cos(t * 1.2 + ph) * 0.032
+      );
+    }
+  });
+
+  return (
+    <group name="iasos-maritime-fleet">
+      {MOORED_SHIPS.map((spec, i) => (
+        <group
+          key={spec.id}
+          ref={(el) => {
+            mooredRefs.current[i] = el;
+          }}
+          position={[spec.x, 0.06, spec.z]}
+          rotation={[0, spec.rotY, 0]}
+        >
+          {spec.kind === 'oneraria' ? (
+            <RomanOneraria
+              kit={kit}
+              hullGeo={shipHullGeo}
+              sailGeo={sailGeo}
+              amphoraGeo={amphoraGeo}
+              furled={spec.furled}
+            />
+          ) : (
+            <RomanLembos
+              kit={kit}
+              hullGeo={fishingHullGeo}
+              sailGeo={sailGeo}
+              furled={spec.furled}
+            />
+          )}
+        </group>
+      ))}
+      {routes.map((r, i) => (
+        <group
+          key={r.id}
+          ref={(el) => {
+            sailingRefs.current[i] = el;
+          }}
+        >
+          {r.kind === 'oneraria' ? (
+            <RomanOneraria
+              kit={kit}
+              hullGeo={shipHullGeo}
+              sailGeo={sailGeo}
+              amphoraGeo={amphoraGeo}
+              wakeMat={wakeMat}
+              moving
+            />
+          ) : (
+            <RomanLembos
+              kit={kit}
+              hullGeo={fishingHullGeo}
+              sailGeo={sailGeo}
+              wakeMat={wakeMat}
+              moving
+            />
+          )}
+        </group>
+      ))}
+    </group>
+  );
+}
+
 /**
  * Terrain-conforming pale Carian limestone city walls with parapet & 8 pitched-roof bastion towers,
  * East Gate flanking towers, waterfront harbour quays seated directly on the smoothed 0.0 m waterline,
@@ -419,6 +832,7 @@ export function FortificationsAndHarbours({
   const bastionRoofGeo = useMemo(() => createPitchedGableRoofGeometry(5.6, 5.6, 1.5, 0.35), []);
   const warehouseRoofGeo = useMemo(() => createPitchedGableRoofGeometry(9.2, 22.0, 2.1, 0.45), []);
   const shipHullGeo = useMemo(() => createRomanShipHullGeometry(), []);
+  const fishingHullGeo = useMemo(() => createRomanFishingBoatGeometry(), []);
   const sailGeo = useMemo(() => createBillowingSailGeometry(5.4, 3.5), []);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
@@ -560,6 +974,7 @@ export function FortificationsAndHarbours({
       bastionRoofGeo.dispose();
       warehouseRoofGeo.dispose();
       shipHullGeo.dispose();
+      fishingHullGeo.dispose();
       sailGeo.dispose();
       amphoraGeo.dispose();
       brazierGeo.dispose();
@@ -584,6 +999,7 @@ export function FortificationsAndHarbours({
     bastionRoofGeo,
     warehouseRoofGeo,
     shipHullGeo,
+    fishingHullGeo,
     sailGeo,
     amphoraGeo,
     brazierGeo,
@@ -975,26 +1391,17 @@ export function FortificationsAndHarbours({
           </group>
         )}
 
-        {/* Sculpted Roman oneraria merchant vessels floating cleanly in deep mid-bay water */}
-        {showD &&
-          [
-            { x: -105, z: 195, rot: 0.32 },
-            { x: -118, z: 305, rot: -0.24 },
-          ].map((b, i) => (
-            <group key={`ship-${i}`} position={[b.x, 0.08, b.z]} rotation={[0, b.rot, 0]}>
-              <mesh geometry={shipHullGeo} castShadow receiveShadow material={kit.timberDark} />
-              <mesh position={[0, 3.8, 0.2]} castShadow material={kit.timberDark}>
-                <cylinderGeometry args={[0.12, 0.17, 6.8, 10]} />
-              </mesh>
-              <mesh position={[0, 6.0, 0.2]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.timberDark}>
-                <cylinderGeometry args={[0.07, 0.08, 6.0, 8]} />
-              </mesh>
-              <mesh position={[0, 4.25, 0.35]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
-              <mesh position={[1.4, 0.6, -5.2]} rotation={[0.45, 0, -0.2]} material={kit.timberDark}>
-                <BeveledBox args={[0.14, 2.6, 0.45]} bevel={0.022} />
-              </mesh>
-            </group>
-          ))}
+        {/* Watertight moored & actively sailing Roman merchantmen and fishing skiffs */}
+        {showD && (
+          <MaritimeFleet
+            kit={kit}
+            shipHullGeo={shipHullGeo}
+            fishingHullGeo={fishingHullGeo}
+            sailGeo={sailGeo}
+            amphoraGeo={amphoraGeo}
+            reducedMotion={reducedMotion}
+          />
+        )}
       </group>
 
       {/* Eastern Harbour: waterline quay seated at x=+385, z=25 (zero z-fighting; no breakwaters per E11) */}
@@ -1034,19 +1441,6 @@ export function FortificationsAndHarbours({
                 <torusGeometry args={[0.42, 0.08, 12, 28]} />
               </mesh>
             ))}
-            <group position={[428, 0.08, 48]} rotation={[0, -0.45, 0]}>
-              <mesh geometry={shipHullGeo} castShadow receiveShadow material={kit.timberDark} />
-              <mesh position={[0, 3.8, 0.2]} castShadow material={kit.timberDark}>
-                <cylinderGeometry args={[0.12, 0.17, 6.8, 10]} />
-              </mesh>
-              <mesh position={[0, 6.0, 0.2]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.timberDark}>
-                <cylinderGeometry args={[0.07, 0.08, 6.0, 8]} />
-              </mesh>
-              <mesh position={[0, 4.25, 0.35]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
-              <mesh position={[1.4, 0.6, -5.2]} rotation={[0.45, 0, -0.2]} material={kit.timberDark}>
-                <BeveledBox args={[0.14, 2.6, 0.45]} bevel={0.022} />
-              </mesh>
-            </group>
           </group>
         )}
       </group>
@@ -1054,12 +1448,24 @@ export function FortificationsAndHarbours({
       {/* Mainland Roman Mausoleum / Balık Pazarı (OSM way 1165379133: -112, -261) — East-facing Corinthian temple-tomb inside 4-sided arcaded portico courtyard */}
       {isRoman && (
         <group name="feature-mausoleum" position={[-112, 2.8, -261]} onClick={select('mausoleum-fish-market')}>
-          {/* Stepped marble-paved temenos courtyard */}
+          {/* Stepped Roman Agora-matched Proconnesos marble flagstone courtyard + perimeter curb */}
           <mesh position={[0, -0.04, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
             <BeveledBox args={[40.4, 0.4, 48.4]} />
           </mesh>
-          <mesh position={[0, 0.14, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+          <mesh position={[0, 0.14, 0]} receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
             <BeveledBox args={[31.4, 0.12, 39.4]} />
+          </mesh>
+          <mesh position={[0, 0.21, -19.65]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[31.8, 0.08, 0.36]} />
+          </mesh>
+          <mesh position={[0, 0.21, 19.65]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[31.8, 0.08, 0.36]} />
+          </mesh>
+          <mesh position={[-15.65, 0.21, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[0.36, 0.08, 39.4]} />
+          </mesh>
+          <mesh position={[15.65, 0.21, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[0.36, 0.08, 39.4]} />
           </mesh>
 
           {/* 4-sided outer ashlar enclosure walls (3.9 m high) */}

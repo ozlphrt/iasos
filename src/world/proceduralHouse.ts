@@ -628,52 +628,88 @@ function tileSlope(
   const irr = ctx.irr;
   const prevHigh = new Array<number>(ncol).fill(-0.03);
   const base = opt.seedKey & 0xfff;
+  // Gentle low-frequency rafter-bay sag so roof planes breathe organically instead of reading laser-flat
+  const sag = (s: number, uo: number): number =>
+    (Math.sin((uo / Math.max(0.5, width)) * Math.PI * Math.max(2, Math.round(width / 2.2)) + (base % 17)) * 0.014 +
+      (valueNoise3(s * 0.45, uo * 0.42, 0.7, base + 91) - 0.5) * 0.028) *
+    irr;
+  // Authentic weathered Aegean terracotta variation (zero dark soot mud blotches)
   const tileTint = (row: number, col: number, imbrex: boolean): V3 => {
-    const soot = valueNoise3(row * 0.7, col * 0.33, 1.5, base);
-    const moss = valueNoise3(row * 0.5 + 9, col * 0.25, 4.5, base + 7);
-    let c: V3 = tint([1, 1, 1], r, 0.1, 0.06);
-    const sootK = smoothstep(0.55, 0.92, soot);
-    c = [c[0] * (1 - 0.25 * sootK), c[1] * (1 - 0.28 * sootK), c[2] * (1 - 0.22 * sootK)];
-    if (moss > 0.82) c = [c[0] * 0.8, c[1] * 0.96, c[2] * 0.72];
-    const k = imbrex ? 1.06 : 0.97;
+    const patch = valueNoise3(row * 0.62, col * 0.31, 1.5, base);
+    const bleach = valueNoise3(row * 0.48 + 9, col * 0.27, 4.5, base + 7);
+    let c: V3 = tint([1, 1, 1], r, 0.14, 0.08);
+    // Occasional slightly warmer replacement tile or sun-bleached dusty tile
+    const pick = r();
+    if (pick < 0.07) c = [c[0] * 1.12, c[1] * 0.96, c[2] * 0.88];
+    else if (pick > 0.93) c = [c[0] * 1.07, c[1] * 1.06, c[2] * 1.02];
+    const dustK = smoothstep(0.52, 0.92, patch);
+    c = [c[0] * (1 - 0.12 * dustK), c[1] * (1 - 0.13 * dustK), c[2] * (1 - 0.11 * dustK)];
+    if (bleach > 0.78) c = [c[0] * 0.97, c[1] * 1.02, c[2] * 0.90];
+    const k = imbrex ? 1.05 : 0.97;
     return [c[0] * k, c[1] * k, c[2] * k];
   };
 
   for (let row = 0; row < nrow; row++) {
-    const s0 = row * rl;
-    const s1 = (row + 1) * rl;
+    const s0Base = row * rl;
+    const s1Base = (row + 1) * rl;
     for (let col = 0; col < ncol; col++) {
-      const j = r() * 0.011 * irr;
-      const liftLow = 0.03 + j;
-      const liftHigh = 0.004 + j * 0.6;
-      const u0 = col * cw + 0.004;
-      const u1 = (col + 1) * cw - 0.004;
+      // Independent per-tile down-slope slip, lateral edge jitter, yaw skew & 4-corner clay warp
+      const slipped = r() < 0.045 * irr ? 0.045 * irr : 0;
+      const dSlip = (r() - 0.5) * 0.048 * irr - slipped;
+      const s0 = s0Base + dSlip;
+      const s1 = s1Base + dSlip + (r() - 0.5) * 0.018 * irr;
+      const yaw = (r() - 0.5) * 0.028 * irr;
+      const lat = (r() - 0.5) * 0.020 * irr;
+      const u0b = col * cw + 0.004 + lat;
+      const u1b = (col + 1) * cw - 0.004 + lat + (r() - 0.5) * 0.010 * irr;
+      const u0t = u0b + yaw;
+      const u1t = u1b + yaw;
+      const j = r() * 0.016 * irr;
+      const tiltL = (r() - 0.5) * 0.020 * irr;
+      const tiltR = (r() - 0.5) * 0.020 * irr;
+      const warp = (r() - 0.5) * 0.014 * irr;
+      const midU = (u0b + u1b) * 0.5;
+      const sOffL = sag(s0, midU);
+      const sOffH = sag(s1, midU);
+      const lBL = 0.030 + j + tiltL + sOffL;
+      const lBR = 0.030 + j + tiltR + sOffL;
+      const lTR = 0.004 + j * 0.55 - tiltL * 0.5 + warp + sOffH;
+      const lTL = 0.004 + j * 0.55 - tiltR * 0.5 - warp + sOffH;
+
       rb.setColor(...tileTint(row, col, false));
-      rb.quad(P(s0, u0, liftLow), P(s0, u1, liftLow), P(s1, u1, liftHigh), P(s1, u0, liftHigh), n);
+      rb.quad(P(s0, u0b, lBL), P(s0, u1b, lBR), P(s1, u1t, lTR), P(s1, u0t, lTL), n);
       // visible riser (tile thickness) at the lower edge
-      const below = row === 0 ? -0.03 : prevHigh[col];
-      rb.setColor(...tileTint(row, col, false).map((x) => x * 0.8) as V3);
-      rb.quad(P(s0, u0, below), P(s0, u1, below), P(s0, u1, liftLow), P(s0, u0, liftLow), [-v[0], -v[1], -v[2]]);
-      prevHigh[col] = liftHigh;
+      const below = row === 0 ? -0.03 + sOffL : prevHigh[col];
+      rb.setColor(...tileTint(row, col, false).map((x) => x * 0.84) as V3);
+      rb.quad(P(s0, u0b, below), P(s0, u1b, below), P(s0, u1b, lBR), P(s0, u0b, lBL), [-v[0], -v[1], -v[2]]);
+      prevHigh[col] = (lTL + lTR) * 0.5;
     }
-    // imbrex half-round covers at every column boundary
+    // imbrex half-round covers with wavy lateral alignment, yaw skew, slip, roll & size variation
     for (let c = 0; c <= ncol; c++) {
-      const missing = c > 0 && c < ncol && r() < 0.018 * irr;
-      const slip = r() < 0.03 * irr ? 0.022 : 0;
-      const uc = c * cw + (r() - 0.5) * 0.02 * irr;
+      const missing = c > 0 && c < ncol && r() < 0.035 * irr;
       if (missing) continue;
-      const sa = s0 + 0.004;
-      const sb = s1 + 0.035;
-      const lb = 0.018 + (row === 0 ? 0.006 : 0);
-      const hh = 0.054;
-      const L0 = P(sa, uc - 0.058, lb);
-      const L1 = P(sa, uc - 0.036, lb + hh);
-      const R1 = P(sa, uc + 0.036, lb + hh);
-      const R0 = P(sa, uc + 0.058, lb);
-      const L0b = P(sb, uc - 0.05, lb - 0.012 + slip);
-      const L1b = P(sb, uc - 0.031, lb + hh - 0.012 + slip);
-      const R1b = P(sb, uc + 0.031, lb + hh - 0.012 + slip);
-      const R0b = P(sb, uc + 0.05, lb - 0.012 + slip);
+      const bigSlip = r() < 0.08 * irr ? 0.075 * irr : 0;
+      const slipS = (r() - 0.35) * 0.074 * irr + bigSlip;
+      const chipped = r() < 0.05 * irr ? 0.065 * irr : 0;
+      const ucBot = c * cw + (r() - 0.5) * 0.036 * irr;
+      const ucTop = ucBot + (r() - 0.5) * 0.048 * irr;
+      const hw = (0.054 + (r() - 0.5) * 0.012 * irr);
+      const hh = 0.054 * (0.85 + r() * 0.31);
+      const roll = (r() - 0.5) * 0.022 * irr;
+      const sa = s0Base + 0.004 - slipS;
+      const sb = s1Base + 0.035 - slipS - chipped;
+      const sOffA = sag(sa, ucBot);
+      const sOffB = sag(sb, ucTop);
+      const lb = 0.018 + (row === 0 ? 0.006 : 0) + (r() - 0.5) * 0.012 * irr + sOffA;
+      const lbTop = 0.006 + (r() - 0.5) * 0.012 * irr + sOffB;
+      const L0 = P(sa, ucBot - hw, lb - roll);
+      const L1 = P(sa, ucBot - hw * 0.62, lb + hh - roll * 0.4);
+      const R1 = P(sa, ucBot + hw * 0.62, lb + hh + roll * 0.4);
+      const R0 = P(sa, ucBot + hw, lb + roll);
+      const L0b = P(sb, ucTop - hw * 0.88, lbTop - roll);
+      const L1b = P(sb, ucTop - hw * 0.54, lbTop + hh - roll * 0.4);
+      const R1b = P(sb, ucTop + hw * 0.54, lbTop + hh + roll * 0.4);
+      const R0b = P(sb, ucTop + hw * 0.88, lbTop + roll);
       rb.setColor(...tileTint(row, c, true));
       rb.quad(L0, L0b, L1b, L1, [-u[0] + n[0], -u[1] + n[1], -u[2] + n[2]]);
       rb.quad(L1, L1b, R1b, R1, n);
@@ -728,17 +764,32 @@ function addGableRoof(B: Builders, ctx: HouseCtx, rng: () => number): void {
     }
     si++;
   }
-  // ridge cap tiles
+  // ridge cap tiles with natural hand-laid length, height, lateral & angular wobble
   const yR = ctx.H + (BD / 2) * ctx.tanP;
   let x = -Wr / 2 + 0.2;
   while (x < Wr / 2 - 0.1) {
-    const len = 0.38 + rng() * 0.1;
-    B.roof.setColor(...tint([0.98, 0.96, 0.93], rng, 0.12, 0.05));
-    B.roof.obox([x + len / 2, yR + 0.075, Z_MID], [1, 0, 0], [0, 1, 0], [0, 0, 1], len / 2 - 0.006, 0.052, 0.105, {
-      rng,
-      jitter: 0.007 * ctx.irr,
-      skip: '-y',
-    });
+    const len = 0.34 + rng() * 0.16;
+    const latOff = (rng() - 0.5) * 0.034 * ctx.irr;
+    const hOff = (rng() - 0.5) * 0.026 * ctx.irr;
+    const yawWob = (rng() - 0.5) * 0.06 * ctx.irr;
+    const cu = Math.cos(yawWob);
+    const su = Math.sin(yawWob);
+    const tiltWob = (rng() - 0.5) * 0.05 * ctx.irr;
+    B.roof.setColor(...tint([0.99, 0.96, 0.92], rng, 0.14, 0.07));
+    B.roof.obox(
+      [x + len / 2, yR + 0.075 + hOff, Z_MID + latOff],
+      [cu, tiltWob, su],
+      [-tiltWob, 1, 0],
+      [-su, 0, cu],
+      len / 2 - 0.006,
+      0.048 + rng() * 0.012,
+      0.102 + rng() * 0.016,
+      {
+        rng,
+        jitter: 0.010 * ctx.irr,
+        skip: '-y',
+      }
+    );
     x += len;
   }
 }

@@ -313,6 +313,10 @@ export function useTriplanarTerrainMaterial(
            float _tDetail = clamp(uSurfaceDetail, 0.3, 5.4);
            float _tNFreq = max(0.4, uNoiseFreq);
            float _tNAmp = clamp(uNoiseAmp, 0.0, 5.4);
+           float _tWeff = 1.0 - exp(-_tWeather * 0.62);
+           float _tCeff = mix(0.72, 1.35, 1.0 - exp(-max(0.0, _tContrast - 0.35) * 0.62));
+           float _tAmpEff = mix(0.25, 1.35, 1.0 - exp(-_tNAmp * 0.55));
+           float _tDetEff = mix(0.45, 1.45, 1.0 - exp(-_tDetail * 0.52));
            float _tNPers = clamp(uNoisePersist, 0.25, 0.95);
            float _tNWarp = clamp(uNoiseWarp, 0.0, 6.0);
            float _tNVar = clamp(uNoiseVar, 0.0, 4.8);
@@ -373,8 +377,8 @@ export function useTriplanarTerrainMaterial(
            }
            float _tStrata = sin(_tElev * 0.62 + _tMacro * 3.8 + _tRidge * 2.4) * 0.5 + 0.5;
            float _tCrack = clamp(
-             pow(clamp(tRidged2(_tP * 0.17 * _tScale * _tNFreq) - 0.60, 0.0, 1.0) * 2.5, 1.9) * _tNAmp +
-             _tVoroCrack * 0.45 * _tNAmp,
+             pow(clamp(tRidged2(_tP * 0.17 * _tScale * _tNFreq) - 0.60, 0.0, 1.0) * 2.5, 1.9) * _tAmpEff +
+             _tVoroCrack * 0.45 * _tAmpEff,
              0.0,
              1.0
            );
@@ -384,7 +388,7 @@ export function useTriplanarTerrainMaterial(
            vec3 _tRockMod = mix(vec3(0.82), vec3(1.16), _tRockTex);
            vec3 _tKarstCol = mix(_tKarstCool, _tKarstWarm, _tStrata * 0.65 + _tRidge * 0.35) * _tRockMod;
            _tKarstCol *= mix(0.88, 1.06, _tStrata * 0.55 + _tRidge * 0.45);
-           _tKarstCol *= (1.0 - _tCrack * 0.42 * _tContrast);
+           _tKarstCol *= max(0.54, 1.0 - _tCrack * 0.36 * _tCeff);
 
            // Biome 1: Pale dusty Carian calcareous earth
            float _tChannel = smoothstep(0.42, 0.76, lnRidged(_tWp.xz * 0.020 * _tScale * _tNFreq + vec2(3.1, 8.4), uNoiseSeed + 83.0, min(3, _tLodOct), _tNPers));
@@ -464,9 +468,9 @@ export function useTriplanarTerrainMaterial(
            // Exposure drift, subtle lichen patina & micro mineral grit
            float _tMicroCol = 0.5 + mbFolds(soilUV * 9.3, uNoiseSeed+341.0).x
                              * (1.0-smoothstep(0.06,0.26,length(fwidth(_tP))));
-           _tFinalCol *= mix(1.04, 0.90, _tNorthFace * 0.58 * _tWeather) * (1.0 + (_tMicroCol - 0.5) * 0.07 * _tDetail);
-           _tFinalCol = mix(_tFinalCol, _tFinalCol * vec3(0.90, 0.97, 0.84), _tNorthFace * 0.18 * _tWeather);
-           _tFinalCol = mix(vec3(0.20), _tFinalCol, mix(0.90, 1.12, clamp((_tContrast - 0.5) / 1.1, 0.0, 1.0)));
+           _tFinalCol *= mix(1.03, 0.91, clamp(_tNorthFace * 0.68 * _tWeff, 0.0, 0.68)) * (1.0 + (_tMicroCol - 0.5) * 0.06 * _tDetEff);
+           _tFinalCol = mix(_tFinalCol, _tFinalCol * vec3(0.91, 0.95, 0.85), clamp(_tNorthFace * 0.22 * _tWeff, 0.0, 0.22));
+           _tFinalCol = mix(vec3(0.20), _tFinalCol, mix(0.90, 1.12, clamp((_tCeff - 0.72) / 0.63, 0.0, 1.0)));
 
            // Apply waterline darkening
            _tFinalCol *= mix(1.0, 0.56, _tWetBand);
@@ -523,7 +527,9 @@ export function useTriplanarTerrainMaterial(
                }
                vec3 _tn = mix(mix(_sn, _gn, _tGrassMask * 0.76), _sdn, _tCoveSand * 0.80);
                _tn = normalize(mix(_tn, _rn, _tRockMask));
-               float _nInt = max(0.0, uNormalIntensity) * max(0.25, _tDetail);
+               float _nSatInt = 1.65 * (1.0 - exp(-max(0.0, uNormalIntensity) * 0.68));
+               float _nSatBlend = 1.35 * (1.0 - exp(-max(0.0, uDetailBlend) * 0.62));
+               float _nInt = _nSatInt * _tDetEff;
                _tn.xy *= mix(0.92, 1.24, _tRockMask) * _nInt;
                _tn = normalize(_tn);
 
@@ -537,15 +543,15 @@ export function useTriplanarTerrainMaterial(
                  float reliefScale = mix(1.0, 0.42, _tGrassMask) * soilRelief * _nInt;
                  _dN.xy -= (hummocks * 0.026 + clods * 0.022) * reliefScale;
                }
-               float _dScl = max(0.5, uDetailScale);
-               float _dFade = nmDetailDistanceFade(_nCamDist) * max(0.0, uDetailBlend) * max(0.0, uNormalIntensity);
+               float _dScl = mix(0.65, 2.40, 1.0 - exp(-max(0.0, uDetailScale) * 0.45));
+               float _dFade = nmDetailDistanceFade(_nCamDist) * _nSatBlend;
                if (_tRockMask > 0.08 && _nCamDist < 90.0) {
                  float _rEps = 0.09;
                  float _rf = 0.17 * _tScale * _dScl;
                  float _hC = tRidged2(_tP * _rf) * _tRockMask * 0.55;
                  float _hX = tRidged2((_tP + vec2(_rEps, 0.0)) * _rf) * _tRockMask * 0.55;
                  float _hZ = tRidged2((_tP + vec2(0.0, _rEps)) * _rf) * _tRockMask * 0.55;
-                 _dN.xy += vec2(_hC - _hX, _hC - _hZ) * 2.1 * max(0.0, uDetailBlend) * max(0.0, uNormalIntensity);
+                 _dN.xy += vec2(_hC - _hX, _hC - _hZ) * 1.85 * _nSatBlend * _nSatInt;
                }
                if (_dFade > 0.01) {
                  float gritScale = 15.2 * _dScl;
@@ -557,7 +563,7 @@ export function useTriplanarTerrainMaterial(
 
                if (_mbMask > 0.02 && _nCamDist < 155.0) {
                  _leafGrad *= 1.0 - smoothstep(40.0, 155.0, _nCamDist);
-                 vec3 _mbN = normalize(vec3(_leafGrad * _mbMask * (0.35 + 0.65 * _mbInterior) * max(0.0, uNormalIntensity), 1.0));
+                 vec3 _mbN = normalize(vec3(_leafGrad * _mbMask * (0.35 + 0.65 * _mbInterior) * _nSatInt, 1.0));
                  _tn = rnmBlend(_tn, _mbN);
                }
 
@@ -581,7 +587,7 @@ export function useTriplanarTerrainMaterial(
         );
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v21-fast-zero-pattern-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v22-realistic-weather-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap, grass.roughnessMap,
       soil.map, soil.normalMap, soil.roughnessMap,

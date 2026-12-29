@@ -49,6 +49,22 @@ function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
+function softSat(x: number, k = 0.68): number {
+  return 1 - Math.exp(-Math.max(0, x) * k);
+}
+
+/** Soft-saturates high slider values so baked maps stay realistic and never clip or over-bump. */
+function calibrateOpts(opts: MultilayerBakeOpts): MultilayerBakeOpts {
+  return {
+    ...opts,
+    patternDensity: clamp(opts.patternDensity, 0.5, 2.4),
+    contrast: 0.55 + 1.05 * softSat(Math.max(0, opts.contrast - 0.35), 0.62),
+    colorVariation: 1.55 * softSat(opts.colorVariation, 0.60),
+    surfaceDetail: 0.38 + 1.15 * softSat(Math.max(0, opts.surfaceDetail - 0.2), 0.50),
+    weathering: 1.40 * softSat(opts.weathering, 0.66),
+  };
+}
+
 function clampByte(v: number): number {
   const r = Math.round(v);
   return r < 0 ? 0 : r > 255 ? 255 : r;
@@ -273,7 +289,7 @@ function finalizePbrSet(
  * ZERO baked dark joint outlines or directional shadows in albedo.
  */
 export function bakeProconnesosMarblePaving(opts: MultilayerBakeOpts): MultilayerPbrMaps {
-  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
@@ -437,7 +453,7 @@ export function bakeProconnesosMarblePaving(opts: MultilayerBakeOpts): Multilaye
         const slabCenterDist = Math.sqrt(dxC * dxC + dyC * dyC);
         const footPolish = clamp01(1 - slabCenterDist * 0.72) * (0.55 + wearCorridor * 0.45) * slab.wear;
 
-        const edgeDust = (1 - bev) * 0.14 * weathering;
+        const edgeDust = clamp((1 - bev) * 0.15 * weathering, 0, 0.24);
         const strataShade = (strata - 0.5) * contrast * 0.095 * colorVariation;
         const toneMul = 1.0 + slab.tone * colorVariation + (macroDrift - 0.5) * 0.09 * colorVariation - strataShade;
         const lum = toneMul + (microGrain - 0.5) * 0.04 * surfaceDetail;
@@ -494,7 +510,7 @@ export function bakeCarianAshlarLimestone(
   jointHex: string,
   baseCourses = 6
 ): MultilayerPbrMaps {
-  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
@@ -645,8 +661,8 @@ export function bakeCarianAshlarLimestone(
         }
 
         const isPit = poreA < pitProb || poreB < 0.08;
-        const rainWash = rainStreak > 0.58 ? (rainStreak - 0.58) * 0.28 * weathering : 0;
-        const dustyEdge = (1 - bevel) * 0.14 * weathering;
+        const rainWash = clamp(rainStreak > 0.58 ? (rainStreak - 0.58) * 0.20 * weathering : 0, 0, 0.14);
+        const dustyEdge = clamp((1 - bevel) * 0.16 * weathering, 0, 0.26);
         const delta =
           (bed - 0.5) * contrast * 0.12 +
           (macro - 0.5) * 0.10 * colorVariation +
@@ -707,7 +723,7 @@ export function bakeCarianAshlarLimestone(
  * Micro: honed calcite sheen vs matte oxide matrix & fine micro-pitting.
  */
 export function bakeIasosPolychromeMarble(opts: MultilayerBakeOpts): MultilayerPbrMaps {
-  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
@@ -768,7 +784,7 @@ export function bakeIasosPolychromeMarble(opts: MultilayerBakeOpts): MultilayerP
         const whiteMix = clamp01((vein * 0.82 + clastMask) * (0.7 + 0.3 * contrast));
 
         const bevel = clamp01((edge - 1.9 * scale) / (4.5 * scale));
-        const dust = (1 - bevel) * 0.16 * weathering;
+        const dust = clamp((1 - bevel) * 0.16 * weathering, 0, 0.26);
         const tone = 1.0 + cellTint[cellIdx] * colorVariation + (micro - 0.5) * 0.08 * surfaceDetail;
         const isPit = pit < 0.05 * Math.max(0.4, surfaceDetail);
 
@@ -820,7 +836,7 @@ export function bakeAgedCedarTimber(
   baseRgb: [number, number, number],
   withPlanks: boolean
 ): MultilayerPbrMaps {
-  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
@@ -941,7 +957,7 @@ export function bakeAgedCedarTimber(
         }
 
         const heartwood = (useButt && x >= bx ? toneB[pIdx] : toneA[pIdx]) * colorVariation;
-        const dustFade = withPlanks ? (1 - clamp01(edgeDist / (5.0 * scale))) * 0.14 * weathering : 0;
+        const dustFade = withPlanks ? clamp((1 - clamp01(edgeDist / (5.0 * scale))) * 0.14 * weathering, 0, 0.24) : 0;
         const ringContrast = applyContrast(latewood - 0.5, 0, contrast) * 0.072;
         const lum =
           (1.0 + heartwood - ringContrast + (longStreak - 0.5) * 0.12 + (fiberFine - 0.5) * 0.055 * surfaceDetail + (macroWeather - 0.5) * 0.11 * weathering + adze) *
@@ -1001,7 +1017,7 @@ export function bakeFiredTerracottaClay(
   repeatX = 1,
   repeatY = 1
 ): MultilayerPbrMaps {
-  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
@@ -1030,8 +1046,8 @@ export function bakeFiredTerracottaClay(
       const clayMacro = fbmTile(u, v, 5, seed, 3);
       const stria = fbmTile(u * 4.0, v * 0.65, 6, seed + 19, 2);
       const crazeRaw = ridgedFbmTile(u * 1.4, v * 1.4, 7, seed + 149, 2);
-      const craze = Math.pow(clamp01((crazeRaw - 0.82) * 5.2), 2.0) * weathering;
-      const efflor = Math.max(0, (fbmTile(u, v, 4, seed + 97, 3) - 0.66) * 1.55) * weathering;
+      const craze = clamp01(Math.pow(clamp01((crazeRaw - 0.85) * 5.2), 2.0) * weathering * 0.65);
+      const efflor = Math.max(0, (fbmTile(u, v, 4, seed + 97, 3) - 0.66) * 1.35) * weathering;
       const grog = hash2(Math.floor(u * 256), Math.floor(v * 256), seed + 61);
       const isGrogPit = grog < 0.06 * Math.max(0.4, surfaceDetail);
 
@@ -1050,7 +1066,7 @@ export function bakeFiredTerracottaClay(
         // Subtle lap ramp strictly in height field — NO dark horizontal stripe in albedo!
         const lapStep = smoothstep(0.0, 0.08, ty) * 0.35 + (1 - ty) * 0.65;
         tileH = (imbrex * 0.82 + panRim + lapStep * 0.32 - (ty < 0.045 ? 0.45 : 0)) * 92;
-        mossMask = tileMoss[ti] > 0.72 && (tx > 0.42 && tx < 0.56 || ty < 0.16) ? 0.24 * weathering : 0;
+        mossMask = clamp(tileMoss[ti] > 0.74 && (tx > 0.42 && tx < 0.56 || ty < 0.16) ? 0.14 * weathering : 0, 0, 0.20);
         vitrify = smoothstep(0.35, 0.78, imbrex);
       }
 
@@ -1062,10 +1078,10 @@ export function bakeFiredTerracottaClay(
       const baseR = (174 + tWarm * 44) * lum;
       const baseG = (136 + tWarm * 28) * lum;
       const baseB = (116 + tWarm * 20) * lum;
-      const eMix = clamp01(efflor * 0.42);
-      const rCol = (baseR * (1 - eMix) + 216 * eMix) * (1 - mossMask) + 114 * mossMask;
-      const gCol = (baseG * (1 - eMix) + 206 * eMix) * (1 - mossMask) + 118 * mossMask;
-      const bCol = (baseB * (1 - eMix) + 188 * eMix) * (1 - mossMask) + 84 * mossMask;
+      const eMix = clamp(efflor * 0.36, 0, 0.30);
+      const rCol = (baseR * (1 - eMix) + 216 * eMix) * (1 - mossMask) + 142 * mossMask;
+      const gCol = (baseG * (1 - eMix) + 206 * eMix) * (1 - mossMask) + 136 * mossMask;
+      const bCol = (baseB * (1 - eMix) + 188 * eMix) * (1 - mossMask) + 110 * mossMask;
 
       const idx = (y * size + x) * 4;
       imgA.data[idx] = clampByte(rCol);
@@ -1102,7 +1118,7 @@ export function bakeFiredTerracottaClay(
  * Shading lives in normals, roughness (matte dusty troughs vs satin arrises), lighting & GTAO.
  */
 export function bakeFlutedMarbleColumn(opts: MultilayerBakeOpts): MultilayerPbrMaps {
-  const { size, seed, aniso, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
@@ -1169,7 +1185,7 @@ export function bakeFlutedMarbleColumn(opts: MultilayerBakeOpts): MultilayerPbrM
  * 6b. Carved Carian ivory marble matching fluted shafts 1:1 (bases, plinths, capitals & abaci).
  */
 export function bakeCarvedMarbleTrim(opts: MultilayerBakeOpts): MultilayerPbrMaps {
-  const { size, seed, aniso, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
   const [cH, ctxH] = makeCanvas(size);
@@ -1222,7 +1238,7 @@ export function bakeCarvedMarbleTrim(opts: MultilayerBakeOpts): MultilayerPbrMap
  * Micro: fuzzy matte fiber roughness (0.85-0.98).
  */
 export function bakeWovenFlaxLinen(opts: MultilayerBakeOpts): MultilayerPbrMaps {
-  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
   const [cH, ctxH] = makeCanvas(size);
@@ -1281,7 +1297,7 @@ export function bakeWovenFlaxLinen(opts: MultilayerBakeOpts): MultilayerPbrMaps 
  * Micro: burnished directional polish scratches; physical metalness 0.96 -> 0.08.
  */
 export function bakeCastOxidizedBronze(opts: MultilayerBakeOpts): MultilayerPbrMaps {
-  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cMet, ctxM] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
@@ -1358,7 +1374,7 @@ export function bakeCastOxidizedBronze(opts: MultilayerBakeOpts): MultilayerPbrM
  * Coordinated albedo + roughness + normal derived from a single trowel/masonry height field.
  */
 export function bakeDomesticLimePlaster(opts: MultilayerBakeOpts, plasterHex: string): MultilayerPbrMaps {
-  const { size, seed, aniso, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const rand = createSeededRandom(seed);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
@@ -1387,10 +1403,10 @@ export function bakeDomesticLimePlaster(opts: MultilayerBakeOpts, plasterHex: st
       const streak = fbmTile(u * 2.0, v * 0.6, 4, seed + 41, 2);
       const grit = tileNoise(u * 56, v * 56, 56, seed + 83);
       const crazeRaw = ridgedFbmTile(u * 1.4, v * 1.4, 6, seed + 137, 2);
-      const craze = Math.pow(clamp01((crazeRaw - 0.85) * 6.0), 2.0) * weathering;
+      const craze = clamp(Math.pow(clamp01((crazeRaw - 0.85) * 6.0), 2.0) * weathering, 0, 0.80);
 
       // Subtle basal capillary dampness / splash band near base plinth
-      const dampBand = smoothstep(0.70, 0.92, v) * (0.45 + streak * 0.55) * weathering;
+      const dampBand = clamp(smoothstep(0.70, 0.92, v) * (0.45 + streak * 0.55) * weathering, 0, 0.90);
       const idx = (y * size + x) * 4;
 
       if (isPlinth || isPlinthCap || isQuoin) {
@@ -1448,7 +1464,7 @@ export function bakeCarianTheatreLimestone(
   opts: MultilayerBakeOpts,
   variant: 'dressed' | 'coursed'
 ): MultilayerPbrMaps {
-  const { size, seed, aniso, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
   const [cH, ctxH] = makeCanvas(size);
@@ -1555,7 +1571,7 @@ export function bakeCarianTheatreLimestone(
  * lime-mortar overlap traces, and fine sandy grog grain.
  */
 export function bakeRomanTegulaImbrexRoof(opts: MultilayerBakeOpts): MultilayerPbrMaps {
-  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = opts;
+  const { size, seed, aniso, patternDensity, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
   const [cAlb, ctxA] = makeCanvas(size);
   const [cRough, ctxR] = makeCanvas(size);
   const [cH, ctxH] = makeCanvas(size);
@@ -1597,33 +1613,44 @@ export function bakeRomanTegulaImbrexRoof(opts: MultilayerBakeOpts): MultilayerP
     for (let x = 0; x < size; x++) {
       const u = x * invSize;
 
-      // Subtle hand-molded organic distortion so courses never read CAD-sterile
-      const warpU = (fastPow2Noise(u * 8, v * 8, 7, seed + 13) - 0.5) * 0.018;
-      const warpV = (fastPow2Noise(u * 8, v * 8, 7, seed + 41) - 0.5) * 0.014;
+      // Organic hand-molded & settled irregularity so roof courses never read CAD-sterile
+      const warpU = (fastPow2Noise(u * 8, v * 8, 7, seed + 13) - 0.5) * 0.028;
+      const warpV = (fastPow2Noise(u * 8, v * 8, 7, seed + 41) - 0.5) * 0.022;
       const uw = ((u + warpU) % 1 + 1) % 1;
       const vw = ((v + warpV) % 1 + 1) % 1;
 
-      // Tegula grid coordinates
+      // Tegula grid coordinates with per-column & per-tile independent down-slope slip
       const gx = uw * cols;
       const col = Math.floor(gx) % cols;
       const fu = gx - Math.floor(gx); // 0..1 across one tegula column (imbrex sits centered at fu=0/1)
 
-      // Slight per-column row stagger offset (hand-laid overlap jitter)
-      const colStagger = (hash2(col, 17, seed + 67) - 0.5) * 0.04;
-      const gy = ((vw + colStagger) % 1 + 1) % 1 * rows;
+      const colStagger = (hash2(col, 17, seed + 67) - 0.5) * 0.08;
+      const gyBase = ((vw + colStagger) % 1 + 1) % 1 * rows;
+      const roughRow = Math.floor(gyBase) % rows;
+      const tileSlip = (hash2(col, roughRow, seed + 83) - 0.5) * 0.11;
+      const gy = ((vw + colStagger + tileSlip / rows) % 1 + 1) % 1 * rows;
       const row = Math.floor(gy) % rows;
       const fv = gy - Math.floor(gy); // 0..1 down-slope within course
 
-      // Distance from column boundary (0..0.5), where imbrex cover tile rides over flanges
-      const distEdge = Math.min(fu, 1.0 - fu);
-      const imbrexCol = fu < 0.5 ? col : (col + 1) % cols;
-      const imbStagger = (hash2(imbrexCol, 31, seed + 97) - 0.5) * 0.06;
-      const igy = ((vw + imbStagger) % 1 + 1) % 1 * rows;
-      const imbRow = Math.floor(igy) % rows;
+      // Distance from column boundary (0..0.5) with per-imbrex lateral wobble & yaw skew
+      const baseImbCol = fu < 0.5 ? col : (col + 1) % cols;
+      const imbColStagger = (hash2(baseImbCol, 31, seed + 97) - 0.5) * 0.09;
+      const igyBase = ((vw + imbColStagger) % 1 + 1) % 1 * rows;
+      const imbRow = Math.floor(igyBase) % rows;
+      const imbSlip = (hash2(baseImbCol, imbRow, seed + 127) - 0.5) * 0.12;
+      const igy = ((vw + imbColStagger + imbSlip / rows) % 1 + 1) % 1 * rows;
       const ifv = igy - Math.floor(igy);
 
-      // Imbrex half-width in column fractions (~0.135 each side => ~0.16 m total width at 0.60 m pitch)
-      const imbHalfW = 0.135 + (hash2(imbrexCol, imbRow, seed + 113) - 0.5) * 0.016;
+      const imbShift = (hash2(baseImbCol, imbRow, seed + 157) - 0.5) * 0.042;
+      const imbSkew = (hash2(baseImbCol, imbRow, seed + 179) - 0.5) * 0.045;
+      const imbLatOff = imbShift + imbSkew * (ifv - 0.5);
+      const fuCenterDist = fu < 0.5 ? fu - imbLatOff : (1.0 - fu) + imbLatOff;
+      const distEdge = Math.max(0.0, fuCenterDist);
+      const imbrexCol = baseImbCol;
+
+      // Varied hand-molded imbrex half-width & crown height (~0.120..0.152)
+      const imbHalfW = 0.136 + (hash2(imbrexCol, imbRow, seed + 113) - 0.5) * 0.032;
+      const imbHeightScale = 0.84 + hash2(imbrexCol, imbRow, seed + 193) * 0.32;
       const isImbrex = distEdge < imbHalfW;
 
       // Raised side flange right beside imbrex edges (ancient tegula rain lip)
@@ -1635,11 +1662,13 @@ export function bakeRomanTegulaImbrexRoof(opts: MultilayerBakeOpts): MultilayerP
       const imbLapT = smoothstep(0.0, 0.065, ifv);
       const imbEdgeDrop = 1.0 - smoothstep(0.93, 1.0, ifv);
 
-      // Per-tile deterministic color selection & subtle tone drift
+      // Per-tile deterministic color selection & subtle occasional replaced/sun-bleached clay tone
       const tHash = hash2(col, row, seed + 211);
       const iHash = hash2(imbrexCol, imbRow, seed + 307);
       const palT = tegulaPalette[Math.floor(tHash * tegulaPalette.length) % tegulaPalette.length];
       const palI = imbrexPalette[Math.floor(iHash * imbrexPalette.length) % imbrexPalette.length];
+      const replacedT = hash2(col, row, seed + 419) > 0.92 ? 1.08 : hash2(col, row, seed + 431) < 0.07 ? 0.91 : 1.0;
+      const replacedI = hash2(imbrexCol, imbRow, seed + 457) > 0.91 ? 1.07 : hash2(imbrexCol, imbRow, seed + 467) < 0.07 ? 0.92 : 1.0;
 
       // Macro weathering & calcareous dust drift down the roof slope
       const macroDust = fastFbm2(u, v, 4, seed + 503);
@@ -1657,33 +1686,33 @@ export function bakeRomanTegulaImbrexRoof(opts: MultilayerBakeOpts): MultilayerP
       if (isImbrex) {
         const arcX = distEdge / imbHalfW; // 0 = ridge crest, 1 = edge meeting tegula
         const arch = Math.sqrt(Math.max(0.0, 1.0 - arcX * arcX)); // true semi-cylindrical profile
-        const lapShade = 0.90 + 0.10 * imbLapT;
-        const tileShift = 1.0 + (iHash - 0.5) * 0.10 * vAmt + kilnMottle * 0.045 * cAmt;
-        const wash = (macroDust - 0.5) * 0.09 * wAmt + fineSand * 0.028 * sD + grog * 0.032 * sD;
+        const lapShade = 0.92 + 0.08 * imbLapT;
+        const tileShift = (1.0 + (iHash - 0.5) * 0.14 * vAmt + kilnMottle * 0.04 * cAmt) * replacedI;
+        const wash = (macroDust - 0.5) * 0.07 * wAmt + fineSand * 0.022 * sD + grog * 0.026 * sD;
         // Subtle pale lime mortar / salt trace near lower imbrex overlaps
-        const limeTrace = smoothstep(0.0, 0.14, 1.0 - Math.min(ifv, 1.0 - ifv) * 6.0) * 0.08 * wAmt * Math.max(0, macroDust - 0.25);
+        const limeTrace = smoothstep(0.0, 0.14, 1.0 - Math.min(ifv, 1.0 - ifv) * 6.0) * 0.07 * wAmt * Math.max(0, macroDust - 0.25);
 
-        r = palI[0] * tileShift * lapShade + wash * 28 + limeTrace * 44;
-        g = palI[1] * tileShift * lapShade + wash * 24 + limeTrace * 40;
-        b = palI[2] * tileShift * lapShade + wash * 20 + limeTrace * 34;
+        r = palI[0] * tileShift * lapShade + wash * 26 + limeTrace * 40;
+        g = palI[1] * tileShift * lapShade + wash * 22 + limeTrace * 36;
+        b = palI[2] * tileShift * lapShade + wash * 18 + limeTrace * 30;
 
-        // Height: tall smooth convex imbrex arch with course-lap step
-        hVal = 112 + arch * 122 + (ifv - 0.5) * 14 + imbLapT * 10 - (1.0 - imbEdgeDrop) * 22 + grog * 10 * sD + fineSand * 6 * sD;
+        // Height: smooth convex imbrex arch with varied crown height & course-lap step
+        hVal = 110 + arch * 116 * imbHeightScale + (ifv - 0.5) * 14 + imbLapT * 10 - (1.0 - imbEdgeDrop) * 20 + grog * 8 * sD + fineSand * 5 * sD;
         // Slightly smoother rain-washed crown (196..218), rougher edges (222..238)
-        roughVal = 200 + (1.0 - arch) * 26 + (macroDust - 0.3) * 14 * wAmt + grog * 16 * sD + fineSand * 10 * sD;
+        roughVal = 200 + (1.0 - arch) * 26 + (macroDust - 0.3) * 12 * wAmt + grog * 14 * sD + fineSand * 8 * sD;
       } else {
-        const tileShift = 1.0 + (tHash - 0.5) * 0.11 * vAmt + kilnMottle * 0.055 * cAmt;
+        const tileShift = (1.0 + (tHash - 0.5) * 0.15 * vAmt + kilnMottle * 0.045 * cAmt) * replacedT;
         const panCenter = 1.0 - Math.abs(fu - 0.5) * 2.0; // 1 in middle of pan, 0 at edge
         // Calcareous ochre dust & slight darkening inside the rain-channel pan margins
         const dustAccum = (0.35 + 0.65 * (1.0 - panCenter)) * Math.max(0.0, macroDust - 0.22) * wAmt;
-        const rainWash = (rainStreak - 0.5) * 0.08 * wAmt;
-        const lapShade = 0.88 + 0.12 * tegLapT;
+        const rainWash = (rainStreak - 0.5) * 0.06 * wAmt;
+        const lapShade = 0.90 + 0.10 * tegLapT;
         // Slight mineral/mortar seam right along tile edges
-        const seamMask = smoothstep(0.06, 0.0, Math.min(fv, 1.0 - fv)) * 0.12 * wAmt;
+        const seamMask = smoothstep(0.06, 0.0, Math.min(fv, 1.0 - fv)) * 0.10 * wAmt;
 
-        r = palT[0] * tileShift * lapShade + (dustAccum * 18 + rainWash * 20 + grog * 22 * sD + fineSand * 14 * sD) - seamMask * 16;
-        g = palT[1] * tileShift * lapShade + (dustAccum * 18 + rainWash * 18 + grog * 19 * sD + fineSand * 12 * sD) - seamMask * 14;
-        b = palT[2] * tileShift * lapShade + (dustAccum * 16 + rainWash * 16 + grog * 16 * sD + fineSand * 10 * sD) - seamMask * 11;
+        r = palT[0] * tileShift * lapShade + (dustAccum * 18 + rainWash * 18 + grog * 18 * sD + fineSand * 12 * sD) - seamMask * 14;
+        g = palT[1] * tileShift * lapShade + (dustAccum * 18 + rainWash * 16 + grog * 16 * sD + fineSand * 10 * sD) - seamMask * 12;
+        b = palT[2] * tileShift * lapShade + (dustAccum * 16 + rainWash * 14 + grog * 14 * sD + fineSand * 8 * sD) - seamMask * 10;
 
         // Height: broad flat pan (60..84) gently sloping per course with crisp overlap & flange lip
         const panDish = (1.0 - panCenter) * 10;

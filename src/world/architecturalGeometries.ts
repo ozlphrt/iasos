@@ -522,40 +522,46 @@ export function createTerrainConformingWallGeometry(
 }
 
 /**
- * Curved double-ended Roman merchant ship (oneraria) hull (~12 m long × 4 m beam).
- * Lofted cross-sections with rising prow/sternpost sheer and rounded bilge.
+ * Watertight seaworthy double-ended Roman merchant ship (oneraria / corbita, 14 m long × 4.7 m beam).
+ * Features solid lofted outer hull, upward-facing deck (correct winding!), thick gunwale cap rail,
+ * inner bulwark walls down to deck, and closed bow/stern stemposts — zero backface see-through gaps.
  */
 export function createRomanShipHullGeometry(): THREE.BufferGeometry {
-  const halfLen = 6.2;
-  const maxBeam = 2.1;
-  const stations = 12;
-  const ringPts = 9; // port gunwale -> keel -> starboard gunwale
+  const halfLen = 7.0;
+  const maxBeam = 2.35;
+  const railW = 0.18;
+  const stations = 16;
+  const ringPts = 11; // port outer gunwale -> keel -> starboard outer gunwale
 
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  for (let i = 0; i <= stations; i++) {
-    const t = i / stations; // 0 = stern, 1 = bow
-    const s = (t - 0.5) * 2.0; // -1..1
+  const stationAt = (i: number) => {
+    const t = i / stations;
+    const s = (t - 0.5) * 2.0; // -1 = stern, +1 = bow
     const z = s * halfLen;
-    // Smooth elliptical taper with slightly fuller stern
-    const beamFactor = Math.pow(Math.max(0.0, 1.0 - s * s), 0.58);
-    const beam = Math.max(0.14, maxBeam * beamFactor);
-    const sheer = Math.pow(Math.abs(s), 2.4) * 0.92;
-    const keelY = -0.85 + Math.pow(Math.abs(s), 3.0) * 0.58;
-    const gunwaleY = 0.72 + sheer;
+    const beamFactor = Math.pow(Math.max(0.0, 1.0 - s * s), 0.56);
+    const beam = Math.max(0.16, maxBeam * beamFactor);
+    const sheer = Math.pow(Math.abs(s), 2.2) * 1.30; // rises proudly to +2.95 m at bow & stern
+    const keelY = -1.15 + Math.pow(Math.abs(s), 2.8) * 0.62;
+    const gunwaleY = 1.65 + sheer;
+    const deckY = 1.22 + sheer * 0.72;
+    return { t, s, z, beam, sheer, keelY, gunwaleY, deckY };
+  };
 
+  // 1. Outer hull shell (normals pointing outward/downward)
+  for (let i = 0; i <= stations; i++) {
+    const st = stationAt(i);
     for (let j = 0; j < ringPts; j++) {
-      const a = (j / (ringPts - 1)) * Math.PI; // 0 (port) -> PI (starboard)
-      const x = Math.cos(a) * beam;
+      const a = (j / (ringPts - 1)) * Math.PI; // 0 (+X starboard) -> PI (-X port)
+      const x = Math.cos(a) * st.beam;
       const depthSin = Math.sin(a);
-      const y = gunwaleY - depthSin * (gunwaleY - keelY);
-      positions.push(x, y, z);
-      uvs.push(t * 3, j / (ringPts - 1));
+      const y = st.gunwaleY - depthSin * (st.gunwaleY - st.keelY);
+      positions.push(x, y, st.z);
+      uvs.push(st.t * 4, j / (ringPts - 1));
     }
   }
-
   for (let i = 0; i < stations; i++) {
     for (let j = 0; j < ringPts - 1; j++) {
       const a = i * ringPts + j;
@@ -566,26 +572,203 @@ export function createRomanShipHullGeometry(): THREE.BufferGeometry {
     }
   }
 
-  // Flat wooden deck closing the hull top
+  // 2. Solid upward-facing wooden deck (winding: a -> d -> b yields +Y normal!)
   const deckBase = positions.length / 3;
   for (let i = 0; i <= stations; i++) {
-    const t = i / stations;
-    const s = (t - 0.5) * 2.0;
-    const z = s * halfLen;
-    const beamFactor = Math.pow(Math.max(0.0, 1.0 - s * s), 0.58);
-    const beam = Math.max(0.14, maxBeam * beamFactor);
-    const sheer = Math.pow(Math.abs(s), 2.4) * 0.92;
-    const deckY = 0.55 + sheer * 0.85;
-    positions.push(-beam, deckY, z, beam, deckY, z);
-    uvs.push(0, t * 3, 1, t * 3);
+    const st = stationAt(i);
+    const inB = Math.max(0.06, st.beam - railW * 0.85);
+    positions.push(-inB, st.deckY, st.z, inB, st.deckY, st.z);
+    uvs.push(0, st.t * 4, 1, st.t * 4);
   }
   for (let i = 0; i < stations; i++) {
     const a = deckBase + i * 2;
     const b = a + 1;
     const c = a + 3;
     const d = a + 2;
-    indices.push(a, b, d, b, c, d);
+    indices.push(a, d, b, b, d, c);
   }
+
+  // Helper to add watertight bulwark strip (top cap rail + inner wall descending to deck)
+  const addBulwarkSide = (side: 1 | -1) => {
+    const capBase = positions.length / 3;
+    for (let i = 0; i <= stations; i++) {
+      const st = stationAt(i);
+      const outX = side * st.beam;
+      const inX = side * Math.max(0.04, st.beam - railW);
+      positions.push(outX, st.gunwaleY, st.z, inX, st.gunwaleY, st.z);
+      uvs.push(st.t * 4, 0, st.t * 4, 0.25);
+    }
+    for (let i = 0; i < stations; i++) {
+      const a = capBase + i * 2;
+      const b = a + 1;
+      const c = a + 3;
+      const d = a + 2;
+      if (side === 1) indices.push(a, b, d, b, c, d);
+      else indices.push(a, d, b, b, d, c);
+    }
+
+    const wallBase = positions.length / 3;
+    for (let i = 0; i <= stations; i++) {
+      const st = stationAt(i);
+      const inX = side * Math.max(0.04, st.beam - railW);
+      positions.push(inX, st.gunwaleY, st.z, inX, st.deckY, st.z);
+      uvs.push(st.t * 4, 0.35, st.t * 4, 0.0);
+    }
+    for (let i = 0; i < stations; i++) {
+      const a = wallBase + i * 2;
+      const b = a + 1;
+      const c = a + 3;
+      const d = a + 2;
+      if (side === 1) indices.push(a, b, d, b, c, d);
+      else indices.push(a, d, b, b, d, c);
+    }
+  };
+  addBulwarkSide(1);
+  addBulwarkSide(-1);
+
+  // 3. Closed bow & stern stempost endcaps so end-on views are completely solid
+  const addEndCap = (stationIdx: number, facePositiveZ: boolean) => {
+    const st = stationAt(stationIdx);
+    const centerIdx = positions.length / 3;
+    positions.push(0, st.gunwaleY * 0.5 + st.keelY * 0.5, st.z);
+    uvs.push(0.5, 0.5);
+    const ringStart = stationIdx * ringPts;
+    for (let j = 0; j < ringPts - 1; j++) {
+      const p0 = ringStart + j;
+      const p1 = ringStart + j + 1;
+      if (facePositiveZ) indices.push(centerIdx, p1, p0);
+      else indices.push(centerIdx, p0, p1);
+    }
+  };
+  addEndCap(0, false);
+  addEndCap(stations, true);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Watertight coastal Aegean fishing skiff / lembos (~6.8 m long × 2.15 m beam)
+ * with proud freeboard, solid upward-facing deck, thick gunwale rail, inner bulwark,
+ * and closed stempost endcaps.
+ */
+export function createRomanFishingBoatGeometry(): THREE.BufferGeometry {
+  const halfLen = 3.4;
+  const maxBeam = 1.08;
+  const railW = 0.11;
+  const stations = 12;
+  const ringPts = 9;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const stationAt = (i: number) => {
+    const t = i / stations;
+    const s = (t - 0.5) * 2.0;
+    const z = s * halfLen;
+    const beamFactor = Math.pow(Math.max(0.0, 1.0 - s * s), 0.62);
+    const beam = Math.max(0.10, maxBeam * beamFactor);
+    const sheer = Math.pow(Math.abs(s), 2.1) * 0.56;
+    const keelY = -0.65 + Math.pow(Math.abs(s), 2.7) * 0.34;
+    const gunwaleY = 0.85 + sheer;
+    const deckY = 0.52 + sheer * 0.70;
+    return { t, s, z, beam, sheer, keelY, gunwaleY, deckY };
+  };
+
+  for (let i = 0; i <= stations; i++) {
+    const st = stationAt(i);
+    for (let j = 0; j < ringPts; j++) {
+      const a = (j / (ringPts - 1)) * Math.PI;
+      const x = Math.cos(a) * st.beam;
+      const depthSin = Math.sin(a);
+      const y = st.gunwaleY - depthSin * (st.gunwaleY - st.keelY);
+      positions.push(x, y, st.z);
+      uvs.push(st.t * 2.5, j / (ringPts - 1));
+    }
+  }
+  for (let i = 0; i < stations; i++) {
+    for (let j = 0; j < ringPts - 1; j++) {
+      const a = i * ringPts + j;
+      const b = a + 1;
+      const c = (i + 1) * ringPts + j + 1;
+      const d = (i + 1) * ringPts + j;
+      indices.push(a, d, b, b, d, c);
+    }
+  }
+
+  // Upward-facing deck/benches
+  const deckBase = positions.length / 3;
+  for (let i = 0; i <= stations; i++) {
+    const st = stationAt(i);
+    const inB = Math.max(0.04, st.beam - railW * 0.85);
+    positions.push(-inB, st.deckY, st.z, inB, st.deckY, st.z);
+    uvs.push(0, st.t * 2.5, 1, st.t * 2.5);
+  }
+  for (let i = 0; i < stations; i++) {
+    const a = deckBase + i * 2;
+    const b = a + 1;
+    const c = a + 3;
+    const d = a + 2;
+    indices.push(a, d, b, b, d, c);
+  }
+
+  const addBulwarkSide = (side: 1 | -1) => {
+    const capBase = positions.length / 3;
+    for (let i = 0; i <= stations; i++) {
+      const st = stationAt(i);
+      const outX = side * st.beam;
+      const inX = side * Math.max(0.03, st.beam - railW);
+      positions.push(outX, st.gunwaleY, st.z, inX, st.gunwaleY, st.z);
+      uvs.push(st.t * 2.5, 0, st.t * 2.5, 0.25);
+    }
+    for (let i = 0; i < stations; i++) {
+      const a = capBase + i * 2;
+      const b = a + 1;
+      const c = a + 3;
+      const d = a + 2;
+      if (side === 1) indices.push(a, b, d, b, c, d);
+      else indices.push(a, d, b, b, d, c);
+    }
+
+    const wallBase = positions.length / 3;
+    for (let i = 0; i <= stations; i++) {
+      const st = stationAt(i);
+      const inX = side * Math.max(0.03, st.beam - railW);
+      positions.push(inX, st.gunwaleY, st.z, inX, st.deckY, st.z);
+      uvs.push(st.t * 2.5, 0.35, st.t * 2.5, 0.0);
+    }
+    for (let i = 0; i < stations; i++) {
+      const a = wallBase + i * 2;
+      const b = a + 1;
+      const c = a + 3;
+      const d = a + 2;
+      if (side === 1) indices.push(a, b, d, b, c, d);
+      else indices.push(a, d, b, b, d, c);
+    }
+  };
+  addBulwarkSide(1);
+  addBulwarkSide(-1);
+
+  const addEndCap = (stationIdx: number, facePositiveZ: boolean) => {
+    const st = stationAt(stationIdx);
+    const centerIdx = positions.length / 3;
+    positions.push(0, st.gunwaleY * 0.5 + st.keelY * 0.5, st.z);
+    uvs.push(0.5, 0.5);
+    const ringStart = stationIdx * ringPts;
+    for (let j = 0; j < ringPts - 1; j++) {
+      const p0 = ringStart + j;
+      const p1 = ringStart + j + 1;
+      if (facePositiveZ) indices.push(centerIdx, p1, p0);
+      else indices.push(centerIdx, p0, p1);
+    }
+  };
+  addEndCap(0, false);
+  addEndCap(stations, true);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
