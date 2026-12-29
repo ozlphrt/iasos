@@ -1,0 +1,432 @@
+[
+  {
+    "id": "E01",
+    "title": "Selcuk University Iasos Excavation Website",
+    "authorsOrInstitution": "Selcuk University / Iasos Archaeological Excavation",
+    "year": null,
+    "urlOrRef": "https://iasoskazisi.selcuk.edu.tr/en/dahafazla.html",
+    "pageOrFigure": "Individual monument pages (DNS unreachable 2026-12-26)",
+    "rightsCredit": "Reference only; no redistribution license verified",
+    "accessStatus": "unreachable_dns"
+  },
+  {
+    "id": "E02",
+    "title": "A comparison of different techniques in cultural heritage documentation: Iasos Bouleuterion example",
+    "authorsOrInstitution": "Pehlivan, Baldıran & Pehlivan (GRID Vol. 5, No. 1, pp. 53–71)",
+    "year": 2022,
+    "urlOrRef": "https://doi.org/10.37246/grid.946786",
+    "pageOrFigure": "Fig. 4 (+0.65 m plan, p. 60); Table 1 (p. 62)",
+    "rightsCredit": "GRID Journal / Authors; factual dimensions cited only",
+    "accessStatus": "acquired_private"
+  },
+  {
+    "id": "E03",
+    "title": "Ancora su Artemis Astias e Artemis Kindyas. Prodigi, culti e storia a Iasos e Bargylia",
+    "authorsOrInstitution": "Fabiani, R. & Nafissi, M. (Thiasos 12, pp. 367–401)",
+    "year": 2023,
+    "urlOrRef": "https://www.thiasos.eu/wp-content/uploads/2023/08/20-2023-Fabiani-Nafissi.pdf#page=5",
+    "pageOrFigure": "Fig. 1 Masturzo 2013 site plan (p. 369); text pp. 369–371",
+    "rightsCredit": "Thiasos / Authors; commercial reproduction restricted",
+    "accessStatus": "acquired_private"
+  },
+  {
+    "id": "E04",
+    "title": "Datata ad annum: l'agora di Iasos di Caria. Considerazioni sull'architettura marmorea",
+    "authorsOrInstitution": "Viscogliosi, A. & Pagello, E. (pp. 267–278)",
+    "year": 2020,
+    "urlOrRef": "https://hdl.handle.net/11573/1504859",
+    "pageOrFigure": "Institutional abstract record (full PDF restricted)",
+    "rightsCredit": "Publisher copyright; full text not acquired",
+    "accessStatus": "restricted_403"
+  },
+  {
+    "id": "E05",
+    "title": "Iasos study (Thiasos Monografie 11.1 excerpt)",
+    "authorsOrInstitution": "Berti, F. & Masturzo, N.",
+    "year": 2018,
+    "urlOrRef": "https://iris.unito.it/retrieve/e27ce42d-b0f6-2581-e053-d805fe0acbaa/2018_Berti-Masturzo_Theatroeideis_I-05_2018_estratto.pdf",
+    "pageOrFigure": "Excerpt PDF not yet downloaded (HTTP 403)",
+    "rightsCredit": "University of Turin IRIS / Authors",
+    "accessStatus": "restricted_403"
+  },
+  {
+    "id": "E06",
+    "title": "Urban-planning research on Iasos and Bargylia (Thiasos Monografie 11.1 excerpt)",
+    "authorsOrInstitution": "Bianchi, B. & Masturzo, N.",
+    "year": 2018,
+    "urlOrRef": "https://iris.unito.it/retrieve/e27ce42d-988f-2581-e053-d805fe0acbaa/2018_Bianchi-Masturzo_Theatroeideis_I-06_2018_estratto.pdf",
+    "pageOrFigure": "Excerpt PDF not yet downloaded (HTTP 403)",
+    "rightsCredit": "University of Turin IRIS / Authors",
+    "accessStatus": "restricted_403"
+  },
+  {
+    "id": "E07",
+    "title": "Iasos. L'area a sud dell'agora, II. Il quartiere abitativo, gli edifici pubblici e il santuario",
+    "authorsOrInstitution": "Italian Archaeological Mission at Iasos",
+    "year": 2021,
+    "urlOrRef": "https://iris.unito.it/handle/2318/1860168",
+    "pageOrFigure": "Record metadata only; full monograph not acquired",
+    "rightsCredit": "Publisher copyright; volume not acquired",
+    "accessStatus": "restricted_403"
+  },
+  {
+    "id": "E08",
+    "title": "Le fortificazioni di Iasos di Caria: Rilievi e analisi architettoniche (BAR S2886)",
+    "authorsOrInstitution": "Cornieti, M. (BAR Publishing)",
+    "year": 2018,
+    "urlOrRef": "https://www.barpublishing.com/book/le-fortificazioni-di-iasos-di-caria/",
+    "pageOrFigure": "Catalog page only; book not acquired",
+    "rightsCredit": "BAR Publishing",
+    "accessStatus": "not_acquired"
+  },
+  {
+    "id": "E09",
+    "title": "2021 105-ha photogrammetric mapping report (Anadolu Agency)",
+    "authorsOrInstitution": "Anadolu Agency",
+    "year": 2021,
+    "urlOrRef": "https://www.aa.com.tr/tr/kultur-sanat/iasos-antik-kentinin-fotogrametrik-haritasi-cikarildi/2420361",
+    "pageOrFigure": "Dataset existence reported; raw survey files NOT obtained",
+    "rightsCredit": "Raw GIS/orthophoto/DTM restricted",
+    "accessStatus": "not_acquired"
+  },
+  {
+    "id": "E10",
+    "title": "Turkiye Ministry of Culture & Tourism Iassos Official Museum Guide",
+    "authorsOrInstitution": "General Directorate for Cultural Assets and Museums",
+    "year": null,
+    "urlOrRef": "https://www.turkishmuseums.com/Uploads/M%C3%BCze/Dosya/f1365ffe-632c-4014-8180-ed4bc23a1880.pdf",
+    "pageOrFigure": "PDF pp. 1–2 (visitor legend 1–22 & overview)",
+    "rightsCredit": "Reference only; cross-check map",
+    "accessStatus": "acquired_private"
+  },
+  {
+    "id": "E11",
+    "title": "Gulluk Korfezi'nde Bir Liman (A Harbor at Gulluk Gulf)",
+    "authorsOrInstitution": "Baldıran, A. & Gorgulu, U. (Hoyuk, Sayi 12, pp. 157–183)",
+    "year": 2023,
+    "urlOrRef": "https://doi.org/10.37879/hoyuk.2023.2.157",
+    "pageOrFigure": "PDF pp. 1–5 (pp. 157–161): harbour dimensions & 12th–13th c. tower",
+    "rightsCredit": "CC BY-NC 4.0; factual dimensions cited",
+    "accessStatus": "acquired_private"
+  },
+  {
+    "id": "E12",
+    "title": "House of the Mosaics, SE Terrace & Southern Housing Pages",
+    "authorsOrInstitution": "Selcuk University / Iasos Archaeological Excavation",
+    "year": null,
+    "urlOrRef": "https://iasoskazisi.selcuk.edu.tr/mozaiklerevi.html",
+    "pageOrFigure": "DNS unreachable 2026-12-26; 13×12 m peristyle noted in spec",
+    "rightsCredit": "Reference only",
+    "accessStatus": "unreachable_dns"
+  },
+  {
+    "id": "E13",
+    "title": "The 2012 and 2013 Excavation and Research Campaigns at Iasos (36. KST)",
+    "authorsOrInstitution": "Spanu, M.",
+    "year": 2014,
+    "urlOrRef": "https://www.academia.edu/13891359/_The_2012_and_2013_Excavation_and_Research_Campaigns_at_Iasos_in_36_Kaz%C4%B1_Sonu%C3%A7lar%C4%B1_Toplant%C4%B1s%C4%B1_3_vol_pp_575_596_Ankara_2014",
+    "pageOrFigure": "Full proceedings PDF not yet acquired",
+    "rightsCredit": "KST proceedings / Author",
+    "accessStatus": "restricted_403"
+  },
+  {
+    "id": "E14",
+    "title": "Iasos Excavation Official Contact Page",
+    "authorsOrInstitution": "Selcuk University / Iasos Archaeological Excavation",
+    "year": null,
+    "urlOrRef": "https://iasoskazisi.selcuk.edu.tr/en/contact.html",
+    "pageOrFigure": "DNS unreachable; no external outreach sent",
+    "rightsCredit": "Reference only",
+    "accessStatus": "unreachable_dns"
+  },
+  {
+    "id": "E15",
+    "title": "Roman Mausoleum & Aqueduct Excavation Pages",
+    "authorsOrInstitution": "Selcuk University / Iasos Archaeological Excavation",
+    "year": null,
+    "urlOrRef": "https://iasoskazisi.selcuk.edu.tr/en/balikpazari.html",
+    "pageOrFigure": "DNS unreachable 2026-12-26",
+    "rightsCredit": "Reference only",
+    "accessStatus": "unreachable_dns"
+  },
+  {
+    "id": "E16",
+    "title": "Copernicus DEM GLO-30 Digital Surface Model (N37_00_E027_00)",
+    "authorsOrInstitution": "Copernicus Data Space Ecosystem / ESA / DLR / Airbus",
+    "year": 2023,
+    "urlOrRef": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+    "pageOrFigure": "30 m DSM tile N37_00_E027_00 (derived fallback relief grids)",
+    "rightsCredit": "© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 (COP-DEM-30 license)",
+    "accessStatus": "acquired_private"
+  },
+  {
+    "id": "E17",
+    "title": "London Charter for Computer-Based Visualization of Cultural Heritage",
+    "authorsOrInstitution": "London Charter Initiative",
+    "year": 2009,
+    "urlOrRef": "https://londoncharter.org/principles.html",
+    "pageOrFigure": "Principles, Documentation, Sustainability",
+    "rightsCredit": "Methodological standard",
+    "accessStatus": "timeout"
+  },
+  {
+    "id": "E18",
+    "title": "VISUAL_TECHNIQUES.md (31-technique rendering catalog)",
+    "authorsOrInstitution": "Project Owner",
+    "year": 2026,
+    "urlOrRef": "VISUAL_TECHNIQUES.md",
+    "pageOrFigure": "All 31 techniques, relative cost estimates",
+    "rightsCredit": "Project reference (not archaeological evidence)",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E19",
+    "title": "La stoa occidentale dell'agora di Iasos in eta romana (SCO 61, pp. 5-22)",
+    "authorsOrInstitution": "Berti, F.",
+    "year": 2015,
+    "urlOrRef": "https://www.academia.edu/19509625/La_sto%C3%A0_occidentale_dellagor%C3%A0_di_Iasos_in_et%C3%A0_romana",
+    "pageOrFigure": "pp. 10-15, Figs. 1-2, 5-7 (AG-01..10 extracted via docs/IASOS_MEASURED_GEOMETRY.md)",
+    "rightsCredit": "Author copy / SCO; factual published dimensions extracted only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E20",
+    "title": "Carian Iasos (illustrated archaeological guide)",
+    "authorsOrInstitution": "Baldoni, D., Franco, C., Belli, P. & Berti, F.",
+    "year": 2004,
+    "urlOrRef": "https://www.academia.edu/16697699/Carian_Iasos",
+    "pageOrFigure": "Printed pp. 74-81 (Pagello Agora section, Parapetti Bouleuterion), pp. 86-88 (8x17 m temple), p. 92 (E gate), pp. 104-108 (Tomasello house), pp. 122-123 (Mausoleum)",
+    "rightsCredit": "Authors / Homer Yayinlari; factual dimensions extracted via docs/IASOS_MEASURED_GEOMETRY.md",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E21",
+    "title": "Architectural Decoration of the Imperial Agora's Porticoes at Iasos (pp. 321-328)",
+    "authorsOrInstitution": "Bianchi, B., Attanasio, D. & Prochaska, W.",
+    "year": null,
+    "urlOrRef": "https://www.academia.edu/90129121/Architectural_Decoration_of_the_Imperial_Agora_s_Porticoes_at_Iasos",
+    "pageOrFigure": "Table 1 marble provenance; Figs. 2-16 (extracted via docs/IASOS_MEASURED_GEOMETRY.md)",
+    "rightsCredit": "Authors; provenance summary cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E22",
+    "title": "New Studies of the Theatre at Iasos: 50 Years since the First Excavation (MDIA 17, pp. 131 ff.)",
+    "authorsOrInstitution": "Berti, F., Masturzo, N. & Vittori, M.",
+    "year": 2015,
+    "urlOrRef": "https://www.academia.edu/102737708/N_Masturzo_New_Studies_of_the_Theatre_at_Iasos_F_Berti_M_Vittori_",
+    "pageOrFigure": "pp. 139-141, Figs. 8-10 (2010 CAD semi-elliptical survey; TH-01..11)",
+    "rightsCredit": "Danish Institute at Athens / Authors; module values cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E23",
+    "title": "Assessment of Conservation Conditions at Iasos Bouleuterion",
+    "authorsOrInstitution": "Tekin, T. (IZTECH / IYTE)",
+    "year": null,
+    "urlOrRef": "https://gcris.iyte.edu.tr/bitstreams/7e0381a7-ef2e-4c2e-b55b-8b24a070914c/download",
+    "pageOrFigure": "Printed pp. 82-95, Figs. 4.42, 4.48-4.53 (extracted via docs/IASOS_MEASURED_GEOMETRY.md)",
+    "rightsCredit": "IYTE institutional repository; reference only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E24",
+    "title": "Naiskos a edicola nell'agora di Iasos. Elementi per la definizione del tipo (Palladio 15 n.s.)",
+    "authorsOrInstitution": "Masturzo, N.",
+    "year": 1995,
+    "urlOrRef": "https://iris.unito.it/retrieve/3993d058-ad60-4547-a14b-fd64f964ac22/1995_Masturzo_Naiskos_a_edicola_Palladio15ns.pdf",
+    "pageOrFigure": "pp. 5-8, Figs. 3, 5-9 (NK-01..08 extracted via docs/IASOS_MEASURED_GEOMETRY.md)",
+    "rightsCredit": "University of Turin IRIS / Author; published dimensions cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E25",
+    "title": "Iasos. I naiskoi ad ante nel santuario di Zeus (Suppl. ASAIA 5)",
+    "authorsOrInstitution": "Masturzo, N.",
+    "year": 2020,
+    "urlOrRef": "https://iris.unito.it/retrieve/e27ce431-d584-2581-e053-d805fe0acbaa/2019_Masturzo_Iasos_Zeus-ed-Hera_Suppl-ASAIA-5_2020.pdf#page=7",
+    "pageOrFigure": "Fig. 1 p. 37, Fig. 16 p. 49 (7.050 x 4.832 m grid), Figs. 17-18",
+    "rightsCredit": "SAIA / University of Turin IRIS; dimensions cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E26",
+    "title": "Sectilia Pavimenta at Iasos (Journal of Mosaic Research, pp. 49-58)",
+    "authorsOrInstitution": "Angiolillo, S.",
+    "year": 2022,
+    "urlOrRef": "https://dergipark.org.tr/en/download/article-file/2538154",
+    "pageOrFigure": "pp. 49-58, Figs. 1-3 (East Agora entrance vestibule opus sectile)",
+    "rightsCredit": "JMR / Author; original procedural pattern synthesized, no copied photos",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E27",
+    "title": "İasos: Villa I Zemin Mozaikleri (Höyük 18, pp. 129-152)",
+    "authorsOrInstitution": "Baldıran, A.",
+    "year": 2026,
+    "urlOrRef": "https://doi.org/10.37879/hoyuk.2026.2.129",
+    "pageOrFigure": "pp. 129-137, Figs. 1-4 (measured Villa I room plan, cisterns, latrina/bath, south corridor)",
+    "rightsCredit": "Höyük / TTK (CC BY-NC 4.0); factual published dimensions cited only",
+    "accessStatus": "acquired_private"
+  },
+  {
+    "id": "E28",
+    "title": "Archaeological Sites in Their Rural Settings: Iasos-Kıyıkışlacık (METU Thesis) & 2025 METU labeled plan",
+    "authorsOrInstitution": "Yeşilbağ, D. (METU, 2019) & METU 2025 thesis",
+    "year": 2019,
+    "urlOrRef": "https://open.metu.edu.tr/bitstream/handle/11511/27927/index.pdf",
+    "pageOrFigure": "2019 PDF p. 146 Fig. 3.23, p. 147 Fig. 3.24, p. 156 Fig. 3.29; 2025 PDF p. 82 Fig. 3.7 after Berti 2010",
+    "rightsCredit": "METU institutional repository; landmark identity reference only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E29",
+    "title": "Byzantine Harbour & Tower Phase Study at Iasos (DergiPark)",
+    "authorsOrInstitution": "Serin, U.",
+    "year": 2023,
+    "urlOrRef": "https://dergipark.org.tr/en/download/article-file/3122407#page=18",
+    "pageOrFigure": "PDF p. 18 (7th c. CE early phase of Western Harbour tower + Spanu 2013 site plan reproduction)",
+    "rightsCredit": "DergiPark / Author; scholarly dating debate cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E30",
+    "title": "The 2012 and 2013 Excavation and Research Campaigns at Iasos (36. KST vol. 3, pp. 575-596)",
+    "authorsOrInstitution": "Spanu, M.",
+    "year": 2014,
+    "urlOrRef": "https://figures.academia-assets.com/38152237/figure_002.jpg",
+    "pageOrFigure": "Fig. 1 (p. 587, 0-100 m scaled Agora plan) & Fig. 12 (p. 595, 1 m contour general map)",
+    "rightsCredit": "KST / Author; factual scaled measurements cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E31",
+    "title": "Secondary web-search synthesis on Iasos monuments (Bouleuterion, theatre, walls, mausoleum, houses)",
+    "authorsOrInstitution": "Compiled from EHW, Turkish Archaeo News, Kure Ansiklopedi, Türkiye Turizm Ansiklopedisi, Hoyuk",
+    "year": 2026,
+    "urlOrRef": "https://www.ehw.gr/",
+    "pageOrFigure": "Search summaries only; no page/figure access",
+    "rightsCredit": "Secondary web summaries; facts cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E32",
+    "title": "Iasos 2011–2013. Scavi e ricerche (DHA 43/2, pp. 231–244)",
+    "authorsOrInstitution": "Spanu, M.",
+    "year": 2017,
+    "urlOrRef": "https://www.persee.fr/doc/dha_0755-7256_2017_num_43_2_4561",
+    "pageOrFigure": "Fig. 2 (p. 234), Fig. 5 (pp. 238–239, 2014 phased Agora plan 0.11287 m/px), Fig. 6 (p. 240)",
+    "rightsCredit": "Persée / DHA 43/2; source pages linked only, factual measurements cited",
+    "accessStatus": "acquired_private"
+  },
+  {
+    "id": "E33",
+    "title": "La campagna 2012 a Iasos (BIasos 19, pp. 2–6)",
+    "authorsOrInstitution": "Spanu, M.",
+    "year": 2013,
+    "urlOrRef": "https://www.academia.edu/42754520/Bollettino_dellAssociazione_Iasos_di_Caria_19_2013",
+    "pageOrFigure": "pp. 4–5 (20 urban + 35 coastal control stations)",
+    "rightsCredit": "BIasos 19 / Author; control inventory cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E34",
+    "title": "Scavi nella stoa settentrionale dell'agora di Iasos. Campagna 2011 (BIasos 18, pp. 10–14)",
+    "authorsOrInstitution": "Romagnoli, G.",
+    "year": 2012,
+    "urlOrRef": "https://www.academia.edu/15034646/Scavi_nella_stoa_settentrionale_dell_agora_di_Iasos_Campagna_2011",
+    "pageOrFigure": "pp. 10–14, Figs. 1–6 (NST-01..07)",
+    "rightsCredit": "BIasos 18 / Author; block dimensions cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E35",
+    "title": "Nuovi dati per le mura urbane di Iasos (2012) & Iasos e i suoi sistemi difensivi (2024)",
+    "authorsOrInstitution": "Berti, F. & Masturzo, N.",
+    "year": 2024,
+    "urlOrRef": "https://www.academia.edu/128343555/Iasos_e_i_suoi_sistemi_difensivi",
+    "pageOrFigure": "2012 pp. 101–106; 2024 pp. 61–73; 2018 pp. 111–121 (WAL-01..10)",
+    "rightsCredit": "Authors; factual dimensions cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E36",
+    "title": "Culti orientali a Iasos (Boreas 35, 2014, pp. 369–385) & Edificio tripartito (BIasos 19, 2013, pp. 7–10)",
+    "authorsOrInstitution": "Baldoni, D.",
+    "year": 2014,
+    "urlOrRef": "https://www.researchgate.net/publication/317597426_Culti_orientali_a_Iasos_ipotesi_interpretativa_di_un_edificio_di_eta_romana_in_L_Karlsson_S_Carlsson_J_Blid_Kullberg_edd_LABRYS_Studies_presented_to_Pontus_Hellstrom_Uppsala_2014_Boreas_Acta_Universit",
+    "pageOrFigure": "2014 pp. 370–377 Figs. 1–11; 2013 pp. 7–10",
+    "rightsCredit": "Author / Boreas 35 / BIasos 19; dimensions & late-2nd/early-3rd c. dating cited",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E37",
+    "title": "Materiali dallo scavo della torre del porto occidentale di Iasos (Atti Ferrara 88, pp. 285–318)",
+    "authorsOrInstitution": "Baldoni, D.",
+    "year": 2012,
+    "urlOrRef": "https://www.academia.edu/1476278/Materiali_dallo_scavo_della_torre_del_porto_occidentale_di_Iasos",
+    "pageOrFigure": "pp. 285–318, Figs. 6–7 (p. 302)",
+    "rightsCredit": "Atti Ferrara / Author; negative tower chronology cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E38",
+    "title": "Marmi erranti / Wandering Marbles (2010/2012, pp. 175–189) & Late Hellenistic Masonry Style (BIasos 17, 2011)",
+    "authorsOrInstitution": "Berti, F., Fabiani, R., Kızıltan, Z., Nafissi, M. (eds.) & Tober, B.",
+    "year": 2012,
+    "urlOrRef": "https://iris.unito.it/retrieve/e27ce427-b005-2581-e053-d805fe0acbaa/2010_Masturzo_MarmiIasos_Monumenti_It-tk-en.pdf",
+    "pageOrFigure": "Cat. 1, 2, 4, 5 Figs. 7–12; Tober Fig. 1",
+    "rightsCredit": "Institutional repository / Authors; factual measurements cited only",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E39",
+    "title": "L'architettura funeraria antica di Iasos e il restauro della tomba dell'horologhion (B01)",
+    "authorsOrInstitution": "Masturzo, N.",
+    "year": 2008,
+    "urlOrRef": "https://www.academia.edu/5649759/N_Masturzo_L_architettura_funeraria_antica_di_Iasos_e_il_restauro_della_tomba_dell_horologhion_",
+    "pageOrFigure": "Atti Acc. Scienze di Ferrara 83–84 suppl., pp. 81–125, Figs. 1–23",
+    "rightsCredit": "Masturzo 2007/2008 (author-uploaded text; ISBN 8874000219)",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E40",
+    "title": "Carian Iasos (B02)",
+    "authorsOrInstitution": "Berti, F. et al.",
+    "year": 2004,
+    "urlOrRef": "https://www.academia.edu/16697699/Carian_Iasos",
+    "pageOrFigure": "pp. 124–125, Figs. 135–136 (Texier 1849 view & exterior photo)",
+    "rightsCredit": "Missione Archeologica Italiana di Iasos",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E41",
+    "title": "Iasos Excavation — Baldakhin Tomb (B03)",
+    "authorsOrInstitution": "Iasos Kazısı / Turkish Museums",
+    "year": 2024,
+    "urlOrRef": "https://iasoskazisi.selcuk.edu.tr/baldakhin.html",
+    "pageOrFigure": "Monument overview",
+    "rightsCredit": "Selçuk University Iasos Excavation / Republic of Türkiye Ministry of Culture and Tourism",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E42",
+    "title": "A Harbor City in Caria: Iasos (B04)",
+    "authorsOrInstitution": "Baldıran, A. & Pehlivan, E.",
+    "year": 2020,
+    "urlOrRef": "https://www.academia.edu/85192519/ANODOS_2015_Bald%C4%B1ran_Pehlivan_",
+    "pageOrFigure": "ANODOS 15/2015, pp. 37–38, Fig. 7",
+    "rightsCredit": "Trnava University ANODOS",
+    "accessStatus": "local_spec"
+  },
+  {
+    "id": "E43",
+    "title": "Iasos Saat Kulesi Anıt Mezarı (Monument 129337 / Vici 78313, B05)",
+    "authorsOrInstitution": "Kültür Envanteri & Vici.org",
+    "year": 2022,
+    "urlOrRef": "https://kulturenvanteri.com/asset/iasos-saat-kulesi-anit-mezari",
+    "pageOrFigure": "Geolocation 37.286854°N, 27.587519°E (±5–25 m)",
+    "rightsCredit": "Kültür Envanteri / Anıl Karadağ (CC BY-NC-ND 4.0) & Vici.org",
+    "accessStatus": "local_spec"
+  }
+]

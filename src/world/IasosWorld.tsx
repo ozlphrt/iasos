@@ -1,0 +1,655 @@
+import { useEffect, useMemo, useRef, useLayoutEffect, useState } from 'react';
+import { buildRockLedges } from './rockLedges.ts';
+import {
+  buildKitCacheKey,
+  getPrebuiltKit,
+  getPrebuiltPropGeometries,
+  getPrebuiltTerrainAssets,
+  isPrebuiltKitInstance,
+} from './startupPreloader.ts';
+import { GroundScatter } from './GroundScatter.tsx';
+import { roughenGround, terrainSurface } from './groundDetail.ts';
+import { PlayerController } from '../navigation/PlayerController.tsx';
+import { CameraRig } from '../navigation/CameraRig.tsx';
+import { architecturalSolids, CameraClearance, landscapeColliders } from '../navigation/cameraClearance.ts';
+import { buildSceneColliders, type StaticCollider } from '../navigation/collisionEngine.ts';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { useIasosStore } from '../state/useIasosStore.ts';
+import { CIVIC_PIVOT_X, CIVIC_PIVOT_Z, CIVIC_ROT_Y } from './civicTransform.ts';
+import {
+  buildDistantTerrainGeometry,
+  buildPeninsulaTerrainGeometry,
+  sampleTerrainHeight,
+  SEA_LEVEL_Y,
+} from './terrain.ts';
+import { createSeededRandom } from './coordinates.ts';
+import {
+  createMaterialKit,
+  enhContrast,
+  enhDetailBlend,
+  enhDetailScale,
+  enhNoiseAmp,
+  enhNoiseFreq,
+  enhNoiseOctaves,
+  enhNoisePersist,
+  enhNoiseSeed,
+  enhNoiseVar,
+  enhNoiseWarp,
+  enhNormalIntensity,
+  enhPatternScale,
+  enhPatternVariation,
+  enhSurfaceDetail,
+  enhWeathering,
+  giEnabled as giEnabledUniform,
+  giIntensity as giIntensityUniform,
+  normalizeTextureParams,
+  pickConfidenceMaterial,
+} from './proceduralMaterials.ts';
+import {
+  createBeveledBoxGeometry,
+  createCrossGrassTuftGeometry,
+  createDisplacedBoulderGeometry,
+  createGenericRomanHouseKit,
+} from './architecturalGeometries.ts';
+import { BeveledBox } from './BeveledBox.tsx';
+import { createFractalCypressGeometry, createFractalOliveTreeGeometries, createMaquisBushGeometry } from './fractalTrees.ts';
+import { useTriplanarTerrainMaterial } from './TerrainSurface.tsx';
+import { HouseInstances } from './HouseInstances.tsx';
+import { ProceduralHouses, ProceduralRocks } from './ProceduralGeometry.tsx';
+import { TiledVegetation } from './TiledVegetation.tsx';
+import { SmallFeatureCuller } from './SmallFeatureCuller.tsx';
+import { SceneLighting } from './SceneLighting.tsx';
+import { AtmosphericEffects } from './AtmosphericEffects.tsx';
+import { AtmosphericParticles } from './AtmosphericParticles.tsx';
+import { ActiveLandmarkSign3D } from './ActiveLandmarkSign3D.tsx';
+import { AgoraComplex } from './AgoraComplex.tsx';
+import { BakdakhinTombComplex } from './BakdakhinTombComplex.tsx';
+import { BouleuterionComplex } from './BouleuterionComplex.tsx';
+import { SouthAgoraComplex } from './SouthAgoraComplex.tsx';
+import { TheatreComplex } from './TheatreComplex.tsx';
+import { MosaicsHouseComplex } from './MosaicsHouseComplex.tsx';
+import { FortificationsAndHarbours } from './FortificationsAndHarbours.tsx';
+import { CityPathways } from './CityPathways.tsx';
+import { AegeanSea } from './AegeanSea.tsx';
+import {
+  getSeededGroundClutter,
+  getSeededHousePlacements,
+  getSeededTreePlacements,
+  minDistanceToCityWalls,
+  minDistanceToRoutes,
+  signedDistanceToMonuments,
+} from './cityBlockouts.ts';
+import type { Confidence } from '../data/schemas.ts';
+
+function useInstancedLayout(
+  count: number,
+  configure: (dummy: THREE.Object3D, index: number) => void
+) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < count; i++) {
+      configure(dummy, i);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [count, configure]);
+  return ref;
+}
+
+interface IasosWorldProps {
+  onSunMeshReady?: (mesh: THREE.Mesh | null) => void;
+  onFirstFrameReady?: () => void;
+}
+
+export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProps) {
+  const historicalLayer = useIasosStore((s) => s.historicalLayer);
+  const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
+  const qualityPreset = useIasosStore((s) => s.qualityPreset);
+  const lightingPreset = useIasosStore((s) => s.lightingPreset);
+  const shorelineMode = useIasosStore((s) => s.shorelineMode);
+  const showDevOverlay = useIasosStore((s) => s.showDevOverlay);
+  const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
+  const proceduralRules = useIasosStore((s) => s.proceduralRules);
+  const textureParams = useIasosStore((s) => s.textureParams);
+  const geoParams = useIasosStore((s) => s.geoParams);
+  const procGeometry = useIasosStore((s) => s.procGeometry);
+  const giEnabled = useIasosStore((s) => s.giEnabled);
+  const giIntensity = useIasosStore((s) => s.giIntensity);
+  const normalParams = useIasosStore((s) => s.normalParams);
+  const noiseParams = useIasosStore((s) => s.noiseParams);
+  const setPerfStats = useIasosStore((s) => s.setPerfStats);
+  const { gl } = useThree();
+  const ptrRef = useRef({ downX: 0, downY: 0, upX: 0, upY: 0, dragDist: 0 });
+
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      ptrRef.current.downX = e.clientX;
+      ptrRef.current.downY = e.clientY;
+      ptrRef.current.dragDist = 0;
+    };
+    const onUp = (e: PointerEvent) => {
+      ptrRef.current.upX = e.clientX;
+      ptrRef.current.upY = e.clientY;
+      ptrRef.current.dragDist = Math.hypot(
+        e.clientX - ptrRef.current.downX,
+        e.clientY - ptrRef.current.downY
+      );
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    giEnabledUniform.value = giEnabled ? 1.0 : 0.0;
+    giIntensityUniform.value = giIntensity;
+  }, [giEnabled, giIntensity]);
+
+  // Sync shared multilayer procedural shader uniforms without rebuilding shaders per frame
+  useEffect(() => {
+    const p = normalizeTextureParams(textureParams);
+    enhPatternScale.value = p.patternScale;
+    enhPatternVariation.value = p.variation;
+    enhContrast.value = p.contrast;
+    enhSurfaceDetail.value = p.surfaceDetail;
+    enhWeathering.value = p.weathering;
+  }, [
+    textureParams.patternScale,
+    textureParams.variation,
+    textureParams.contrast,
+    textureParams.surfaceDetail,
+    textureParams.weathering,
+  ]);
+
+  // Sync all 7 live 3-scale layered procedural noise uniforms without rebuilding shaders
+  useEffect(() => {
+    enhNoiseSeed.value = noiseParams.seed;
+    enhNoiseFreq.value = noiseParams.frequency;
+    enhNoiseAmp.value = noiseParams.amplitude;
+    enhNoiseOctaves.value = noiseParams.octaves;
+    enhNoisePersist.value = noiseParams.persistence;
+    enhNoiseWarp.value = noiseParams.domainWarp;
+    enhNoiseVar.value = noiseParams.variationIntensity;
+  }, [
+    noiseParams.seed,
+    noiseParams.frequency,
+    noiseParams.amplitude,
+    noiseParams.octaves,
+    noiseParams.persistence,
+    noiseParams.domainWarp,
+    noiseParams.variationIntensity,
+  ]);
+
+  const kit = useMemo(() => {
+    const norm = normalizeTextureParams(textureParams);
+    const key = buildKitCacheKey(qualityPreset, norm);
+    return getPrebuiltKit(key) ?? createMaterialKit(norm, qualityPreset);
+  }, [
+    textureParams.patternScale,
+    textureParams.patternDensity,
+    textureParams.contrast,
+    textureParams.variation,
+    textureParams.surfaceDetail,
+    textureParams.weathering,
+    textureParams.seed,
+    qualityPreset,
+  ]);
+  useEffect(() => () => {
+    if (!isPrebuiltKitInstance(kit)) kit.dispose();
+  }, [kit]);
+
+  // Sync live normal-mapping intensity, detail scale, and RNM blend without rebuilding shaders
+  useEffect(() => {
+    enhNormalIntensity.value = normalParams.normalIntensity;
+    enhDetailScale.value = normalParams.detailScale;
+    enhDetailBlend.value = normalParams.detailBlend;
+    kit.setNormalIntensity(normalParams.normalIntensity);
+  }, [kit, normalParams.normalIntensity, normalParams.detailScale, normalParams.detailBlend]);
+
+  const triplanarMat = useTriplanarTerrainMaterial(qualityPreset);
+  const prebuiltProps = useMemo(() => getPrebuiltPropGeometries(), []);
+  const houseKit1 = useMemo(() => prebuiltProps?.houseKit1 ?? createGenericRomanHouseKit(1), [prebuiltProps]);
+  const houseKit2 = useMemo(() => prebuiltProps?.houseKit2 ?? createGenericRomanHouseKit(2), [prebuiltProps]);
+  const terraceBaseGeo = useMemo(() => prebuiltProps?.terraceBaseGeo ?? createBeveledBoxGeometry(1, 1, 1, 0.035, 1), [prebuiltProps]);
+  const displacedBoulderGeo = useMemo(() => prebuiltProps?.displacedBoulderGeo ?? createDisplacedBoulderGeometry(77), [prebuiltProps]);
+  const grassTuftGeo = useMemo(() => prebuiltProps?.grassTuftGeo ?? createCrossGrassTuftGeometry(), [prebuiltProps]);
+  const maquisGeo = useMemo(() => prebuiltProps?.maquisGeo ?? createMaquisBushGeometry(303), [prebuiltProps]);
+  const fractalOlive = useMemo(() => prebuiltProps?.fractalOlive ?? createFractalOliveTreeGeometries(101), [prebuiltProps]);
+  const fractalCypress = useMemo(() => prebuiltProps?.fractalCypress ?? createFractalCypressGeometry(202), [prebuiltProps]);
+
+  useEffect(() => {
+    if (prebuiltProps) return;
+    return () => {
+      houseKit1.dispose();
+      houseKit2.dispose();
+      terraceBaseGeo.dispose();
+      displacedBoulderGeo.dispose();
+      grassTuftGeo.dispose();
+      maquisGeo.dispose();
+      fractalOlive.trunkGeo.dispose();
+      fractalOlive.canopyGeo.dispose();
+      fractalCypress.trunkGeo.dispose();
+      fractalCypress.canopyGeo.dispose();
+    };
+  }, [prebuiltProps, houseKit1, houseKit2, terraceBaseGeo, displacedBoulderGeo, grassTuftGeo, maquisGeo, fractalOlive, fractalCypress]);
+
+  const prebuiltTerrain = useMemo(() => getPrebuiltTerrainAssets(), []);
+  const nearTerrainGeo = useMemo(() => {
+    if (prebuiltTerrain) return prebuiltTerrain.nearTerrainGeo;
+    const terrain = buildPeninsulaTerrainGeometry(224, 264);
+    roughenGround(terrain);
+    return terrain;
+  }, [prebuiltTerrain]);
+  const surface = useMemo(
+    () => prebuiltTerrain?.surface ?? terrainSurface(nearTerrainGeo, 224, 264),
+    [prebuiltTerrain, nearTerrainGeo]
+  );
+  const ledges = useMemo(
+    () => prebuiltTerrain?.ledges ?? buildRockLedges(nearTerrainGeo),
+    [prebuiltTerrain, nearTerrainGeo]
+  );
+  const distantTerrainGeo = useMemo(
+    () => prebuiltTerrain?.distantTerrainGeo ?? buildDistantTerrainGeometry(),
+    [prebuiltTerrain]
+  );
+  useEffect(() => {
+    if (prebuiltTerrain) return;
+    return () => {
+      nearTerrainGeo.dispose();
+      ledges.geometry.dispose();
+      distantTerrainGeo.dispose();
+    };
+  }, [prebuiltTerrain, nearTerrainGeo, distantTerrainGeo, ledges]);
+
+  const mat = (normal: THREE.Material, conf: Confidence) =>
+    evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
+
+  const isRoman = historicalLayer === 'roman_150ce';
+  const isStrict = evidenceOverlay === 'strict';
+  const showD = !isStrict && isRoman;
+
+  const handleBuildingTap = (id: string, delta?: number) => {
+    const st = useIasosStore.getState();
+    if (st.pointerLocked) return;
+    if (typeof delta === 'number' && delta > 5) return;
+    if (ptrRef.current.dragDist > 6) return;
+    if (st.selectedFeatureId !== null) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - st.lastDismissedUiAt < 280 && (!st.lastDismissedTooltipId || st.lastDismissedTooltipId === id)) {
+      return;
+    }
+    st.showFeatureTooltip(id, ptrRef.current.upX, ptrRef.current.upY);
+  };
+
+  const clickFeature = (id: string) => (e: { stopPropagation: () => void; delta?: number }) => {
+    e.stopPropagation();
+    handleBuildingTap(id, e.delta);
+  };
+
+  const selectFromChild = (id: string) => {
+    handleBuildingTap(id);
+  };
+
+  // Generic, unattested courtyard houses (confidence D): rebuilt only when proceduralRules change
+  const houses = useMemo(() => getSeededHousePlacements(proceduralRules), [proceduralRules]);
+  const oneStoreyHouses = useMemo(() => houses.filter((h) => !h.twoStorey), [houses]);
+  const twoStoreyHouses = useMemo(() => houses.filter((h) => h.twoStorey), [houses]);
+
+  const terraceBaseRef = useInstancedLayout(houses.length, (d, i) => {
+    const h = houses[i];
+    const bottom = h.minCornerY - 2.2;
+    const top = h.maxCornerY + 0.35;
+    const height = Math.max(1.2, top - bottom);
+    d.position.set(h.x, (bottom + top) * 0.5, h.z);
+    d.rotation.set(0, h.rotationY, 0);
+    d.scale.set(h.sizeX + 0.85, height, h.sizeZ + 0.85);
+  });
+
+  // #31 Fractal olive groves & cypress spires grouped into frustum-culled spatial tiles
+  const allTrees = useMemo(() => getSeededTreePlacements(proceduralRules), [proceduralRules]);
+  const olivesAll = useMemo(() => allTrees.filter((t) => t.kind === 'olive'), [allTrees]);
+  const cypressesAll = useMemo(() => allTrees.filter((t) => t.kind === 'cypress'), [allTrees]);
+  const olives = useMemo(
+    () => (qualityPreset === 'low' ? olivesAll.slice(0, Math.floor(olivesAll.length * 0.45)) : olivesAll),
+    [olivesAll, qualityPreset]
+  );
+  const cypresses = useMemo(
+    () => (qualityPreset === 'low' ? cypressesAll.slice(0, Math.floor(cypressesAll.length * 0.45)) : cypressesAll),
+    [cypressesAll, qualityPreset]
+  );
+
+  const [structures,setStructures] = useState<StaticCollider[]>([]);
+  useLayoutEffect(() => {
+    if (worldRootRef.current) setStructures(architecturalSolids(worldRootRef.current));
+  },[historicalLayer, isStrict, procGeometry]);
+  const colliders = useMemo(() => [
+    ...buildSceneColliders(historicalLayer), ...ledges.colliders,
+    ...landscapeColliders([...olives,...cypresses],showD ? houses : [],showD),
+    ...structures,
+  ],[historicalLayer,ledges,olives,cypresses,houses,showD,structures]);
+  const clearance = useMemo(() => new CameraClearance(surface,colliders),[surface,colliders]);
+
+  // Ground clutter: weathered displaced triplanar limestone boulders & low scrub bushes
+  const allClutter = useMemo(() => getSeededGroundClutter(proceduralRules), [proceduralRules]);
+  const boulders = useMemo(() => allClutter.filter((c) => c.kind === 'boulder'), [allClutter]);
+  const scrubsAll = useMemo(() => allClutter.filter((c) => c.kind === 'scrub'), [allClutter]);
+  const boulderCount = qualityPreset === 'low' ? Math.floor(boulders.length * 0.4) : boulders.length;
+  const scrubs = useMemo(
+    () => (qualityPreset === 'low' ? scrubsAll.slice(0, Math.floor(scrubsAll.length * 0.4)) : scrubsAll),
+    [scrubsAll, qualityPreset]
+  );
+
+  const boulderRef = useInstancedLayout(boulderCount, (d, i) => {
+    const c = boulders[i];
+    d.position.set(c.x, c.y + c.scaleY * 0.25, c.z);
+    d.rotation.set(c.rotY * 0.2, c.rotY, 0);
+    d.scale.set(c.scaleX, c.scaleY, c.scaleZ);
+  });
+
+  // Instanced Mediterranean dry-grass & phrygana tufts (rebuilt only when proceduralRules change)
+  const grassTuftsAll = useMemo(() => {
+    const rand = createSeededRandom(proceduralRules.seed + 2544);
+    const maxGrass = Math.max(180, Math.round(1400 * proceduralRules.vegetationDensity));
+    const attempts = Math.round(2400 * Math.max(1, proceduralRules.vegetationDensity));
+    const out: Array<{ x: number; y: number; z: number; s: number; rot: number }> = [];
+    for (let i = 0; i < attempts; i++) {
+      const x = -280 + rand() * 680;
+      const z = -220 + rand() * 880;
+      const y = sampleTerrainHeight(x, z);
+      if (y < SEA_LEVEL_Y + 1.2 || y > 52) continue;
+      const monDist = signedDistanceToMonuments(x, z);
+      if (monDist < 1.4) continue;
+      if (monDist < 16.0) {
+        const t = (monDist - 1.4) / (16.0 - 1.4);
+        const s = t * t * (3 - 2 * t);
+        if (rand() >= 0.25 + 0.75 * s) continue;
+      }
+      if (minDistanceToCityWalls(x, z) < 3.0) continue;
+      if (minDistanceToRoutes(x, z) < 0.8) continue;
+      out.push({ x, y, z, s: 0.9 + rand() * 1.15, rot: rand() * Math.PI * 2 });
+      if (out.length >= maxGrass) break;
+    }
+    return out;
+  }, [proceduralRules]);
+  const grassTufts = useMemo(() => {
+    const cap = qualityPreset === 'low' ? 120 : qualityPreset === 'balanced' ? 320 : 600;
+    return grassTuftsAll.slice(0, cap);
+  }, [grassTuftsAll, qualityPreset]);
+
+  const perfAccumRef = useRef({ frames: 0, time: 0 });
+  const firstFrameCountRef = useRef(0);
+  const firstFrameFiredRef = useRef(false);
+  const worldRootRef = useRef<THREE.Group>(null);
+  // Post-processing renders several passes per frame; accumulate render info across them
+  // so the HUD reports real draw calls / triangles instead of just the final composite pass.
+  useEffect(() => {
+    gl.info.autoReset = false;
+    return () => {
+      gl.info.autoReset = true;
+    };
+  }, [gl]);
+  useFrame((_state, delta) => {
+    if (!firstFrameFiredRef.current) {
+      firstFrameCountRef.current += 1;
+      if (firstFrameCountRef.current >= 2) {
+        firstFrameFiredRef.current = true;
+        onFirstFrameReady?.();
+      }
+    }
+    if (triplanarMat.userData.uTime) {
+      triplanarMat.userData.uTime.value += delta;
+    }
+    const acc = perfAccumRef.current;
+    acc.frames += 1;
+    acc.time += delta;
+    if (acc.time >= 1.0) {
+      const fps = Math.round(acc.frames / acc.time);
+      const frameMs = Number(((acc.time / acc.frames) * 1000).toFixed(1));
+      setPerfStats({
+        fps,
+        frameMs,
+        drawCalls: Math.round(gl.info.render.calls / acc.frames),
+        triangles: Math.round(gl.info.render.triangles / acc.frames),
+      });
+      gl.info.reset();
+      acc.frames = 0;
+      acc.time = 0;
+    }
+  });
+
+  return (
+    <group name="iasos-world" ref={worldRootRef}>
+      <PlayerController colliders={colliders} surface={surface} />
+      <CameraRig clearance={clearance} />
+      <SmallFeatureCuller root={worldRootRef} />
+      <SceneLighting
+        lightingPreset={lightingPreset}
+        qualityPreset={qualityPreset}
+        onSunMeshReady={onSunMeshReady}
+      />
+
+      <AtmosphericEffects lightingPreset={lightingPreset} qualityPreset={qualityPreset} />
+      <AtmosphericParticles qualityPreset={qualityPreset} reducedMotion={reducedMotion} />
+      <ActiveLandmarkSign3D />
+
+      <mesh
+        geometry={nearTerrainGeo}
+        receiveShadow
+        material={triplanarMat}
+        onClick={clickFeature('acropolis-ridge')}
+        name="terrain-peninsula-glo30"
+      />
+      <mesh geometry={distantTerrainGeo} receiveShadow material={triplanarMat} name="terrain-distant-glo30" />
+      <mesh geometry={ledges.geometry} material={kit.ledgeRock} name="peninsula-rock-ledges" receiveShadow castShadow />
+
+      <AegeanSea
+        qualityPreset={qualityPreset}
+        lightingPreset={lightingPreset}
+        shorelineMode={shorelineMode}
+      />
+
+      <CityPathways kit={kit} />
+
+      {showDevOverlay && (
+        <gridHelper args={[160, 16, '#38bdf8', '#94a3b8']} position={[18, 4.54, -26]} />
+      )}
+
+      {/* Map-registered 28.9° CW Civic Core (Agora, North Propylon, Tripartite Building, Bouleuterion & elongated South Agora) */}
+      <group
+        name="civic-core-rotated"
+        position={[CIVIC_PIVOT_X, 0, CIVIC_PIVOT_Z]}
+        rotation={[0, CIVIC_ROT_Y, 0]}
+      >
+        <group position={[-CIVIC_PIVOT_X, 0, -CIVIC_PIVOT_Z]}>
+          <AgoraComplex
+            kit={kit}
+            isRoman={isRoman}
+            isStrict={isStrict}
+            evidenceOverlay={evidenceOverlay}
+            qualityPreset={qualityPreset}
+            lightingPreset={lightingPreset}
+            onSelect={(id) => selectFromChild(id ?? 'agora')}
+          />
+          <BouleuterionComplex
+            kit={kit}
+            isRoman={isRoman}
+            isStrict={isStrict}
+            evidenceOverlay={evidenceOverlay}
+            qualityPreset={qualityPreset}
+            lightingPreset={lightingPreset}
+            showDevOverlay={showDevOverlay}
+            onSelect={() => selectFromChild('bouleuterion')}
+          />
+          <SouthAgoraComplex
+            kit={kit}
+            isRoman={isRoman}
+            isStrict={isStrict}
+            evidenceOverlay={evidenceOverlay}
+            onSelect={() => selectFromChild('south-agora')}
+          />
+        </group>
+      </group>
+      <TheatreComplex
+        kit={kit}
+        isRoman={isRoman}
+        isStrict={isStrict}
+        evidenceOverlay={evidenceOverlay}
+        colorSeed={textureParams.seed}
+        onSelect={() => selectFromChild('theatre')}
+      />
+      <MosaicsHouseComplex
+        kit={kit}
+        isRoman={isRoman}
+        isStrict={isStrict}
+        evidenceOverlay={evidenceOverlay}
+        qualityPreset={qualityPreset}
+        lightingPreset={lightingPreset}
+        onSelect={() => selectFromChild('mosaics-house')}
+      />
+      <FortificationsAndHarbours
+        kit={kit}
+        isRoman={isRoman}
+        isStrict={isStrict}
+        evidenceOverlay={evidenceOverlay}
+        qualityPreset={qualityPreset}
+        lightingPreset={lightingPreset}
+        onSelectFeature={selectFromChild}
+      />
+      <BakdakhinTombComplex
+        kit={kit}
+        isRoman={isRoman}
+        isStrict={isStrict}
+        evidenceOverlay={evidenceOverlay}
+        qualityPreset={qualityPreset}
+        seed={proceduralRules.seed}
+        onSelect={() => selectFromChild('baldachin-tomb')}
+      />
+
+      {/* Generic unattested courtyard houses (confidence D, hidden in Strict Evidence mode) */}
+      {showD && (
+        <group name="feature-housing-terraces" onClick={clickFeature('housing-se')}>
+          {procGeometry ? (
+            <ProceduralHouses
+              kit={kit}
+              overlay={evidenceOverlay}
+              houses={houses}
+              seed={proceduralRules.seed}
+              geo={geoParams}
+            />
+          ) : (
+            <>
+              <instancedMesh ref={terraceBaseRef} args={[terraceBaseGeo, undefined, houses.length]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')} />
+              <HouseInstances houses={oneStoreyHouses} geo={houseKit1} kit={kit} mat={mat} noiseSeed={proceduralRules.seed} />
+              <HouseInstances houses={twoStoreyHouses} geo={houseKit2} kit={kit} mat={mat} noiseSeed={proceduralRules.seed} />
+            </>
+          )}
+        </group>
+      )}
+
+      {showD && (
+        <>
+          <group
+            name="feature-zeus-precinct"
+            position={[276, sampleTerrainHeight(276, 18), 18]}
+            onClick={clickFeature('zeus-precinct')}
+          >
+            <mesh position={[0, 0.45, 0]} receiveShadow material={mat(kit.limestoneDark, 'C')}>
+              <BeveledBox args={[18.5, 0.9, 13.0]} />
+            </mesh>
+            {[-4.2, 4.2].map((nx, ni) => (
+              <group key={`zeus-nk-${ni}`} position={[nx, 0.9, 0]}>
+                <mesh position={[0, 1.5, 0.4]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+                  <BeveledBox args={[4.83, 3.0, 5.6]} />
+                </mesh>
+                <mesh position={[-1.95, 1.5, -2.95]} castShadow material={mat(kit.limestoneWall, 'C')}>
+                  <BeveledBox args={[0.9, 3.0, 1.2]} />
+                </mesh>
+                <mesh position={[1.95, 1.5, -2.95]} castShadow material={mat(kit.limestoneWall, 'C')}>
+                  <BeveledBox args={[0.9, 3.0, 1.2]} />
+                </mesh>
+                <mesh position={[0, 3.12, -0.1]} castShadow material={mat(kit.limestoneTrim, 'D')}>
+                  <BeveledBox args={[5.1, 0.24, 7.05]} />
+                </mesh>
+              </group>
+            ))}
+          </group>
+          <mesh position={[165, sampleTerrainHeight(165, 576) + 0.8, 576]} onClick={clickFeature('demeter-kore')} material={mat(kit.limestoneWall, 'D')}>
+            <BeveledBox args={[16, 1.8, 14]} />
+          </mesh>
+        </>
+      )}
+
+      {!isRoman && (
+        <group name="feature-phase-late" onClick={clickFeature('phase-late')}>
+          {/* Measured Byzantine East Mole Tower (OSM way 361079721; E11 pp. 162-163, Figs. 11-16) */}
+          <group name="byzantine-harbour-tower-measured" position={[29.7, 0, 579.3]}>
+            {/* Rectangular two-storey core: 10.5 m (E-W) x 6.6 m surviving height x 9.5 m (N-S) */}
+            <mesh position={[0, 3.3, 0]} material={kit.evidenceWire}>
+              <boxGeometry args={[10.5, 6.6, 9.5]} />
+            </mesh>
+            {/* 4 north-face buttresses (0.75 m projection, 4.60 m high) */}
+            {[-3.7, -1.23, 1.23, 3.7].map((bx, i) => (
+              <mesh key={`bt-n-${i}`} position={[bx, 2.3, -5.125]} material={kit.evidenceWire}>
+                <boxGeometry args={[0.82, 4.6, 0.75]} />
+              </mesh>
+            ))}
+            {/* 3 west-face buttresses (0.75 m projection, 4.60 m high) */}
+            {[-2.4, 0, 2.4].map((bz, i) => (
+              <mesh key={`bt-w-${i}`} position={[-5.625, 2.3, bz]} material={kit.evidenceWire}>
+                <boxGeometry args={[0.75, 4.6, 0.82]} />
+              </mesh>
+            ))}
+            {/* 5 square bridge piers P1-P5 (1.0 x 1.0 m) east toward shore (E11 p. 162) */}
+            {[6.5, 13.1, 14.4, 18.3, 22.2].map((px, i) => (
+              <mesh key={`bt-pier-${i}`} position={[px, 1.15, 0]} material={kit.evidenceWire}>
+                <boxGeometry args={[1.0, 2.3, 1.0]} />
+              </mesh>
+            ))}
+          </group>
+          <mesh position={[113, 55, 291]} material={kit.evidenceWire}><boxGeometry args={[42, 9, 52]} /></mesh>
+          <mesh position={[-72, 6.2, -261]} material={kit.evidenceWire}><boxGeometry args={[28, 7, 15]} /></mesh>
+        </group>
+      )}
+
+      {/* #29/#31 Spatially tiled, frustum-culled fractal trees & foliage + displaced triplanar boulders */}
+      <group name="foliage-instanced">
+        <GroundScatter surface={surface} seed={proceduralRules.seed} kit={kit} scrub={maquisGeo}
+          density={proceduralRules.vegetationDensity * (qualityPreset === 'low' ? 0.42 : 1)}
+          rockDensity={proceduralRules.rockDensity * (qualityPreset === 'low' ? 0.42 : 1)} />
+        <TiledVegetation
+          olives={olives}
+          cypresses={cypresses}
+          scrubs={scrubs}
+          grassTufts={grassTufts}
+          fractalOlive={fractalOlive}
+          fractalCypress={fractalCypress}
+          maquisGeo={maquisGeo}
+          grassTuftGeo={grassTuftGeo}
+          kit={kit}
+          qualityPreset={qualityPreset}
+          noiseSeed={proceduralRules.seed}
+        />
+        {procGeometry ? (
+          <ProceduralRocks
+            kit={kit}
+            boulders={boulders.slice(0, boulderCount)}
+            seed={proceduralRules.seed}
+            geo={geoParams}
+            castShadow={qualityPreset === 'high'}
+          />
+        ) : (
+          <instancedMesh ref={boulderRef} args={[displacedBoulderGeo, undefined, boulderCount]} castShadow={qualityPreset === 'high'} receiveShadow material={kit.boulderRock} />
+        )}
+      </group>
+    </group>
+  );
+}

@@ -1,0 +1,9 @@
+Texture credits (all CC0 / public domain)
+
+PBR material scans from ambientCG (https://ambientcg.com), CC0 1.0:
+  Tiles143, PavingStones128, Travertine009, PavingStones138, Marble012,
+  RoofingTiles012A, Plaster007, Ground037, Ground109, Ground080, Rock051
+  (1K-JPG: color, OpenGL normal, roughness)
+
+HDRI from Poly Haven (https://polyhaven.com), CC0 1.0:
+  kloofendal_48d_partly_cloudy_puresky (1k) -> sky_kloofendal_1k.hdr

@@ -1,0 +1,635 @@
+import { useEffect, useMemo } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { GLSL_LAYERED_NOISE, GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
+import { GLSL_MEDITERRANEAN_BUSH } from './mediterraneanBushTexture.ts';
+import { createMaquisFieldBaker } from './maquisFieldBake.ts';
+import { GLSL_RNM_NORMAL_BLENDING } from './normalMapping.ts';
+import {
+  bindAtmosphereUniforms,
+  buildAtmoFogFragmentChunk,
+  GLSL_ATMO_UNIFORMS,
+} from './atmosphericFog.ts';
+import {
+  enhContrast,
+  enhDetailBlend,
+  enhDetailScale,
+  enhNoiseAmp,
+  enhNoiseFreq,
+  enhNoiseOctaves,
+  enhNoisePersist,
+  enhNoiseSeed,
+  enhNoiseVar,
+  enhNoiseWarp,
+  enhNormalIntensity,
+  enhPatternScale,
+  enhPatternVariation,
+  enhSunDir,
+  enhSurfaceDetail,
+  enhWeathering,
+  giEnabled,
+  giIntensity,
+  giSeaBounceCol,
+  giSunBounceCol,
+} from './proceduralMaterials.ts';
+import type { QualityPreset } from '../state/useIasosStore.ts';
+
+/**
+ * Terrain material v10 (fast zero-repetition Carian karst PBR):
+ *   - Eliminates polka-dot pebble Voronoi grid & 45-tap stochastic sampler.
+ *   - Uses 2-scale non-orthogonal 60° rotated anti-tiling (4.3 m + 13.7 m) with smooth
+ *     domain warp (±1.3 m) blended by macro noise (~2 taps per texture).
+ *   - Computes biome masks ONCE in #include <color_fragment> at main() scope and shares
+ *     them directly with #include <roughnessmap_fragment> and #include <normal_fragment_maps>.
+ *   - Renders angular Carian karst limestone bedrock (#ccc5b5–#e2dac9) with contour strata
+ *     and sharp ridged fracture crevices, warm terra rossa gullies, olive-sage garrigue &
+ *     golden summer straw, cove sand, wet coastal swash sheen, and <24 m micro-grain normals.
+ */
+function loadSet(name: string, anisotropy: number) {
+  const loader = new THREE.TextureLoader();
+  const base = `${import.meta.env.BASE_URL}textures/${name}`;
+  const prep = (tex: THREE.Texture, isColor: boolean) => {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = anisotropy;
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    return tex;
+  };
+  return {
+    map: prep(loader.load(`${base}_color.jpg`), true),
+    normalMap: prep(loader.load(`${base}_normal.jpg`), false),
+    roughnessMap: prep(loader.load(`${base}_rough.jpg`), false),
+  };
+}
+
+export function useTriplanarTerrainMaterial(
+  qualityPreset: QualityPreset = 'balanced'
+): THREE.MeshStandardMaterial {
+  const gl = useThree((s) => s.gl);
+  const { material, textures, baker } = useMemo(() => {
+    const aniso = qualityPreset === 'low' ? 2 : qualityPreset === 'high' ? 16 : 8;
+    const [fadeStart, fadeEnd] =
+      qualityPreset === 'low' ? [35, 110] : qualityPreset === 'high' ? [75, 235] : [55, 180];
+    const grass = loadSet('Ground037', aniso);
+    const soil = loadSet('Ground109', aniso);
+    const sand = loadSet('Ground080', aniso);
+    const rock = loadSet('Rock051', aniso);
+    const uTime = { value: 0 };
+
+    // One-time GPU bake of the low-frequency maquis density (re-baked only when the noise seed changes)
+    const baker = createMaquisFieldBaker(gl, qualityPreset === 'low' ? 1024 : 2048);
+    baker.bake(enhNoiseSeed.value);
+    const mbFieldU = { value: baker.texture };
+    const mbRectU = { value: baker.rect };
+    const mbOnU = { value: 1 };
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 0.64,
+    });
+    mat.userData.uTime = uTime;
+
+    mat.onBeforeCompile = (shader) => {
+      bindAtmosphereUniforms(shader);
+      shader.uniforms.uCausticTime = uTime;
+      shader.uniforms.uEnhSunDir = enhSunDir;
+      shader.uniforms.uPatternScale = enhPatternScale;
+      shader.uniforms.uPatternVariation = enhPatternVariation;
+      shader.uniforms.uNoiseSeed = enhNoiseSeed;
+      shader.uniforms.uNoiseFreq = enhNoiseFreq;
+      shader.uniforms.uNoiseAmp = enhNoiseAmp;
+      shader.uniforms.uNoiseOctaves = enhNoiseOctaves;
+      shader.uniforms.uNoisePersist = enhNoisePersist;
+      shader.uniforms.uNoiseWarp = enhNoiseWarp;
+      shader.uniforms.uNoiseVar = enhNoiseVar;
+      shader.uniforms.uContrast = enhContrast;
+      shader.uniforms.uSurfaceDetail = enhSurfaceDetail;
+      shader.uniforms.uWeathering = enhWeathering;
+      shader.uniforms.uNormalIntensity = enhNormalIntensity;
+      shader.uniforms.uDetailScale = enhDetailScale;
+      shader.uniforms.uDetailBlend = enhDetailBlend;
+      shader.uniforms.uGiEnabled = giEnabled;
+      shader.uniforms.uGiIntensity = giIntensity;
+      shader.uniforms.uGiSunBounceCol = giSunBounceCol;
+      shader.uniforms.uGiSeaBounceCol = giSeaBounceCol;
+      shader.uniforms.uGrassMap = { value: grass.map };
+      shader.uniforms.uGrassNormal = { value: grass.normalMap };
+      shader.uniforms.uGrassRough = { value: grass.roughnessMap };
+      shader.uniforms.uSoilMap = { value: soil.map };
+      shader.uniforms.uSoilNormal = { value: soil.normalMap };
+      shader.uniforms.uSoilRough = { value: soil.roughnessMap };
+      shader.uniforms.uSandMap = { value: sand.map };
+      shader.uniforms.uSandNormal = { value: sand.normalMap };
+      shader.uniforms.uSandRough = { value: sand.roughnessMap };
+      shader.uniforms.uRockMap = { value: rock.map };
+      shader.uniforms.uRockNormal = { value: rock.normalMap };
+      shader.uniforms.uRockRough = { value: rock.roughnessMap };
+      shader.uniforms.uMbField = mbFieldU;
+      shader.uniforms.uMbRect = mbRectU;
+      shader.uniforms.uMbOn = mbOnU;
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           varying vec3 vTerrainWorldPos;
+           varying vec3 vTerrainWorldNormal;`
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+           vec4 tWp = modelMatrix * vec4(transformed, 1.0);
+           vTerrainWorldPos = tWp.xyz;
+           vTerrainWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           uniform float uCausticTime;
+           uniform vec3 uEnhSunDir;
+           uniform sampler2D uMbField;
+           uniform vec4 uMbRect;
+           uniform float uMbOn;
+           uniform float uPatternScale;
+           uniform float uPatternVariation;
+           uniform float uNoiseSeed;
+           uniform float uContrast;
+           uniform float uSurfaceDetail;
+           uniform float uWeathering;
+           uniform float uNormalIntensity;
+           uniform float uDetailScale;
+           uniform float uDetailBlend;
+           uniform float uGiEnabled;
+           uniform float uGiIntensity;
+           uniform vec3 uGiSunBounceCol;
+           uniform vec3 uGiSeaBounceCol;
+           ${GLSL_ATMO_UNIFORMS}
+           uniform sampler2D uGrassMap;
+           uniform sampler2D uGrassNormal;
+           uniform sampler2D uGrassRough;
+           uniform sampler2D uSoilMap;
+           uniform sampler2D uSoilNormal;
+           uniform sampler2D uSoilRough;
+           uniform sampler2D uSandMap;
+           uniform sampler2D uSandNormal;
+           uniform sampler2D uSandRough;
+           uniform sampler2D uRockMap;
+           uniform sampler2D uRockNormal;
+           uniform sampler2D uRockRough;
+           varying vec3 vTerrainWorldPos;
+           varying vec3 vTerrainWorldNormal;
+           ${GLSL_SEEDED_TWO_SCALE_NOISE}
+           ${GLSL_LAYERED_NOISE}
+           ${GLSL_MEDITERRANEAN_BUSH}
+           ${GLSL_RNM_NORMAL_BLENDING}
+
+           float tHash(vec2 p) {
+             vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+             p3 += dot(p3, p3.yzx + 33.33);
+             return fract((p3.x + p3.y) * p3.z);
+           }
+           float tNoise(vec2 p) {
+             vec2 i = floor(p);
+             vec2 f = fract(p);
+             vec2 u = f * f * (3.0 - 2.0 * f);
+             return mix(
+               mix(tHash(i + vec2(0.0, 0.0)), tHash(i + vec2(1.0, 0.0)), u.x),
+               mix(tHash(i + vec2(0.0, 1.0)), tHash(i + vec2(1.0, 1.0)), u.x),
+               u.y
+             );
+           }
+           float tFbmLow(vec2 p) {
+             return tNoise(p) * 0.62 + tNoise(p * 2.05 + vec2(3.7, 1.9)) * 0.38;
+           }
+           float tRidged2(vec2 p) {
+             float r0 = 1.0 - abs(tNoise(p) * 2.0 - 1.0);
+             float r1 = 1.0 - abs(tNoise(p * 2.13 + vec2(5.2, 1.7)) * 2.0 - 1.0);
+             return r0 * r0 * 0.65 + r1 * r1 * 0.35;
+           }
+           float tFbm3(vec2 p) {
+             float v = tNoise(p) * 0.54;
+             v += tNoise(p * 2.07 + vec2(3.7, 1.9)) * 0.30;
+             v += tNoise(p * 4.19 - vec2(6.1, 2.3)) * 0.16;
+             return v;
+           }
+           // Non-orthogonal 60° rotation between texture scales breaks repetition with just 2 taps
+           vec2 tRot60(vec2 p) {
+             return vec2(0.5 * p.x - 0.8660254 * p.y, 0.8660254 * p.x + 0.5 * p.y);
+           }
+           vec4 texAntiTile(sampler2D tex, vec2 uvA, vec2 uvB, float blend) {
+             return mix(texture2D(tex, uvA), texture2D(tex, uvB), blend);
+           }
+           // Blend three overlapping rotated patches. Adjacent triangles share offsets
+           // and angles on their common edge; textureGrad excludes random UV jumps.
+           struct GroundPatch {
+             vec2 a; vec2 b; vec2 c;
+             vec3 angles;
+             vec2 dx; vec2 dy;
+             vec3 weights;
+           };
+           mat2 gpRot(float ang) {
+             float c = cos(ang);
+             float s = sin(ang);
+             return mat2(c, s, -s, c);
+           }
+           vec2 groundOffset(vec2 id) {
+             return vec2(tHash(id), tHash(id+vec2(17.3,61.7)));
+           }
+           float groundAngle(vec2 id) {
+             return tHash(id+vec2(41.1,93.7)) * 6.2831853;
+           }
+           GroundPatch groundPatch(vec2 uv) {
+             vec2 p = vec2(uv.x-0.57735027*uv.y, 1.15470054*uv.y)*0.62;
+             vec2 id = floor(p);
+             vec2 f = fract(p);
+             bool upper = f.x+f.y > 1.0;
+             vec2 idA = id+(upper ? 1.0 : 0.0);
+             vec2 idB = id+vec2(1,0);
+             vec2 idC = id+vec2(0,1);
+             vec2 b = upper ? 1.0-f.yx : f;
+             vec3 w = vec3(max(0.0,1.0-b.x-b.y), b);
+             w = w * w * w;
+             return GroundPatch(
+               groundOffset(idA), groundOffset(idB), groundOffset(idC),
+               vec3(groundAngle(idA), groundAngle(idB), groundAngle(idC)),
+               dFdx(uv), dFdy(uv), w/(w.x+w.y+w.z));
+           }
+           vec4 groundSample(sampler2D tex, vec2 uv, GroundPatch g) {
+             vec4 sum = vec4(0.0);
+             float wSum = 0.0;
+             if (g.weights.x > 0.02) {
+               mat2 rA = gpRot(g.angles.x);
+               sum += textureGrad(tex, rA*uv+g.a, rA*g.dx, rA*g.dy)*g.weights.x;
+               wSum += g.weights.x;
+             }
+             if (g.weights.y > 0.02) {
+               mat2 rB = gpRot(g.angles.y);
+               sum += textureGrad(tex, rB*uv+g.b, rB*g.dx, rB*g.dy)*g.weights.y;
+               wSum += g.weights.y;
+             }
+             if (g.weights.z > 0.02) {
+               mat2 rC = gpRot(g.angles.z);
+               sum += textureGrad(tex, rC*uv+g.c, rC*g.dx, rC*g.dy)*g.weights.z;
+               wSum += g.weights.z;
+             }
+             return wSum > 0.0 ? sum / wSum : vec4(0.5);
+           }
+           vec3 groundSampleNormal(sampler2D tex, vec2 uv, GroundPatch g) {
+             vec3 sum = vec3(0.0);
+             if (g.weights.x > 0.02) {
+               mat2 rA = gpRot(g.angles.x);
+               vec3 nA = textureGrad(tex, rA*uv+g.a, rA*g.dx, rA*g.dy).xyz * 2.0 - 1.0;
+               nA.xy = gpRot(-g.angles.x) * nA.xy;
+               sum += nA * g.weights.x;
+             }
+             if (g.weights.y > 0.02) {
+               mat2 rB = gpRot(g.angles.y);
+               vec3 nB = textureGrad(tex, rB*uv+g.b, rB*g.dx, rB*g.dy).xyz * 2.0 - 1.0;
+               nB.xy = gpRot(-g.angles.y) * nB.xy;
+               sum += nB * g.weights.y;
+             }
+             if (g.weights.z > 0.02) {
+               mat2 rC = gpRot(g.angles.z);
+               vec3 nC = textureGrad(tex, rC*uv+g.c, rC*g.dx, rC*g.dy).xyz * 2.0 - 1.0;
+               nC.xy = gpRot(-g.angles.z) * nC.xy;
+               sum += nC * g.weights.z;
+             }
+             return dot(sum, sum) > 1e-6 ? normalize(sum) : vec3(0.0, 0.0, 1.0);
+           }`
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           // Shared biome masks & UVs declared at main() scope for reuse in roughness & normal stages
+           vec3 _tWp = vTerrainWorldPos;
+           vec3 _tWn = normalize(vTerrainWorldNormal);
+           float _tElev = _tWp.y;
+           float _tSlope = 1.0 - clamp(_tWn.y, 0.0, 1.0);
+
+           float _tScale = max(0.35, uPatternScale);
+           float _tVar = clamp(uPatternVariation, 0.0, 4.5);
+           float _tWeather = clamp(uWeathering, 0.0, 4.8);
+           float _tContrast = clamp(uContrast, 0.5, 4.8);
+           float _tDetail = clamp(uSurfaceDetail, 0.3, 5.4);
+           float _tNFreq = max(0.4, uNoiseFreq);
+           float _tNAmp = clamp(uNoiseAmp, 0.0, 5.4);
+           float _tWeff = 1.0 - exp(-_tWeather * 0.62);
+           float _tCeff = mix(0.72, 1.35, 1.0 - exp(-max(0.0, _tContrast - 0.35) * 0.62));
+           float _tAmpEff = mix(0.25, 1.35, 1.0 - exp(-_tNAmp * 0.55));
+           float _tDetEff = mix(0.45, 1.45, 1.0 - exp(-_tDetail * 0.52));
+           float _tNPers = clamp(uNoisePersist, 0.25, 0.95);
+           float _tNWarp = clamp(uNoiseWarp, 0.0, 6.0);
+           float _tNVar = clamp(uNoiseVar, 0.0, 4.8);
+           float _tCamDist = length(cameraPosition - _tWp);
+           // Distance-aware octave LOD eliminates distant aliasing & keeps FPS high
+           int _tLodOct = _tCamDist > 140.0 ? min(2, int(uNoiseOctaves + 0.5)) : (_tCamDist > 55.0 ? min(3, int(uNoiseOctaves + 0.5)) : int(uNoiseOctaves + 0.5));
+
+           // Macro (30–140 m): domain-warped geological biome zones & moisture drainage basins
+           vec2 _tMacroCoord = lnDomainWarp(_tWp.xz * 0.011 * _tScale * _tNFreq, uNoiseSeed, 0.72 * _tNWarp);
+           float _tTwo = lnFbm(_tMacroCoord, uNoiseSeed, _tLodOct, _tNPers);
+           float _tMacro = mix(0.5, _tTwo, clamp(_tVar * _tNVar, 0.0, 1.5));
+           float _tMoisture = smoothstep(0.34, 0.78, lnFbm(_tWp.xz * 0.014 * _tNFreq + vec2(-17.4, 9.2), uNoiseSeed + 57.0, min(2, _tLodOct), _tNPers));
+           // Meso (4–24 m): ridged multifractal karst ridges & erosion gullies
+           float _tMid = lnFbm(_tWp.xz * 0.028 * _tScale * _tNFreq + vec2(11.3, 4.7), uNoiseSeed + 23.0, _tLodOct, _tNPers);
+           float _tRidge = lnRidged(_tWp.xz * 0.032 * _tScale * _tNFreq + vec2(_tMacro * 1.4, -_tMid * 1.1), uNoiseSeed + 41.0, min(3, _tLodOct), _tNPers);
+           // ±1.3 m domain warp breaking linear texture axes smoothly
+           vec2 _tWarp = (vec2(
+             tFbmLow(_tWp.xz * 0.024 * _tScale * _tNFreq + vec2(2.3, -4.1)),
+             tFbmLow(_tWp.xz * 0.024 * _tScale * _tNFreq + vec2(8.7, 3.3))
+           ) - 0.5) * 2.6 * _tVar * _tNWarp;
+           vec2 _tP = _tWp.xz + _tWarp;
+           float _tBlend = smoothstep(0.28, 0.72, tFbmLow(_tWp.xz * 0.038 * _tScale + vec2(15.2, -9.4)));
+           // Close-range (<85 m) cellular Voronoi limestone slab fracture mask
+           float _tVoroCrack = 0.0;
+           if (_tCamDist < 85.0 && _tSlope > 0.06) {
+             vec2 _tv = lnVoronoi(_tP * 0.24 * _tScale * _tNFreq, uNoiseSeed + 193.0);
+             _tVoroCrack = (1.0 - smoothstep(0.02, 0.14, _tv.x)) * (1.0 - smoothstep(48.0, 85.0, _tCamDist));
+           }
+
+           // Photo detail smoothly fades to non-periodic procedural biomes at mid/far distances
+           float _tPhotoFade = 1.0 - smoothstep(42.0, 135.0, _tCamDist);
+
+           // Fast 2-scale non-orthogonal 60° rotated anti-tiling UVs (4.3 m primary, 13.7 m secondary)
+           vec2 _tUvA = (_tP / 4.3) * _tScale;
+           vec2 _tUvB = (tRot60(_tP) / 13.7) * _tScale + vec2(0.37, 0.61);
+
+           vec2 _tGroundWarp = 0.18 * (vec2(tFbmLow(_tP * 0.11), tFbmLow(_tP * 0.11 + vec2(8.3, -4.1))) - 0.5);
+           vec2 soilUV = (_tP / 6.2) * _tScale + _tGroundWarp;
+           vec2 grassUV = tRot60(_tP / 7.9) * _tScale + vec2(0.19, 0.43) + _tGroundWarp * 0.85;
+           vec2 rockUV = tRot60(_tP / 7.1) * _tScale + vec2(0.51, 0.17) + _tGroundWarp * 0.7;
+           GroundPatch soilPatch = groundPatch(soilUV);
+           GroundPatch grassPatch = groundPatch(grassUV);
+           GroundPatch rockPatch = groundPatch(rockUV);
+           vec3 _tSoilTex = vec3(0.5);
+           vec3 _tGrassTex = vec3(0.5);
+           vec3 _tSandTex = vec3(0.55);
+           vec3 _tRockTex = vec3(0.5);
+           if (_tPhotoFade > 0.01) {
+             _tSoilTex = mix(vec3(0.5), groundSample(uSoilMap, soilUV, soilPatch).rgb, _tPhotoFade);
+             _tGrassTex = mix(vec3(0.5), groundSample(uGrassMap, grassUV, grassPatch).rgb, _tPhotoFade);
+             _tSandTex = mix(vec3(0.55), texture2D(uSandMap, _tUvA * 1.08).rgb, _tPhotoFade);
+             _tRockTex = mix(vec3(0.5), groundSample(uRockMap, rockUV, rockPatch).rgb, _tPhotoFade);
+             if (_tSlope > 0.24) {
+               vec2 _tSideUv = (abs(_tWn.x) > abs(_tWn.z) ? _tWp.zy : _tWp.xy) / 5.4 * _tScale + _tWarp * 0.12;
+               vec3 _tSideRock = texture2D(uRockMap, _tSideUv).rgb;
+               _tRockTex = mix(_tRockTex, mix(vec3(0.5), _tSideRock, _tPhotoFade), smoothstep(0.24, 0.50, _tSlope));
+             }
+           }
+           float _tStrata = sin(_tElev * 0.62 + _tMacro * 3.8 + _tRidge * 2.4) * 0.5 + 0.5;
+           float _tCrack = clamp(
+             pow(clamp(tRidged2(_tP * 0.17 * _tScale * _tNFreq) - 0.60, 0.0, 1.0) * 2.5, 1.9) * _tAmpEff +
+             _tVoroCrack * 0.45 * _tAmpEff,
+             0.0,
+             1.0
+           );
+           // Physically calibrated LINEAR weathered silver-grey Carian limestone (matched to Iasos photo)
+           vec3 _tKarstCool = vec3(0.32, 0.32, 0.30);
+           vec3 _tKarstWarm = vec3(0.44, 0.43, 0.40);
+           vec3 _tRockMod = mix(vec3(0.82), vec3(1.16), _tRockTex);
+           vec3 _tKarstCol = mix(_tKarstCool, _tKarstWarm, _tStrata * 0.65 + _tRidge * 0.35) * _tRockMod;
+           _tKarstCol *= mix(0.88, 1.06, _tStrata * 0.55 + _tRidge * 0.45);
+           _tKarstCol *= max(0.54, 1.0 - _tCrack * 0.36 * _tCeff);
+
+           // Biome 1: Pale dusty Carian calcareous earth
+           float _tChannel = smoothstep(0.42, 0.76, lnRidged(_tWp.xz * 0.020 * _tScale * _tNFreq + vec2(3.1, 8.4), uNoiseSeed + 83.0, min(3, _tLodOct), _tNPers));
+           vec3 _tSoilTexMod = mix(vec3(0.84), vec3(1.18), _tSoilTex);
+           vec3 _tBuffEarth = vec3(0.42, 0.38, 0.32) * _tSoilTexMod;
+           vec3 _tTerraRossa = vec3(0.33, 0.29, 0.24) * _tSoilTexMod;
+           vec3 _tEarthCol = mix(_tBuffEarth, _tTerraRossa, _tChannel * 0.50 * _tVar) * mix(1.03, 0.90, _tMoisture * 0.42 * _tNVar);
+
+           // Biome 2: Muted natural Mediterranean silver-olive & dry hill grass (matched to Iasos photo)
+           float _tNorthFace = smoothstep(-0.25, 0.60, -_tWn.z) * smoothstep(0.02, 0.20, _tSlope);
+           float _tWindDrift = lnDirectional(_tWp.xz * 0.020 * _tNFreq + vec2(_tMacro * 1.6, -_tMid * 1.4), uNoiseSeed + 127.0, vec2(0.86, 0.50), 1.35);
+           float _tGrassMask = smoothstep(0.26, 0.64, _tMacro * 0.48 + _tMid * 0.34 + _tMoisture * 0.22 + _tNorthFace * 0.18) * smoothstep(1.2, 3.8, _tElev) * (1.0 - smoothstep(0.28, 0.46, _tSlope));
+           float _tGarrigueMask = smoothstep(0.30, 0.68, _tMid * 0.46 + (1.0 - _tRidge) * 0.28 + _tWindDrift * 0.26 + _tNorthFace * 0.22)
+             * smoothstep(1.8, 6.0, _tElev) * (1.0 - smoothstep(0.32, 0.48, _tSlope));
+           float _tMeadowTone = mix(0.84, 1.18, _tMid * 0.55 + _tMacro * 0.45);
+           vec3 _tDryStraw = mix(vec3(0.175, 0.195, 0.125), _tGrassTex * vec3(0.84, 0.92, 0.64), 0.48) * _tMeadowTone;
+           vec3 _tOliveSage = mix(vec3(0.130, 0.158, 0.105), _tGrassTex * vec3(0.68, 0.80, 0.56), 0.48) * _tMeadowTone;
+           vec3 _tLowland = mix(_tEarthCol, _tDryStraw, _tGrassMask * 0.58);
+           _tLowland = mix(_tLowland, _tOliveSage, _tGarrigueMask * 0.48);
+
+           // Biome 3: Karst limestone outcrops, contour ribs & rocky coastal headlands
+           float _tShoreNoise = snTwoScale(_tWp.xz, uNoiseSeed + 19.0, 0.022 * _tScale, 0.09 * _tScale, 0.42);
+           float _tCoveSand = (1.0 - smoothstep(0.15, 1.35 + (_tShoreNoise - 0.5) * 1.1, _tElev)) * smoothstep(0.46, 0.72, _tShoreNoise);
+           // Broken weathered limestone exposures on steep flanks, with soil pockets between beds.
+           float _tExposure = _tMid * 0.48 + _tRidge * 0.32 + _tStrata * 0.20;
+           float _tSlopeRock = smoothstep(0.045, 0.20, _tSlope + (_tExposure - 0.5) * 0.16)
+                             * smoothstep(1.8, 6.0, _tElev);
+           float _tOutcrop = smoothstep(0.58, 0.88, tFbm3(_tWp.xz * 0.032 * _tScale + vec2(21.0, 5.0)) * 0.65 + _tRidge * 0.35) * smoothstep(2.5, 9.0, _tElev);
+           float _tStrataRib = smoothstep(0.68, 0.92, _tStrata) * smoothstep(0.06, 0.18, _tSlope) * smoothstep(3.0, 10.0, _tElev);
+           float _tSummitKarst = smoothstep(26.0, 52.0, _tElev) * smoothstep(0.45, 0.78, _tMid + 0.12);
+           float _tCoastalRock = (1.0 - smoothstep(0.3, 2.2 + (_tShoreNoise - 0.5) * 1.2, _tElev)) * smoothstep(-0.35, 0.15, _tElev) * (1.0 - _tCoveSand * 0.85);
+           float _tRockMask = clamp(max(max(_tSlopeRock * 0.96, _tOutcrop * 0.54), max(max(_tStrataRib * 0.44, _tSummitKarst * 0.44), _tCoastalRock * 0.55)), 0.0, 1.0);
+
+           // Wet-rock waterline darkening (shared with bush mask)
+           float _tWetBand = 1.0 - smoothstep(-0.15, 0.95 + (_tShoreNoise - 0.5) * 0.35, _tElev);
+
+           // Fine angular grit variation along scree margins in LINEAR space (NO circular polka dots or white halos!)
+           float _tScreeBand = smoothstep(0.10, 0.48, _tRockMask) * (1.0 - smoothstep(0.68, 0.96, _tRockMask));
+           float _tGrit = tFbmLow(_tP * 1.65 * _tScale);
+           _tLowland = mix(_tLowland, mix(vec3(0.21, 0.18, 0.14), vec3(0.30, 0.26, 0.21), _tGrit), _tScreeBand * 0.36);
+
+           // Faint bare dusty footpath winding through gaps between Mediterranean maquis clusters
+           float _mbPath = smoothstep(0.76, 0.94, lnRidged(_tWp.xz * 0.025 * _tScale * _tNFreq + vec2(4.1, -6.3), uNoiseSeed + 521.0, min(2, _tLodOct), _tNPers));
+           _tLowland = mix(_tLowland, _tLowland * 1.18 + vec3(0.03, 0.026, 0.020), _mbPath * 0.55 * (1.0 - _tRockMask * 0.7));
+
+           // Procedural 3-scale organic fractal Mediterranean maquis thicket field (shared with roughness & normal stages)
+           float _mbInterior = 0.0;
+           float _mbMacroDens = clamp(_tMacro * 0.55 + _tMoisture * 0.28 + _tNorthFace * 0.25 - _mbPath * 0.42, 0.0, 1.0);
+           vec2 _mbUv = (_tP - uMbRect.xy) * uMbRect.zw;
+           float _mbEdge = uMbOn > 0.5
+             ? smoothstep(0.0, 0.03, min(min(_mbUv.x, 1.0 - _mbUv.x), min(_mbUv.y, 1.0 - _mbUv.y)))
+             : 0.0;
+           // Taps live at main() scope (uniform control flow) so mip derivatives stay valid
+           float _mbBk0 = texture2D(uMbField, clamp(_mbUv, 0.004, 0.996)).r;
+           vec2 _mbSd = uEnhSunDir.xz;
+           float _mbSl = length(_mbSd);
+           vec2 _mbShUv = _mbUv + (_mbSl > 1e-4 ? (_mbSd / _mbSl) * 1.15 * uMbRect.zw : vec2(0.0));
+           float _mbBk1 = texture2D(uMbField, clamp(_mbShUv, 0.004, 0.996)).r;
+           float _mbBase0 = _mbEdge >= 0.99 ? _mbBk0 : (_mbEdge <= 0.01 ? -1.0 : mix(mbBaseAnalytic(_tP, uNoiseSeed), _mbBk0, _mbEdge));
+           float _mbBase1 = _mbEdge >= 0.99 ? _mbBk1 : (_mbEdge <= 0.01 ? -1.0 : mix(mbBaseAnalytic(_tP + (_mbSl > 1e-4 ? (_mbSd / _mbSl) * 1.15 : vec2(0.0)), uNoiseSeed), _mbBk1, _mbEdge));
+           vec2 _leafGrad;
+           vec4 _mbRes = mbEvaluateField(_tP, _tElev, _tSlope, _tCamDist, _mbMacroDens, uNoiseSeed, _mbInterior, _leafGrad, _mbBase0, _mbBase1);
+           float _mbMask = _mbRes.x * (1.0 - _tRockMask * 0.85) * (1.0 - _tCoveSand) * (1.0 - _tWetBand);
+           float _mbCanopyH = _mbRes.y;
+           float _mbShadow = mix(1.0, _mbRes.w, (1.0 - _tRockMask * 0.65) * (1.0 - _tCoveSand));
+
+           // Cast one-sided live sun-direction shadow onto bare calcareous earth beside thickets, then blend foliage
+           _tLowland *= _mbShadow;
+           _tLowland = mix(_tLowland, mbFolCol(_mbCanopyH, _mbInterior, _mbRes.z), _mbMask);
+
+           // Sheltered cove sand & seabed
+           _tLowland = mix(_tLowland, _tSandTex * vec3(0.78, 0.73, 0.62), _tCoveSand * 0.80);
+           _tLowland = mix(vec3(0.07, 0.20, 0.24) * (0.6 + _tSandTex * 0.9), _tLowland, smoothstep(-2.4, 0.05, _tElev));
+
+           vec3 _tFinalCol = mix(_tLowland, _tKarstCol, _tRockMask);
+
+           // Exposure drift, subtle lichen patina & micro mineral grit
+           float _tMicroCol = 0.5 + mbFolds(soilUV * 9.3, uNoiseSeed+341.0).x
+                             * (1.0-smoothstep(0.06,0.26,length(fwidth(_tP))));
+           _tFinalCol *= mix(1.03, 0.91, clamp(_tNorthFace * 0.68 * _tWeff, 0.0, 0.68)) * (1.0 + (_tMicroCol - 0.5) * 0.06 * _tDetEff);
+           _tFinalCol = mix(_tFinalCol, _tFinalCol * vec3(0.91, 0.95, 0.85), clamp(_tNorthFace * 0.22 * _tWeff, 0.0, 0.22));
+           _tFinalCol = mix(vec3(0.20), _tFinalCol, mix(0.90, 1.12, clamp((_tCeff - 0.72) / 0.63, 0.0, 1.0)));
+
+           // Apply waterline darkening
+           _tFinalCol *= mix(1.0, 0.56, _tWetBand);
+
+           // Animated seabed caustics
+           if (_tElev < 0.08 && _tElev > -4.6) {
+             float _tCA = tFbmLow(_tWp.xz * 0.32 + vec2(uCausticTime * 0.22, -uCausticTime * 0.16));
+             float _tCB = tFbmLow(_tWp.xz * 0.42 - vec2(uCausticTime * 0.18, uCausticTime * 0.21));
+             float _tCaust = pow(clamp(1.0 - abs(_tCA - _tCB) * 3.8, 0.0, 1.0), 3.0);
+             float _tCFade = smoothstep(-4.5, -0.4, _tElev) * (1.0 - smoothstep(-0.15, 0.08, _tElev));
+             _tFinalCol += vec3(0.32, 0.54, 0.50) * _tCaust * _tCFade;
+           }
+
+           diffuseColor.rgb = max(_tFinalCol, vec3(0.0));`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           {
+             float _rSoil = 0.5;
+             float _rGrass = 0.5;
+             float _rSand = 0.5;
+             float _rRock = 0.5;
+             if (_tPhotoFade > 0.01) {
+               _rSoil = mix(0.5, groundSample(uSoilRough, soilUV, soilPatch).g, _tPhotoFade);
+               if (_tGrassMask > 0.02) _rGrass = mix(0.5, groundSample(uGrassRough, grassUV, grassPatch).g, _tPhotoFade);
+               if (_tCoveSand > 0.02) _rSand = mix(0.5, texture2D(uSandRough, _tUvA * 1.08).g, _tPhotoFade);
+               if (_tRockMask > 0.02) _rRock = mix(0.5, groundSample(uRockRough, rockUV, rockPatch).g, _tPhotoFade);
+             }
+             float _rBase = mix(mix(0.90, 0.97, _rSoil), mix(0.84, 0.94, _rGrass), _tGrassMask * 0.52);
+             _rBase = mix(_rBase, mix(0.95, 0.74, smoothstep(0.15, 0.85, _mbCanopyH)), _mbMask);
+             _rBase = mix(_rBase, mix(0.70, 0.90, _rSand), _tCoveSand * 0.88);
+             float _rMicro = (tNoise(_tP * 2.4 + vec2(13.7, -5.3)) - 0.5) * 0.07 * _tDetail;
+             float _rRockVal = mix(0.68, 0.92, _rRock) + _tCrack * 0.08;
+             float _rFinal = clamp(mix(_rBase, _rRockVal, _tRockMask) + _rMicro, 0.52, 0.98);
+             roughnessFactor = mix(_rFinal, mix(0.18, 0.35, _tRockMask), _tWetBand);
+           }`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+           {
+             float _nCamDist = length(cameraPosition - _tWp);
+             float _nFade = (1.0 - smoothstep(${fadeStart.toFixed(1)}, ${fadeEnd.toFixed(1)}, _nCamDist)) * _tPhotoFade;
+             if (_nFade > 0.01) {
+               vec3 _sn = groundSampleNormal(uSoilNormal, soilUV, soilPatch);
+               vec3 _gn = _tGrassMask > 0.02 ? groundSampleNormal(uGrassNormal, grassUV, grassPatch) : vec3(0.0, 0.0, 1.0);
+               vec3 _sdn = _tCoveSand > 0.02 ? (texture2D(uSandNormal, _tUvA * 1.08).xyz * 2.0 - 1.0) : vec3(0.0, 0.0, 1.0);
+               vec3 _rn = _tRockMask > 0.02 ? groundSampleNormal(uRockNormal, rockUV, rockPatch) : vec3(0.0, 0.0, 1.0);
+               if (_tSlope > 0.24 && _tRockMask > 0.02) {
+                 vec2 _sUv = (abs(_tWn.x) > abs(_tWn.z) ? _tWp.zy : _tWp.xy) / 5.4 * _tScale + _tWarp * 0.12;
+                 vec3 _rnS = texture2D(uRockNormal, _sUv).xyz * 2.0 - 1.0;
+                 _rn = normalize(mix(_rn, _rnS, smoothstep(0.24, 0.50, _tSlope)));
+               }
+               vec3 _tn = mix(mix(_sn, _gn, _tGrassMask * 0.76), _sdn, _tCoveSand * 0.80);
+               _tn = normalize(mix(_tn, _rn, _tRockMask));
+               float _nSatInt = 1.65 * (1.0 - exp(-max(0.0, uNormalIntensity) * 0.68));
+               float _nSatBlend = 1.35 * (1.0 - exp(-max(0.0, uDetailBlend) * 0.62));
+               float _nInt = _nSatInt * _tDetEff;
+               float _distNormAtten = mix(1.0, 0.34, smoothstep(14.0, 95.0, _nCamDist));
+               _tn.xy *= mix(0.74, 1.06, _tRockMask) * _nInt * _distNormAtten;
+               _tn = normalize(_tn);
+
+               // Reoriented Normal Mapping (RNM) micro-detail layer: karst fractures + fine mineral grit
+               vec3 _dN = vec3(0.0, 0.0, 1.0);
+               float soilRelief = (1.0 - smoothstep(16.0, 72.0, _nCamDist)) * (1.0 - _tCoveSand) * (1.0 - _tRockMask);
+               if (soilRelief > 0.01) {
+                 vec2 rWarp = _tP * 0.22 + vec2(_tMid * 2.4, -_tMacro * 2.1);
+                 vec2 hummocks = mbFolds(rWarp, uNoiseSeed + 356.0).yz;
+                 vec2 clods = mbFolds(tRot60(rWarp) * 2.35, uNoiseSeed + 192.0).yz;
+                 float reliefScale = mix(1.0, 0.42, _tGrassMask) * soilRelief * _nInt;
+                 _dN.xy -= (hummocks * 0.026 + clods * 0.022) * reliefScale;
+               }
+               float _dScl = mix(0.65, 2.40, 1.0 - exp(-max(0.0, uDetailScale) * 0.45));
+               float _dFade = nmDetailDistanceFade(_nCamDist) * _nSatBlend;
+               if (_tRockMask > 0.08 && _nCamDist < 90.0) {
+                 float _rEps = 0.09;
+                 float _rf = 0.17 * _tScale * _dScl;
+                 float _hC = tRidged2(_tP * _rf) * _tRockMask * 0.55;
+                 float _hX = tRidged2((_tP + vec2(_rEps, 0.0)) * _rf) * _tRockMask * 0.55;
+                 float _hZ = tRidged2((_tP + vec2(0.0, _rEps)) * _rf) * _tRockMask * 0.55;
+                 _dN.xy += vec2(_hC - _hX, _hC - _hZ) * 1.85 * _nSatBlend * _nSatInt;
+               }
+               if (_dFade > 0.01) {
+                 float gritScale = 15.2 * _dScl;
+                 float pixelSize = gritScale * max(length(soilPatch.dx),length(soilPatch.dy));
+                 vec2 grit = mbFolds(soilUV * gritScale, uNoiseSeed+487.0).yz;
+                 _dN.xy -= grit * 0.019 * _dFade * (1.0-smoothstep(0.12,0.42,pixelSize));
+               }
+               _tn = rnmBlend(_tn, normalize(_dN));
+
+               if (_mbMask > 0.02 && _nCamDist < 155.0) {
+                 _leafGrad *= 1.0 - smoothstep(40.0, 155.0, _nCamDist);
+                 vec3 _mbN = normalize(vec3(_leafGrad * _mbMask * (0.35 + 0.65 * _mbInterior) * _nSatInt, 1.0));
+                 _tn = rnmBlend(_tn, _mbN);
+               }
+
+               vec3 _wUp = abs(_tWn.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
+               vec3 _wT = normalize(_wUp - _tWn * dot(_wUp, _tWn));
+               vec3 _wB = normalize(cross(_tWn, _wT));
+               vec3 _wPert = normalize(_wT * _tn.x + _wB * _tn.y + _tWn * _tn.z);
+               normal = normalize(mix(normal, normalize(mat3(viewMatrix) * _wPert), _nFade));
+             }
+           }`
+        )
+        .replace(
+          '#include <lights_fragment_begin>',
+          `{
+             vec3 _tSaaDx = dFdx(normal);
+             vec3 _tSaaDy = dFdy(normal);
+             float _tSaaVar = clamp(max(dot(_tSaaDx, _tSaaDx), dot(_tSaaDy, _tSaaDy)), 0.0, 0.35);
+             float _tSaaDist = smoothstep(18.0, 110.0, length(cameraPosition - _tWp));
+             roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + _tSaaVar * 0.34) + _tSaaDist * 0.14 * (1.0 - _tWetBand), 0.18, 0.98);
+           }
+           #include <lights_fragment_begin>`
+        )
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+           {
+             float _tSlopeShade = clamp(1.0 - max(_tWn.y, 0.0), 0.0, 1.0);
+             float _tSeaMix = (1.0 - smoothstep(0.5, 11.0, _tElev)) * smoothstep(-0.4, 0.8, _tElev);
+             vec3 _tBounce = uGiSunBounceCol * (_tSlopeShade * 0.14 + 0.04) + uGiSeaBounceCol * (_tSeaMix * 0.18);
+             reflectedLight.indirectDiffuse += diffuseColor.rgb * _tBounce * uGiIntensity * uGiEnabled;
+           }`
+        )
+        .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vTerrainWorldPos'));
+    };
+
+    mat.customProgramCacheKey = () => `iasos-terrain-v25-distsoft-${qualityPreset}`;
+    const all: THREE.Texture[] = [
+      grass.map, grass.normalMap, grass.roughnessMap,
+      soil.map, soil.normalMap, soil.roughnessMap,
+      sand.map, sand.normalMap, sand.roughnessMap,
+      rock.map, rock.normalMap, rock.roughnessMap,
+    ];
+    return { material: mat, textures: all, baker };
+  }, [qualityPreset, gl]);
+
+  // Re-bake the maquis density only if the user changes the procedural noise seed
+  useFrame(() => {
+    if (baker.seed !== enhNoiseSeed.value) baker.bake(enhNoiseSeed.value);
+  });
+
+  useEffect(
+    () => () => {
+      textures.forEach((t) => t.dispose());
+      baker.dispose();
+      material.dispose();
+    },
+    [material, textures, baker]
+  );
+
+  return material;
+}

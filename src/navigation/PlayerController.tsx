@@ -1,0 +1,747 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { useIasosStore } from '../state/useIasosStore.ts';
+import {
+  type StaticCollider,
+  PLAYER_PARAMS,
+  resolveSafePositionAfterLayerSwap,
+  resolveWalkPositionFromCamera,
+  stepDroneVelocity,
+  stepKinematicCapsule,
+  stepVerticalJump,
+  type PlayerState,
+} from './collisionEngine.ts';
+import {
+  buildSmoothDroneFlight,
+  buildTimedHistorianFlight,
+  createDroneWaypoint,
+  HISTORIAN_TOUR_CHAPTERS,
+  HISTORIAN_TOUR_FLIGHT,
+} from './droneFlightPath.ts';
+import { historianAudio } from '../audio/historianAudio.ts';
+import { sampleWalkFloorHeight } from '../world/terrain.ts';
+import { DEG2RAD, RAD2DEG, normalizeHeadingDeg } from '../world/coordinates.ts';
+import { FEATURES, WAYPOINTS } from '../data/siteData.ts';
+
+function yawPitchFromLook(fx: number, fy: number, fz: number): { yawDeg: number; pitchDeg: number } {
+  const len = Math.hypot(fx, fy, fz) || 1;
+  return {
+    yawDeg: normalizeHeadingDeg(Math.atan2(fx / len, -fz / len) * RAD2DEG),
+    pitchDeg: Math.max(-85, Math.min(85, Math.asin(Math.max(-1, Math.min(1, fy / len))) * RAD2DEG)),
+  };
+}
+
+/**
+ * First-person Walk controller (WASD + Space jump + Shift sprint) and free-flight
+ * Drone controller (WASD + Q elevate / E descend + Shift boost + mouse wheel nudge).
+ * Both share click-drag and double-click Pointer Lock look.
+ */
+export function PlayerController({
+  colliders,
+  surface,
+}: {
+  colliders: StaticCollider[];
+  surface: (x: number, z: number) => number;
+}) {
+  const { camera, gl } = useThree();
+
+  const started = useIasosStore((s) => s.started);
+  const worldReady = useIasosStore((s) => s.worldReady);
+  const cameraMode = useIasosStore((s) => s.cameraMode);
+  const historicalLayer = useIasosStore((s) => s.historicalLayer);
+  const poseVersion = useIasosStore((s) => s.poseVersion);
+  const showMap = useIasosStore((s) => s.showMap);
+  const selectedFeatureId = useIasosStore((s) => s.selectedFeatureId);
+  const settings = useIasosStore((s) => s.settings);
+  const droneFlightStatus = useIasosStore((s) => s.droneFlightStatus);
+  const droneWaypoints = useIasosStore((s) => s.droneWaypoints);
+
+  const smoothFlight = useMemo(
+    () => buildSmoothDroneFlight(droneWaypoints),
+    [droneWaypoints]
+  );
+  const timedHistorianFlight = useMemo(
+    () => buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS),
+    []
+  );
+  const flightElapsedRef = useRef(0);
+  const flightSmoothPosRef = useRef<THREE.Vector3 | null>(null);
+  const flightSmoothTargetRef = useRef<THREE.Vector3 | null>(null);
+  const prevFlightStatusRef = useRef(droneFlightStatus);
+  const prevWaypointsRef = useRef(droneWaypoints);
+  const lastHandledCaptureSeqRef = useRef(0);
+
+  const keysRef = useRef<Set<string>>(new Set());
+  const draggingRef = useRef<{ active: boolean; x: number; y: number }>({
+    active: false,
+    x: 0,
+    y: 0,
+  });
+  const accRef = useRef(0);
+  const lastSyncRef = useRef(0);
+  const prevModeRef = useRef(cameraMode);
+  const jumpRef = useRef({ offsetY: 0, velY: 0 });
+  const playerRef = useRef<PlayerState>({
+    x: useIasosStore.getState().playerPose.x,
+    y: useIasosStore.getState().playerPose.y,
+    z: useIasosStore.getState().playerPose.z,
+    yawDeg: useIasosStore.getState().playerPose.yawDeg,
+    pitchDeg: useIasosStore.getState().playerPose.pitchDeg,
+    grounded: true,
+    blockedReason: null,
+  });
+
+  // Drone state
+  const dronePosRef = useRef(new THREE.Vector3(playerRef.current.x, playerRef.current.y + 12, playerRef.current.z));
+  const droneVelRef = useRef({ x: 0, y: 0, z: 0 });
+  const droneLookRef = useRef({ yawDeg: playerRef.current.yawDeg, pitchDeg: -10 });
+  const pendingWheelRef = useRef(0);
+  const scratchDir = useMemo(() => new THREE.Vector3(), []);
+  const euler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
+
+  // Dev/QA helper: ?cam=x,y,z,tx,ty,tz enters Drone mode aimed at exact world coordinates
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rawCam = params.get('cam');
+    if (rawCam) {
+      const parts = rawCam.split(',').map(Number);
+      if (parts.length !== 6 || !parts.every((n) => Number.isFinite(n))) return;
+      const [cx, cy, cz, tx, ty, tz] = parts;
+      dronePosRef.current.set(cx, cy, cz);
+      droneLookRef.current = yawPitchFromLook(tx - cx, ty - cy, tz - cz);
+      droneVelRef.current = { x: 0, y: 0, z: 0 };
+      prevModeRef.current = 'drone';
+      historianAudio.stopAll();
+      useIasosStore.setState({
+        started: true,
+        cameraMode: 'drone',
+        showMap: false,
+        historianTourActive: false,
+        droneFlightStatus: 'idle',
+      });
+      return;
+    }
+    return () => {
+      historianAudio.stopAll();
+    };
+  }, []);
+
+  // Begin historian narration right as the progressive startup overlay fades out on frame 1
+  useEffect(() => {
+    if (!worldReady) return;
+    const rawShot = new URLSearchParams(window.location.search).get('shot');
+    const rawCam = new URLSearchParams(window.location.search).get('cam');
+    if (!rawShot && !rawCam && useIasosStore.getState().historianTourActive) {
+      historianAudio.startTour(0);
+    }
+  }, [worldReady]);
+
+  // Sync walk pose whenever teleport / waypoint jump triggers
+  useEffect(() => {
+    const p = useIasosStore.getState().playerPose;
+    playerRef.current = {
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      yawDeg: p.yawDeg,
+      pitchDeg: p.pitchDeg,
+      grounded: true,
+      blockedReason: null,
+    };
+    jumpRef.current = { offsetY: 0, velY: 0 };
+    prevWalkRef.current = null;
+  }, [poseVersion]);
+
+  // Atomically validate position when switching Roman 150 CE <-> Evidence Mode (WALK-07)
+  useEffect(() => {
+    const res = resolveSafePositionAfterLayerSwap(
+      playerRef.current,
+      colliders,
+      sampleWalkFloorHeight,
+      WAYPOINTS,
+      historicalLayer
+    );
+    playerRef.current = res.state;
+    prevWalkRef.current = null;
+    if (res.relocatedTo) {
+      useIasosStore.getState().updatePlayerPose({
+        x: res.state.x,
+        y: res.state.y,
+        z: res.state.z,
+        yawDeg: res.state.yawDeg,
+        pitchDeg: res.state.pitchDeg,
+      });
+      useIasosStore
+        .getState()
+        .setRecoveryNotice(`Repositioned safely to ${res.relocatedTo.label} after layer switch.`);
+    }
+  }, [colliders, historicalLayer]);
+
+  // Apply FOV setting
+  useEffect(() => {
+    if (camera instanceof THREE.PerspectiveCamera) {
+      camera.fov = settings.fov;
+      camera.updateProjectionMatrix();
+    }
+  }, [camera, settings.fov]);
+
+  // Mode transition initialization: both Walk & Drone start at the user's exact live camera location
+  useEffect(() => {
+    const prev = prevModeRef.current;
+    prevModeRef.current = cameraMode;
+    jumpRef.current = { offsetY: 0, velY: 0 };
+    droneVelRef.current = { x: 0, y: 0, z: 0 };
+    pendingWheelRef.current = 0;
+
+    if (cameraMode === 'walk' && prev !== 'walk') {
+      camera.getWorldDirection(scratchDir);
+      const look = yawPitchFromLook(scratchDir.x, scratchDir.y, scratchDir.z);
+      const next = resolveWalkPositionFromCamera(
+        camera.position.x,
+        camera.position.z,
+        look.yawDeg,
+        look.pitchDeg,
+        colliders,
+        sampleWalkFloorHeight,
+        WAYPOINTS,
+        historicalLayer
+      );
+      playerRef.current = next;
+      eyeFloor.current = null;
+      prevWalkRef.current = null;
+      camera.position.set(next.x, next.y + PLAYER_PARAMS.eyeHeight, next.z);
+      euler.set(next.pitchDeg * DEG2RAD, -next.yawDeg * DEG2RAD, 0, 'YXZ');
+      camera.quaternion.setFromEuler(euler);
+      camera.updateMatrixWorld();
+      useIasosStore.getState().updatePlayerPose({
+        x: next.x,
+        y: next.y,
+        z: next.z,
+        yawDeg: next.yawDeg,
+        pitchDeg: next.pitchDeg,
+      });
+      useIasosStore.getState().setBlockedCue(null);
+      return;
+    }
+
+    if (cameraMode === 'drone' && prev !== 'drone') {
+      const stNow = useIasosStore.getState();
+      if (stNow.droneFlightStatus === 'playing' && stNow.historianTourActive) {
+        flightSmoothPosRef.current = null;
+        flightSmoothTargetRef.current = null;
+      }
+      const minY = Math.max(surface(camera.position.x, camera.position.z), 0) + 1.4;
+      dronePosRef.current.set(
+        camera.position.x,
+        Math.max(minY, camera.position.y),
+        camera.position.z
+      );
+      camera.getWorldDirection(scratchDir);
+      droneLookRef.current = yawPitchFromLook(scratchDir.x, scratchDir.y, scratchDir.z);
+      useIasosStore.getState().setBlockedCue(null);
+    }
+  }, [cameraMode, camera, surface, scratchDir, colliders, historicalLayer]);
+
+  // Keyboard & Pointer handlers
+  useEffect(() => {
+    const dom = gl.domElement;
+
+    const isUiInputFocused = () => {
+      const el = document.activeElement;
+      if (!el) return false;
+      const tag = el.tagName.toLowerCase();
+      return tag === 'input' || tag === 'textarea' || tag === 'select';
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Escape' && isUiInputFocused()) return;
+      const code = e.code;
+      const st = useIasosStore.getState();
+
+      if (code === 'Space' && (st.cameraMode === 'walk' || st.cameraMode === 'drone')) {
+        e.preventDefault();
+      }
+      if (code === 'KeyM') {
+        st.setShowMap(!st.showMap);
+        return;
+      }
+      if (code === 'KeyT' && st.started) {
+        st.setHistoricalLayer(st.historicalLayer === 'roman_150ce' ? 'evidence_now' : 'roman_150ce');
+        return;
+      }
+      if (code === 'KeyR' && st.started) {
+        st.resetToNearestSafeWaypoint();
+        return;
+      }
+      if (code === 'Escape') {
+        if (st.selectedFeatureId) {
+          st.selectFeature(null);
+        } else if (st.tooltipFeature) {
+          st.clearFeatureTooltip(st.tooltipFeature.id);
+        } else if (st.showMap) {
+          st.setShowMap(false);
+        } else if (st.showSettings) {
+          st.setShowSettings(false);
+        }
+        return;
+      }
+      // In Drone mode, KeyE descends — only open Field Guide with E in Walk mode
+      if (code === 'KeyE' && st.started && st.cameraMode === 'walk') {
+        if (st.selectedFeatureId) {
+          st.selectFeature(null);
+        } else {
+          const px = playerRef.current.x;
+          const pz = playerRef.current.z;
+          let bestId = 'agora';
+          let bestDist = Infinity;
+          for (const f of FEATURES) {
+            if (st.historicalLayer === 'roman_150ce' && !f.phaseInterval.includes150CE) continue;
+            const d = Math.hypot(px - f.center.x, pz - f.center.z);
+            if (d < bestDist) {
+              bestDist = d;
+              bestId = f.id;
+            }
+          }
+          st.selectFeature(bestId);
+        }
+        return;
+      }
+
+      keysRef.current.add(code);
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.code);
+    };
+
+    const onBlur = () => {
+      keysRef.current.clear();
+      draggingRef.current.active = false;
+      useIasosStore.getState().setPointerLocked(false);
+    };
+
+    const onPointerLockChange = () => {
+      const locked = document.pointerLockElement === dom;
+      useIasosStore.getState().setPointerLocked(locked);
+      if (!locked) {
+        keysRef.current.clear();
+      }
+    };
+
+    const applyLookDelta = (dx: number, dy: number) => {
+      const st = useIasosStore.getState();
+      const sens =
+        0.16 * (st.cameraMode === 'drone' ? st.settings.orbitSensitivity : st.settings.sensitivity);
+      const invY = st.settings.invertY ? -1 : 1;
+      if (st.cameraMode === 'drone') {
+        droneLookRef.current.yawDeg = (droneLookRef.current.yawDeg + dx * sens + 360) % 360;
+        droneLookRef.current.pitchDeg = Math.max(
+          -85,
+          Math.min(85, droneLookRef.current.pitchDeg - dy * sens * invY)
+        );
+      } else {
+        playerRef.current.yawDeg = (playerRef.current.yawDeg + dx * sens + 360) % 360;
+        playerRef.current.pitchDeg = Math.max(
+          -85,
+          Math.min(85, playerRef.current.pitchDeg - dy * sens * invY)
+        );
+      }
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      const st = useIasosStore.getState();
+      if (!st.started || (st.cameraMode !== 'walk' && st.cameraMode !== 'drone') || st.showMap) return;
+
+      if (document.pointerLockElement === dom) {
+        applyLookDelta(e.movementX, e.movementY);
+      } else if (draggingRef.current.active) {
+        const dx = e.clientX - draggingRef.current.x;
+        const dy = e.clientY - draggingRef.current.y;
+        draggingRef.current.x = e.clientX;
+        draggingRef.current.y = e.clientY;
+        applyLookDelta(dx, dy);
+      }
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      const st = useIasosStore.getState();
+      if (!st.started || (st.cameraMode !== 'walk' && st.cameraMode !== 'drone') || st.showMap) return;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (e.button === 0) {
+        draggingRef.current = { active: true, x: e.clientX, y: e.clientY };
+      }
+    };
+
+    const onMouseUp = () => {
+      draggingRef.current.active = false;
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      const st = useIasosStore.getState();
+      if (!st.started || st.cameraMode !== 'drone' || st.showMap || st.showSettings) return;
+      e.preventDefault();
+      pendingWheelRef.current += -Math.sign(e.deltaY) * Math.min(18, Math.abs(e.deltaY) * 0.08);
+    };
+
+    const onDoubleClick = () => {
+      const st = useIasosStore.getState();
+      if (!st.started || (st.cameraMode !== 'walk' && st.cameraMode !== 'drone') || st.showMap || st.showSettings) {
+        return;
+      }
+      if (document.pointerLockElement !== dom && typeof dom.requestPointerLock === 'function') {
+        try {
+          dom.requestPointerLock();
+        } catch {
+          // graceful click-drag fallback
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+    dom.addEventListener('mousedown', onMouseDown);
+    dom.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    dom.addEventListener('dblclick', onDoubleClick);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('pointerlockchange', onPointerLockChange);
+      dom.removeEventListener('mousedown', onMouseDown);
+      dom.removeEventListener('wheel', onWheel);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      dom.removeEventListener('dblclick', onDoubleClick);
+    };
+  }, [gl]);
+
+  const eyeFloor = useRef<number | null>(null);
+  const prevWalkRef = useRef<{ x: number; y: number; z: number; jumpY: number } | null>(null);
+
+  useFrame((_state, rawDelta) => {
+    if (useIasosStore.getState().benchmark.running) {
+      eyeFloor.current = null;
+      return;
+    }
+
+    const dt = Math.min(rawDelta, PLAYER_PARAMS.maxAccumulator);
+    const paused = !started || !worldReady || showMap || selectedFeatureId !== null;
+
+    if (cameraMode === 'drone') {
+      eyeFloor.current = null;
+      const st = useIasosStore.getState();
+
+      // Track transitions into 'playing' or waypoint swaps to start spline playback cleanly from t = 0
+      if (
+        st.droneFlightStatus === 'playing' &&
+        ((prevFlightStatusRef.current !== 'playing' && prevFlightStatusRef.current !== 'paused') ||
+          st.droneFlightProgress === 0 ||
+          st.droneWaypoints !== prevWaypointsRef.current)
+      ) {
+        flightElapsedRef.current = 0;
+        if (st.droneWaypoints[0]?.label === 'Flyover Start') {
+          // Seed directly from the live GPU camera pose so fly-over has zero 1-frame jump
+          camera.getWorldDirection(scratchDir);
+          flightSmoothPosRef.current = camera.position.clone();
+          flightSmoothTargetRef.current = camera.position.clone().addScaledVector(scratchDir, 70);
+        } else {
+          flightSmoothPosRef.current = null;
+          flightSmoothTargetRef.current = null;
+        }
+      } else if (
+        st.droneFlightStatus === 'playing' &&
+        prevFlightStatusRef.current === 'paused'
+      ) {
+        // Snap cleanly onto the exact paused tour framing without stale manual-drone lag
+        flightSmoothPosRef.current = null;
+        flightSmoothTargetRef.current = null;
+      }
+      prevFlightStatusRef.current = st.droneFlightStatus;
+      prevWaypointsRef.current = st.droneWaypoints;
+
+      // Capture exact live camera position, elevation & sightline target when requested
+      const req = st.droneCaptureRequest;
+      if (req && req.seq !== lastHandledCaptureSeqRef.current) {
+        lastHandledCaptureSeqRef.current = req.seq;
+        const pos = dronePosRef.current;
+        const lookNow = droneLookRef.current;
+        const groundHere = Math.max(surface(pos.x, pos.z), 0);
+        const wp = createDroneWaypoint(
+          pos,
+          lookNow.yawDeg,
+          lookNow.pitchDeg,
+          groundHere,
+          req.kind,
+          st.droneWaypoints.length
+        );
+        if (req.kind === 'finish') {
+          flightElapsedRef.current = 0;
+          flightSmoothPosRef.current = null;
+          flightSmoothTargetRef.current = null;
+        }
+        st.commitDroneWaypoint(wp, req.kind);
+      }
+
+      // Smooth Catmull-Rom autopilot playback with virtual 3-axis gimbal damping
+      const activeSt = useIasosStore.getState();
+      const useHistorianSync =
+        activeSt.historianTourActive && timedHistorianFlight !== null;
+      const activeFlight = useHistorianSync ? timedHistorianFlight : smoothFlight;
+      if (activeSt.droneFlightStatus === 'playing' && activeFlight) {
+        droneVelRef.current = { x: 0, y: 0, z: 0 };
+        if (!paused) {
+          flightElapsedRef.current += dt;
+        }
+        const rawSec = useHistorianSync
+          ? historianAudio.getTourElapsedSec()
+          : flightElapsedRef.current;
+        const u = Math.min(1, rawSec / activeFlight.durationSec);
+        const sample = activeFlight.sample(u);
+        const minY = Math.max(surface(sample.position.x, sample.position.z), 0) + 1.8;
+        const safeY = Math.max(sample.position.y, minY);
+
+        if (flightSmoothPosRef.current === null || flightSmoothTargetRef.current === null) {
+          flightSmoothPosRef.current = new THREE.Vector3(sample.position.x, safeY, sample.position.z);
+          flightSmoothTargetRef.current = new THREE.Vector3(
+            sample.target.x,
+            sample.target.y,
+            sample.target.z
+          );
+        } else if (!paused) {
+          const sp = flightSmoothPosRef.current;
+          const stgt = flightSmoothTargetRef.current;
+          sp.x = THREE.MathUtils.damp(sp.x, sample.position.x, 6.5, dt);
+          sp.y = Math.max(minY, THREE.MathUtils.damp(sp.y, safeY, 6.5, dt));
+          sp.z = THREE.MathUtils.damp(sp.z, sample.position.z, 6.5, dt);
+          stgt.x = THREE.MathUtils.damp(stgt.x, sample.target.x, 4.2, dt);
+          stgt.y = THREE.MathUtils.damp(stgt.y, sample.target.y, 4.2, dt);
+          stgt.z = THREE.MathUtils.damp(stgt.z, sample.target.z, 4.2, dt);
+        }
+
+        const curPos = flightSmoothPosRef.current;
+        const curTgt = flightSmoothTargetRef.current;
+        dronePosRef.current.copy(curPos);
+        droneLookRef.current = yawPitchFromLook(
+          curTgt.x - curPos.x,
+          curTgt.y - curPos.y,
+          curTgt.z - curPos.z
+        );
+        camera.position.copy(dronePosRef.current);
+        camera.lookAt(curTgt.x, curTgt.y, curTgt.z);
+        camera.updateMatrixWorld();
+
+        lastSyncRef.current += rawDelta;
+        if (lastSyncRef.current >= 0.065 || u >= 1) {
+          lastSyncRef.current = 0;
+          activeSt.setDroneFlightProgress(u);
+          activeSt.updatePlayerPose({
+            x: dronePosRef.current.x,
+            y: dronePosRef.current.y,
+            z: dronePosRef.current.z,
+            yawDeg: droneLookRef.current.yawDeg,
+            pitchDeg: droneLookRef.current.pitchDeg,
+          });
+        }
+        if (u >= 1 && !useHistorianSync) {
+          activeSt.setDroneFlightStatus('finished');
+        }
+        return;
+      }
+
+      const look = activeSt.consumeLookDelta();
+      if (!paused && (look.dx !== 0 || look.dy !== 0)) {
+        const sens = 0.18 * settings.orbitSensitivity;
+        const invY = settings.invertY ? -1 : 1;
+        droneLookRef.current.yawDeg = (droneLookRef.current.yawDeg + look.dx * sens + 360) % 360;
+        droneLookRef.current.pitchDeg = Math.max(
+          -85,
+          Math.min(85, droneLookRef.current.pitchDeg - look.dy * sens * invY)
+        );
+      }
+
+      const k = keysRef.current;
+      let fwd = 0;
+      let right = 0;
+      let vertical = 0;
+      let boost = false;
+      if (!paused) {
+        const vMove = useIasosStore.getState().virtualMove;
+        fwd += vMove.forward;
+        right += vMove.right;
+        vertical += vMove.vertical ?? 0;
+        if (k.has('KeyW') || k.has('ArrowUp')) fwd += 1;
+        if (k.has('KeyS') || k.has('ArrowDown')) fwd -= 1;
+        if (k.has('KeyD') || k.has('ArrowRight')) right += 1;
+        if (k.has('KeyA') || k.has('ArrowLeft')) right -= 1;
+        if (k.has('KeyQ')) vertical += 1;
+        if (k.has('KeyE')) vertical -= 1;
+        boost = k.has('ShiftLeft') || k.has('ShiftRight');
+      }
+
+      const pos = dronePosRef.current;
+      const groundHere = Math.max(surface(pos.x, pos.z), 0);
+      droneVelRef.current = stepDroneVelocity(
+        droneVelRef.current,
+        { forward: fwd, right, vertical, boost },
+        droneLookRef.current.yawDeg,
+        Math.max(0, pos.y - groundHere),
+        dt
+      );
+      pos.x += droneVelRef.current.x * dt;
+      pos.y += droneVelRef.current.y * dt;
+      pos.z += droneVelRef.current.z * dt;
+
+      // Apply smooth wheel forward/back nudge along camera look direction
+      if (pendingWheelRef.current !== 0) {
+        euler.set(droneLookRef.current.pitchDeg * DEG2RAD, -droneLookRef.current.yawDeg * DEG2RAD, 0, 'YXZ');
+        scratchDir.set(0, 0, -1).applyEuler(euler);
+        pos.addScaledVector(scratchDir, pendingWheelRef.current);
+        pendingWheelRef.current = 0;
+      }
+
+      pos.x = Math.max(-750, Math.min(850, pos.x));
+      pos.z = Math.max(-1150, Math.min(950, pos.z));
+      const minY = Math.max(surface(pos.x, pos.z), 0) + 1.8;
+      pos.y = Math.max(minY, Math.min(480, pos.y));
+
+      camera.position.copy(pos);
+      euler.set(droneLookRef.current.pitchDeg * DEG2RAD, -droneLookRef.current.yawDeg * DEG2RAD, 0, 'YXZ');
+      camera.quaternion.setFromEuler(euler);
+      camera.updateMatrixWorld();
+
+      lastSyncRef.current += rawDelta;
+      if (lastSyncRef.current >= 0.08) {
+        lastSyncRef.current = 0;
+        useIasosStore.getState().updatePlayerPose({
+          x: pos.x,
+          y: pos.y,
+          z: pos.z,
+          yawDeg: droneLookRef.current.yawDeg,
+          pitchDeg: droneLookRef.current.pitchDeg,
+        });
+      }
+      return;
+    }
+
+    if (cameraMode !== 'walk') {
+      eyeFloor.current = null;
+      prevWalkRef.current = null;
+      return;
+    }
+
+    // Apply queued touch look delta even if keyboard paused
+    const look = useIasosStore.getState().consumeLookDelta();
+    if (!paused && (look.dx !== 0 || look.dy !== 0)) {
+      const sens = 0.16 * settings.sensitivity;
+      const invY = settings.invertY ? -1 : 1;
+      playerRef.current.yawDeg = (playerRef.current.yawDeg + look.dx * sens + 360) % 360;
+      playerRef.current.pitchDeg = Math.max(
+        -85,
+        Math.min(85, playerRef.current.pitchDeg - look.dy * sens * invY)
+      );
+    }
+
+    if (!paused) {
+      const k = keysRef.current;
+      const vMove = useIasosStore.getState().virtualMove;
+      let fwd = vMove.forward;
+      let right = vMove.right;
+      if (k.has('KeyW') || k.has('ArrowUp')) fwd += 1;
+      if (k.has('KeyS') || k.has('ArrowDown')) fwd -= 1;
+      if (k.has('KeyD') || k.has('ArrowRight')) right += 1;
+      if (k.has('KeyA') || k.has('ArrowLeft')) right -= 1;
+
+      const sprint = k.has('ShiftLeft') || k.has('ShiftRight');
+      const wantJump = k.has('Space');
+
+      accRef.current = Math.min(accRef.current + dt, PLAYER_PARAMS.maxAccumulator);
+      while (accRef.current >= PLAYER_PARAMS.fixedDt) {
+        prevWalkRef.current = {
+          x: playerRef.current.x,
+          y: playerRef.current.y,
+          z: playerRef.current.z,
+          jumpY: jumpRef.current.offsetY,
+        };
+        const j = stepVerticalJump(
+          jumpRef.current.offsetY,
+          jumpRef.current.velY,
+          wantJump,
+          PLAYER_PARAMS.fixedDt
+        );
+        jumpRef.current = { offsetY: j.offsetY, velY: j.velY };
+        const baseGroundY = playerRef.current.y;
+        const stepped = stepKinematicCapsule(
+          jumpRef.current.offsetY > 0.01
+            ? { ...playerRef.current, y: baseGroundY + jumpRef.current.offsetY }
+            : playerRef.current,
+          { forward: fwd, right, sprint, sprintEnabled: settings.sprintEnabled },
+          PLAYER_PARAMS.fixedDt,
+          colliders,
+          sampleWalkFloorHeight
+        );
+        playerRef.current = {
+          ...stepped,
+          grounded: j.grounded,
+        };
+        accRef.current -= PLAYER_PARAMS.fixedDt;
+      }
+    }
+
+    // Apply sub-frame interpolated camera eye transform (+Y up, heading clockwise from -Z north)
+    const p = playerRef.current;
+    const prevWalk = prevWalkRef.current;
+    const alpha =
+      paused || !prevWalk ? 1 : Math.max(0, Math.min(1, accRef.current / PLAYER_PARAMS.fixedDt));
+    const renderX = prevWalk ? THREE.MathUtils.lerp(prevWalk.x, p.x, alpha) : p.x;
+    const renderY = prevWalk ? THREE.MathUtils.lerp(prevWalk.y, p.y, alpha) : p.y;
+    const renderZ = prevWalk ? THREE.MathUtils.lerp(prevWalk.z, p.z, alpha) : p.z;
+    const renderJumpY = prevWalk
+      ? THREE.MathUtils.lerp(prevWalk.jumpY, jumpRef.current.offsetY, alpha)
+      : jumpRef.current.offsetY;
+    const prev = eyeFloor.current;
+    eyeFloor.current =
+      prev === null || Math.abs(prev - renderY) > 0.9 || settings.reducedMotion
+        ? renderY
+        : THREE.MathUtils.damp(prev, renderY, 17, dt);
+    camera.position.set(
+      renderX,
+      Math.max(eyeFloor.current + renderJumpY + PLAYER_PARAMS.eyeHeight, surface(renderX, renderZ) + 0.85),
+      renderZ
+    );
+    euler.set(p.pitchDeg * DEG2RAD, -p.yawDeg * DEG2RAD, 0, 'YXZ');
+    camera.quaternion.setFromEuler(euler);
+    camera.updateMatrixWorld();
+
+    // Sync HUD store at ~12 Hz to keep React overhead near zero
+    lastSyncRef.current += rawDelta;
+    if (lastSyncRef.current >= 0.08) {
+      lastSyncRef.current = 0;
+      useIasosStore.getState().updatePlayerPose({
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        yawDeg: p.yawDeg,
+        pitchDeg: p.pitchDeg,
+      });
+      const cue =
+        p.blockedReason === 'sea'
+          ? 'Shoreline boundary — sea depth unmodeled'
+          : p.blockedReason === 'slope'
+            ? 'Steep slope — use terrace path or map waypoints'
+            : p.blockedReason === 'boundary'
+              ? 'Edge of provisional site bounds'
+              : null;
+      if (useIasosStore.getState().blockedCue !== cue) {
+        useIasosStore.getState().setBlockedCue(cue);
+      }
+    }
+  });
+
+  return null;
+}

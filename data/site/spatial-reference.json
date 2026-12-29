@@ -1,0 +1,96 @@
+{
+  "version": "0.3.0-osm-copdem30",
+  "status": "calibrated_fallback",
+  "datum": "WGS84 / EGM2008",
+  "projectedCrs": "EPSG:32635 (UTM Zone 35N)",
+  "unit": "metre",
+  "originName": "Agora civic plaza center (OSM satellite-verified, 37.279420°N, 27.584050°E)",
+  "originEasting": 551775.94,
+  "originNorthing": 4126029.91,
+  "originElevation": 3.47,
+  "verticalDatum": "EGM2008",
+  "orientationConvention": "+X east, +Y up, -Z north; metres; navigation heading clockwise from true north",
+  "sourceResolutionMeters": 30,
+  "horizontalRmseMeters": null,
+  "uncertaintyNote": "Interior elevations from Copernicus DEM GLO-30 (E16, 30 m native); coastline rasterized against OpenStreetMap Bing-traced satellite shoreline (ODbL, way 4519499 + way 183317012); monument anchors cross-checked against OSM polygons, E02, E03 Fig. 1, E10, and E11. Still a fallback until 2021 photogrammetry (E09) and E13 GIS vectors are acquired.",
+  "sourceBounds": {
+    "minX": -420,
+    "maxX": 540,
+    "minZ": -360,
+    "maxZ": 780
+  },
+  "controlPoints": [
+    {
+      "id": "CP-OSM-AGORA",
+      "description": "Agora civic plaza local origin (37.279420°N, 27.584050°E)",
+      "sourceEasting": 551775.94,
+      "sourceNorthing": 4126029.91,
+      "localX": 0,
+      "localZ": 0,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-GLO30-ACROPOLIS",
+      "description": "Acropolis peninsula peak (53.86 m EGM2008 in GLO-30 DSM)",
+      "sourceEasting": 551923.94,
+      "sourceNorthing": 4125745.91,
+      "localX": 148,
+      "localZ": 284,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-OSM-THEATRE",
+      "description": "Theatre cavea center (OSM way 361123361)",
+      "sourceEasting": 551976.94,
+      "sourceNorthing": 4125879.91,
+      "localX": 201,
+      "localZ": 150,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-OSM-MOSAICS",
+      "description": "House of the Mosaics (OSM node 12402043501)",
+      "sourceEasting": 551982.94,
+      "sourceNorthing": 4125512.91,
+      "localX": 207,
+      "localZ": 517,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-OSM-WEST-BAY",
+      "description": "Western Harbour basin center (submerged -6.14 m approximation)",
+      "sourceEasting": 551655.94,
+      "sourceNorthing": 4125769.91,
+      "localX": -120,
+      "localZ": 260,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-OSM-EAST-BAY",
+      "description": "Eastern Harbour open bay (submerged -5.82 m approximation)",
+      "sourceEasting": 552235.94,
+      "sourceNorthing": 4125909.91,
+      "localX": 460,
+      "localZ": 120,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-E02-K-START",
+      "description": "Bouleuterion NE facade baseline k west/NW corner (E02 Fig. 4, 25.644 m span)",
+      "sourceEasting": 551763.12,
+      "sourceNorthing": 4126001.91,
+      "localX": -12.822,
+      "localZ": 28.0,
+      "residualMeters": null
+    },
+    {
+      "id": "CP-E02-K-END",
+      "description": "Bouleuterion NE facade baseline k east/SE corner (E02 Fig. 4, 25.644 m span)",
+      "sourceEasting": 551788.76,
+      "sourceNorthing": 4126001.91,
+      "localX": 12.822,
+      "localZ": 28.0,
+      "residualMeters": null
+    }
+  ]
+}

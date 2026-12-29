@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BUILDING_FLYOVER_TARGETS,
+  buildBuildingFlyoverPath,
+  buildSmoothDroneFlight,
+  computeCameraTarget,
+  createDroneWaypoint,
+  forwardFromYawPitch,
+  IASOS_GRAND_TOUR_FLIGHT,
+} from '../src/navigation/droneFlightPath.ts';
+import { useIasosStore } from '../src/state/useIasosStore.ts';
+
+describe('Drone flight path recorder & smooth spline autopilot', () => {
+  it('captures exact position, elevation, AGL, yaw/pitch, and sightline camera target', () => {
+    const fwdNorth = forwardFromYawPitch(0, 0);
+    expect(fwdNorth.x).toBeCloseTo(0, 5);
+    expect(fwdNorth.z).toBeCloseTo(-1, 5);
+
+    const wp = createDroneWaypoint({ x: 10, y: 40, z: 20 }, 90, -25, 10, 'start', 0);
+    expect(wp.label).toBe('Start');
+    expect(wp.position).toEqual({ x: 10, y: 40, z: 20 });
+    expect(wp.elevation).toBe(40);
+    expect(wp.agl).toBe(30);
+    expect(wp.yawDeg).toBe(90);
+    expect(wp.pitchDeg).toBe(-25);
+
+    const tgt = computeCameraTarget({ x: 10, y: 40, z: 20 }, 90, -25, 10);
+    expect(wp.target).toEqual(tgt);
+    expect(wp.target.x).toBeGreaterThan(wp.position.x + 20);
+    expect(wp.target.y).toBeCloseTo(10, 1);
+  });
+
+  it('builds a smooth spline flight interpolating positions and camera targets across waypoints', () => {
+    const w0 = createDroneWaypoint({ x: 0, y: 25, z: 0 }, 0, -15, 5, 'start', 0);
+    expect(buildSmoothDroneFlight([w0])).toBeNull();
+
+    const w1 = createDroneWaypoint({ x: 40, y: 55, z: -60 }, 60, -25, 10, 'waypoint', 1);
+    const w2 = createDroneWaypoint({ x: 110, y: 35, z: -100 }, 135, -18, 8, 'finish', 2);
+    const flight = buildSmoothDroneFlight([w0, w1, w2], 20);
+    expect(flight).not.toBeNull();
+
+    const start = flight!.sample(0);
+    const mid = flight!.sample(0.5);
+    const end = flight!.sample(1);
+
+    expect(start.position.x).toBeCloseTo(w0.position.x, 2);
+    expect(start.position.y).toBeCloseTo(w0.position.y, 2);
+    expect(start.position.z).toBeCloseTo(w0.position.z, 2);
+
+    expect(end.position.x).toBeCloseTo(w2.position.x, 2);
+    expect(end.position.y).toBeCloseTo(w2.position.y, 2);
+    expect(end.position.z).toBeCloseTo(w2.position.z, 2);
+
+    expect(mid.position.y).toBeGreaterThan(35);
+    expect(Number.isFinite(mid.yawDeg)).toBe(true);
+    expect(Number.isFinite(mid.pitchDeg)).toBe(true);
+    expect(flight!.durationSec).toBeGreaterThan(3.5);
+  });
+
+  it('transitions store cleanly through start -> waypoint -> finish (playing) -> clear', () => {
+    const prev = useIasosStore.getState();
+    try {
+      prev.clearDroneFlight();
+      const s0 = createDroneWaypoint({ x: 0, y: 30, z: 0 }, 0, -12, 4, 'start', 0);
+      const s1 = createDroneWaypoint({ x: 35, y: 48, z: -40 }, 45, -20, 6, 'waypoint', 1);
+      const s2 = createDroneWaypoint({ x: 80, y: 38, z: -20 }, 110, -15, 5, 'finish', 2);
+
+      useIasosStore.getState().commitDroneWaypoint(s0, 'start');
+      expect(useIasosStore.getState().droneFlightStatus).toBe('recording');
+      expect(useIasosStore.getState().droneWaypoints.length).toBe(1);
+
+      useIasosStore.getState().commitDroneWaypoint(s1, 'waypoint');
+      expect(useIasosStore.getState().droneWaypoints.length).toBe(2);
+
+      useIasosStore.getState().commitDroneWaypoint(s2, 'finish');
+      expect(useIasosStore.getState().droneFlightStatus).toBe('playing');
+      expect(useIasosStore.getState().droneWaypoints.length).toBe(3);
+
+      useIasosStore.getState().clearDroneFlight();
+      expect(useIasosStore.getState().droneFlightStatus).toBe('idle');
+      expect(useIasosStore.getState().droneWaypoints.length).toBe(0);
+    } finally {
+      useIasosStore.getState().clearDroneFlight();
+    }
+  });
+
+  it('builds a valid smooth undulating Grand Tour covering every key Iasos landmark', () => {
+    expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(15);
+    const first = IASOS_GRAND_TOUR_FLIGHT[0];
+    const last = IASOS_GRAND_TOUR_FLIGHT[IASOS_GRAND_TOUR_FLIGHT.length - 1];
+    expect(first.label).toBe('Peninsula Start');
+    expect(last.label).toBe('Peninsula Start');
+    expect(last.position).toEqual(first.position);
+    expect(last.target).toEqual(first.target);
+
+    // Verify genuine undulating climbs and descents (>= 30 m vertical range)
+    const elevations = IASOS_GRAND_TOUR_FLIGHT.map((w) => w.position.y);
+    expect(Math.max(...elevations) - Math.min(...elevations)).toBeGreaterThanOrEqual(30);
+    let climbs = 0;
+    let descents = 0;
+    for (let i = 1; i < elevations.length; i++) {
+      if (elevations[i] > elevations[i - 1] + 5) climbs++;
+      if (elevations[i] < elevations[i - 1] - 5) descents++;
+    }
+    expect(climbs).toBeGreaterThanOrEqual(3);
+    expect(descents).toBeGreaterThanOrEqual(3);
+
+    const flight = buildSmoothDroneFlight(IASOS_GRAND_TOUR_FLIGHT);
+    expect(flight).not.toBeNull();
+    expect(flight!.durationSec).toBeGreaterThan(60);
+
+    const start = flight!.sample(0);
+    expect(start.position.x).toBeCloseTo(first.position.x, 1);
+    expect(start.position.y).toBeCloseTo(first.position.y, 1);
+    expect(start.position.z).toBeCloseTo(first.position.z, 1);
+    expect(start.target.x).toBeCloseTo(first.target.x, 1);
+    expect(start.target.y).toBeCloseTo(first.target.y, 1);
+    expect(start.target.z).toBeCloseTo(first.target.z, 1);
+
+    const end = flight!.sample(1);
+    expect(end.position.x).toBeCloseTo(last.position.x, 1);
+    expect(end.position.y).toBeCloseTo(last.position.y, 1);
+    expect(end.position.z).toBeCloseTo(last.position.z, 1);
+    expect(end.target.x).toBeCloseTo(last.target.x, 1);
+    expect(end.target.y).toBeCloseTo(last.target.y, 1);
+    expect(end.target.z).toBeCloseTo(last.target.z, 1);
+
+    for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+      const s = flight!.sample(u);
+      expect(Number.isFinite(s.position.x)).toBe(true);
+      expect(Number.isFinite(s.position.y)).toBe(true);
+      expect(Number.isFinite(s.position.z)).toBe(true);
+      expect(Number.isFinite(s.target.x)).toBe(true);
+      expect(Number.isFinite(s.target.y)).toBe(true);
+      expect(Number.isFinite(s.target.z)).toBe(true);
+      expect(Number.isFinite(s.yawDeg)).toBe(true);
+      expect(Number.isFinite(s.pitchDeg)).toBe(true);
+    }
+  });
+
+  it('builds brisk smooth fly-over splines for every listed building from the current pose', () => {
+    const ids = new Set(BUILDING_FLYOVER_TARGETS.map((b) => b.id));
+    for (const required of [
+      'agora',
+      'bouleuterion',
+      'theatre',
+      'mosaics-house',
+      'mausoleum-fish-market',
+      'baldachin-tomb',
+      'harbour-east',
+      'harbour-west',
+    ]) {
+      expect(ids.has(required), `Missing building fly-over target: ${required}`).toBe(true);
+    }
+
+    const from = { x: 40, y: 20, z: 10 };
+    const fromLook = { yawDeg: 90, pitchDeg: -8 };
+    for (const b of BUILDING_FLYOVER_TARGETS) {
+      const path = buildBuildingFlyoverPath(from, b, fromLook);
+      expect(path[0].label).toBe('Flyover Start');
+      expect(path.length).toBeGreaterThanOrEqual(3);
+      const flight = buildSmoothDroneFlight(path);
+      expect(flight).not.toBeNull();
+      expect(flight!.durationSec).toBeGreaterThanOrEqual(5.0);
+      expect(flight!.durationSec).toBeLessThanOrEqual(11.5);
+      const start = flight!.sample(0);
+      const end = flight!.sample(1);
+      expect(start.position.x).toBeCloseTo(from.x, 1);
+      expect(start.yawDeg).toBeCloseTo(fromLook.yawDeg, 0);
+      expect(end.position.x).toBeCloseTo(b.finish.x, 1);
+      expect(end.position.z).toBeCloseTo(b.finish.z, 1);
+      expect(end.target.x).toBeCloseTo(b.target.x, 1);
+      expect(end.target.z).toBeCloseTo(b.target.z, 1);
+
+      // Verify smooth ease-in and noticeably longer ease-out deceleration
+      const distBetween = (uA: number, uB: number) => {
+        const a = flight!.sample(uA).position;
+        const c = flight!.sample(uB).position;
+        return Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z);
+      };
+      const cruiseStep = distBetween(0.35, 0.39);
+      expect(distBetween(0, 0.04)).toBeLessThan(cruiseStep * 0.45);
+      expect(distBetween(0.96, 1)).toBeLessThan(cruiseStep * 0.35);
+      expect(distBetween(0.85, 0.90)).toBeLessThan(distBetween(0.35, 0.40) * 0.65);
+    }
+  });
+});

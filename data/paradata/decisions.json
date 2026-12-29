@@ -1,0 +1,146 @@
+[
+  {
+    "id": "D01",
+    "date": "2026-12-26",
+    "affectedFeatures": ["agora", "site"],
+    "competingInterpretations": [
+      "Hellenistic civic phase",
+      "Mid-2nd century CE Antonine phase (~150 CE)",
+      "Late Antique / Byzantine multi-period mix"
+    ],
+    "selectedChoice": "Antonine snapshot circa 150 CE",
+    "reason": "Follows dated Agora east stoa imperial dedications of 136/7 CE (Hadrian) and 138/9 CE (Antoninus Pius) per E03 p. 370.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E04"],
+    "reconsiderIf": "Full E04 monograph reveals major uncompleted Agora sections at 150 CE."
+  },
+  {
+    "id": "D02",
+    "date": "2026-12-26",
+    "affectedFeatures": ["terrain", "harbour-west", "harbour-east"],
+    "competingInterpretations": [
+      "Provisional peninsula relief from E03 Fig. 1 qualitative silhouette",
+      "Survey-grade GIS/DTM from 2021 photogrammetric survey"
+    ],
+    "selectedChoice": "Provisional local-metric prototype with explicit null origin & warning badge",
+    "reason": "Raw 2021 survey (E09) and GLO-30 tile (E16) are not yet acquired; fabricating coordinates would violate project rules.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E09", "E16"],
+    "reconsiderIf": "Authorized GIS/DTM/orthophoto files or GLO-30 tile are acquired and georeferenced."
+  },
+  {
+    "id": "D03",
+    "date": "2026-12-26",
+    "affectedFeatures": ["bouleuterion"],
+    "competingInterpretations": [
+      "Open-air ruin-only seating",
+      "Covered timber-truss hall (separate C/D hypothesis layer)"
+    ],
+    "selectedChoice": "Anchor plan geometry strictly to E02 Table 1 (k=25.644 m, a=1.614 m, e=2.798 m, j=11.051 m); separate roof/upper walls as C/D",
+    "reason": "Plan spans are measured at ±0.018 m between photogrammetry and laser scan (E02 Table 1); roof is unpreserved.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E02"],
+    "reconsiderIf": "Raw E02 laser/photogrammetric mesh or specialist structural elevation drawings become available."
+  },
+  {
+    "id": "D04",
+    "date": "2026-12-26",
+    "affectedFeatures": ["south-agora"],
+    "competingInterpretations": [
+      "Temple of Artemis Astias",
+      "Sanctuary of Apollo",
+      "Sanctuary of Aphrodite",
+      "Artemis Astias located outside walls near Balik Pazar / eastern esplanade"
+    ],
+    "selectedChoice": "Neutral label 'South Agora sacred/civic complex (identification debated)'; exclude Commodus exedrae",
+    "reason": "I.Iasos 251 dedicates the exedrae to Commodus (post-150 CE), and cult attribution remains debated per E03 p. 370.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E07"],
+    "reconsiderIf": "New epigraphic or architectural evidence settles the sanctuary attribution."
+  },
+  {
+    "id": "D05",
+    "date": "2026-12-26",
+    "affectedFeatures": ["phase-late", "harbour-west", "acropolis-ridge"],
+    "competingInterpretations": [
+      "Show today's iconic harbour tower and castle",
+      "Exclude securely post-150 CE phases from Roman view"
+    ],
+    "selectedChoice": "Exclude Christian basilicas, 12th-13th c. Byzantine western harbour tower, and medieval kastron from 150 CE mode",
+    "reason": "Chronologically incompatible with ~150 CE (E03, E11 pp. 157-158); preserved as Evidence Mode reference outlines.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E10", "E11"],
+    "reconsiderIf": "A later historical era timeline view is added post-v1."
+  },
+  {
+    "id": "D06",
+    "date": "2026-12-26",
+    "affectedFeatures": ["mosaics-house", "mausoleum-fish-market"],
+    "competingInterpretations": [
+      "Omit broadly 2nd-century monuments",
+      "Include conditionally with explicit dating caveats"
+    ],
+    "selectedChoice": "Conditionally include with badge; represent Balik Pazari strictly as funerary Roman mausoleum",
+    "reason": "Avoids misrepresenting broad 2nd-century dating as exact 150 CE certainty and corrects the historical 'fish market' misnomer.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E10", "E12", "E15"],
+    "reconsiderIf": "Stratigraphic dating refines completion dates relative to 150 CE."
+  },
+  {
+    "id": "D07",
+    "date": "2026-12-26",
+    "affectedFeatures": ["terrain", "acropolis-ridge", "theatre", "harbour-west", "harbour-east"],
+    "competingInterpretations": [
+      "Hand-authored qualitative peninsula prototype",
+      "Copernicus GLO-30 30 m DSM fallback (EPSG:32635)",
+      "2021 105-ha photogrammetric DTM/orthophoto (not yet acquired)"
+    ],
+    "selectedChoice": "Upgrade to Copernicus GLO-30 (E16) fallback terrain with localized analytic monument pads",
+    "reason": "Replaces synthetic peninsula with real satellite-derived Güllük Gulf coastline, 53.94 m Acropolis ridge, and Grion/Paşalı Dağı horizon. Explicitly marked 30 m DSM fallback, NOT survey-grade.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E16"],
+    "reconsiderIf": "Authorized 2021 photogrammetric DTM/GIS files (E09) are obtained."
+  },
+  {
+    "id": "D08",
+    "date": "2026-12-26",
+    "affectedFeatures": ["theatre", "south-agora", "mosaics-house", "east-gate", "walls-peninsula"],
+    "competingInterpretations": [
+      "Unconnected monument islands",
+      "Connected public and explicitly labeled interpretive routes over GLO-30 slopes"
+    ],
+    "selectedChoice": "Add terrain-hugging interpretive routes, slope-integrated Theatre cavea, South Agora court (no Commodus exedrae), and original procedural mosaic in House of the Mosaics",
+    "reason": "Connects the walkable peninsula while keeping uncertain streets visibly tagged as interpretive and using zero copied mosaic photographs or unverified temple orders.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E03", "E06", "E10", "E11", "E12"],
+    "reconsiderIf": "Specialist excavation monographs E07/E08 or survey vectors E09 become available."
+  },
+  {
+    "id": "D09",
+    "date": "2026-12-26",
+    "affectedFeatures": ["harbour-west", "harbour-east", "site"],
+    "competingInterpretations": [
+      "Invent an estimated Roman sea-level offset without paleogeographic evidence",
+      "Retain GLO-30 shoreline as explicit approximation with optional ±0.6 m uncertainty band and -0.5 m test toggle"
+    ],
+    "selectedChoice": "Keep 0.0 m GLO-30 approximation default, add visual uncertainty ribbon & optional -0.5 m scenario, keep Daylight default for comparisons, and ship reproducible PERF-01 benchmark trail",
+    "reason": "Avoids fabricating ancient bathymetry or sea-level numbers while enabling transparent visual comparison and repeatable profiling.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E11", "E16", "E17", "E18"],
+    "reconsiderIf": "Güllük Gulf geoarchaeological sea-level studies are acquired."
+  },
+  {
+    "id": "D10",
+    "date": "2026-12-27",
+    "affectedFeatures": ["agora", "tripartite-building", "walls-peninsula", "east-gate", "housing-se", "harbour-west"],
+    "competingInterpretations": [
+      "Keep generic evenly spaced peninsula bastions and show the SE Tripartite Building in 150 CE",
+      "Apply Supplement 4 (E32–E38) phase exclusions, North Stoa NST blocks, piece-specific WAL fortifications, and split eastern contour vs southern orthogonal neighbourhoods"
+    ],
+    "selectedChoice": "Exclude Tripartite Building from 150 CE (retain exact Baldoni 2014 23.77×13.75 m lower shell in Evidence Mode); model NST-02..05 North Stoa blocks & ~4.1 m double-aisle pitch; replace 18 uniform bastions with piece-specific WAL-01..08 East Gate (2.23 m), T.01/T.02/T.03, Isthmus Gate & 4 uncertain headland watchtowers; split eastern contour-following terraces from southern orthogonal grid",
+    "reason": "Baldoni 2013/2014 dates the Tripartite Building to late 2nd/early 3rd c. CE; Berti 2012/2024 & Curti 2013 show the 18 towers belong to the mainland circuit, not peninsula walls; Spanu 2017 confirms distinct eastern vs southern urban alignments.",
+    "author": "Project Spec & Technical Director",
+    "sourceIds": ["E32", "E33", "E34", "E35", "E36", "E37", "E38"],
+    "reconsiderIf": "Native 2012–2014 CAD/GIS vectors, 20+35 station control tables, or Cornieti 2018 measured plates are acquired."
+  }
+]
