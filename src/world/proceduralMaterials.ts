@@ -1767,6 +1767,17 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   reflectedLight.indirectDiffuse += mix(uAtmoValleyColor, uAtmoFogSunColor, _lwBack) * (_lwEdge * (0.045 + 0.12 * _lwBack) * _lwDistW * uAtmoLightWrap * _lwKind);
 }\n`;
       shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <lights_fragment_begin>',
+          `{
+  vec3 _saaDx = dFdx(normal);
+  vec3 _saaDy = dFdy(normal);
+  float _saaVar = clamp(max(dot(_saaDx, _saaDx), dot(_saaDy, _saaDy)), 0.0, 0.35);
+  float _saaDist = smoothstep(22.0, 130.0, length(cameraPosition - vBoxWPos));
+  roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + _saaVar * 0.36) + _saaDist * 0.08, 0.18, 0.98);
+}
+#include <lights_fragment_begin>`
+        )
         .replace('#include <lights_fragment_end>', lightingBlock)
         .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vBoxWPos'));
     }
@@ -1783,7 +1794,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     usePatinaMetal ? 'pm' : '',
     useGiVolume ? 'gi3' : 'gi0',
   ].filter(Boolean).join('-');
-  mat.customProgramCacheKey = () => `iasos-enh-v15-atmo-${structKey}`;
+  mat.customProgramCacheKey = () => `iasos-enh-v16-soft-${structKey}`;
   return mat;
 }
 
@@ -2987,19 +2998,19 @@ export function createMaterialKit(
     })),
     foliageCanopy: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({ color: '#768c64', roughness: 0.86, metalness: 0.0, envMapIntensity: 0.78 }))),
     foliageOliveSprite: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: oliveSprite, color: '#eef2e8', vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.88,
+      map: oliveSprite, color: '#eef2e8', vertexColors: true, alphaTest: 0.34, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.88,
     }), {
       key: 'olive-sss-v7',
       sss: { color: [0.76, 0.84, 0.62], strength: 0.48 },
     })),
     foliageCypress: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: oliveSprite, color: '#8aa67a', alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.74,
+      map: oliveSprite, color: '#8aa67a', alphaTest: 0.34, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.74,
     }), {
       key: 'cypress-sss-v6',
       sss: { color: [0.62, 0.76, 0.48], strength: 0.36 },
     })),
     foliageScrub: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: oliveSprite, color: '#e8eee0', vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.86, metalness: 0.0, envMapIntensity: 0.84,
+      map: oliveSprite, color: '#e8eee0', vertexColors: true, alphaTest: 0.34, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.86, metalness: 0.0, envMapIntensity: 0.84,
     }), {
       key: 'scrub-sss-v2',
       sss: { color: [0.74, 0.80, 0.58], strength: 0.44 },
@@ -3010,7 +3021,7 @@ export function createMaterialKit(
       roughnessMap: oliveBark.roughnessMap, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.58,
     }))),
     grassTuft: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: grassTex, color: '#e4d6a2', alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.44,
+      map: grassTex, color: '#e4d6a2', alphaTest: 0.34, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.44,
     }), {
       key: 'grass-sss-v5',
       sss: { color: [0.85, 0.84, 0.42], strength: 0.45 },
@@ -3116,7 +3127,8 @@ export function createMaterialKit(
       roughnessMap: bronzeWearRoughTex,
       normalMap: bronzeGrilleNormal,
       normalScale: new THREE.Vector2(1.05, 1.05),
-      alphaTest: 0.45,
+      alphaTest: 0.40,
+      alphaToCoverage: true,
       side: THREE.DoubleSide,
       metalness: 0.95,
       roughness: 0.9,
@@ -3162,7 +3174,7 @@ export function createMaterialKit(
     bronzeGrilleDepthMat: trackMat(new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
       map: bronzeGrilleTex,
-      alphaTest: 0.45,
+      alphaTest: 0.40,
       side: THREE.DoubleSide,
     })),
     contactAo: trackMat(new THREE.MeshBasicMaterial({

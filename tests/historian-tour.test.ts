@@ -9,7 +9,16 @@ import {
   HISTORIAN_TOUR_FLIGHT,
   HISTORIAN_TOUR_TOTAL_SEC,
 } from '../src/navigation/droneFlightPath.ts';
-import { resolveActiveLandmarkSign } from '../src/world/ActiveLandmarkSign3D.tsx';
+import {
+  computeConnectorOpacityFactor,
+  computeLabelReadability,
+  computeViewportClampedLabelNdc,
+  LABEL_READABLE_MAX_DIST_M,
+  resolveActiveLandmarkSign,
+  VIEWPORT_SAFE_BOTTOM,
+  VIEWPORT_SAFE_TOP,
+  VIEWPORT_SAFE_X,
+} from '../src/world/ActiveLandmarkSign3D.tsx';
 
 describe('Female historian multi-era audio guide & synchronized flight path', () => {
   it('ships 12 valid ordered chapters with non-empty audio files on disk', () => {
@@ -165,5 +174,44 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       expect(Number.isFinite(sign!.roofY)).toBe(true);
       expect(Number.isFinite(sign!.z)).toBe(true);
     }
+  });
+
+  it('gates 3D labels by readable range, clamps inside viewport, and fades over-extended connectors', () => {
+    // Readable-distance & frustum gating
+    expect(computeLabelReadability(60, 60, 0, 0, 0.5)).toBeCloseTo(1, 4);
+    const midFade = computeLabelReadability(170, 170, 0, 0, 0.5);
+    expect(midFade).toBeGreaterThan(0);
+    expect(midFade).toBeLessThan(1);
+    expect(computeLabelReadability(LABEL_READABLE_MAX_DIST_M + 35, 230, 0, 0, 0.5)).toBe(0);
+    expect(computeLabelReadability(40, -10, 0, 0, 0.5)).toBe(0);
+    expect(computeLabelReadability(40, 40, 0, 0, 1.05)).toBe(0);
+    expect(computeLabelReadability(60, 60, 1.6, 0, 0.5)).toBe(0);
+
+    // Viewport clamping keeps full plaque strictly inside safe margins
+    const halfW = 0.24;
+    const halfH = 0.08;
+    for (const [ax, ay] of [
+      [1.1, 0.95],
+      [-1.1, -0.95],
+      [0, 1.0],
+    ] as const) {
+      const clamped = computeViewportClampedLabelNdc(ax, ay, halfW, halfH);
+      expect(clamped.x - halfW).toBeGreaterThanOrEqual(-VIEWPORT_SAFE_X - 1e-6);
+      expect(clamped.x + halfW).toBeLessThanOrEqual(VIEWPORT_SAFE_X + 1e-6);
+      expect(clamped.y - halfH).toBeGreaterThanOrEqual(VIEWPORT_SAFE_BOTTOM - 1e-6);
+      expect(clamped.y + halfH).toBeLessThanOrEqual(VIEWPORT_SAFE_TOP + 1e-6);
+      expect(clamped.wasClamped).toBe(true);
+    }
+
+    const centered = computeViewportClampedLabelNdc(0, 0, halfW, halfH);
+    expect(centered.wasClamped).toBe(false);
+    expect(centered.y).toBeGreaterThan(halfH);
+
+    // Short connector stays visible; stretched connector fades smoothly to zero
+    expect(computeConnectorOpacityFactor(2.0, 4.0)).toBe(1);
+    const partialConn = computeConnectorOpacityFactor(5.5, 4.0);
+    expect(partialConn).toBeGreaterThan(0);
+    expect(partialConn).toBeLessThan(1);
+    expect(computeConnectorOpacityFactor(7.5, 4.0)).toBe(0);
   });
 });

@@ -138,6 +138,7 @@ export function CameraRig({ clearance }: { clearance: CameraClearance }) {
       smoothLookRef.current.lerp(scratchLook, alpha);
     }
     camera.lookAt(smoothLookRef.current);
+    camera.updateMatrixWorld();
 
     lastSyncRef.current += rawDelta;
     if (lastSyncRef.current >= 0.1) {

@@ -537,7 +537,8 @@ export function useTriplanarTerrainMaterial(
                float _nSatInt = 1.65 * (1.0 - exp(-max(0.0, uNormalIntensity) * 0.68));
                float _nSatBlend = 1.35 * (1.0 - exp(-max(0.0, uDetailBlend) * 0.62));
                float _nInt = _nSatInt * _tDetEff;
-               _tn.xy *= mix(0.92, 1.24, _tRockMask) * _nInt;
+               float _distNormAtten = mix(1.0, 0.34, smoothstep(14.0, 95.0, _nCamDist));
+               _tn.xy *= mix(0.74, 1.06, _tRockMask) * _nInt * _distNormAtten;
                _tn = normalize(_tn);
 
                // Reoriented Normal Mapping (RNM) micro-detail layer: karst fractures + fine mineral grit
@@ -583,6 +584,17 @@ export function useTriplanarTerrainMaterial(
            }`
         )
         .replace(
+          '#include <lights_fragment_begin>',
+          `{
+             vec3 _tSaaDx = dFdx(normal);
+             vec3 _tSaaDy = dFdy(normal);
+             float _tSaaVar = clamp(max(dot(_tSaaDx, _tSaaDx), dot(_tSaaDy, _tSaaDy)), 0.0, 0.35);
+             float _tSaaDist = smoothstep(18.0, 110.0, length(cameraPosition - _tWp));
+             roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + _tSaaVar * 0.34) + _tSaaDist * 0.14 * (1.0 - _tWetBand), 0.18, 0.98);
+           }
+           #include <lights_fragment_begin>`
+        )
+        .replace(
           '#include <lights_fragment_end>',
           `#include <lights_fragment_end>
            {
@@ -595,7 +607,7 @@ export function useTriplanarTerrainMaterial(
         .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vTerrainWorldPos'));
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v23-atmo-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v24-soft-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap, grass.roughnessMap,
       soil.map, soil.normalMap, soil.roughnessMap,

@@ -508,12 +508,12 @@ function RomanOneraria({
       <mesh position={[0, 6.9, 0.25]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.timberDark}>
         <cylinderGeometry args={[0.075, 0.085, 6.6, 8]} />
       </mesh>
-      {/* Forestay & backstay ropes */}
-      <mesh position={[0, 5.15, 3.45]} rotation={[0.72, 0, 0]} material={kit.linenCanopy}>
-        <cylinderGeometry args={[0.025, 0.025, 7.6, 6]} />
+      {/* Forestay & backstay ropes anchored from masthead (0, 7.85, 0.15) to bow stemhead & stern post */}
+      <mesh position={[0, 4.875, 3.20]} rotation={[-0.798, 0, 0]} material={kit.linenCanopy}>
+        <cylinderGeometry args={[0.048, 0.048, 8.52, 8]} />
       </mesh>
-      <mesh position={[0, 5.15, -2.9]} rotation={[-0.68, 0, 0]} material={kit.linenCanopy}>
-        <cylinderGeometry args={[0.025, 0.025, 7.2, 6]} />
+      <mesh position={[0, 4.925, -2.85]} rotation={[0.798, 0, 0]} material={kit.linenCanopy}>
+        <cylinderGeometry args={[0.048, 0.048, 8.38, 8]} />
       </mesh>
       {furled ? (
         <mesh position={[0, 6.72, 0.34]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.linenCanopy}>

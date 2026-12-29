@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { PerformanceMonitor } from '@react-three/drei';
-import { Bloom, EffectComposer, GodRays, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing';
-import { ToneMappingMode } from 'postprocessing';
+import { Bloom, DepthOfField, EffectComposer, GodRays, N8AO, Noise, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { BlendFunction, ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 import { IasosWorld } from './world/IasosWorld.tsx';
 import { AtmosphericMist } from './world/AtmosphericMist.tsx';
@@ -19,6 +19,7 @@ import { computeEffectiveGodRaysConfig } from './world/godRaysMath.ts';
 export function App() {
   const started = useIasosStore((s) => s.started);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
+  const dofEnabled = useIasosStore((s) => s.dofEnabled);
   const perfLevel = useIasosStore((s) => s.perfLevel);
   const setPerfLevel = useIasosStore((s) => s.setPerfLevel);
   const lightingPreset = useIasosStore((s) => s.lightingPreset);
@@ -27,6 +28,7 @@ export function App() {
   const setContextLost = useIasosStore((s) => s.setContextLost);
   const settings = useIasosStore((s) => s.settings);
   const [sunMesh, setSunMesh] = useState<THREE.Mesh | null>(null);
+  const lastPerfChangeRef = useRef(0);
 
   // Dev/QA helper: ?shot=A..F jumps straight to a validation camera (used for before/after captures)
   useEffect(() => {
@@ -43,10 +45,11 @@ export function App() {
   const grCfg = computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset);
   // Adaptive resolution: lower pixel ratio as the frame-time monitor steps the perf level down.
   const baseDpr: [number, number] =
-    qualityPreset === 'low' ? [1, 1.0] : qualityPreset === 'balanced' ? [1, 1.0] : [1, 1.5];
+    qualityPreset === 'low' ? [1, 1.0] : qualityPreset === 'balanced' ? [1, 1.25] : [1, 1.5];
   const maxDpr: [number, number] =
     perfLevel >= 3 ? [0.75, 0.75] : perfLevel >= 2 ? [0.85, 0.85] : baseDpr;
   const aoOn = qualityPreset === 'high' && perfLevel === 0;
+  const dofOn = dofEnabled && perfLevel === 0 && (qualityPreset === 'high' || qualityPreset === 'balanced');
   const godRaysOn = perfLevel < 2;
 
   return (
@@ -58,6 +61,9 @@ export function App() {
           camera={{ fov: settings.fov, near: 0.14, far: 9500, position: [73.75, 6.65, -68.36] }}
           gl={{
             antialias: qualityPreset === 'low',
+            stencil: false,
+            depth: true,
+            preserveDrawingBuffer: false,
             // #21 Single-pass ACES rule: EffectComposer applies ACES when active; renderer applies it on Low fallback.
             toneMapping: useComposer ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping,
             toneMappingExposure: 1.0,
@@ -80,19 +86,29 @@ export function App() {
           <AtmosphericMist />
           <BenchmarkRunner />
 
-          {/* Adaptive quality: step down when sustained fps < 30, step back up when stable > 55 */}
+          {/* Adaptive quality: step down when sustained fps < 26, step back up when stable > 56 (4s cooldown prevents mid-pan oscillation) */}
           <PerformanceMonitor
-            ms={200}
-            iterations={3}
-            flipflops={4}
-            bounds={() => [30, 55]}
-            onDecline={() => setPerfLevel(useIasosStore.getState().perfLevel + 1)}
-            onIncline={() => setPerfLevel(useIasosStore.getState().perfLevel - 1)}
+            ms={500}
+            iterations={6}
+            flipflops={2}
+            bounds={() => [26, 56]}
+            onDecline={() => {
+              const now = performance.now();
+              if (now - lastPerfChangeRef.current < 4000) return;
+              lastPerfChangeRef.current = now;
+              setPerfLevel(useIasosStore.getState().perfLevel + 1);
+            }}
+            onIncline={() => {
+              const now = performance.now();
+              if (now - lastPerfChangeRef.current < 4000) return;
+              lastPerfChangeRef.current = now;
+              setPerfLevel(useIasosStore.getState().perfLevel - 1);
+            }}
           />
 
           {useComposer && (
             <EffectComposer
-              multisampling={qualityPreset === 'high' ? 4 : 0}
+              multisampling={qualityPreset === 'high' ? 4 : perfLevel === 0 ? 4 : 2}
             >
               {/* #16 Ground-Truth Ambient Occlusion (half-res on Balanced; dropped by adaptive level 2) */}
               {aoOn ? (
@@ -108,22 +124,33 @@ export function App() {
               ) : (
                 <></>
               )}
-              {/* Subtle optical light-wrap Bloom on Balanced (when perf < 2) and High */}
+              {/* Subtle far-only Depth of Field (toggleable in Settings, Balanced & High at perfLevel 0) */}
+              {dofOn ? (
+                <DepthOfField
+                  worldFocusDistance={105}
+                  worldFocusRange={185}
+                  bokehScale={qualityPreset === 'high' ? 2.1 : 1.6}
+                  resolutionScale={0.5}
+                />
+              ) : (
+                <></>
+              )}
+              {/* Black Pro-Mist lens diffusion Bloom on Balanced (when perf < 2) and High */}
               {qualityPreset === 'high' ? (
                 <Bloom
                   mipmapBlur
-                  luminanceThreshold={0.88}
-                  luminanceSmoothing={0.35}
-                  intensity={0.34}
-                  radius={0.65}
+                  luminanceThreshold={0.72}
+                  luminanceSmoothing={0.55}
+                  intensity={0.30}
+                  radius={0.78}
                 />
               ) : qualityPreset === 'balanced' && perfLevel < 2 ? (
                 <Bloom
                   mipmapBlur
-                  luminanceThreshold={0.86}
-                  luminanceSmoothing={0.38}
+                  luminanceThreshold={0.74}
+                  luminanceSmoothing={0.58}
                   intensity={0.22}
-                  radius={0.68}
+                  radius={0.78}
                 />
               ) : (
                 <></>
@@ -144,8 +171,10 @@ export function App() {
               ) : (
                 <></>
               )}
-              {/* Crisp subpixel morphological anti-aliasing on Balanced (High uses MSAA 4x, Low uses native AA) */}
-              {qualityPreset === 'balanced' ? <SMAA /> : <></>}
+              {/* Hardware WebGL2 MSAA handles sub-pixel edges directly on Balanced & High */}
+              {/* Whisper-light film grain & subtle optical vignette soften digital crispness */}
+              <Noise premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.045} />
+              <Vignette offset={0.32} darkness={0.24} eskil={false} />
               {/* #21 Single-Pass ACES Filmic Tone Mapping (UI DOM stays outside Canvas!) */}
               <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
             </EffectComposer>

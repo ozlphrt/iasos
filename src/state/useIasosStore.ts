@@ -145,6 +145,7 @@ export interface IasosState {
   textureParams: ProceduralTextureParams;
   geoParams: GeoParams;
   procGeometry: boolean;
+  dofEnabled: boolean;
   giEnabled: boolean;
   giIntensity: number;
   godRaysParams: GodRaysParams;
@@ -210,6 +211,7 @@ export interface IasosState {
   updateGeoParams: (patch: Partial<GeoParams>) => void;
   resetGeoParams: () => void;
   setProcGeometry: (on: boolean) => void;
+  setDofEnabled: (enabled: boolean) => void;
   setGiEnabled: (on: boolean) => void;
   setGiIntensity: (val: number) => void;
   updateGodRaysParams: (patch: Partial<GodRaysParams>) => void;
@@ -246,6 +248,7 @@ function settingsSnapshot(s: Partial<IasosState>) {
     shorelineMode: s.shorelineMode === 'uncertainty_band' || s.shorelineMode === 'minus_0_5m' ? s.shorelineMode : 'modern_approx' as const,
     showDevOverlay: s.showDevOverlay === true,
     procGeometry: s.procGeometry !== false,
+    dofEnabled: s.dofEnabled !== false,
     giEnabled: s.giEnabled !== false,
     giIntensity: typeof s.giIntensity === 'number' ? Math.max(0, Math.min(4.8, s.giIntensity)) : 1,
     proceduralRules: normalizeProceduralRules(s.proceduralRules),
@@ -291,7 +294,7 @@ export function getUncopiedSettingsMarks(
   const curMat = { ...cur.textureParams, seed: 0 };
   const baseMat = { ...base.textureParams, seed: 0 };
 
-  const quality = cur.qualityPreset !== base.qualityPreset;
+  const quality = cur.qualityPreset !== base.qualityPreset || cur.dofEnabled !== base.dofEnabled;
   const agora = JSON.stringify(cur.agoraFinishes) !== JSON.stringify(base.agoraFinishes);
   const sun =
     cur.lightingPreset !== base.lightingPreset ||
@@ -392,6 +395,7 @@ const INITIAL_SETTINGS_STATE: Partial<IasosState> = {
   geoParams: DEFAULT_GEO_PARAMS,
   procGeometry:
     typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('geo') !== 'legacy',
+  dofEnabled: true,
   giEnabled:
     typeof window === 'undefined' ? true : new URLSearchParams(window.location.search).get('gi') !== 'off',
   giIntensity: 1.0,
@@ -448,6 +452,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   textureParams: INITIAL_SETTINGS_STATE.textureParams!,
   geoParams: INITIAL_SETTINGS_STATE.geoParams!,
   procGeometry: INITIAL_SETTINGS_STATE.procGeometry!,
+  dofEnabled: INITIAL_SETTINGS_STATE.dofEnabled!,
   giEnabled: INITIAL_SETTINGS_STATE.giEnabled!,
   giIntensity: INITIAL_SETTINGS_STATE.giIntensity!,
   godRaysParams: INITIAL_SETTINGS_STATE.godRaysParams!,
@@ -698,6 +703,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   resetGeoParams: () => set({ geoParams: DEFAULT_GEO_PARAMS }),
 
   setProcGeometry: (on) => set({ procGeometry: on }),
+  setDofEnabled: (dofEnabled) => set({ dofEnabled }),
   setGiEnabled: (on) => set({ giEnabled: on }),
   setGiIntensity: (val) =>
     set({ giIntensity: Math.max(0, Math.min(4.8, Number.isFinite(val) ? val : 1.0)) }),

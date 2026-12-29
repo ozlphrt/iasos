@@ -174,6 +174,9 @@ class HistorianAudioController {
   private gapFromSec = 0;
   private gapToSec = 0;
   private maxElapsedSec = 0;
+  private smoothClockSec = 0;
+  private smoothClockLastMs = 0;
+  private smoothClockActive = false;
   private unlockListenersBound = false;
   private speechActive = false;
 
@@ -256,6 +259,7 @@ class HistorianAudioController {
 
     this.clearTimers();
     this.stopElements();
+    this.smoothClockActive = false;
     this.wallStartMs =
       (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
       startOffsetSec * 1000;
@@ -350,6 +354,7 @@ class HistorianAudioController {
     const prevCh = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx];
     const nextCh = HISTORIAN_TOUR_CHAPTERS[nextIdx];
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.smoothClockActive = false;
     this.inGap = true;
     this.gapStartMs = nowMs;
     this.gapFromSec = prevCh ? prevCh.endSec : this.maxElapsedSec;
@@ -375,6 +380,7 @@ class HistorianAudioController {
     this.paused = false;
     this.chapterIdx = Math.max(0, Math.min(HISTORIAN_TOUR_CHAPTERS.length - 1, chapterIndex));
     this.inGap = false;
+    this.smoothClockActive = false;
     this.maxElapsedSec = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx].startSec;
     this.muted = useIasosStore.getState().historianMuted;
     useIasosStore.getState().setHistorianFeatureAudioId(null);
@@ -387,6 +393,7 @@ class HistorianAudioController {
     if (this.mode !== 'tour' || this.paused) return;
     this.pausedElapsedSec = this.getTourElapsedSec();
     this.paused = true;
+    this.smoothClockActive = false;
     this.clearTimers();
     if (this.audio) this.audio.pause();
     if (this.speechActive && typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -402,6 +409,7 @@ class HistorianAudioController {
   resumeTour() {
     if (this.mode !== 'tour' || !this.paused) return;
     this.paused = false;
+    this.smoothClockActive = false;
     const ch = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx];
     const offset = ch ? Math.max(0, this.pausedElapsedSec - ch.startSec) : 0;
     this.wallStartMs =
@@ -436,6 +444,7 @@ class HistorianAudioController {
     this.chapterIdx = clamped;
     this.paused = false;
     this.inGap = false;
+    this.smoothClockActive = false;
     this.maxElapsedSec = HISTORIAN_TOUR_CHAPTERS[clamped].startSec;
     useIasosStore.getState().setDroneFlightStatus('playing');
     this.playCurrentChapter(0);
@@ -486,11 +495,27 @@ class HistorianAudioController {
     }
 
     if (this.audio && !this.audio.paused && !this.blocked && Number.isFinite(this.audio.currentTime)) {
-      let t = Math.min(ch.endSec, ch.startSec + this.audio.currentTime);
-      t = Math.max(this.maxElapsedSec, t);
-      this.maxElapsedSec = t;
-      this.pausedElapsedSec = t;
-      return t;
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const audioTarget = Math.min(ch.endSec, ch.startSec + this.audio.currentTime);
+      if (!this.smoothClockActive) {
+        this.smoothClockSec = Math.max(this.maxElapsedSec, audioTarget);
+        this.smoothClockLastMs = nowMs;
+        this.smoothClockActive = true;
+      } else {
+        const frameDt = Math.max(0, Math.min(0.1, (nowMs - this.smoothClockLastMs) / 1000));
+        this.smoothClockLastMs = nowMs;
+        let next = this.smoothClockSec + frameDt;
+        const err = audioTarget - next;
+        if (Math.abs(err) > 0.35) {
+          next = audioTarget;
+        } else {
+          next += err * Math.min(1, frameDt * 3.0);
+        }
+        this.smoothClockSec = Math.min(ch.endSec, Math.max(this.maxElapsedSec, next));
+      }
+      this.maxElapsedSec = this.smoothClockSec;
+      this.pausedElapsedSec = this.smoothClockSec;
+      return this.smoothClockSec;
     }
 
     // Wall-clock fallback while autoplay is blocked
@@ -591,6 +616,7 @@ class HistorianAudioController {
     this.mode = 'idle';
     this.paused = false;
     this.blocked = false;
+    this.smoothClockActive = false;
     useIasosStore.getState().setHistorianAudioBlocked(false);
     useIasosStore.getState().setHistorianTourActive(false);
     useIasosStore.getState().setHistorianFeatureAudioId(null);

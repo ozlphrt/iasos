@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useIasosStore } from '../state/useIasosStore.ts';
@@ -23,9 +23,90 @@ interface ChapterAnchor {
   subtitle: string;
 }
 
+export const LABEL_MIN_DIST_M = 6;
+export const LABEL_READABLE_FADE_START_M = 145;
+export const LABEL_READABLE_MAX_DIST_M = 195;
+export const VIEWPORT_SAFE_X = 0.94;
+export const VIEWPORT_SAFE_TOP = 0.82;
+export const VIEWPORT_SAFE_BOTTOM = -0.84;
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  if (edge1 === edge0) return x >= edge1 ? 1 : 0;
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Computes [0..1] readability visibility from camera distance, front-plane depth,
+ * and anchor NDC coordinates so labels only display when close enough to read and in view.
+ */
+export function computeLabelReadability(
+  dist: number,
+  forwardDist: number,
+  anchorNdcX: number,
+  anchorNdcY: number,
+  anchorNdcZ: number
+): number {
+  if (
+    forwardDist <= 2.5 ||
+    anchorNdcZ >= 1.0 ||
+    dist >= LABEL_READABLE_MAX_DIST_M ||
+    dist <= 3.0
+  ) {
+    return 0;
+  }
+  const nearFade = smoothstep(3.0, LABEL_MIN_DIST_M, dist);
+  const farFade = 1 - smoothstep(LABEL_READABLE_FADE_START_M, LABEL_READABLE_MAX_DIST_M, dist);
+  const edgeExcess = Math.max(Math.abs(anchorNdcX) - 1.06, Math.abs(anchorNdcY) - 1.04, 0);
+  const frustumFade = 1 - smoothstep(0, 0.24, edgeExcess);
+  return nearFade * farFade * frustumFade;
+}
+
+/**
+ * Places a label just outside the monument anchor and clamps it strictly within the safe
+ * viewport NDC box (keeping margins clear of HUD bars and screen edges).
+ */
+export function computeViewportClampedLabelNdc(
+  anchorNdcX: number,
+  anchorNdcY: number,
+  ndcHalfW: number,
+  ndcHalfH: number
+): { x: number; y: number; wasClamped: boolean } {
+  const outX = Math.max(-0.045, Math.min(0.045, anchorNdcX * 0.12));
+  const idealX = anchorNdcX + outX;
+  const idealY = anchorNdcY + 0.048 + ndcHalfH;
+
+  const minX = -VIEWPORT_SAFE_X + ndcHalfW;
+  const maxX = VIEWPORT_SAFE_X - ndcHalfW;
+  const minY = VIEWPORT_SAFE_BOTTOM + ndcHalfH;
+  const maxY = VIEWPORT_SAFE_TOP - ndcHalfH;
+
+  const x = minX <= maxX ? Math.max(minX, Math.min(maxX, idealX)) : 0;
+  const y =
+    minY <= maxY
+      ? Math.max(minY, Math.min(maxY, idealY))
+      : (VIEWPORT_SAFE_TOP + VIEWPORT_SAFE_BOTTOM) * 0.5;
+
+  return {
+    x,
+    y,
+    wasClamped: Math.abs(x - idealX) > 1e-4 || Math.abs(y - idealY) > 1e-4,
+  };
+}
+
+/**
+ * Smoothly fades out the hairline connector if viewport clamping pulls a label further
+ * than `maxShortLen` away from its anchor so long tethers never stretch across the screen.
+ */
+export function computeConnectorOpacityFactor(segLen: number, maxShortLen: number): number {
+  if (segLen <= 0.01 || maxShortLen <= 0) return 0;
+  if (segLen <= maxShortLen) return 1;
+  return 1 - smoothstep(maxShortLen, maxShortLen * 1.75, segLen);
+}
+
 /**
  * World-space roof/apex anchors for all 12 narrated historian chapters so the minimal
- * floating label hovers cleanly above each active monument.
+ * floating label hovers cleanly outside each active monument.
  */
 export const CHAPTER_SIGN_ANCHORS: Record<string, ChapterAnchor> = {
   'ch01-peninsula': {
@@ -214,7 +295,6 @@ function createPlaqueTexture(data: ActiveLandmarkSignData): THREE.CanvasTexture 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Auto-fit bold title from 74px down to 56px for crisp readability with zero crowding
   let titleSize = 74;
   ctx.font = `700 ${titleSize}px system-ui, -apple-system, Segoe UI, sans-serif`;
   while (titleSize > 56 && ctx.measureText(data.title).width > maxTextW) {
@@ -236,8 +316,8 @@ function createPlaqueTexture(data: ActiveLandmarkSignData): THREE.CanvasTexture 
 }
 
 /**
- * Clean minimal architectural label & subtle matte hairline stem floating above the
- * monument currently narrated by the female historian.
+ * Viewport-clamped, readable-range 3D monument label with a short exterior hairline pin
+ * and subtle C1 ease-in / ease-out transitions across range, frustum, and chapters.
  */
 export function ActiveLandmarkSign3D() {
   const historianTourActive = useIasosStore((s) => s.historianTourActive);
@@ -255,17 +335,32 @@ export function ActiveLandmarkSign3D() {
     [historianTourActive, historianChapterIndex, historianFeatureAudioId]
   );
 
+  const [displayedSign, setDisplayedSign] = useState<ActiveLandmarkSignData | null>(signData);
+  const targetSignRef = useRef<ActiveLandmarkSignData | null>(signData);
+  const displayedSignRef = useRef<ActiveLandmarkSignData | null>(displayedSign);
+  const animAlphaRef = useRef(0);
+  const pendingSwapKeyRef = useRef<string | null>(null);
+
+  targetSignRef.current = signData;
+  displayedSignRef.current = displayedSign;
+
+  useEffect(() => {
+    if (displayedSign === null && signData !== null) {
+      animAlphaRef.current = 0;
+      pendingSwapKeyRef.current = null;
+      setDisplayedSign(signData);
+    }
+  }, [displayedSign, signData]);
+
   const groupRef = useRef<THREE.Group>(null);
   const spriteRef = useRef<THREE.Sprite>(null);
   const stemRef = useRef<THREE.Mesh>(null);
   const dotRef = useRef<THREE.Mesh>(null);
-  const fadeProgressRef = useRef(0);
-  const lastKeyRef = useRef<string | null>(null);
 
   const plaqueTex = useMemo(() => {
-    if (!signData || typeof document === 'undefined') return null;
-    return createPlaqueTexture(signData);
-  }, [signData]);
+    if (!displayedSign || typeof document === 'undefined') return null;
+    return createPlaqueTexture(displayedSign);
+  }, [displayedSign]);
 
   useEffect(() => {
     return () => {
@@ -280,6 +375,19 @@ export function ActiveLandmarkSign3D() {
         transparent: true,
         opacity: 0,
         depthWrite: false,
+        depthTest: false,
+      }),
+    []
+  );
+
+  const dotMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#e8bf70',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        depthTest: false,
       }),
     []
   );
@@ -287,79 +395,232 @@ export function ActiveLandmarkSign3D() {
   useEffect(() => {
     return () => {
       stemMat.dispose();
+      dotMat.dispose();
     };
-  }, [stemMat]);
+  }, [stemMat, dotMat]);
+
+  const scratch = useMemo(
+    () => ({
+      vAnchor: new THREE.Vector3(),
+      vToAnchor: new THREE.Vector3(),
+      vCamFwd: new THREE.Vector3(),
+      vCamRight: new THREE.Vector3(),
+      vCamUp: new THREE.Vector3(),
+      vNdc: new THREE.Vector3(),
+      vLabelWorld: new THREE.Vector3(),
+      vEdgeWorld: new THREE.Vector3(),
+      vStemDir: new THREE.Vector3(),
+      vStemMid: new THREE.Vector3(),
+      vUpAxis: new THREE.Vector3(0, 1, 0),
+      qStem: new THREE.Quaternion(),
+    }),
+    []
+  );
 
   useFrame(({ camera, clock }, delta) => {
+    const group = groupRef.current;
+    const displayed = displayedSignRef.current;
+    if (!group || !displayed) return;
+
     const dt = Math.min(delta, 0.1);
     const t = clock.elapsedTime;
-    const key = signData?.key ?? null;
-    if (key !== lastKeyRef.current) {
-      lastKeyRef.current = key;
-      fadeProgressRef.current = 0;
+    const target = targetSignRef.current;
+    const isSwitchingOut = !target || target.key !== displayed.key;
+
+    const {
+      vAnchor,
+      vToAnchor,
+      vCamFwd,
+      vCamRight,
+      vCamUp,
+      vNdc,
+      vLabelWorld,
+      vEdgeWorld,
+      vStemDir,
+      vStemMid,
+      vUpAxis,
+      qStem,
+    } = scratch;
+
+    vAnchor.set(displayed.x, displayed.roofY + 0.15, displayed.z);
+    vCamRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+    vCamUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+    camera.getWorldDirection(vCamFwd).normalize();
+
+    vToAnchor.copy(vAnchor).sub(camera.position);
+    const dist = vToAnchor.length();
+    const forwardDist = vToAnchor.dot(vCamFwd);
+
+    vNdc.copy(vAnchor).project(camera);
+    const readability = isSwitchingOut
+      ? 0
+      : computeLabelReadability(dist, forwardDist, vNdc.x, vNdc.y, vNdc.z);
+
+    if (readability > animAlphaRef.current) {
+      animAlphaRef.current = Math.min(readability, animAlphaRef.current + dt / 0.48);
+    } else {
+      animAlphaRef.current = Math.max(
+        readability,
+        animAlphaRef.current - dt / (isSwitchingOut ? 0.34 : 0.40)
+      );
     }
 
-    if (!signData || !groupRef.current) return;
+    if (isSwitchingOut && animAlphaRef.current <= 0.005) {
+      const nextKey = target?.key ?? '__none__';
+      if (pendingSwapKeyRef.current !== nextKey) {
+        pendingSwapKeyRef.current = nextKey;
+        animAlphaRef.current = 0;
+        setDisplayedSign(target);
+      }
+      group.visible = false;
+      return;
+    }
 
-    fadeProgressRef.current = Math.min(1, fadeProgressRef.current + dt / 0.5);
-    const ease = 1 - Math.pow(1 - fadeProgressRef.current, 3);
-    const bob = reducedMotion ? 0 : Math.sin(t * 1.9) * 0.40;
-    const riseOffset = (1 - ease) * 2.0;
+    if (!isSwitchingOut) {
+      pendingSwapKeyRef.current = null;
+    }
 
-    const dist = Math.hypot(
-      camera.position.x - signData.x,
-      camera.position.y - (signData.roofY + 12),
-      camera.position.z - signData.z
+    const a = animAlphaRef.current;
+    const ease = a * a * (3 - 2 * a);
+
+    if (ease <= 0.002 || forwardDist <= 2.5) {
+      group.visible = false;
+      return;
+    }
+
+    group.visible = true;
+
+    const depth = Math.max(3, forwardDist);
+    const persp = camera as THREE.PerspectiveCamera;
+    const fovRad = THREE.MathUtils.degToRad(persp.fov || 62);
+    const aspect = persp.aspect || 1.6;
+    const viewHalfH = depth * Math.tan(fovRad * 0.5);
+    const viewHalfW = viewHalfH * aspect;
+
+    // Screen-relative crisp plaque sizing across readable distance band
+    const distT = THREE.MathUtils.clamp((dist - 25) / 145, 0, 1);
+    const ndcH = THREE.MathUtils.lerp(0.148, 0.104, distT);
+    const plaqueAspect = 1024 / 240;
+    let ndcHalfH = ndcH * 0.5;
+    let ndcHalfW = (ndcHalfH * plaqueAspect) / aspect;
+    if (ndcHalfW > 0.38) {
+      const s = 0.38 / ndcHalfW;
+      ndcHalfW *= s;
+      ndcHalfH *= s;
+    }
+
+    const scaleAnim = reducedMotion ? 1 : 0.94 + 0.06 * ease;
+    const effHalfW = ndcHalfW * scaleAnim;
+    const effHalfH = ndcHalfH * scaleAnim;
+    const plaqueW = effHalfW * 2 * viewHalfW;
+    const plaqueH = effHalfH * 2 * viewHalfH;
+
+    const clamped = computeViewportClampedLabelNdc(vNdc.x, vNdc.y, effHalfW, effHalfH);
+    const settleY = reducedMotion ? 0 : (1 - ease) * -0.022;
+    const hoverY = reducedMotion ? 0 : Math.sin(t * 1.4) * 0.0035 * ease;
+    const finalNdcX = clamped.x;
+    const finalNdcY = THREE.MathUtils.clamp(
+      clamped.y + settleY + hoverY,
+      VIEWPORT_SAFE_BOTTOM + effHalfH,
+      VIEWPORT_SAFE_TOP - effHalfH
     );
-    const plaqueW = Math.max(16, Math.min(60, dist * 0.27)) * (0.90 + 0.10 * ease);
-    const plaqueH = plaqueW * (240 / 1024);
-    const labelCenterY = 12.5 + bob + riseOffset;
-    const stemHeight = Math.max(1, labelCenterY - plaqueH * 0.5);
 
-    stemMat.opacity = 0.45 * ease;
-
-    if (stemRef.current) {
-      stemRef.current.position.set(0, stemHeight * 0.5, 0);
-      stemRef.current.scale.set(1, stemHeight / 10, 1);
-    }
-
-    if (dotRef.current) {
-      dotRef.current.scale.setScalar(ease);
-    }
+    vLabelWorld
+      .copy(camera.position)
+      .addScaledVector(vCamFwd, depth)
+      .addScaledVector(vCamRight, finalNdcX * viewHalfW)
+      .addScaledVector(vCamUp, finalNdcY * viewHalfH);
 
     if (spriteRef.current) {
-      spriteRef.current.position.set(0, labelCenterY, 0);
+      spriteRef.current.position.copy(vLabelWorld);
       spriteRef.current.scale.set(plaqueW, plaqueH, 1);
       const sm = spriteRef.current.material as THREE.SpriteMaterial;
       sm.opacity = ease;
     }
+
+    // Short exterior connector anchored strictly to the outside border of the plaque
+    vStemDir.copy(vAnchor).sub(vLabelWorld);
+    const relX = vStemDir.dot(vCamRight);
+    const relY = vStemDir.dot(vCamUp);
+    const boxHalfW = plaqueW * 0.45;
+    const boxHalfH = plaqueH * 0.41;
+    const tx = Math.abs(relX) > 1e-4 ? boxHalfW / Math.abs(relX) : Infinity;
+    const ty = Math.abs(relY) > 1e-4 ? boxHalfH / Math.abs(relY) : Infinity;
+    const tEdge = Math.min(tx, ty);
+
+    if (tEdge >= 1.0) {
+      stemMat.opacity = 0;
+      dotMat.opacity = 0;
+      if (stemRef.current) stemRef.current.visible = false;
+      if (dotRef.current) dotRef.current.visible = false;
+      return;
+    }
+
+    vEdgeWorld
+      .copy(vLabelWorld)
+      .addScaledVector(vCamRight, relX * tEdge)
+      .addScaledVector(vCamUp, relY * tEdge);
+    vStemDir.copy(vEdgeWorld).sub(vAnchor);
+    const segLen = vStemDir.length();
+    const maxShortLen = viewHalfH * 0.11;
+    const connFade = computeConnectorOpacityFactor(segLen, maxShortLen);
+
+    stemMat.opacity = 0.52 * ease * connFade;
+    dotMat.opacity = 0.88 * ease * connFade;
+
+    if (stemRef.current) {
+      if (stemMat.opacity > 0.01 && segLen > 0.02) {
+        vStemDir.divideScalar(segLen);
+        vStemMid.copy(vAnchor).add(vEdgeWorld).multiplyScalar(0.5);
+        qStem.setFromUnitVectors(vUpAxis, vStemDir);
+        const stemRadius = Math.max(0.035, viewHalfH * 0.0022);
+        stemRef.current.position.copy(vStemMid);
+        stemRef.current.quaternion.copy(qStem);
+        stemRef.current.scale.set(stemRadius, segLen, stemRadius);
+        stemRef.current.visible = true;
+      } else {
+        stemRef.current.visible = false;
+      }
+    }
+
+    if (dotRef.current) {
+      if (dotMat.opacity > 0.01) {
+        dotRef.current.position.copy(vAnchor);
+        dotRef.current.scale.setScalar(Math.max(0.12, viewHalfH * 0.0055) * ease);
+        dotRef.current.visible = true;
+      } else {
+        dotRef.current.visible = false;
+      }
+    }
   });
 
-  if (!signData || !plaqueTex) return null;
+  if (!displayedSign || !plaqueTex) return null;
 
   return (
-    <group
-      ref={groupRef}
-      name="active-landmark-sign-3d"
-      position={[signData.x, signData.roofY, signData.z]}
-    >
-      {/* Subtle matte hairline architectural stem connecting monument roof to label */}
-      <mesh ref={stemRef} position={[0, 5, 0]} material={stemMat} renderOrder={9}>
-        <cylinderGeometry args={[0.07, 0.07, 10, 8]} />
+    <group ref={groupRef} name="active-landmark-sign-3d">
+      <mesh
+        ref={stemRef}
+        material={stemMat}
+        renderOrder={9}
+        frustumCulled={false}
+      >
+        <cylinderGeometry args={[1, 1, 1, 8]} />
       </mesh>
 
-      {/* Small crisp roof anchor sphere */}
-      <mesh ref={dotRef} position={[0, 0.2, 0]} renderOrder={10}>
-        <sphereGeometry args={[0.42, 12, 10]} />
-        <meshBasicMaterial color="#e8bf70" transparent opacity={0.9} depthWrite={false} />
+      <mesh
+        ref={dotRef}
+        material={dotMat}
+        renderOrder={10}
+        frustumCulled={false}
+      >
+        <sphereGeometry args={[1, 12, 10]} />
       </mesh>
 
-      {/* Clean high-DPI minimal billboarded label */}
-      <sprite ref={spriteRef} renderOrder={11}>
+      <sprite ref={spriteRef} renderOrder={11} frustumCulled={false}>
         <spriteMaterial
           map={plaqueTex}
           transparent
-          opacity={1}
+          opacity={0}
           depthTest={false}
           depthWrite={false}
           toneMapped={false}

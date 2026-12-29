@@ -143,6 +143,7 @@ export function PlayerController({
       blockedReason: null,
     };
     jumpRef.current = { offsetY: 0, velY: 0 };
+    prevWalkRef.current = null;
   }, [poseVersion]);
 
   // Atomically validate position when switching Roman 150 CE <-> Evidence Mode (WALK-07)
@@ -155,6 +156,7 @@ export function PlayerController({
       historicalLayer
     );
     playerRef.current = res.state;
+    prevWalkRef.current = null;
     if (res.relocatedTo) {
       useIasosStore.getState().updatePlayerPose({
         x: res.state.x,
@@ -200,9 +202,11 @@ export function PlayerController({
       );
       playerRef.current = next;
       eyeFloor.current = null;
+      prevWalkRef.current = null;
       camera.position.set(next.x, next.y + PLAYER_PARAMS.eyeHeight, next.z);
       euler.set(next.pitchDeg * DEG2RAD, -next.yawDeg * DEG2RAD, 0, 'YXZ');
       camera.quaternion.setFromEuler(euler);
+      camera.updateMatrixWorld();
       useIasosStore.getState().updatePlayerPose({
         x: next.x,
         y: next.y,
@@ -406,6 +410,7 @@ export function PlayerController({
   }, [gl]);
 
   const eyeFloor = useRef<number | null>(null);
+  const prevWalkRef = useRef<{ x: number; y: number; z: number; jumpY: number } | null>(null);
 
   useFrame((_state, rawDelta) => {
     if (useIasosStore.getState().benchmark.running) {
@@ -503,6 +508,7 @@ export function PlayerController({
         );
         camera.position.copy(dronePosRef.current);
         camera.lookAt(curTgt.x, curTgt.y, curTgt.z);
+        camera.updateMatrixWorld();
 
         lastSyncRef.current += rawDelta;
         if (lastSyncRef.current >= 0.065 || u >= 1) {
@@ -581,6 +587,7 @@ export function PlayerController({
       camera.position.copy(pos);
       euler.set(droneLookRef.current.pitchDeg * DEG2RAD, -droneLookRef.current.yawDeg * DEG2RAD, 0, 'YXZ');
       camera.quaternion.setFromEuler(euler);
+      camera.updateMatrixWorld();
 
       lastSyncRef.current += rawDelta;
       if (lastSyncRef.current >= 0.08) {
@@ -598,6 +605,7 @@ export function PlayerController({
 
     if (cameraMode !== 'walk') {
       eyeFloor.current = null;
+      prevWalkRef.current = null;
       return;
     }
 
@@ -628,6 +636,12 @@ export function PlayerController({
 
       accRef.current = Math.min(accRef.current + dt, PLAYER_PARAMS.maxAccumulator);
       while (accRef.current >= PLAYER_PARAMS.fixedDt) {
+        prevWalkRef.current = {
+          x: playerRef.current.x,
+          y: playerRef.current.y,
+          z: playerRef.current.z,
+          jumpY: jumpRef.current.offsetY,
+        };
         const j = stepVerticalJump(
           jumpRef.current.offsetY,
           jumpRef.current.velY,
@@ -653,20 +667,30 @@ export function PlayerController({
       }
     }
 
-    // Apply camera eye transform (+Y up, heading clockwise from -Z north)
+    // Apply sub-frame interpolated camera eye transform (+Y up, heading clockwise from -Z north)
     const p = playerRef.current;
+    const prevWalk = prevWalkRef.current;
+    const alpha =
+      paused || !prevWalk ? 1 : Math.max(0, Math.min(1, accRef.current / PLAYER_PARAMS.fixedDt));
+    const renderX = prevWalk ? THREE.MathUtils.lerp(prevWalk.x, p.x, alpha) : p.x;
+    const renderY = prevWalk ? THREE.MathUtils.lerp(prevWalk.y, p.y, alpha) : p.y;
+    const renderZ = prevWalk ? THREE.MathUtils.lerp(prevWalk.z, p.z, alpha) : p.z;
+    const renderJumpY = prevWalk
+      ? THREE.MathUtils.lerp(prevWalk.jumpY, jumpRef.current.offsetY, alpha)
+      : jumpRef.current.offsetY;
     const prev = eyeFloor.current;
     eyeFloor.current =
-      prev === null || Math.abs(prev - p.y) > 0.9 || settings.reducedMotion
-        ? p.y
-        : THREE.MathUtils.damp(prev, p.y, 17, dt);
+      prev === null || Math.abs(prev - renderY) > 0.9 || settings.reducedMotion
+        ? renderY
+        : THREE.MathUtils.damp(prev, renderY, 17, dt);
     camera.position.set(
-      p.x,
-      Math.max(eyeFloor.current + jumpRef.current.offsetY + PLAYER_PARAMS.eyeHeight, surface(p.x, p.z) + 0.85),
-      p.z
+      renderX,
+      Math.max(eyeFloor.current + renderJumpY + PLAYER_PARAMS.eyeHeight, surface(renderX, renderZ) + 0.85),
+      renderZ
     );
     euler.set(p.pitchDeg * DEG2RAD, -p.yawDeg * DEG2RAD, 0, 'YXZ');
     camera.quaternion.setFromEuler(euler);
+    camera.updateMatrixWorld();
 
     // Sync HUD store at ~12 Hz to keep React overhead near zero
     lastSyncRef.current += rawDelta;

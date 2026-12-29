@@ -137,6 +137,7 @@ export function SettingsModal() {
   const resetTextureParams = useIasosStore((s) => s.resetTextureParams);
   const geoParams = useIasosStore((s) => s.geoParams);
   const procGeometry = useIasosStore((s) => s.procGeometry);
+  const dofEnabled = useIasosStore((s) => s.dofEnabled);
   const giEnabled = useIasosStore((s) => s.giEnabled);
   const giIntensity = useIasosStore((s) => s.giIntensity);
   const godRaysParams = useIasosStore((s) => s.godRaysParams);
@@ -145,6 +146,7 @@ export function SettingsModal() {
   const updateGeoParams = useIasosStore((s) => s.updateGeoParams);
   const resetGeoParams = useIasosStore((s) => s.resetGeoParams);
   const setProcGeometry = useIasosStore((s) => s.setProcGeometry);
+  const setDofEnabled = useIasosStore((s) => s.setDofEnabled);
   const setGiEnabled = useIasosStore((s) => s.setGiEnabled);
   const setGiIntensity = useIasosStore((s) => s.setGiIntensity);
   const updateGodRaysParams = useIasosStore((s) => s.updateGodRaysParams);
@@ -225,6 +227,15 @@ export function SettingsModal() {
                 : qualityPreset === 'balanced' ? '2048 PCSS shadows (8 samples), GTAO, mist and god rays'
                 : '2048 PCSS shadows (14 samples), full GTAO, bloom and volumetric clouds'}
             </small>
+          </label>
+
+          <label className="setting-check">
+            <input
+              type="checkbox"
+              checked={dofEnabled}
+              onChange={(e) => setDofEnabled(e.target.checked)}
+            />
+            Soft distant focus (Depth of Field — Balanced &amp; High)
           </label>
 
           <button
