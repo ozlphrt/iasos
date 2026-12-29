@@ -1677,9 +1677,10 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     {
       let lightingBlock = `#include <lights_fragment_end>\n{\n  vec3 _enhSunDir = normalize(uEnhSunDir);\n  vec3 _enhViewW = normalize(cameraPosition - vBoxWPos);\n  vec3 _enhNW = normalize(vBoxWNorm);\n`;
       lightingBlock += `  if (uSssStrength > 0.001) {\n`;
+      lightingBlock += `    float _sssDistFade = 1.0 - smoothstep(80.0, 220.0, length(cameraPosition - vBoxWPos));\n`;
       lightingBlock += `    float _sssBack = pow(clamp(dot(_enhViewW, -_enhSunDir), 0.0, 1.0), 3.0);\n`;
       lightingBlock += `    float _sssWrap = clamp((dot(_enhNW, _enhSunDir) + 0.45) / 1.45, 0.0, 1.0) * (1.0 - max(dot(_enhNW, _enhSunDir), 0.0));\n`;
-      lightingBlock += `    reflectedLight.indirectDiffuse += diffuseColor.rgb * uSssColor * (_sssBack * 0.78 + _sssWrap * 0.28) * uSssStrength;\n`;
+      lightingBlock += `    reflectedLight.indirectDiffuse += diffuseColor.rgb * uSssColor * (_sssBack * 0.78 + _sssWrap * 0.28) * uSssStrength * _sssDistFade;\n`;
       lightingBlock += `  }\n`;
       lightingBlock += `  if (uRimStrength > 0.001) {\n`;
       lightingBlock += `    float _rimAmt = pow(1.0 - clamp(dot(normalize(normal), normalize(geometryViewDir)), 0.0, 1.0), uRimPower);\n`;
@@ -1794,7 +1795,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     usePatinaMetal ? 'pm' : '',
     useGiVolume ? 'gi3' : 'gi0',
   ].filter(Boolean).join('-');
-  mat.customProgramCacheKey = () => `iasos-enh-v16-soft-${structKey}`;
+  mat.customProgramCacheKey = () => `iasos-enh-v17-distsoft-${structKey}`;
   return mat;
 }
 

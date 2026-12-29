@@ -607,7 +607,7 @@ export function useTriplanarTerrainMaterial(
         .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vTerrainWorldPos'));
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v24-soft-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v25-distsoft-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap, grass.roughnessMap,
       soil.map, soil.normalMap, soil.roughnessMap,

@@ -34,7 +34,7 @@ interface TiledVegetationProps {
 const GRASS_CULL_DIST_SQ = 190 * 190;
 const SCRUB_CULL_DIST_SQ = 260 * 260;
 // Shadow-casting range: only tiles whose centre is within this distance render into the shadow map.
-const TREE_SHADOW_DIST_SQ = 115 * 115;
+const TREE_SHADOW_DIST_SQ = 140 * 140;
 const SCRUB_SHADOW_DIST_SQ = 45 * 45;
 
 const SCRUB_PALETTE: ReadonlyArray<[number, number, number]> = [
@@ -228,8 +228,7 @@ export function TiledVegetation({
       castTreeShadows && qualityPreset === 'high' && st.cameraMode === 'walk' && st.perfLevel === 0;
     const highDensity = olives.length > 1500 || scrubs.length > 6000;
     const cullScale = st.perfLevel >= 2 ? 0.55 : st.perfLevel >= 1 || highDensity ? 0.72 : 1.0;
-    const shadowScale =
-      st.perfLevel >= 1 ? 0.45 : highDensity || st.cameraMode !== 'walk' ? 0.65 : 1.0;
+    const shadowScale = st.perfLevel >= 1 ? 0.75 : 1.0;
 
     for (const entry of entriesRef.current.values()) {
       const dx = entry.center.x - camPos.x;

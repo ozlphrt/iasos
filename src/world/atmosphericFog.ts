@@ -75,8 +75,8 @@ export function buildAtmoFogFragmentChunk(worldPosVar: string): string {
     vec3 _atRay = _atVec / _atDist;
     float _atD = _atDist - 28.0;
     float _atHAvg = max(0.0, 0.5 * (cameraPosition.y + ${worldPosVar}.y));
-    float _atHeightFactor = 0.42 + 0.58 * exp(-_atHAvg * 0.036);
-    float _atBase = 1.0 - exp(-_atD * 0.00145 * _atHeightFactor * uAtmoDensity);
+    float _atHeightFactor = 0.62 + 0.38 * exp(-_atHAvg * 0.025);
+    float _atBase = 1.0 - exp(-_atD * 0.00175 * _atHeightFactor * uAtmoDensity);
     float _atValley = exp(-max(0.0, ${worldPosVar}.y - 1.5) * 0.068) * (1.0 - exp(-_atD * 0.0022 * uAtmoDensity)) * 0.28;
     float _atSunDot = max(dot(_atRay, normalize(uAtmoSunDir)), 0.0);
     float _atMie = pow(_atSunDot, 5.0) * 0.65 + pow(_atSunDot, 1.8) * 0.35;
@@ -84,6 +84,10 @@ export function buildAtmoFogFragmentChunk(worldPosVar: string): string {
     float _atFogAmt = clamp(_atBase + _atValley + _atWrap * smoothstep(45.0, 260.0, _atDist), 0.0, 0.90);
     vec3 _atBaseCol = mix(uAtmoFogFarColor, uAtmoValleyColor, clamp(_atValley * 2.2, 0.0, 0.72));
     vec3 _atCol = mix(_atBaseCol, uAtmoFogSunColor, clamp(_atMie * 0.78, 0.0, 0.92));
+    // Gentle distance micro-contrast compression softens sharp distant hilltop trees & ridges at 0 ms cost
+    float _atSoft = smoothstep(75.0, 320.0, _atDist) * clamp(uAtmoDensity, 0.0, 1.35);
+    float _atLum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(_atLum), _atCol, 0.38), _atSoft * 0.44);
     // Gentle shadow-black lift across midground silhouettes so distant trunks/rocks soften into air
     float _atLift = smoothstep(55.0, 320.0, _atDist) * 0.045 * uAtmoDensity;
     gl_FragColor.rgb = max(gl_FragColor.rgb, _atBaseCol * _atLift);

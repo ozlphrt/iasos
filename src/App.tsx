@@ -42,15 +42,15 @@ export function App() {
   const rawGeo =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('rawGeo') === '1';
-  const useComposer = qualityPreset !== 'low' && !rawGeo && perfLevel < 2;
+  const useComposer = qualityPreset !== 'low' && !rawGeo;
   const grCfg = computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset);
-  // Adaptive resolution: lower pixel ratio as the frame-time monitor steps the perf level down.
+  // Keep native DPR (>= 1.0) locked to preset so EffectComposer/MSAA never drop out or stair-step mid-flight.
   const baseDpr: [number, number] =
     qualityPreset === 'high' ? [1, 1.35] : [1, 1.0];
-  const maxDpr: [number, number] =
-    perfLevel >= 3 ? [0.75, 0.75] : perfLevel >= 2 ? [0.85, 0.85] : baseDpr;
+  const maxDpr: [number, number] = baseDpr;
   const aoOn = qualityPreset === 'high' && perfLevel === 0;
   const dofOn = dofEnabled && perfLevel === 0 && (qualityPreset === 'high' || qualityPreset === 'balanced');
+  const bloomOn = perfLevel < 2;
   const godRaysOn = perfLevel < 2;
 
   return (
@@ -61,7 +61,7 @@ export function App() {
           dpr={maxDpr}
           camera={{ fov: settings.fov, near: 0.14, far: 9500, position: [73.75, 6.65, -68.36] }}
           gl={{
-            antialias: qualityPreset === 'low',
+            antialias: true,
             stencil: false,
             depth: true,
             preserveDrawingBuffer: false,
@@ -109,7 +109,7 @@ export function App() {
 
           {useComposer && (
             <EffectComposer
-              multisampling={qualityPreset === 'high' ? (perfLevel === 0 ? 4 : 2) : perfLevel === 0 ? 2 : 0}
+              multisampling={qualityPreset === 'high' ? 4 : 2}
             >
               {/* #16 Ground-Truth Ambient Occlusion (half-res on Balanced; dropped by adaptive level 2) */}
               {aoOn ? (
@@ -136,8 +136,8 @@ export function App() {
               ) : (
                 <></>
               )}
-              {/* Black Pro-Mist lens diffusion Bloom on Balanced (when perf < 2) and High */}
-              {qualityPreset === 'high' ? (
+              {/* Black Pro-Mist lens diffusion Bloom (gently shed at perfLevel >= 2 while keeping MSAA & composer stable) */}
+              {bloomOn && qualityPreset === 'high' ? (
                 <Bloom
                   mipmapBlur
                   luminanceThreshold={0.72}
@@ -145,7 +145,7 @@ export function App() {
                   intensity={0.30}
                   radius={0.78}
                 />
-              ) : qualityPreset === 'balanced' && perfLevel < 2 ? (
+              ) : bloomOn && qualityPreset === 'balanced' ? (
                 <Bloom
                   mipmapBlur
                   luminanceThreshold={0.74}

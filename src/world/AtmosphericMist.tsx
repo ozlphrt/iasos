@@ -164,9 +164,11 @@ export function AtmosphericMist() {
 
   if (qualityPreset === 'low') return null;
 
+  const layers = qualityPreset === 'high' ? MIST_LAYERS : MIST_LAYERS.slice(0, 2);
+
   return (
     <group name="aegean-coastal-mist">
-      {MIST_LAYERS.map((spec, i) => (
+      {layers.map((spec, i) => (
         <mesh
           key={spec.id}
           name={spec.id}

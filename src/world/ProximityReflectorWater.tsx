@@ -55,7 +55,7 @@ export function ProximityReflectorWater({
   }, [distantWaterMat]);
 
   useFrame(({ camera }) => {
-    if (qualityPreset === 'low') {
+    if (qualityPreset !== 'high') {
       if (nearRef.current) {
         nearRef.current = false;
         setIsNear(false);
@@ -70,7 +70,7 @@ export function ProximityReflectorWater({
     }
   });
 
-  const useReflector = qualityPreset !== 'low' && isNear;
+  const useReflector = qualityPreset === 'high' && isNear;
 
   if (!useReflector) {
     return (
@@ -84,14 +84,14 @@ export function ProximityReflectorWater({
     <mesh position={position} rotation={[-Math.PI / 2, 0, 0]}>
       <planeGeometry args={[width, depth]} />
       <MeshReflectorMaterial
-        resolution={qualityPreset === 'high' ? 256 : 192}
+        resolution={256}
         blur={[120, 40]}
         mixBlur={0.28}
-        mixStrength={1.5}
-        mirror={0.78}
+        mixStrength={0.95}
+        mirror={0.48}
         roughness={0.08}
         metalness={0.04}
-        color={color}
+        color="#1f5a6a"
       />
     </mesh>
   );
