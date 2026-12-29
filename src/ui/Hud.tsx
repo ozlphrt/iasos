@@ -631,23 +631,25 @@ export function Hud() {
           </div>
         )}
 
-        <div className="hud-bottom-row">
-          <div className="hud-pill hud-hint">
-            {cameraMode === 'walk'
-              ? pointerLocked
-                ? 'WASD move · Space jump · Shift sprint · Esc release'
-                : 'WASD move · Space jump · Shift sprint · Drag look'
-              : cameraMode === 'drone'
-                ? 'WASD fly · Q elevate · E descend · Shift boost · Drag look'
-                : 'Auto peninsula cruise · Switch to Walk or Drone anytime'}
+        {!isTourPlaying && (
+          <div className="hud-bottom-row">
+            <div className="hud-pill hud-hint">
+              {cameraMode === 'walk'
+                ? pointerLocked
+                  ? 'WASD move · Space jump · Shift sprint · Esc release'
+                  : 'WASD move · Space jump · Shift sprint · Drag look'
+                : cameraMode === 'drone'
+                  ? 'WASD fly · Q elevate · E descend · Shift boost · Drag look'
+                  : 'Auto peninsula cruise · Switch to Walk or Drone anytime'}
+            </div>
+            <div className="hud-pill hud-stats">
+              <span>{perfStats.fps} fps</span>
+              <span>{perfStats.frameMs} ms</span>
+              <span>{perfStats.drawCalls} dc</span>
+              {perfLevel > 0 && <span title="Adaptive quality lowered to hold frame rate">Q-{perfLevel}</span>}
+            </div>
           </div>
-          <div className="hud-pill hud-stats">
-            <span>{perfStats.fps} fps</span>
-            <span>{perfStats.frameMs} ms</span>
-            <span>{perfStats.drawCalls} dc</span>
-            {perfLevel > 0 && <span title="Adaptive quality lowered to hold frame rate">Q-{perfLevel}</span>}
-          </div>
-        </div>
+        )}
       </footer>
     </>
   );
