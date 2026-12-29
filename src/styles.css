@@ -629,6 +629,7 @@ body,
   color: var(--muted);
 }
 .hud-stats {
+  margin-left: auto;
   font-family: ui-monospace, monospace;
 }
 .link-btn {
@@ -1599,5 +1600,11 @@ body,
   }
   .hud-controls {
     margin-left: 0;
+  }
+}
+
+@media (max-width: 780px), (hover: none) and (pointer: coarse) {
+  .hud-stats-tour {
+    display: none;
   }
 }
