@@ -5,6 +5,7 @@ import { Bloom, EffectComposer, GodRays, N8AO, SMAA, ToneMapping } from '@react-
 import { ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 import { IasosWorld } from './world/IasosWorld.tsx';
+import { AtmosphericMist } from './world/AtmosphericMist.tsx';
 import { BenchmarkRunner } from './navigation/BenchmarkRunner.tsx';
 import { LandingOverlay } from './ui/LandingOverlay.tsx';
 import { Hud } from './ui/Hud.tsx';
@@ -76,6 +77,7 @@ export function App() {
           }}
         >
           <IasosWorld onSunMeshReady={setSunMesh} />
+          <AtmosphericMist />
           <BenchmarkRunner />
 
           {/* Adaptive quality: step down when sustained fps < 30, step back up when stable > 55 */}
@@ -106,14 +108,22 @@ export function App() {
               ) : (
                 <></>
               )}
-              {/* #20 Bloom only on High: narrow halo around bright braziers and sun disc */}
+              {/* Subtle optical light-wrap Bloom on Balanced (when perf < 2) and High */}
               {qualityPreset === 'high' ? (
                 <Bloom
                   mipmapBlur
-                  luminanceThreshold={1.12}
-                  luminanceSmoothing={0.22}
-                  intensity={0.42}
-                  radius={0.55}
+                  luminanceThreshold={0.88}
+                  luminanceSmoothing={0.35}
+                  intensity={0.34}
+                  radius={0.65}
+                />
+              ) : qualityPreset === 'balanced' && perfLevel < 2 ? (
+                <Bloom
+                  mipmapBlur
+                  luminanceThreshold={0.86}
+                  luminanceSmoothing={0.38}
+                  intensity={0.22}
+                  radius={0.68}
                 />
               ) : (
                 <></>

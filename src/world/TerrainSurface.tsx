@@ -6,6 +6,11 @@ import { GLSL_MEDITERRANEAN_BUSH } from './mediterraneanBushTexture.ts';
 import { createMaquisFieldBaker } from './maquisFieldBake.ts';
 import { GLSL_RNM_NORMAL_BLENDING } from './normalMapping.ts';
 import {
+  bindAtmosphereUniforms,
+  buildAtmoFogFragmentChunk,
+  GLSL_ATMO_UNIFORMS,
+} from './atmosphericFog.ts';
+import {
   enhContrast,
   enhDetailBlend,
   enhDetailScale,
@@ -90,6 +95,7 @@ export function useTriplanarTerrainMaterial(
     mat.userData.uTime = uTime;
 
     mat.onBeforeCompile = (shader) => {
+      bindAtmosphereUniforms(shader);
       shader.uniforms.uCausticTime = uTime;
       shader.uniforms.uEnhSunDir = enhSunDir;
       shader.uniforms.uPatternScale = enhPatternScale;
@@ -164,6 +170,7 @@ export function useTriplanarTerrainMaterial(
            uniform float uGiIntensity;
            uniform vec3 uGiSunBounceCol;
            uniform vec3 uGiSeaBounceCol;
+           ${GLSL_ATMO_UNIFORMS}
            uniform sampler2D uGrassMap;
            uniform sampler2D uGrassNormal;
            uniform sampler2D uGrassRough;
@@ -584,10 +591,11 @@ export function useTriplanarTerrainMaterial(
              vec3 _tBounce = uGiSunBounceCol * (_tSlopeShade * 0.14 + 0.04) + uGiSeaBounceCol * (_tSeaMix * 0.18);
              reflectedLight.indirectDiffuse += diffuseColor.rgb * _tBounce * uGiIntensity * uGiEnabled;
            }`
-        );
+        )
+        .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vTerrainWorldPos'));
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v22-realistic-weather-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v23-atmo-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap, grass.roughnessMap,
       soil.map, soil.normalMap, soil.roughnessMap,

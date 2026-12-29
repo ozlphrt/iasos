@@ -45,6 +45,14 @@ import { sampleTerrainHeight, sampleWalkFloorHeight } from '../src/world/terrain
 import { resolveWalkPositionFromCamera } from '../src/navigation/collisionEngine.ts';
 import { WAYPOINTS } from '../src/data/siteData.ts';
 import {
+  atmoFogFarColor,
+  atmoFogSunColor,
+  atmoSunDir,
+  buildAtmoFogFragmentChunk,
+  computeEffectiveAtmoDensity,
+  syncAtmospherePreset,
+} from '../src/world/atmosphericFog.ts';
+import {
   DEFAULT_PROCEDURAL_RULES,
   getProceduralCacheStats,
   getSeededGroundClutter,
@@ -712,5 +720,32 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
     expect(sampleWalkFloorHeight(fromDock.x, fromDock.z)).toBeGreaterThanOrEqual(0.35);
     expect(Math.hypot(fromDock.x - (-84.5), fromDock.z - 114)).toBeLessThan(25);
     expect(fromDock.yawDeg).toBe(65);
+  });
+
+  it('atmospheric aerial perspective saturates cleanly and switches warm sunset vs daylight palettes', () => {
+    expect(computeEffectiveAtmoDensity(0)).toBe(0);
+    const d1 = computeEffectiveAtmoDensity(1.0);
+    const d3 = computeEffectiveAtmoDensity(3.0);
+    const d6 = computeEffectiveAtmoDensity(6.0);
+    expect(d1).toBeGreaterThan(0.8);
+    expect(d1).toBeLessThan(1.2);
+    expect(d3).toBeGreaterThan(d1);
+    expect(d6).toBeGreaterThan(d3);
+    expect(d6).toBeLessThan(1.9);
+
+    syncAtmospherePreset('late_afternoon', 1.0);
+    expect(atmoSunDir.value.length()).toBeCloseTo(1, 5);
+    const sunsetWarmth = atmoFogSunColor.value.r - atmoFogSunColor.value.b;
+
+    syncAtmospherePreset('daylight', 1.0);
+    expect(atmoSunDir.value.length()).toBeCloseTo(1, 5);
+    const dayBlue = atmoFogFarColor.value.b - atmoFogFarColor.value.r;
+    expect(sunsetWarmth).toBeGreaterThan(0.25);
+    expect(dayBlue).toBeGreaterThan(0.05);
+
+    const chunk = buildAtmoFogFragmentChunk('vBoxWPos');
+    expect(chunk).toContain('_atHeightFactor');
+    expect(chunk).toContain('_atMie');
+    expect(chunk).toContain('_atValley');
   });
 });

@@ -3,6 +3,11 @@ import type { Confidence } from '../data/schemas.ts';
 import { getConfidenceMeta } from '../data/schemas.ts';
 import { createSeededRandom } from './coordinates.ts';
 import {
+  bindAtmosphereUniforms,
+  buildAtmoFogFragmentChunk,
+  GLSL_ATMO_UNIFORMS,
+} from './atmosphericFog.ts';
+import {
   DEFAULT_NOISE_PARAMS,
   GLSL_LAYERED_NOISE,
   GLSL_SEEDED_TWO_SCALE_NOISE,
@@ -470,6 +475,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   const dNorm = opts.detailNormal;
 
   mat.onBeforeCompile = (shader) => {
+    bindAtmosphereUniforms(shader);
     shader.uniforms.uEnhSunDir = enhSunDir;
     shader.uniforms.uPatternScale = enhPatternScale;
     shader.uniforms.uPatternVariation = enhPatternVariation;
@@ -607,6 +613,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
        uniform vec3 uRimColor;
        uniform float uRimStrength;
        uniform float uRimPower;
+       ${GLSL_ATMO_UNIFORMS}
        ${pAshlar ? 'uniform vec3 uAshBaseCol;\nuniform vec3 uAshJointCol;\nuniform vec2 uAshMetrics;' : ''}
        ${pFlag ? 'uniform vec3 uFlagMetrics;' : ''}
        ${pPoly ? 'uniform vec2 uPolyMetrics;' : ''}
@@ -878,8 +885,8 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     // === INFINITE ZERO-REPETITION PROCEDURAL PROCONNESOS MARBLE FLAGSTONES (aligned to Agora/Villa axes!) ===
     if (pFlag) {
       const flagEval = /* glsl */ `
-        void evalFlagstone(vec2 rawM, float scl, float seed, out float isJoint, out vec2 cellId, out float sHash, out float bev, out vec2 gradEdge, out float cornerChip) {
-          vec2 warp = (vec2(wbNoise(rawM * 0.9 + seed * 0.11), wbNoise(rawM * 0.9 + vec2(5.1, 8.3) + seed * 0.19)) - 0.5) * 0.044;
+        void evalFlagstone(vec2 rawM, float scl, float seed, out float isJoint, out vec2 cellId, out float sHash, out float bev, out vec2 gradEdge, out vec2 slabLocalP) {
+          vec2 warp = (vec2(wbNoise(rawM * 0.9 + seed * 0.11), wbNoise(rawM * 0.9 + vec2(5.1, 8.3) + seed * 0.19)) - 0.5) * 0.036;
           vec2 m = (rawM + warp) * scl;
           float rowH = uFlagMetrics.x;
           float yS = m.y / rowH;
@@ -900,10 +907,6 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
             rMax = 1.0 + (wbHash(vec2(rIdx + 1.0, seed * 0.083 + 2.7)) - 0.5) * 0.18;
             fy -= 1.0;
           }
-          float dyLo = (fy - rMin) * rowH;
-          float dyHi = (rMax - fy) * rowH;
-          float ly = min(dyLo, dyHi);
-          float gy = dyLo < dyHi ? -1.0 : 1.0;
 
           float rowStagger = wbHash(vec2(rIdx * 4.13, seed * 0.157 + 1.1)) * 6.7;
           float slabW = uFlagMetrics.y + uFlagMetrics.z * wbHash(vec2(rIdx * 2.31, seed * 0.097 + 3.9));
@@ -923,29 +926,35 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
             xHi = 1.0 + (wbHash(vec2(cIdx + 1.0, rIdx * 5.71 + seed * 0.067)) - 0.5) * 0.30;
             fx -= 1.0;
           }
-          float dxLo = (fx - xLo) * slabW;
-          float dxHi = (xHi - fx) * slabW;
-          float lx = min(dxLo, dxHi);
-          float gx = dxLo < dxHi ? -1.0 : 1.0;
 
-          gradEdge = lx < ly ? vec2(gx, 0.0) : vec2(0.0, gy);
           cellId = vec2(cIdx, rIdx);
           sHash = wbHash(cellId + vec2(seed * 0.041, seed * 0.113));
-          // Multi-scale jagged spalling along worn stone joints
-          float spall = wbNoise(rawM * 8.5 + seed * 0.31) * 0.6 + wbNoise(rawM * 21.0 + seed * 0.77) * 0.4;
-          float jointW = 0.015 + spall * 0.025;
-          filterStoneJoint(m, vec2(lx, ly), jointW, 0.072, isJoint, bev);
 
-          // Broken/chipped corners on ~32% of slab corners
-          vec2 cornerSign = vec2(dxLo < dxHi ? 0.0 : 1.0, dyLo < dyHi ? 0.0 : 1.0);
-          float cHash = wbHash(cellId * 3.17 + cornerSign * 11.3 + seed * 0.19);
-          float cActive = step(0.68, cHash);
-          float cNoise = wbNoise(rawM * 14.0 + cellId * 5.7);
-          float cThresh = 0.14 + 0.12 * cNoise;
-          float cDist = lx + ly;
-          cornerChip = (1.0 - smoothstep(cThresh * 0.55, cThresh, cDist)) * cActive;
-          isJoint = max(isJoint, cornerChip * 0.85);
-          bev *= (1.0 - cornerChip * 0.65);
+          // True rounded-rectangle SDF per slab for smoothly foot-worn ancient stone corners
+          vec2 halfSz = vec2((xHi - xLo) * slabW * 0.5, (rMax - rMin) * rowH * 0.5);
+          vec2 pLoc = vec2((fx - 0.5 * (xLo + xHi)) * slabW, (fy - 0.5 * (rMin + rMax)) * rowH);
+          slabLocalP = pLoc;
+          float cornerR = min(
+            min(halfSz.x, halfSz.y) * 0.42,
+            0.095 + 0.055 * wbHash(cellId * 2.71 + step(vec2(0.0), pLoc) * 9.13 + seed * 0.17)
+          );
+          float edgeJitter = (wbNoise(rawM * 4.8 + seed * 0.31) - 0.5) * 0.022
+                           + (wbNoise(rawM * 14.0 + seed * 0.77) - 0.5) * 0.008;
+          vec2 q = abs(pLoc) - (halfSz - vec2(cornerR));
+          float dEdge = cornerR - (length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0)) + edgeJitter;
+
+          // Smooth analytical outward normal curving seamlessly around every rounded corner
+          vec2 sgn = vec2(pLoc.x >= 0.0 ? 1.0 : -1.0, pLoc.y >= 0.0 ? 1.0 : -1.0);
+          gradEdge = (q.x > 0.0 && q.y > 0.0)
+            ? normalize(q) * sgn
+            : ((q.x > q.y) ? vec2(sgn.x, 0.0) : vec2(0.0, sgn.y));
+
+          // Anti-aliased recessed joint + wide 11.5 cm soft pillowed worn bevel shoulder
+          float jointW = 0.014 + wbNoise(rawM * 7.5 + seed * 0.23) * 0.012;
+          float pxW = max(length(fwidth(m)), 0.0015);
+          isJoint = 1.0 - smoothstep(jointW - pxW * 0.5, jointW + pxW * 0.5, dEdge);
+          float resolved = 1.0 - smoothstep(0.28, 1.55, pxW / 0.115);
+          bev = mix(1.0, smoothstep(jointW, jointW + 0.115, dEdge), resolved);
         }
       `;
       shader.fragmentShader = shader.fragmentShader
@@ -956,17 +965,16 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
            float _fJ = 0.0;
            float _fSH = 0.5;
            float _fBev = 1.0;
-           float _fCornerChip = 0.0;
-           float _fSpall = 0.0;
+           float _fEtch = 0.0;
            float _fDustPock = 0.0;
            float _fSlabCrack = 0.0;
            float _fMoss = 0.0;
-           vec2 _fCrackGrad = vec2(0.0);
+           vec2 _fSlabP = vec2(0.0);
            vec2 _fCid = vec2(0.0);
            vec2 _fG = vec2(0.0);
            #ifdef USE_MAP
              float _fScl = max(0.35, uPatternScale);
-             evalFlagstone(_fM, _fScl, uNoiseSeed + 404.0, _fJ, _fCid, _fSH, _fBev, _fG, _fCornerChip);
+             evalFlagstone(_fM, _fScl, uNoiseSeed + 404.0, _fJ, _fCid, _fSH, _fBev, _fG, _fSlabP);
              vec2 _fR2 = wbHash22(_fCid + vec2(11.3, 41.9));
              // Independent Proconnesos grey-ivory diagonal strata orientation & phase per slab
              float _fAng = (_fR2.x - 0.5) * 0.75 + 0.32;
@@ -993,52 +1001,51 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              float _fDetEff = mix(0.45, 1.25, wbSat(uSurfaceDetail, 0.55));
 
              // Aged quarry tone diversity + rich travertine stone grain
-             vec3 _fWarm = mix(vec3(0.47, 0.43, 0.36), vec3(0.61, 0.57, 0.49), _fSH);
+             vec3 _fWarm = mix(vec3(0.49, 0.45, 0.38), vec3(0.62, 0.58, 0.50), _fSH);
              float _fRep = wbHash(_fCid + vec2(57.1, 13.7));
-             vec3 _fSlabTint = _fRep > 0.84 ? vec3(0.84, 0.82, 0.79) : (_fRep < 0.15 ? vec3(1.07, 1.02, 0.94) : vec3(1.0));
-             float _fTone = mix(1.0, 0.82 + _fR2.y * 0.30, _fVarEff * 0.88) * (0.90 + _fWear * 0.16);
-             vec3 _fCol = _fWarm * _fSlabTint * _fTone * (0.84 + (_fGrain - 0.5) * 0.30 * _fDetEff);
+             vec3 _fSlabTint = _fRep > 0.85 ? vec3(0.86, 0.84, 0.81) : (_fRep < 0.15 ? vec3(1.06, 1.02, 0.95) : vec3(1.0));
+             float _fTone = mix(1.0, 0.85 + _fR2.y * 0.25, _fVarEff * 0.82) * (0.91 + _fWear * 0.14);
+             vec3 _fCol = _fWarm * _fSlabTint * _fTone * (0.88 + (_fGrain - 0.5) * 0.22 * _fDetEff);
              // Subtle Proconnesos grey-blue banding + bright calcite veins
-             _fCol = mix(_fCol, _fCol * vec3(0.90, 0.91, 0.94), clamp(_fBand * 0.24 * _fCeff * _fVarEff, 0.0, 0.36));
-             _fCol += vec3(0.028, 0.026, 0.022) * _fVein * _fCeff;
+             _fCol = mix(_fCol, _fCol * vec3(0.90, 0.91, 0.94), clamp(_fBand * 0.22 * _fCeff * _fVarEff, 0.0, 0.32));
+             _fCol += vec3(0.026, 0.024, 0.020) * _fVein * _fCeff;
 
-             // Weathered crust-loss spalls, flaking & pockmarks
-             float _fSpallBase = wbFbm(_fM * 1.4 + _fR2 * 9.0) * 0.68 + wbNoise(_fM * 5.8) * 0.32;
-             _fSpall = smoothstep(0.56, 0.82, _fSpallBase) * _fAge * (1.0 - _fJ);
-             vec3 _fSpallCol = vec3(0.41, 0.37, 0.31) * (0.88 + wbNoise(_fM * 17.0) * 0.24);
-             _fCol = mix(_fCol, _fSpallCol, clamp(_fSpall * 0.52, 0.0, 0.55));
+             // Natural flat crystalline abrasion & fine micro-pitting (zero puffy clay dimples!)
+             float _fBroadWear = smoothstep(0.32, 0.78, wbFbm(_fM * 0.55 + _fR2 * 5.0));
+             float _fMicroPit = wbNoise(_fM * 14.0) * 0.55 + wbNoise(_fM * 32.0) * 0.45;
+             _fEtch = _fBroadWear * smoothstep(0.38, 0.84, _fMicroPit) * _fAge * (1.0 - _fJ);
+             _fCol = mix(_fCol, _fCol * vec3(1.08, 1.06, 1.02), clamp(_fEtch * 0.42, 0.0, 0.42));
+             float _fPinPit = smoothstep(0.82, 0.96, _fMicroPit) * _fBroadWear * _fAge;
+             _fCol *= (1.0 - _fPinPit * 0.09);
 
-             // Distinct drifted Aegean dust pockets, water-pooling stains & calcareous salt rings
-             _fDustPock = smoothstep(0.40, 0.84, wbFbm(_fM * 0.22 + vec2(7.3, -11.9))) * _fAge;
-             float _fStain = wbFbm(_fM * 0.15 + vec2(-13.4, 5.2));
-             float _fSaltRing = smoothstep(0.58, 0.66, _fStain) * (1.0 - smoothstep(0.66, 0.76, _fStain)) * _fAge;
-             vec3 _fDustCol = vec3(0.39, 0.35, 0.28);
-             _fCol = mix(_fCol, _fDustCol, clamp(_fDustPock * 0.38, 0.0, 0.42));
-             _fCol = mix(_fCol, _fCol * vec3(0.86, 0.85, 0.80), clamp(smoothstep(0.48, 0.86, _fStain) * 0.28 * _fAge, 0.0, 0.30));
-             _fCol = mix(_fCol, vec3(0.68, 0.65, 0.59), clamp(_fSaltRing * 0.22, 0.0, 0.24));
+             // Subtle drifted Aegean dust & broad mineral patina (soft, flat, never blobby)
+             _fDustPock = smoothstep(0.46, 0.88, wbFbm(_fM * 0.22 + vec2(7.3, -11.9))) * _fAge;
+             float _fPatina = smoothstep(0.48, 0.86, wbFbm(_fM * 0.14 + vec2(-13.4, 5.2))) * _fAge;
+             vec3 _fDustCol = vec3(0.45, 0.41, 0.35);
+             _fCol = mix(_fCol, _fDustCol, clamp(_fDustPock * 0.26, 0.0, 0.28));
+             _fCol = mix(_fCol, _fCol * vec3(0.90, 0.89, 0.85), clamp(_fPatina * 0.20, 0.0, 0.22));
 
-             // Visible through-slab structural fractures (~38% of slabs) + fine secondary branch
-             float _fCrackGate = step(0.62, wbHash(_fCid + vec2(91.3, 17.7)));
-             float _fNearPx = 1.0 - smoothstep(0.10, 0.48, length(fwidth(_fM)));
-             if (_fCrackGate > 0.5 && _fNearPx > 0.01) {
-               float _fEps = 0.025;
-               float _fC0 = sin((_fLoc.x * 0.75 + _fLoc.y * 0.55) * 2.2 + _fR2.x * 6.28 + wbFbm(_fLoc * 2.6) * 2.4);
-               float _fCX = sin(((_fLoc.x + _fEps) * 0.75 + _fLoc.y * 0.55) * 2.2 + _fR2.x * 6.28 + wbFbm((_fLoc + vec2(_fEps, 0.0)) * 2.6) * 2.4);
-               float _fCY = sin((_fLoc.x * 0.75 + (_fLoc.y + _fEps) * 0.55) * 2.2 + _fR2.x * 6.28 + wbFbm((_fLoc + vec2(0.0, _fEps)) * 2.6) * 2.4);
-               float _fMainCr = 1.0 - smoothstep(0.02, 0.14, abs(_fC0));
-               float _fSecCr = smoothstep(0.84, 0.96, wbRidged2(_fLoc * 1.95 + _fR2 * 7.3)) * 0.65;
-               _fSlabCrack = clamp(max(_fMainCr, _fSecCr) * _fNearPx * _fAge * (1.0 - _fJ), 0.0, 1.0);
-               _fCrackGrad = vec2(_fCX - _fC0, _fCY - _fC0) * sign(_fC0 + 1e-4) * (1.0 - smoothstep(0.04, 0.22, abs(_fC0))) * _fNearPx * _fAge * 14.0;
+             // Crisp straight brittle stone cleavage fractures (~24% of slabs, hairline anti-aliased)
+             float _fCrackGate = step(0.76, wbHash(_fCid + vec2(91.3, 17.7)));
+             float _fPxFoot = length(fwidth(_fM));
+             if (_fCrackGate > 0.5 && _fPxFoot < 0.25) {
+               float _cAng = wbHash(_fCid + vec2(3.1, 7.9)) * 3.14159265;
+               float _cOff = (wbHash(_fCid + vec2(19.3, 41.7)) - 0.5) * 0.42;
+               float _cDeflect = (wbNoise(_fM * 3.4 + _fCid * 2.1) - 0.5) * 0.052
+                               + (wbNoise(_fM * 13.0) - 0.5) * 0.012;
+               float _dLine = dot(_fSlabP, vec2(-sin(_cAng), cos(_cAng))) - _cOff + _cDeflect;
+               float _crW = max(0.0045, _fPxFoot * 0.90);
+               _fSlabCrack = (1.0 - smoothstep(0.0, _crW, abs(_dLine))) * (1.0 - smoothstep(0.10, 0.25, _fPxFoot)) * _fAge * (1.0 - _fJ);
              }
-             _fCol = mix(_fCol, vec3(0.20, 0.17, 0.14), clamp(_fSlabCrack * 0.62, 0.0, 0.65));
+             _fCol = mix(_fCol, vec3(0.24, 0.21, 0.17), clamp(_fSlabCrack * 0.42, 0.0, 0.45));
 
-             // Deep gritty earth-filled recessed joints, broken rubble corners & sparse dry moss wisps
-             vec3 _fJoint = vec3(0.24, 0.21, 0.17) * (0.78 + wbNoise(_fM * 19.0) * 0.44);
-             _fMoss = max(_fJ, _fCornerChip * 0.85) * smoothstep(0.64, 0.86, wbFbm(_fM * 1.85 + vec2(3.1, -9.4))) * _fAge;
-             vec3 _fJointFinal = mix(_fJoint, vec3(0.23, 0.26, 0.15), clamp(_fMoss * 0.65, 0.0, 0.65));
-             _fCol = mix(_fCol, _fJointFinal, clamp((1.0 - _fBev) * 0.42 * _fAge, 0.0, 0.48));
+             // Warm gritty recessed mortar joints, soft dusty worn shoulders & sparse crevice moss
+             vec3 _fJoint = vec3(0.27, 0.24, 0.19) * (0.82 + wbNoise(_fM * 19.0) * 0.36);
+             _fMoss = _fJ * smoothstep(0.70, 0.88, wbFbm(_fM * 1.85 + vec2(3.1, -9.4))) * _fAge;
+             vec3 _fJointFinal = mix(_fJoint, vec3(0.25, 0.28, 0.17), clamp(_fMoss * 0.55, 0.0, 0.55));
+             _fCol = mix(_fCol, _fJointFinal, clamp((1.0 - _fBev) * 0.28 * _fAge, 0.0, 0.34));
              float _fFar = smoothstep(0.28, 1.05, length(fwidth(_fM)) * _fScl);
-             vec3 _fFarCol = mix(vec3(0.51, 0.47, 0.40), _fDustCol, _fDustPock * 0.28) * (0.91 + _fWear * 0.13);
+             vec3 _fFarCol = mix(vec3(0.52, 0.48, 0.41), _fDustCol, _fDustPock * 0.24) * (0.92 + _fWear * 0.12);
              diffuseColor.rgb *= mix(mix(_fCol, _fJointFinal, _fJ), _fFarCol, _fFar);
            #endif`
         )
@@ -1052,11 +1059,11 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
                float _frTex = texture2D(roughnessMap, _frGuv).g;
                roughnessFactor = mix(uMinRoughness, 0.78, _frTex);
              #endif
-             roughnessFactor -= _frWear * 0.14;
-             roughnessFactor += _fSpall * 0.26 + _fDustPock * 0.18;
-             roughnessFactor = mix(roughnessFactor, 0.95, _fCornerChip * 0.85);
-             roughnessFactor = mix(roughnessFactor, 0.97, max(_fJ, max(_fSlabCrack * 0.90, (1.0 - _fBev) * 0.65)));
-             roughnessFactor = clamp(roughnessFactor, min(0.40, uMinRoughness), 0.98);
+             roughnessFactor -= _frWear * 0.12;
+             roughnessFactor += _fEtch * 0.16 + _fDustPock * 0.12;
+             roughnessFactor = mix(roughnessFactor, 0.84, (1.0 - _fBev) * 0.72);
+             roughnessFactor = mix(roughnessFactor, 0.95, max(_fJ, _fSlabCrack * 0.85));
+             roughnessFactor = clamp(roughnessFactor, min(0.42, uMinRoughness), 0.97);
            }`
         );
       if (normalMap) {
@@ -1077,17 +1084,9 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
                // Fix block-grain UV transpose/flip normal inversion!
                _fnT.xy = wbTransformBlockNormal(_fnT.xy, _fnRnd);
                _fnT.xy = wbClampNxy(_fnT.xy * (uWorldNormalStrength * _fnDet * _fnInt * (1.0 - _fJ * 0.7)), 0.85);
-               // Stronger per-slab settlement tilt, structural crack grooves, spall pitting & worn bevels
-               _fnT.xy += (_fnRnd - 0.5) * 0.11 * (1.0 - _fJ);
-               _fnT.xy += _fCrackGrad * 0.85 * _fnInt;
-               if (_fSpall > 0.02 || _fCornerChip > 0.02) {
-                 float _sEps = 0.045;
-                 float _s0 = wbNoise(_fM * 6.5);
-                 float _sX = wbNoise((_fM + vec2(_sEps, 0.0)) * 6.5);
-                 float _sY = wbNoise((_fM + vec2(0.0, _sEps)) * 6.5);
-                 _fnT.xy += vec2(_s0 - _sX, _s0 - _sY) * 2.2 * max(_fSpall, _fCornerChip * 0.7) * _fnInt;
-               }
-               _fnT.xy = wbClampNxy(_fnT.xy + _fG * (1.0 - _fBev) * (1.0 - _fJ) * 0.85 * _fnInt, 0.92);
+               // Subtle per-slab settlement tilt + soft pillowed rounded bevel shoulder (no clay dimples!)
+               _fnT.xy += (_fnRnd - 0.5) * 0.045 * (1.0 - _fJ);
+               _fnT.xy = wbClampNxy(_fnT.xy + _fG * (1.0 - _fBev) * (1.0 - _fJ) * 0.38 * _fnInt, 0.88);
                _fnT = normalize(_fnT);
                ${dNorm ? `
                float _fnDF = nmDetailDistanceFade(_fnDist) * _fnDBl * _fnInt * (1.0 - _fJ * 0.75);
@@ -1759,7 +1758,18 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   reflectedLight.indirectDiffuse += diffuseColor.rgb * _giBounce * uGiIntensity * uGiEnabled * 0.58;
 }\n`;
       }
-      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', lightingBlock);
+      lightingBlock += `
+  // Subtle optical backlit atmospheric rim-wrap softening silhouettes against bright sky
+  vec3 _lwView = normalize(cameraPosition - vBoxWPos);
+  float _lwBack = pow(clamp(dot(-_lwView, normalize(uAtmoSunDir)), 0.0, 1.0), 2.4);
+  float _lwEdge = pow(1.0 - abs(dot(_enhNW, _lwView)), 2.5);
+  float _lwDistW = smoothstep(14.0, 90.0, length(cameraPosition - vBoxWPos));
+  float _lwKind = uSssStrength > 0.05 ? 1.55 : 0.65;
+  reflectedLight.indirectDiffuse += mix(uAtmoValleyColor, uAtmoFogSunColor, _lwBack) * (_lwEdge * (0.045 + 0.12 * _lwBack) * _lwDistW * uAtmoLightWrap * _lwKind);
+`;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <lights_fragment_end>', lightingBlock)
+        .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vBoxWPos'));
     }
   };
   // Structural cache key collapses ~32 per-material shaders into ~9 shared compiled WebGL programs!
@@ -1774,7 +1784,30 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     usePatinaMetal ? 'pm' : '',
     useGiVolume ? 'gi3' : 'gi0',
   ].filter(Boolean).join('-');
-  mat.customProgramCacheKey = () => `iasos-enh-v12-aged-paving-${structKey}`;
+  mat.customProgramCacheKey = () => `iasos-enh-v14-atmo-${structKey}`;
+  return mat;
+}
+
+/** Lightweight shared aerial-perspective hook for simpler un-enhanced materials (trunks, domestic plaster). */
+function enhanceAtmosphereOnly<T extends THREE.MeshStandardMaterial>(mat: T): T {
+  mat.onBeforeCompile = (shader) => {
+    bindAtmosphereUniforms(shader);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAtmoWPos;`)
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+         vec4 _atWp = vec4(transformed, 1.0);
+         #ifdef USE_INSTANCING
+           _atWp = instanceMatrix * _atWp;
+         #endif
+         vAtmoWPos = (modelMatrix * _atWp).xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAtmoWPos;\n${GLSL_ATMO_UNIFORMS}`)
+      .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vAtmoWPos'));
+  };
+  mat.customProgramCacheKey = () => 'iasos-atmo-only-v1';
   return mat;
 }
 
@@ -2720,10 +2753,10 @@ export function createMaterialKit(
         rowHeightM: 1.05,
         slabMinW: 1.55,
         slabMaxW: 2.45,
-        stoneNormalStrength: 0.82,
+        stoneNormalStrength: 0.62,
         normalMap: travertine.normalMap,
         normalFadeRange,
-        minRoughness: 0.40,
+        minRoughness: 0.42,
       },
       detailNormal: { map: detailNormals.marbleMicro, tileMeters: 1.1, strength: 0.45 },
       giVolume: true,
@@ -2810,12 +2843,12 @@ export function createMaterialKit(
       basalDamp: { strength: 0.12 },
       giVolume: true,
     })),
-    domesticFacadeWarm: trackMat(new THREE.MeshStandardMaterial({
+    domesticFacadeWarm: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
       map: domWarm.map, roughnessMap: domWarm.roughnessMap, normalMap: domWarm.normalMap, normalScale: new THREE.Vector2(0.95, 0.95), roughness: 1.0, metalness: 0.0, envMapIntensity: 0.46,
-    })),
-    domesticFacadeOchre: trackMat(new THREE.MeshStandardMaterial({
+    }))),
+    domesticFacadeOchre: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
       map: domOchre.map, roughnessMap: domOchre.roughnessMap, normalMap: domOchre.normalMap, normalScale: new THREE.Vector2(0.95, 0.95), roughness: 1.0, metalness: 0.0, envMapIntensity: 0.46,
-    })),
+    }))),
     terracottaRoof: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: roof.map, roughnessMap: roof.roughnessMap, color: '#eeebe6',
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.42,
@@ -2953,7 +2986,7 @@ export function createMaterialKit(
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.85, strength: 0.58 },
       waterlineWetness: { seaY: 0.0, splashHeight: 0.95 },
     })),
-    foliageCanopy: trackMat(new THREE.MeshStandardMaterial({ color: '#768c64', roughness: 0.86, metalness: 0.0, envMapIntensity: 0.78 })),
+    foliageCanopy: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({ color: '#768c64', roughness: 0.86, metalness: 0.0, envMapIntensity: 0.78 }))),
     foliageOliveSprite: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: oliveSprite, color: '#eef2e8', vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.88,
     }), {
@@ -2972,11 +3005,11 @@ export function createMaterialKit(
       key: 'scrub-sss-v2',
       sss: { color: [0.74, 0.80, 0.58], strength: 0.44 },
     })),
-    foliageTrunk: trackMat(new THREE.MeshStandardMaterial({
+    foliageTrunk: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
       map: oliveBark.map, color: '#ffffff',
       normalMap: oliveBark.normalMap, normalScale: new THREE.Vector2(1.0, 1.0),
       roughnessMap: oliveBark.roughnessMap, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.58,
-    })),
+    }))),
     grassTuft: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: grassTex, color: '#e4d6a2', alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.44,
     }), {
