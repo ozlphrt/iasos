@@ -41,7 +41,9 @@ import {
 } from '../src/world/multilayerTextures.ts';
 import { MOORED_SHIPS, SAILING_SHIP_ROUTES } from '../src/world/FortificationsAndHarbours.tsx';
 import { BOAT_DOCK_POINTS } from '../src/navigation/CameraRig.tsx';
-import { sampleTerrainHeight } from '../src/world/terrain.ts';
+import { sampleTerrainHeight, sampleWalkFloorHeight } from '../src/world/terrain.ts';
+import { resolveWalkPositionFromCamera } from '../src/navigation/collisionEngine.ts';
+import { WAYPOINTS } from '../src/data/siteData.ts';
 import {
   DEFAULT_PROCEDURAL_RULES,
   getProceduralCacheStats,
@@ -677,5 +679,38 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       }
     }
     expect(passedGate).toBe(true);
+  });
+
+  it('resolveWalkPositionFromCamera keeps dry position or steps onto nearby quay preserving look heading', () => {
+    // Directly over dry Agora courtyard -> stays at exact (34, -18) and preserves yaw/pitch
+    const inAgora = resolveWalkPositionFromCamera(
+      34,
+      -18,
+      142,
+      -12,
+      [],
+      sampleWalkFloorHeight,
+      WAYPOINTS,
+      'roman_150ce'
+    );
+    expect(inAgora.x).toBeCloseTo(34, 4);
+    expect(inAgora.z).toBeCloseTo(-18, 4);
+    expect(inAgora.yawDeg).toBe(142);
+    expect(inAgora.pitchDeg).toBe(-12);
+
+    // Exiting Boat mode at docked quay location (-84.5, 114) -> steps onto adjacent dry shore (< 25 m)
+    const fromDock = resolveWalkPositionFromCamera(
+      -84.5,
+      114,
+      65,
+      -5,
+      [],
+      sampleWalkFloorHeight,
+      WAYPOINTS,
+      'roman_150ce'
+    );
+    expect(sampleWalkFloorHeight(fromDock.x, fromDock.z)).toBeGreaterThanOrEqual(0.35);
+    expect(Math.hypot(fromDock.x - (-84.5), fromDock.z - 114)).toBeLessThan(25);
+    expect(fromDock.yawDeg).toBe(65);
   });
 });

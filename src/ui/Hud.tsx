@@ -184,7 +184,7 @@ export function Hud() {
     droneWaypoints !== HISTORIAN_TOUR_FLIGHT;
 
   const toggleMode = (m: CameraMode) => {
-    if (m !== 'drone' && historianTourActive) {
+    if (historianTourActive) {
       historianAudio.stopAll();
     }
     setCameraMode(m);

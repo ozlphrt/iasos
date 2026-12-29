@@ -500,9 +500,8 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       tooltipFeature: null,
       virtualMove: { forward: 0, right: 0, vertical: 0 },
       pointerLocked: mode === 'walk' ? s.pointerLocked : false,
-      historianTourActive: mode !== 'drone' ? false : s.historianTourActive,
-      droneFlightStatus:
-        mode !== 'drone' && s.droneFlightStatus === 'playing' ? 'idle' : s.droneFlightStatus,
+      historianTourActive: false,
+      droneFlightStatus: s.droneFlightStatus === 'playing' ? 'idle' : s.droneFlightStatus,
     })),
 
   setHistoricalLayer: (layer) =>

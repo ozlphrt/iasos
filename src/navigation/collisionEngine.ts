@@ -479,6 +479,91 @@ export function resolveSafePositionAfterLayerSwap(
 }
 
 /**
+ * Resolves a safe walkable ground position directly beneath or right next to the user's
+ * current live camera `(camX, camZ)`, preserving their exact look direction (`yawDeg`
+ * and gently clamped `pitchDeg`). Searches outward in concentric rings prioritized toward
+ * the forward heading when over water or inside a wall (e.g., exiting Boat mode at quay).
+ */
+export function resolveWalkPositionFromCamera(
+  camX: number,
+  camZ: number,
+  yawDeg: number,
+  pitchDeg: number,
+  colliders: StaticCollider[],
+  sampleHeight: TerrainSampler,
+  waypoints: WaypointRecord[],
+  layer: HistoricalLayer
+): PlayerState {
+  const safePitch = Math.max(-68, Math.min(68, pitchDeg));
+  const gyHere = sampleHeight(camX, camZ);
+  if (
+    gyHere >= PLAYER_PARAMS.minWalkY &&
+    !isPositionInsideAnyCollider(camX, gyHere, camZ, colliders)
+  ) {
+    return {
+      x: camX,
+      y: gyHere,
+      z: camZ,
+      yawDeg,
+      pitchDeg: safePitch,
+      grounded: true,
+      blockedReason: null,
+    };
+  }
+
+  const fwdRad = (yawDeg * Math.PI) / 180;
+  const radii = [2, 4, 6, 9, 13, 18, 24, 32, 42];
+  const steps = 16;
+  // Angle offsets ordered closest to forward look heading first (0, +1, -1, +2, -2, ...)
+  const angleOffsets: number[] = [0];
+  for (let k = 1; k < steps / 2; k++) {
+    angleOffsets.push(k, -k);
+  }
+  angleOffsets.push(steps / 2);
+
+  for (const r of radii) {
+    for (const k of angleOffsets) {
+      const ang = fwdRad + (k * Math.PI * 2) / steps;
+      const cx = camX + Math.sin(ang) * r;
+      const cz = camZ - Math.cos(ang) * r;
+      const gy = sampleHeight(cx, cz);
+      if (gy >= PLAYER_PARAMS.minWalkY && !isPositionInsideAnyCollider(cx, gy, cz, colliders)) {
+        return {
+          x: cx,
+          y: gy,
+          z: cz,
+          yawDeg,
+          pitchDeg: safePitch,
+          grounded: true,
+          blockedReason: null,
+        };
+      }
+    }
+  }
+
+  const fallback = resolveSafePositionAfterLayerSwap(
+    {
+      x: camX,
+      y: gyHere,
+      z: camZ,
+      yawDeg,
+      pitchDeg: safePitch,
+      grounded: true,
+      blockedReason: null,
+    },
+    colliders,
+    sampleHeight,
+    waypoints,
+    layer
+  );
+  return {
+    ...fallback.state,
+    yawDeg,
+    pitchDeg: safePitch,
+  };
+}
+
+/**
  * Pure vertical jump stepper for Walk mode (`Space`).
  * Impulse 7.4 m/s (~1.4 m peak), gravity 19.5 m/s². Ignores midair jump requests.
  */

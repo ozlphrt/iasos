@@ -6,6 +6,7 @@ import {
   type StaticCollider,
   PLAYER_PARAMS,
   resolveSafePositionAfterLayerSwap,
+  resolveWalkPositionFromCamera,
   stepDroneVelocity,
   stepKinematicCapsule,
   stepVerticalJump,
@@ -96,6 +97,7 @@ export function PlayerController({
   const droneLookRef = useRef({ yawDeg: playerRef.current.yawDeg, pitchDeg: -10 });
   const pendingWheelRef = useRef(0);
   const scratchDir = useMemo(() => new THREE.Vector3(), []);
+  const euler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
 
   // Dev/QA helper: ?cam=x,y,z,tx,ty,tz enters Drone mode aimed at exact world coordinates
   useEffect(() => {
@@ -175,7 +177,7 @@ export function PlayerController({
     }
   }, [camera, settings.fov]);
 
-  // Mode transition initialization
+  // Mode transition initialization: both Walk & Drone start at the user's exact live camera location
   useEffect(() => {
     const prev = prevModeRef.current;
     prevModeRef.current = cameraMode;
@@ -183,19 +185,47 @@ export function PlayerController({
     droneVelRef.current = { x: 0, y: 0, z: 0 };
     pendingWheelRef.current = 0;
 
+    if (cameraMode === 'walk' && prev !== 'walk') {
+      camera.getWorldDirection(scratchDir);
+      const look = yawPitchFromLook(scratchDir.x, scratchDir.y, scratchDir.z);
+      const next = resolveWalkPositionFromCamera(
+        camera.position.x,
+        camera.position.z,
+        look.yawDeg,
+        look.pitchDeg,
+        colliders,
+        sampleWalkFloorHeight,
+        WAYPOINTS,
+        historicalLayer
+      );
+      playerRef.current = next;
+      eyeFloor.current = null;
+      camera.position.set(next.x, next.y + PLAYER_PARAMS.eyeHeight, next.z);
+      euler.set(next.pitchDeg * DEG2RAD, -next.yawDeg * DEG2RAD, 0, 'YXZ');
+      camera.quaternion.setFromEuler(euler);
+      useIasosStore.getState().updatePlayerPose({
+        x: next.x,
+        y: next.y,
+        z: next.z,
+        yawDeg: next.yawDeg,
+        pitchDeg: next.pitchDeg,
+      });
+      useIasosStore.getState().setBlockedCue(null);
+      return;
+    }
+
     if (cameraMode === 'drone' && prev !== 'drone') {
-      const lift = prev === 'walk' ? 4.5 : 0;
-      const minY = Math.max(surface(camera.position.x, camera.position.z), 0) + 1.8;
+      const minY = Math.max(surface(camera.position.x, camera.position.z), 0) + 1.4;
       dronePosRef.current.set(
         camera.position.x,
-        Math.max(minY, camera.position.y + lift),
+        Math.max(minY, camera.position.y),
         camera.position.z
       );
       camera.getWorldDirection(scratchDir);
       droneLookRef.current = yawPitchFromLook(scratchDir.x, scratchDir.y, scratchDir.z);
       useIasosStore.getState().setBlockedCue(null);
     }
-  }, [cameraMode, camera, surface, scratchDir]);
+  }, [cameraMode, camera, surface, scratchDir, colliders, historicalLayer]);
 
   // Keyboard & Pointer handlers
   useEffect(() => {
@@ -375,7 +405,6 @@ export function PlayerController({
     };
   }, [gl]);
 
-  const euler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
   const eyeFloor = useRef<number | null>(null);
 
   useFrame((_state, rawDelta) => {
