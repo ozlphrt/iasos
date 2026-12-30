@@ -881,7 +881,7 @@ function RomanOneraria({
         <BeveledBox args={[1.95, 0.38, 2.45]} bevel={0.04} />
       </mesh>
       {[-0.45, 0.0, 0.45].map((ax, ai) => (
-        <mesh key={`s-amp-${ai}`} position={[ax, 1.28, 3.25 + (ai === 1 ? 0.35 : 0)]} scale={[0.78, 0.78, 0.78]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
+        <mesh key={`s-amp-${ai}`} position={[ax, 1.28, 3.25 + (ai === 1 ? 0.35 : 0)]} scale={[0.78, 0.78, 0.78]} geometry={amphoraGeo} material={kit.terracottaRoof} />
       ))}
       {/* Twin steering oars (gubernacula) mounted snugly on port & starboard stern quarters */}
       {([-1, 1] as const).map((side) => (
@@ -2514,7 +2514,7 @@ export function FortificationsAndHarbours({
 
         {isRoman &&
           [-26, -13, 0, 13, 26].map((dz) => (
-            <mesh key={`bol-${dz}`} position={[-76.8, 1.72, 110 + dz]} castShadow material={kit.limestoneDark}>
+            <mesh key={`bol-${dz}`} position={[-76.8, 1.72, 110 + dz]} material={kit.limestoneDark}>
               <cylinderGeometry args={[0.26, 0.32, 0.72, 20]} />
             </mesh>
           ))}
@@ -2530,14 +2530,14 @@ export function FortificationsAndHarbours({
               [-67.8, 1.35, 126],
               [-67.2, 1.35, 126.7],
             ].map(([ax, ay, az], i) => (
-              <mesh key={`wamp-${i}`} position={[ax, ay, az]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
+              <mesh key={`wamp-${i}`} position={[ax, ay, az]} geometry={amphoraGeo} material={kit.terracottaRoof} />
             ))}
             {[
               [-71.5, 1.85, 88],
               [-72.8, 1.85, 89.1],
               [-71.2, 1.85, 130],
             ].map(([cx, cy, cz], ci) => (
-              <mesh key={`wcrate-${ci}`} position={[cx, cy, cz]} rotation={[0, ci * 0.4, 0]} castShadow receiveShadow material={kit.timberDark}>
+              <mesh key={`wcrate-${ci}`} position={[cx, cy, cz]} rotation={[0, ci * 0.4, 0]} receiveShadow material={kit.timberDark}>
                 <BeveledBox args={[1.15, 0.96, 1.15]} />
               </mesh>
             ))}

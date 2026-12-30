@@ -30,6 +30,13 @@ import { sampleTerrainHeight } from './terrain.ts';
 
 const TERRAIN_RAY_STEPS = [4, 9, 16, 26, 40, 60, 88, 125, 175, 240, 330, 450, 620, 850, 1150, 1550];
 
+// Lightweight epoch bumped by dynamic LOD layers (e.g. TiledVegetation shadow toggles)
+// so dirty-flagged balanced/low shadow maps re-bake only when casters actually change.
+let shadowDirtyEpoch = 0;
+export function markShadowMapDirty(): void {
+  shadowDirtyEpoch += 1;
+}
+
 /** Fast 16-step analytical heightfield occlusion march (replaces 256k-tri terrain raycasts!). */
 function isTerrainBlockingSun(origin: THREE.Vector3, dir: THREE.Vector3): boolean {
   if (dir.y >= 0.45) return false;
@@ -382,6 +389,9 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   const { gl, scene } = useThree();
   const godRaysParams = useIasosStore((s) => s.godRaysParams);
   const dofEnabled = useIasosStore((s) => s.dofEnabled);
+  const historicalLayer = useIasosStore((s) => s.historicalLayer);
+  const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
+  const worldReady = useIasosStore((s) => s.worldReady);
   const godRaysCfg = useMemo(
     () => computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset),
     [godRaysParams, qualityPreset, lightingPreset]
@@ -444,6 +454,19 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   const lastShadowFocusRef = useRef<[number, number]>([NaN, NaN]);
   useEffect(() => { lastShadowFocusRef.current = [NaN, NaN]; }, [sunDir]);
   const lastShadowRadiusRef = useRef(120);
+  const lastShadowEpochRef = useRef(shadowDirtyEpoch);
+  const warmShadowFramesRef = useRef(3);
+
+  // Dirty-flag shadow map updates on balanced/low so stationary/snapped frames skip depth pass
+  useEffect(() => {
+    const auto = qualityPreset === 'high';
+    gl.shadowMap.autoUpdate = auto;
+    gl.shadowMap.needsUpdate = true;
+    warmShadowFramesRef.current = 3;
+    return () => {
+      gl.shadowMap.autoUpdate = true;
+    };
+  }, [gl, qualityPreset, lightingPreset, historicalLayer, evidenceOverlay, worldReady]);
   const sunMeshRef = useRef<THREE.Mesh>(null);
   const sunMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
@@ -564,12 +587,14 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       const focusUnset =
         !Number.isFinite(lastShadowFocusRef.current[0]) ||
         !Number.isFinite(lastShadowFocusRef.current[1]);
+      let shadowChanged = false;
       if (
         focusUnset ||
         radiusChanged ||
         Math.abs(uSnap - lastShadowFocusRef.current[0]) > 1e-4 ||
         Math.abs(vSnap - lastShadowFocusRef.current[1]) > 1e-4
       ) {
+        shadowChanged = true;
         lastShadowFocusRef.current[0] = uSnap;
         lastShadowFocusRef.current[1] = vSnap;
         scratchShadowTarget
@@ -581,6 +606,14 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         target.position.copy(scratchShadowTarget);
         target.updateMatrixWorld();
         light.position.copy(scratchShadowTarget).addScaledVector(sunDir, lightDist);
+      }
+      if (qualityPreset !== 'high') {
+        const epochChanged = shadowDirtyEpoch !== lastShadowEpochRef.current;
+        if (epochChanged) lastShadowEpochRef.current = shadowDirtyEpoch;
+        if (shadowChanged || epochChanged || warmShadowFramesRef.current > 0) {
+          gl.shadowMap.needsUpdate = true;
+          if (warmShadowFramesRef.current > 0) warmShadowFramesRef.current -= 1;
+        }
       }
     }
 

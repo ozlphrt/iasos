@@ -50,13 +50,13 @@ export function ProceduralHouses({ kit, overlay, houses, seed, geo }: HousesProp
         near: [
           { geometry: v.near.stone, material: mat(kit.masonryLimestone, 'D') },
           { geometry: v.near.plaster, material: mat(kit.housePlaster, 'D'), tinted: true },
-          { geometry: v.near.timber, material: mat(kit.houseTimber, 'D') },
+          { geometry: v.near.timber, material: mat(kit.houseTimber, 'D'), castShadow: false },
           { geometry: v.near.recess, material: kit.darkRecess, castShadow: false },
           { geometry: v.near.roof, material: mat(kit.houseRoof, 'D') },
         ],
         far: [
-          { geometry: v.far.body, material: mat(kit.housePlaster, 'D'), tinted: true },
-          { geometry: v.far.roof, material: mat(kit.houseRoof, 'D') },
+          { geometry: v.far.body, material: mat(kit.housePlaster, 'D'), tinted: true, castShadow: false },
+          { geometry: v.far.roof, material: mat(kit.houseRoof, 'D'), castShadow: false },
         ],
       })),
     [set, kit, mat]
@@ -88,8 +88,8 @@ export function ProceduralHouses({ kit, overlay, houses, seed, geo }: HousesProp
   const plinthVariants = useMemo<LodVariant[]>(
     () =>
       plinths.map((p) => ({
-        near: [{ geometry: p.near, material: mat(kit.masonryLimestone, 'D') }],
-        far: [{ geometry: p.far, material: mat(kit.masonryLimestone, 'D') }],
+        near: [{ geometry: p.near, material: mat(kit.masonryLimestone, 'D'), castShadow: false }],
+        far: [{ geometry: p.far, material: mat(kit.masonryLimestone, 'D'), castShadow: false }],
       })),
     [plinths, kit, mat]
   );

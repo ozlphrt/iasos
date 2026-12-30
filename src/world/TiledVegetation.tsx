@@ -12,6 +12,7 @@ import type { QualityPreset } from '../state/useIasosStore.ts';
 import { useIasosStore } from '../state/useIasosStore.ts';
 import { groupInstancesIntoSpatialTiles, VEG_TILE_SIZE } from './vegetationTiles.ts';
 import { twoScaleNoise2D } from './seededNoise.ts';
+import { markShadowMapDirty } from './SceneLighting.tsx';
 
 export interface GrassTuftPlacement {
   x: number;
@@ -316,7 +317,10 @@ export function TiledVegetation({
           const mesh = entry.group.children[0] as THREE.Mesh | undefined;
           if (mesh) {
             const want = treeShadowsAllowed && distSq < entry.shadowDistSq * shadowScale;
-            if (mesh.castShadow !== want) mesh.castShadow = want;
+            if (mesh.castShadow !== want) {
+              mesh.castShadow = want;
+              markShadowMapDirty();
+            }
           }
         }
         continue;
@@ -327,7 +331,10 @@ export function TiledVegetation({
         if (mesh) {
           const allowed = entry.isScrub ? scrubShadowsAllowed : treeShadowsAllowed;
           const want = allowed && distSq < entry.shadowDistSq * shadowScale;
-          if (mesh.castShadow !== want) mesh.castShadow = want;
+          if (mesh.castShadow !== want) {
+            mesh.castShadow = want;
+            markShadowMapDirty();
+          }
         }
       }
       entry.group.visible = true;
