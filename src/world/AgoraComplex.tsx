@@ -656,8 +656,8 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
           <mesh position={[m.outerMaxX, baseY + 6.17, nEntCZ]} rotation={[0, Math.PI / 2, 0]} geometry={stoaPedNGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
           <mesh position={[m.outerMinX, baseY + 6.17, sEntCZ - 0.08]} rotation={[0, Math.PI / 2, 0]} geometry={stoaPedSGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
           <mesh position={[m.outerMaxX, baseY + 6.17, sEntCZ - 0.08]} rotation={[0, Math.PI / 2, 0]} geometry={stoaPedSGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-          <mesh position={[wEntCX, baseY + 6.17, m.centerZ]} rotation={[0, Math.PI / 2, 0]} geometry={shedWRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[eEntCX, baseY + 6.17, m.centerZ]} rotation={[0, -Math.PI / 2, 0]} geometry={shedERoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[wEntCX, baseY + 6.17, m.centerZ]} rotation={[0, -Math.PI / 2, 0]} geometry={shedWRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[eEntCX, baseY + 6.17, m.centerZ]} rotation={[0, Math.PI / 2, 0]} geometry={shedERoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
 
           {/* Instanced carved classical marble dentil frieze running under all 4 courtyard cornices */}
           <instancedMesh ref={dentilRef} args={[dentilGeo, undefined, dentilSpecs.length]} material={mat(kit.limestoneTrim, 'C')} />
