@@ -52,7 +52,7 @@ it('exports valid JSON settings snapshot with 3x upper slider ranges preserved',
   expect(parsed.textureParams.weathering).toBeCloseTo(4.0, 2);
 });
 
-it('defaults vegetation and terrain rocks to off, persists toggles, and honors URL overrides', async () => {
+it('defaults vegetation and terrain rocks to on, persists toggles, and honors URL overrides', async () => {
   const data = new Map<string, string>();
   const location = { search: '' };
   vi.stubGlobal('window', {
@@ -61,17 +61,23 @@ it('defaults vegetation and terrain rocks to off, persists toggles, and honors U
   });
   const { useIasosStore, saveSettingsDefaults } = await import('../src/state/useIasosStore.ts');
   const st = useIasosStore.getState();
-  expect(st.showVegetation).toBe(false);
-  expect(st.showTerrainRocks).toBe(false);
+  expect(st.showVegetation).toBe(true);
+  expect(st.showTerrainRocks).toBe(true);
 
-  st.setShowVegetation(true);
-  st.setShowTerrainRocks(true);
+  st.setShowVegetation(false);
+  st.setShowTerrainRocks(false);
   expect(saveSettingsDefaults()).toBe(true);
 
   vi.resetModules();
   const restored = (await import('../src/state/useIasosStore.ts')).useIasosStore.getState();
-  expect(restored.showVegetation).toBe(true);
-  expect(restored.showTerrainRocks).toBe(true);
+  expect(restored.showVegetation).toBe(false);
+  expect(restored.showTerrainRocks).toBe(false);
+
+  location.search = '?veg=on&rocks=on';
+  vi.resetModules();
+  const enabled = (await import('../src/state/useIasosStore.ts')).useIasosStore.getState();
+  expect(enabled.showVegetation).toBe(true);
+  expect(enabled.showTerrainRocks).toBe(true);
 
   location.search = '?veg=off&rocks=off';
   vi.resetModules();

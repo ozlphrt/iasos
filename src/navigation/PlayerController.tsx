@@ -18,6 +18,8 @@ import {
   buildSmoothDroneFlight,
   buildTimedHistorianFlight,
   createDroneWaypoint,
+  type DroneFlightWaypoint,
+  type SmoothDroneFlight,
   HISTORIAN_TOUR_CHAPTERS,
   HISTORIAN_TOUR_FLIGHT,
 } from './droneFlightPath.ts';
@@ -27,6 +29,31 @@ import { DEG2RAD, RAD2DEG, normalizeHeadingDeg } from '../world/coordinates.ts';
 import { FEATURES, WAYPOINTS } from '../data/siteData.ts';
 
 const GROUND_LEVEL_CLEARANCE_M = 0.35;
+
+const easeInOutQuint = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+
+function angleDiffDeg(a: number, b: number): number {
+  return Math.abs(((a - b + 540) % 360) - 180);
+}
+
+type WpGlideState =
+  | {
+      mode: 'spline';
+      flight: SmoothDroneFlight;
+      uStart: number;
+      uEnd: number;
+      elapsed: number;
+      durationSec: number;
+      destWp: DroneFlightWaypoint;
+    }
+  | {
+      mode: 'curve';
+      posCurve: THREE.CatmullRomCurve3;
+      tgtCurve: THREE.CatmullRomCurve3;
+      elapsed: number;
+      durationSec: number;
+      destWp: DroneFlightWaypoint;
+    };
 
 function yawPitchFromLook(fx: number, fy: number, fz: number): { yawDeg: number; pitchDeg: number } {
   const len = Math.hypot(fx, fy, fz) || 1;
@@ -82,6 +109,7 @@ export function PlayerController({
   const prevWaypointsRef = useRef(droneWaypoints);
   const lastHandledCaptureSeqRef = useRef(0);
   const lastHandledJumpSeqRef = useRef(0);
+  const wpGlideRef = useRef<WpGlideState | null>(null);
 
   const keysRef = useRef<Set<string>>(new Set());
   const draggingRef = useRef<{ active: boolean; x: number; y: number }>({
@@ -217,6 +245,7 @@ export function PlayerController({
   useEffect(() => {
     const prev = prevModeRef.current;
     prevModeRef.current = cameraMode;
+    wpGlideRef.current = null;
     jumpRef.current = { offsetY: 0, velY: 0 };
     droneVelRef.current = { x: 0, y: 0, z: 0 };
     pendingWheelRef.current = 0;
@@ -483,6 +512,7 @@ export function PlayerController({
       if (st.cameraMode === 'orbit') {
         const drag = orbitDragRef.current;
         if (drag.mode === 'none') return;
+        wpGlideRef.current = null;
         const dx = e.clientX - drag.x;
         const dy = e.clientY - drag.y;
         drag.x = e.clientX;
@@ -517,6 +547,7 @@ export function PlayerController({
       if (document.pointerLockElement === dom) {
         applyLookDelta(e.movementX, e.movementY);
       } else if (draggingRef.current.active) {
+        wpGlideRef.current = null;
         const dx = e.clientX - draggingRef.current.x;
         const dy = e.clientY - draggingRef.current.y;
         draggingRef.current.x = e.clientX;
@@ -556,6 +587,7 @@ export function PlayerController({
       if (!st.started || st.showMap || st.showSettings) return;
       if (st.cameraMode === 'orbit') {
         e.preventDefault();
+        wpGlideRef.current = null;
         const factor = Math.exp(Math.sign(e.deltaY) * 0.11);
         orbitDesiredSphericalRef.current.radius = Math.max(
           5,
@@ -565,6 +597,7 @@ export function PlayerController({
       }
       if (st.cameraMode !== 'drone') return;
       e.preventDefault();
+      wpGlideRef.current = null;
       pendingWheelRef.current += -Math.sign(e.deltaY) * Math.min(4.5, Math.abs(e.deltaY) * 0.015);
     };
 
@@ -607,6 +640,93 @@ export function PlayerController({
     };
   }, [gl]);
 
+  const startWpGlide = (
+    wp: DroneFlightWaypoint,
+    index: number,
+    fromIndex: number,
+    activeFlightNow: SmoothDroneFlight | null,
+    wpCount: number,
+    reducedMotion: boolean
+  ): boolean => {
+    const startPos = camera.position.clone();
+    const destPos = new THREE.Vector3(wp.position.x, wp.position.y, wp.position.z);
+    const dist = startPos.distanceTo(destPos);
+    camera.getWorldDirection(scratchDir).normalize();
+    const startLook = yawPitchFromLook(scratchDir.x, scratchDir.y, scratchDir.z);
+    const lookDiff = Math.max(angleDiffDeg(startLook.yawDeg, wp.yawDeg), Math.abs(startLook.pitchDeg - wp.pitchDeg));
+
+    if (reducedMotion || (dist < 0.05 && lookDiff < 0.5)) {
+      wpGlideRef.current = null;
+      return false;
+    }
+
+    const idxDelta = Math.abs(index - fromIndex);
+    if (activeFlightNow && wpCount > 1 && idxDelta >= 1 && idxDelta <= 10) {
+      const denom = Math.max(1, wpCount - 1);
+      const uStart = THREE.MathUtils.clamp(fromIndex / denom, 0, 1);
+      const uEnd = THREE.MathUtils.clamp(index / denom, 0, 1);
+      const startSample = activeFlightNow.sample(uStart);
+      const startSamplePos = new THREE.Vector3(
+        startSample.position.x,
+        startSample.position.y,
+        startSample.position.z
+      );
+      if (startPos.distanceTo(startSamplePos) <= 3.0) {
+        const arcDist = Math.abs(uEnd - uStart) * activeFlightNow.totalLength;
+        wpGlideRef.current = {
+          mode: 'spline',
+          flight: activeFlightNow,
+          uStart,
+          uEnd,
+          elapsed: 0,
+          durationSec: THREE.MathUtils.clamp(arcDist / 16, 1.2, 4.2),
+          destWp: wp,
+        };
+        return true;
+      }
+    }
+
+    const destTgt = new THREE.Vector3(wp.target.x, wp.target.y, wp.target.z);
+    const tgtDist = THREE.MathUtils.clamp(destPos.distanceTo(destTgt), 15, 90);
+    const startTgt = startPos.clone().addScaledVector(scratchDir, tgtDist);
+    const midPos = startPos.clone().lerp(destPos, 0.5);
+    const midGround = Math.max(surface(midPos.x, midPos.z), 0);
+    midPos.y = Math.max(midPos.y, midGround + GROUND_LEVEL_CLEARANCE_M + (dist > 45 ? 3.5 : 0.4));
+    const midTgt = startTgt.clone().lerp(destTgt, 0.5);
+    wpGlideRef.current = {
+      mode: 'curve',
+      posCurve: new THREE.CatmullRomCurve3([startPos, midPos, destPos], false, 'centripetal'),
+      tgtCurve: new THREE.CatmullRomCurve3([startTgt, midTgt, destTgt], false, 'centripetal'),
+      elapsed: 0,
+      durationSec: dist < 0.8 ? 0.8 : THREE.MathUtils.clamp(dist / 24, 1.2, 4.0),
+      destWp: wp,
+    };
+    return true;
+  };
+
+  const sampleWpGlide = (
+    g: WpGlideState,
+    dt: number,
+    paused: boolean
+  ): { curPos: THREE.Vector3; curTgt: THREE.Vector3; rawT: number } => {
+    if (!paused) g.elapsed += dt;
+    const rawT = Math.min(1, g.elapsed / g.durationSec);
+    const eased = easeInOutQuint(rawT);
+    const curPos = new THREE.Vector3();
+    const curTgt = new THREE.Vector3();
+    if (g.mode === 'spline') {
+      const s = g.flight.sample(THREE.MathUtils.lerp(g.uStart, g.uEnd, eased));
+      curPos.set(s.position.x, s.position.y, s.position.z);
+      curTgt.set(s.target.x, s.target.y, s.target.z);
+    } else {
+      curPos.copy(g.posCurve.getPoint(eased));
+      curTgt.copy(g.tgtCurve.getPoint(eased));
+    }
+    const minY = Math.max(surface(curPos.x, curPos.z), 0) + GROUND_LEVEL_CLEARANCE_M;
+    curPos.y = Math.max(minY, curPos.y);
+    return { curPos, curTgt, rawT };
+  };
+
   const eyeFloor = useRef<number | null>(null);
   const prevWalkRef = useRef<{ x: number; y: number; z: number; jumpY: number } | null>(null);
 
@@ -630,6 +750,7 @@ export function PlayerController({
           (st.droneFlightProgress === 0 && flightElapsedRef.current > 0.25) ||
           st.droneWaypoints !== prevWaypointsRef.current)
       ) {
+        wpGlideRef.current = null;
         flightElapsedRef.current = 0;
         flightPrevYawRef.current = null;
         flightRollRef.current = 0;
@@ -646,6 +767,7 @@ export function PlayerController({
         st.droneFlightStatus === 'playing' &&
         prevFlightStatusRef.current === 'paused'
       ) {
+        wpGlideRef.current = null;
         // Snap cleanly onto the exact paused tour framing without stale manual-drone lag
         flightSmoothPosRef.current = null;
         flightSmoothTargetRef.current = null;
@@ -655,28 +777,49 @@ export function PlayerController({
       prevFlightStatusRef.current = st.droneFlightStatus;
       prevWaypointsRef.current = st.droneWaypoints;
 
-      // Jump directly to a clicked recorded waypoint
+      // Smooth tour-style glide (or instant snap when reducedMotion / short distance) to a clicked waypoint
       const jumpReq = st.droneJumpRequest;
       if (jumpReq && jumpReq.seq !== lastHandledJumpSeqRef.current) {
         lastHandledJumpSeqRef.current = jumpReq.seq;
         const wp = jumpReq.wp;
-        dronePosRef.current.set(wp.position.x, wp.position.y, wp.position.z);
-        droneLookRef.current = { yawDeg: wp.yawDeg, pitchDeg: wp.pitchDeg };
-        droneVelRef.current = { x: 0, y: 0, z: 0 };
-        droneHoldSecRef.current = 0;
+        const activeFlightNow =
+          st.historianTourActive && timedHistorianFlight !== null
+            ? timedHistorianFlight
+            : smoothFlight;
+        if (activeFlightNow && st.droneWaypoints.length > 1) {
+          flightElapsedRef.current =
+            (jumpReq.index / Math.max(1, st.droneWaypoints.length - 1)) * activeFlightNow.durationSec;
+        } else {
+          flightElapsedRef.current = 0;
+        }
         flightSmoothPosRef.current = null;
         flightSmoothTargetRef.current = null;
-        camera.position.copy(dronePosRef.current);
-        euler.set(wp.pitchDeg * DEG2RAD, -wp.yawDeg * DEG2RAD, 0, 'YXZ');
-        camera.quaternion.setFromEuler(euler);
-        camera.updateMatrixWorld();
-        useIasosStore.getState().updatePlayerPose({
-          x: wp.position.x,
-          y: wp.position.y,
-          z: wp.position.z,
-          yawDeg: wp.yawDeg,
-          pitchDeg: wp.pitchDeg,
-        });
+        droneVelRef.current = { x: 0, y: 0, z: 0 };
+        droneHoldSecRef.current = 0;
+
+        const gliding = startWpGlide(
+          wp,
+          jumpReq.index,
+          jumpReq.fromIndex,
+          activeFlightNow,
+          st.droneWaypoints.length,
+          settings.reducedMotion
+        );
+        if (!gliding) {
+          dronePosRef.current.set(wp.position.x, wp.position.y, wp.position.z);
+          droneLookRef.current = { yawDeg: wp.yawDeg, pitchDeg: wp.pitchDeg };
+          camera.position.copy(dronePosRef.current);
+          euler.set(wp.pitchDeg * DEG2RAD, -wp.yawDeg * DEG2RAD, 0, 'YXZ');
+          camera.quaternion.setFromEuler(euler);
+          camera.updateMatrixWorld();
+          useIasosStore.getState().updatePlayerPose({
+            x: wp.position.x,
+            y: wp.position.y,
+            z: wp.position.z,
+            yawDeg: wp.yawDeg,
+            pitchDeg: wp.pitchDeg,
+          });
+        }
       }
 
       // Capture exact live rendered camera position, elevation & sightline target when requested
@@ -691,8 +834,12 @@ export function PlayerController({
           lookNow.yawDeg,
           lookNow.pitchDeg,
           groundHere,
-          req.kind === 'update' ? 'waypoint' : req.kind,
-          req.kind === 'update' ? (req.index ?? 0) : st.droneWaypoints.length
+          req.kind === 'update' || req.kind === 'insert' ? 'waypoint' : req.kind,
+          req.kind === 'update'
+            ? (req.index ?? 0)
+            : req.kind === 'insert'
+              ? (req.index ?? 0) + 1
+              : st.droneWaypoints.length
         );
         if (req.kind === 'finish') {
           flightElapsedRef.current = 0;
@@ -786,6 +933,13 @@ export function PlayerController({
         if (lastSyncRef.current >= 0.065 || u >= 1) {
           lastSyncRef.current = 0;
           activeSt.setDroneFlightProgress(u);
+          const wpCount = activeSt.droneWaypoints.length;
+          if (wpCount > 1) {
+            const wpIdx = Math.min(wpCount - 1, Math.round(u * (wpCount - 1)));
+            if (wpIdx !== activeSt.activeDroneWaypointIndex) {
+              activeSt.setActiveDroneWaypointIndex(wpIdx);
+            }
+          }
           activeSt.updatePlayerPose({
             x: dronePosRef.current.x,
             y: dronePosRef.current.y,
@@ -832,9 +986,40 @@ export function PlayerController({
 
       const hasMoveInput = Math.abs(fwd) > 1e-4 || Math.abs(right) > 1e-4 || Math.abs(vertical) > 1e-4;
       if (hasMoveInput) {
+        wpGlideRef.current = null;
         droneHoldSecRef.current = Math.min(3.0, droneHoldSecRef.current + dt);
       } else {
         droneHoldSecRef.current = Math.max(0, droneHoldSecRef.current - dt * 5.0);
+      }
+
+      if (wpGlideRef.current) {
+        const g = wpGlideRef.current;
+        const { curPos, curTgt, rawT } = sampleWpGlide(g, dt, paused);
+        dronePosRef.current.copy(curPos);
+        droneLookRef.current = yawPitchFromLook(
+          curTgt.x - curPos.x,
+          curTgt.y - curPos.y,
+          curTgt.z - curPos.z
+        );
+        camera.position.copy(curPos);
+        camera.lookAt(curTgt);
+        camera.updateMatrixWorld();
+        lastSyncRef.current += rawDelta;
+        if (lastSyncRef.current >= 0.065 || rawT >= 1) {
+          lastSyncRef.current = 0;
+          activeSt.updatePlayerPose({
+            x: curPos.x,
+            y: curPos.y,
+            z: curPos.z,
+            yawDeg: droneLookRef.current.yawDeg,
+            pitchDeg: droneLookRef.current.pitchDeg,
+          });
+        }
+        if (rawT >= 1) {
+          droneLookRef.current = { yawDeg: g.destWp.yawDeg, pitchDeg: g.destWp.pitchDeg };
+          wpGlideRef.current = null;
+        }
+        return;
       }
 
       const pos = dronePosRef.current;
@@ -888,40 +1073,61 @@ export function PlayerController({
       prevWalkRef.current = null;
       const st = useIasosStore.getState();
 
-      // Jump directly to a clicked recorded waypoint while orbiting (preserves exact camera height!)
+      // Smooth tour-style glide (or instant snap when reducedMotion / short distance) to a clicked waypoint while orbiting
       const jumpReq = st.droneJumpRequest;
       if (jumpReq && jumpReq.seq !== lastHandledJumpSeqRef.current) {
         lastHandledJumpSeqRef.current = jumpReq.seq;
         const wp = jumpReq.wp;
-        const dx = wp.target.x - wp.position.x;
-        const dy = wp.target.y - wp.position.y;
-        const dz = wp.target.z - wp.position.z;
-        const rawDist = Math.hypot(dx, dy, dz) || 32;
-        const radius = Math.max(5, Math.min(520, rawDist));
-        const inv = rawDist > 1e-4 ? 1 / rawDist : 0;
-        const tx = wp.position.x + dx * inv * radius;
-        const ty = wp.position.y + dy * inv * radius;
-        const tz = wp.position.z + dz * inv * radius;
-        orbitTargetRef.current.set(tx, ty, tz);
-        orbitDesiredTargetRef.current.set(tx, ty, tz);
-        const ox = wp.position.x - tx;
-        const oy = wp.position.y - ty;
-        const oz = wp.position.z - tz;
-        const pitchDeg = Math.max(-75, Math.min(84, Math.asin(Math.max(-1, Math.min(1, oy / radius))) * RAD2DEG));
-        const yawDeg = normalizeHeadingDeg(Math.atan2(ox, oz) * RAD2DEG);
-        orbitSphericalRef.current = { radius, yawDeg, pitchDeg };
-        orbitDesiredSphericalRef.current = { radius, yawDeg, pitchDeg };
+        const activeFlightNow =
+          st.historianTourActive && timedHistorianFlight !== null
+            ? timedHistorianFlight
+            : smoothFlight;
+        if (activeFlightNow && st.droneWaypoints.length > 1) {
+          flightElapsedRef.current =
+            (jumpReq.index / Math.max(1, st.droneWaypoints.length - 1)) * activeFlightNow.durationSec;
+        } else {
+          flightElapsedRef.current = 0;
+        }
         orbitHoldSecRef.current = 0;
-        camera.position.set(wp.position.x, wp.position.y, wp.position.z);
-        camera.lookAt(tx, ty, tz);
-        camera.updateMatrixWorld();
-        useIasosStore.getState().updatePlayerPose({
-          x: wp.position.x,
-          y: wp.position.y,
-          z: wp.position.z,
-          yawDeg: wp.yawDeg,
-          pitchDeg: wp.pitchDeg,
-        });
+
+        const gliding = startWpGlide(
+          wp,
+          jumpReq.index,
+          jumpReq.fromIndex,
+          activeFlightNow,
+          st.droneWaypoints.length,
+          settings.reducedMotion
+        );
+        if (!gliding) {
+          const dx = wp.target.x - wp.position.x;
+          const dy = wp.target.y - wp.position.y;
+          const dz = wp.target.z - wp.position.z;
+          const rawDist = Math.hypot(dx, dy, dz) || 32;
+          const radius = Math.max(5, Math.min(520, rawDist));
+          const inv = rawDist > 1e-4 ? 1 / rawDist : 0;
+          const tx = wp.position.x + dx * inv * radius;
+          const ty = wp.position.y + dy * inv * radius;
+          const tz = wp.position.z + dz * inv * radius;
+          orbitTargetRef.current.set(tx, ty, tz);
+          orbitDesiredTargetRef.current.set(tx, ty, tz);
+          const ox = wp.position.x - tx;
+          const oy = wp.position.y - ty;
+          const oz = wp.position.z - tz;
+          const pitchDeg = Math.max(-75, Math.min(84, Math.asin(Math.max(-1, Math.min(1, oy / radius))) * RAD2DEG));
+          const yawDeg = normalizeHeadingDeg(Math.atan2(ox, oz) * RAD2DEG);
+          orbitSphericalRef.current = { radius, yawDeg, pitchDeg };
+          orbitDesiredSphericalRef.current = { radius, yawDeg, pitchDeg };
+          camera.position.set(wp.position.x, wp.position.y, wp.position.z);
+          camera.lookAt(tx, ty, tz);
+          camera.updateMatrixWorld();
+          useIasosStore.getState().updatePlayerPose({
+            x: wp.position.x,
+            y: wp.position.y,
+            z: wp.position.z,
+            yawDeg: wp.yawDeg,
+            pitchDeg: wp.pitchDeg,
+          });
+        }
       }
 
       // Allow capturing or updating waypoints directly while orbiting (saves exact live camera height & pivot)
@@ -936,8 +1142,12 @@ export function PlayerController({
           lookNow.yawDeg,
           lookNow.pitchDeg,
           groundHere,
-          req.kind === 'update' ? 'waypoint' : req.kind,
-          req.kind === 'update' ? (req.index ?? 0) : st.droneWaypoints.length,
+          req.kind === 'update' || req.kind === 'insert' ? 'waypoint' : req.kind,
+          req.kind === 'update'
+            ? (req.index ?? 0)
+            : req.kind === 'insert'
+              ? (req.index ?? 0) + 1
+              : st.droneWaypoints.length,
           orbitTargetRef.current
         );
         if (req.kind === 'finish') {
@@ -959,9 +1169,53 @@ export function PlayerController({
         boost = k.has('ShiftLeft') || k.has('ShiftRight');
       }
       if (vertical !== 0) {
+        wpGlideRef.current = null;
         orbitHoldSecRef.current = Math.min(3.0, orbitHoldSecRef.current + dt);
       } else {
         orbitHoldSecRef.current = Math.max(0, orbitHoldSecRef.current - dt * 5.0);
+      }
+
+      if (wpGlideRef.current) {
+        const g = wpGlideRef.current;
+        const { curPos, curTgt, rawT } = sampleWpGlide(g, dt, paused);
+        const dx = curTgt.x - curPos.x;
+        const dy = curTgt.y - curPos.y;
+        const dz = curTgt.z - curPos.z;
+        const rawDist = Math.hypot(dx, dy, dz) || 32;
+        const radius = Math.max(5, Math.min(520, rawDist));
+        const inv = rawDist > 1e-4 ? 1 / rawDist : 0;
+        const tx = curPos.x + dx * inv * radius;
+        const ty = curPos.y + dy * inv * radius;
+        const tz = curPos.z + dz * inv * radius;
+        orbitTargetRef.current.set(tx, ty, tz);
+        orbitDesiredTargetRef.current.set(tx, ty, tz);
+        const ox = curPos.x - tx;
+        const oy = curPos.y - ty;
+        const oz = curPos.z - tz;
+        const pitchDeg = Math.max(-75, Math.min(84, Math.asin(Math.max(-1, Math.min(1, oy / radius))) * RAD2DEG));
+        const yawDeg = normalizeHeadingDeg(Math.atan2(ox, oz) * RAD2DEG);
+        orbitSphericalRef.current = { radius, yawDeg, pitchDeg };
+        orbitDesiredSphericalRef.current = { radius, yawDeg, pitchDeg };
+        camera.position.copy(curPos);
+        camera.lookAt(tx, ty, tz);
+        camera.updateMatrixWorld();
+        lastSyncRef.current += rawDelta;
+        if (lastSyncRef.current >= 0.065 || rawT >= 1) {
+          lastSyncRef.current = 0;
+          camera.getWorldDirection(scratchDir);
+          const look = yawPitchFromLook(scratchDir.x, scratchDir.y, scratchDir.z);
+          useIasosStore.getState().updatePlayerPose({
+            x: curPos.x,
+            y: curPos.y,
+            z: curPos.z,
+            yawDeg: look.yawDeg,
+            pitchDeg: look.pitchDeg,
+          });
+        }
+        if (rawT >= 1) {
+          wpGlideRef.current = null;
+        }
+        return;
       }
       if (vertical !== 0) {
         const curMinCamY = Math.max(surface(camera.position.x, camera.position.z), 0) + GROUND_LEVEL_CLEARANCE_M;

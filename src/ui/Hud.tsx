@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getUncopiedSettingsMarks, useIasosStore, type CameraMode } from '../state/useIasosStore.ts';
 import {
   BUILDING_FLYOVER_TARGETS,
@@ -192,10 +192,12 @@ export function Hud() {
   const droneFlightStatus = useIasosStore((s) => s.droneFlightStatus);
   const droneWaypoints = useIasosStore((s) => s.droneWaypoints);
   const droneFlightProgress = useIasosStore((s) => s.droneFlightProgress);
+  const activeDroneWaypointIndex = useIasosStore((s) => s.activeDroneWaypointIndex);
   const historianTourActive = useIasosStore((s) => s.historianTourActive);
   const setDroneRecorderOpen = useIasosStore((s) => s.setDroneRecorderOpen);
   const requestDroneCapture = useIasosStore((s) => s.requestDroneCapture);
   const requestDroneUpdate = useIasosStore((s) => s.requestDroneUpdate);
+  const requestDroneInsert = useIasosStore((s) => s.requestDroneInsert);
   const deleteDroneWaypoint = useIasosStore((s) => s.deleteDroneWaypoint);
   const jumpToDroneWaypoint = useIasosStore((s) => s.jumpToDroneWaypoint);
   const setDroneFlightStatus = useIasosStore((s) => s.setDroneFlightStatus);
@@ -210,6 +212,37 @@ export function Hud() {
   const [flightNotice, setFlightNotice] = useState('');
   const [buildingsOpen, setBuildingsOpen] = useState(false);
   const [activeFlyoverId, setActiveFlyoverId] = useState<string | null>(null);
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const modeMenuRef = useRef<HTMLDivElement>(null);
+  const wpListRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!modeMenuOpen) return;
+    const onOutside = (e: MouseEvent | TouchEvent) => {
+      if (modeMenuRef.current && !modeMenuRef.current.contains(e.target as Node)) {
+        setModeMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModeMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('touchstart', onOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('touchstart', onOutside);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [modeMenuOpen]);
+
+  useEffect(() => {
+    if (!droneRecorderOpen || !wpListRef.current) return;
+    const activeEl = wpListRef.current.querySelector('.drone-wp-row.active');
+    if (activeEl instanceof HTMLElement) {
+      activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [activeDroneWaypointIndex, droneRecorderOpen]);
 
   useEffect(() => {
     if (droneFlightStatus !== 'playing' && activeFlyoverId !== null) {
@@ -378,30 +411,60 @@ export function Hud() {
         </div>
 
         <div className="hud-controls">
-          <div className="segmented" role="group" aria-label="Camera mode">
-            {(['walk', 'drone', 'orbit', 'boat'] as CameraMode[]).map((m) => {
-              const label =
-                m === 'walk'
-                  ? 'Walk mode'
-                  : m === 'drone'
-                    ? 'Drone mode'
-                    : m === 'orbit'
-                      ? 'Orbit mode (Ctrl+O)'
-                      : 'Boat cruise';
+          <div className="mode-dropdown" ref={modeMenuRef}>
+            {(() => {
+              const modeMeta: Record<CameraMode, { short: string; label: string; hint?: string }> = {
+                walk: { short: 'Walk', label: 'Walk mode' },
+                drone: { short: 'Drone', label: 'Drone mode' },
+                orbit: { short: 'Orbit', label: 'Orbit mode', hint: 'Ctrl+O' },
+                boat: { short: 'Boat', label: 'Boat cruise' },
+              };
+              const renderIcon = (m: CameraMode) =>
+                m === 'walk' ? <WalkIcon /> : m === 'drone' ? <DroneIcon /> : m === 'orbit' ? <OrbitIcon /> : <BoatIcon />;
+              const current = modeMeta[cameraMode];
               return (
-                <button
-                  key={m}
-                  type="button"
-                  className={`seg-btn seg-icon-btn ${cameraMode === m ? 'active' : ''}`}
-                  onClick={() => toggleMode(m)}
-                  title={label}
-                  aria-label={label}
-                  aria-pressed={cameraMode === m}
-                >
-                  {m === 'walk' ? <WalkIcon /> : m === 'drone' ? <DroneIcon /> : m === 'orbit' ? <OrbitIcon /> : <BoatIcon />}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className={`hud-btn mode-dropdown-trigger${modeMenuOpen ? ' active' : ''}`}
+                    onClick={() => setModeMenuOpen((v) => !v)}
+                    aria-haspopup="menu"
+                    aria-expanded={modeMenuOpen}
+                    aria-label={`Camera mode: ${current.label}`}
+                    title="Switch camera mode"
+                  >
+                    {renderIcon(cameraMode)}
+                    <span>{current.short}</span>
+                    <span className={`mode-dropdown-caret${modeMenuOpen ? ' open' : ''}`} aria-hidden="true">▾</span>
+                  </button>
+                  {modeMenuOpen && (
+                    <div className="mode-dropdown-menu" role="menu" aria-label="Camera mode">
+                      {(['walk', 'drone', 'orbit', 'boat'] as CameraMode[]).map((m) => {
+                        const info = modeMeta[m];
+                        const isActive = cameraMode === m;
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={isActive}
+                            className={`mode-dropdown-item${isActive ? ' active' : ''}`}
+                            onClick={() => {
+                              toggleMode(m);
+                              setModeMenuOpen(false);
+                            }}
+                          >
+                            {renderIcon(m)}
+                            <span>{info.label}</span>
+                            {info.hint && <span className="mode-dropdown-hint">{info.hint}</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               );
-            })}
+            })()}
           </div>
 
           <button
@@ -553,6 +616,18 @@ export function Hud() {
             </button>
             <button
               type="button"
+              className="drone-rec-btn"
+              onClick={() => {
+                requestDroneInsert(activeDroneWaypointIndex);
+                setFlightNotice(`Inserted WP after #${String(activeDroneWaypointIndex + 1).padStart(2, '0')}`);
+              }}
+              disabled={droneWaypoints.length === 0 || droneFlightStatus === 'playing'}
+              title="Insert current camera view after the active waypoint"
+            >
+              Insert WP
+            </button>
+            <button
+              type="button"
               className="drone-rec-btn finish"
               onClick={() => requestDroneCapture('finish')}
               disabled={droneWaypoints.length === 0 || droneFlightStatus === 'playing'}
@@ -562,48 +637,70 @@ export function Hud() {
           </div>
 
           {droneWaypoints.length > 0 && (
-            <div className="drone-wp-list" role="list">
-              {droneWaypoints.map((wp, idx) => (
-                <div key={`${wp.id}-${idx}`} className="drone-wp-row" role="listitem">
-                  <button
-                    type="button"
-                    className="drone-wp-go"
-                    onClick={() => {
-                      jumpToDroneWaypoint(idx);
-                      setFlightNotice(`Moved to ${wp.label}`);
-                    }}
-                    title={`Go to ${wp.label} (${wp.elevation.toFixed(1)} m)`}
+            <div className="drone-wp-list" role="list" ref={wpListRef}>
+              {droneWaypoints.map((wp, idx) => {
+                const isActive = idx === activeDroneWaypointIndex;
+                return (
+                  <div
+                    key={`${wp.id}-${idx}`}
+                    className={`drone-wp-row${isActive ? ' active' : ''}`}
+                    role="listitem"
                   >
-                    {wp.label}
-                  </button>
-                  <button
-                    type="button"
-                    className="drone-wp-act"
-                    onClick={() => {
-                      requestDroneUpdate(idx);
-                      setFlightNotice(`Updated ${wp.label}`);
-                    }}
-                    disabled={droneFlightStatus === 'playing'}
-                    title="Update to current camera view"
-                    aria-label={`Update ${wp.label} to current camera view`}
-                  >
-                    ↻
-                  </button>
-                  <button
-                    type="button"
-                    className="drone-wp-act danger"
-                    onClick={() => {
-                      deleteDroneWaypoint(idx);
-                      setFlightNotice(`Removed ${wp.label}`);
-                    }}
-                    disabled={droneFlightStatus === 'playing'}
-                    title={`Delete ${wp.label}`}
-                    aria-label={`Delete ${wp.label}`}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
+                    <button
+                      type="button"
+                      className="drone-wp-go"
+                      aria-current={isActive ? 'step' : undefined}
+                      onClick={() => {
+                        jumpToDroneWaypoint(idx);
+                        setFlightNotice(`Flying to ${wp.label}`);
+                      }}
+                      title={`Fly to ${wp.label} (${wp.elevation.toFixed(1)} m)`}
+                    >
+                      <span className="drone-wp-num">{String(idx + 1).padStart(2, '0')}</span>
+                      {wp.label}
+                    </button>
+                    <button
+                      type="button"
+                      className="drone-wp-act insert"
+                      onClick={() => {
+                        requestDroneInsert(idx);
+                        setFlightNotice(`Inserted WP after ${wp.label}`);
+                      }}
+                      disabled={droneFlightStatus === 'playing'}
+                      title={`Insert current camera view after ${wp.label}`}
+                      aria-label={`Insert waypoint after ${wp.label}`}
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      className="drone-wp-act"
+                      onClick={() => {
+                        requestDroneUpdate(idx);
+                        setFlightNotice(`Updated ${wp.label}`);
+                      }}
+                      disabled={droneFlightStatus === 'playing'}
+                      title="Update to current camera view"
+                      aria-label={`Update ${wp.label} to current camera view`}
+                    >
+                      ↻
+                    </button>
+                    <button
+                      type="button"
+                      className="drone-wp-act danger"
+                      onClick={() => {
+                        deleteDroneWaypoint(idx);
+                        setFlightNotice(`Removed ${wp.label}`);
+                      }}
+                      disabled={droneFlightStatus === 'playing'}
+                      title={`Delete ${wp.label}`}
+                      aria-label={`Delete ${wp.label}`}
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
 

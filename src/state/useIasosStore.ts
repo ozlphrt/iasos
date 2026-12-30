@@ -71,7 +71,7 @@ export interface VirtualMove {
 export type DroneFlightStatus = 'idle' | 'recording' | 'playing' | 'paused' | 'finished';
 
 export interface DroneCaptureRequest {
-  kind: 'start' | 'waypoint' | 'finish' | 'update';
+  kind: 'start' | 'waypoint' | 'finish' | 'update' | 'insert';
   index?: number;
   seq: number;
 }
@@ -82,11 +82,21 @@ let nextDroneJumpSeq = 1;
 
 function relabelDroneWaypoints(list: DroneFlightWaypoint[]): DroneFlightWaypoint[] {
   const hadFinish = list.length >= 2 && list[list.length - 1]?.label === 'Finish';
-  return list.map((item, idx) => ({
-    ...item,
-    id: idx + 1,
-    label: idx === 0 ? 'Start' : hadFinish && idx === list.length - 1 ? 'Finish' : `WP ${idx}`,
-  }));
+  return list.map((item, idx) => {
+    const isGeneric = /^WP\s+\d+$/i.test(item.label) || item.label === 'Start' || item.label === 'Finish';
+    const nextLabel = !isGeneric
+      ? item.label
+      : idx === 0
+        ? 'Start'
+        : hadFinish && idx === list.length - 1
+          ? 'Finish'
+          : `WP ${idx}`;
+    return {
+      ...item,
+      id: idx + 1,
+      label: nextLabel,
+    };
+  });
 }
 
 const DEFAULT_WP = WAYPOINT_BY_ID.get('wp-agora-north') ?? WAYPOINTS[0];
@@ -172,8 +182,9 @@ export interface IasosState {
   droneFlightStatus: DroneFlightStatus;
   droneWaypoints: DroneFlightWaypoint[];
   droneFlightProgress: number;
+  activeDroneWaypointIndex: number;
   droneCaptureRequest: DroneCaptureRequest | null;
-  droneJumpRequest: { wp: DroneFlightWaypoint; seq: number } | null;
+  droneJumpRequest: { wp: DroneFlightWaypoint; index: number; fromIndex: number; seq: number } | null;
   historianTourActive: boolean;
   historianMuted: boolean;
   historianAudioBlocked: boolean;
@@ -244,11 +255,13 @@ export interface IasosState {
   setDroneRecorderOpen: (open: boolean) => void;
   requestDroneCapture: (kind: 'start' | 'waypoint' | 'finish') => void;
   requestDroneUpdate: (index: number) => void;
-  commitDroneWaypoint: (wp: DroneFlightWaypoint, kind: 'start' | 'waypoint' | 'finish' | 'update', index?: number) => void;
+  requestDroneInsert: (afterIndex: number) => void;
+  commitDroneWaypoint: (wp: DroneFlightWaypoint, kind: 'start' | 'waypoint' | 'finish' | 'update' | 'insert', index?: number) => void;
   deleteDroneWaypoint: (index: number) => void;
   jumpToDroneWaypoint: (index: number) => void;
   setDroneFlightStatus: (status: DroneFlightStatus) => void;
   setDroneFlightProgress: (progress: number) => void;
+  setActiveDroneWaypointIndex: (index: number) => void;
   replayDroneFlight: () => void;
   clearDroneFlight: () => void;
   setHistorianTourActive: (active: boolean) => void;
@@ -421,12 +434,12 @@ const INITIAL_SETTINGS_STATE: Partial<IasosState> = {
   showDevOverlay: false,
   showVegetation:
     typeof window === 'undefined'
-      ? false
-      : ['on', '1'].includes(new URLSearchParams(window.location.search).get('veg') ?? ''),
+      ? true
+      : !['off', '0'].includes(new URLSearchParams(window.location.search).get('veg') ?? ''),
   showTerrainRocks:
     typeof window === 'undefined'
-      ? false
-      : ['on', '1'].includes(new URLSearchParams(window.location.search).get('rocks') ?? ''),
+      ? true
+      : !['off', '0'].includes(new URLSearchParams(window.location.search).get('rocks') ?? ''),
   settings: defaultSettings,
   proceduralRules: DEFAULT_PROCEDURAL_RULES,
   textureParams: DEFAULT_TEXTURE_PARAMS,
@@ -504,6 +517,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   droneFlightStatus: 'playing',
   droneWaypoints: HISTORIAN_TOUR_FLIGHT,
   droneFlightProgress: 0,
+  activeDroneWaypointIndex: 0,
   droneCaptureRequest: null,
   droneJumpRequest: null,
   historianTourActive: true,
@@ -796,8 +810,39 @@ export const useIasosStore = create<IasosState>((set, get) => ({
           }
     ),
 
+  requestDroneInsert: (afterIndex) =>
+    set((s) =>
+      afterIndex < 0 || afterIndex >= s.droneWaypoints.length
+        ? {}
+        : {
+            droneRecorderOpen: true,
+            droneCaptureRequest: { kind: 'insert', index: afterIndex, seq: nextDroneCaptureSeq++ },
+          }
+    ),
+
   commitDroneWaypoint: (wp, kind, index) =>
     set((s) => {
+      if (kind === 'insert') {
+        const after = typeof index === 'number' ? index : s.activeDroneWaypointIndex;
+        const insertAt = Math.max(0, Math.min(s.droneWaypoints.length, after + 1));
+        const inserted: DroneFlightWaypoint = { ...wp, label: `WP ${insertAt + 1}` };
+        const rawNext = [
+          ...s.droneWaypoints.slice(0, insertAt),
+          inserted,
+          ...s.droneWaypoints.slice(insertAt),
+        ];
+        const next = relabelDroneWaypoints(rawNext).map((item, i) =>
+          i === insertAt ? { ...item, label: `WP ${insertAt + 1}` } : item
+        );
+        return {
+          droneCaptureRequest: null,
+          droneWaypoints: next,
+          activeDroneWaypointIndex: insertAt,
+          droneFlightProgress: next.length > 1 ? insertAt / (next.length - 1) : 0,
+          droneFlightStatus: s.droneFlightStatus === 'playing' ? ('paused' as const) : s.droneFlightStatus,
+          recoveryNotice: null,
+        };
+      }
       if (kind === 'update') {
         if (typeof index !== 'number' || index < 0 || index >= s.droneWaypoints.length) {
           return { droneCaptureRequest: null };
@@ -808,6 +853,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
         return {
           droneCaptureRequest: null,
           droneWaypoints: next,
+          activeDroneWaypointIndex: index,
           droneFlightStatus: s.droneFlightStatus === 'playing' ? ('paused' as const) : s.droneFlightStatus,
           recoveryNotice: null,
         };
@@ -818,6 +864,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
           droneWaypoints: [{ ...wp, id: 1, label: 'Start' }],
           droneFlightStatus: 'recording' as const,
           droneFlightProgress: 0,
+          activeDroneWaypointIndex: 0,
           historianTourActive: false,
           recoveryNotice: null,
         };
@@ -828,11 +875,14 @@ export const useIasosStore = create<IasosState>((set, get) => ({
             droneCaptureRequest: null,
             droneWaypoints: [{ ...wp, label: 'Start', id: 1 }],
             droneFlightStatus: 'recording' as const,
+            activeDroneWaypointIndex: 0,
           };
         }
+        const next = [...s.droneWaypoints, wp];
         return {
           droneCaptureRequest: null,
-          droneWaypoints: [...s.droneWaypoints, wp],
+          droneWaypoints: next,
+          activeDroneWaypointIndex: next.length - 1,
           droneFlightStatus: 'recording' as const,
         };
       }
@@ -869,6 +919,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
         droneWaypoints: next,
         droneFlightStatus: 'playing' as const,
         droneFlightProgress: 0,
+        activeDroneWaypointIndex: 0,
         historianTourActive: false,
         recoveryNotice: null,
       };
@@ -877,6 +928,13 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   setDroneFlightStatus: (status) => set({ droneFlightStatus: status }),
   setDroneFlightProgress: (progress) =>
     set({ droneFlightProgress: Math.max(0, Math.min(1, progress)) }),
+  setActiveDroneWaypointIndex: (index) =>
+    set((s) => ({
+      activeDroneWaypointIndex:
+        s.droneWaypoints.length === 0
+          ? 0
+          : Math.max(0, Math.min(s.droneWaypoints.length - 1, index)),
+    })),
 
   replayDroneFlight: () =>
     set((s) =>
@@ -885,6 +943,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
         : {
             cameraMode: 'drone' as const,
             droneFlightProgress: 0,
+            activeDroneWaypointIndex: 0,
             droneFlightStatus: 'playing' as const,
             historianTourActive: false,
             recoveryNotice: null,
@@ -908,6 +967,8 @@ export const useIasosStore = create<IasosState>((set, get) => ({
         droneWaypoints: next,
         droneFlightStatus: nextStatus,
         droneFlightProgress: next.length < 2 ? 0 : s.droneFlightProgress,
+        activeDroneWaypointIndex:
+          next.length === 0 ? 0 : Math.max(0, Math.min(s.activeDroneWaypointIndex, next.length - 1)),
         droneCaptureRequest: null,
       };
     }),
@@ -917,7 +978,10 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       const wp = s.droneWaypoints[index];
       if (!wp) return {};
       return {
-        droneJumpRequest: { wp, seq: nextDroneJumpSeq++ },
+        activeDroneWaypointIndex: index,
+        droneFlightProgress:
+          s.droneWaypoints.length > 1 ? index / (s.droneWaypoints.length - 1) : 0,
+        droneJumpRequest: { wp, index, fromIndex: s.activeDroneWaypointIndex, seq: nextDroneJumpSeq++ },
         droneFlightStatus: s.droneFlightStatus === 'playing' ? ('paused' as const) : s.droneFlightStatus,
         historianTourActive: false,
         recoveryNotice: null,
@@ -929,6 +993,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
       droneWaypoints: [],
       droneFlightStatus: 'idle',
       droneFlightProgress: 0,
+      activeDroneWaypointIndex: 0,
       droneCaptureRequest: null,
       droneJumpRequest: null,
       historianTourActive: false,

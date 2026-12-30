@@ -201,6 +201,13 @@ export function SettingsModal() {
     lastCopiedSettingsJson,
   });
 
+  const isHigh = qualityPreset === 'high';
+  const dirtyDisplay = marks.sun || marks.godRays;
+  const dirtyLandscape = marks.vegetation || marks.shoreline || marks.houses;
+  const dirtyMaterials = marks.agora || marks.materials || marks.normals || marks.geometry || marks.noise || marks.seed;
+  const dirtyCamera = marks.camera;
+  const dirtyDiag = marks.diagnostics;
+
   return (
       <aside className="settings-dock" id="settings-dock" aria-labelledby="settings-title">
         <div className="modal-header">
@@ -215,9 +222,10 @@ export function SettingsModal() {
         </div>
 
         <div className="settings-body">
+          {/* Top Bar: Quality Preset + Summary + Drone Recorder */}
           <label className="setting-row">
             <span>
-              Graphics Quality (does not alter geometry or collision)
+              Graphics Quality
               <DirtyMark show={marks.quality} />
             </span>
             <select
@@ -229,19 +237,10 @@ export function SettingsModal() {
               <option value="high">Desktop High</option>
             </select>
             <small className="preset-description">
-              {qualityPreset === 'low' ? '1024 PCF shadows and reduced foliage'
-                : qualityPreset === 'balanced' ? '1024 PCF shadows, LOD vegetation, coastal mist and volumetric shafts'
-                : '2048 PCSS shadows (14 samples), full GTAO, bloom and volumetric clouds'}
+              {qualityPreset === 'low' ? '1024 PCF shadows and simplified sky/foliage'
+                : qualityPreset === 'balanced' ? '1024 PCF shadows, half-res AO, bloom, mist & LOD foliage'
+                : '2048 PCSS soft shadows, full AO, bloom, volumetric clouds & god rays'}
             </small>
-          </label>
-
-          <label className="setting-check">
-            <input
-              type="checkbox"
-              checked={dofEnabled}
-              onChange={(e) => setDofEnabled(e.target.checked)}
-            />
-            Soft distant focus (Depth of Field — Balanced &amp; High)
           </label>
 
           <button
@@ -268,50 +267,13 @@ export function SettingsModal() {
               : 'Record Drone Path'}
           </button>
 
-          <details className="asset-group">
-            <summary>View &amp; Evidence</summary>
-            <div className="asset-controls">
-              <p>Switch between the c. 150 CE reconstruction and Present Evidence overlays, open the map, or reset to the nearest safe waypoint.</p>
-              <button
-                className="shot-btn"
-                onClick={() =>
-                  setHistoricalLayer(
-                    historicalLayer === 'roman_150ce' ? 'evidence_now' : 'roman_150ce'
-                  )
-                }
-              >
-                {historicalLayer === 'roman_150ce' ? 'Switch to Evidence Mode' : 'Back to 150 CE Mode'}
-              </button>
-              <label className="setting-row">
-                <span>Evidence Overlay</span>
-                <select
-                  value={evidenceOverlay}
-                  onChange={(e) => setEvidenceOverlay(e.target.value as EvidenceOverlay)}
-                >
-                  <option value="off">Overlay: Natural</option>
-                  <option value="confidence">Overlay: A–D Confidence</option>
-                  <option value="strict">Overlay: Strict (No D)</option>
-                </select>
-              </label>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button className="shot-btn" style={{ flex: 1 }} onClick={() => setShowMap(true)}>
-                  Open Map
-                </button>
-                <button className="shot-btn" style={{ flex: 1 }} onClick={resetToNearestSafeWaypoint}>
-                  Reset Waypoint
-                </button>
-              </div>
-            </div>
-          </details>
-
-          <AgoraSettings dirty={marks.agora} />
+          {/* Group 1: Display & Lighting (open by default) */}
           <details className="asset-group" open>
             <summary>
-              Sun &amp; reflected light
-              <DirtyMark show={marks.sun} />
+              Display &amp; Lighting
+              <DirtyMark show={dirtyDisplay} />
             </summary>
             <div className="asset-controls">
-              <p>The preset changes the whole scene. Reflected light fills shaded walls, porticoes and interiors.</p>
               <label className="setting-row">
                 <span>Lighting preset</span>
                 <select
@@ -328,9 +290,8 @@ export function SettingsModal() {
                   checked={giEnabled}
                   onChange={(e) => setGiEnabled(e.target.checked)}
                 />
-                Enable reflected light
+                Enable reflected light (GI)
               </label>
-
               <label className="setting-row">
                 <span>Reflected light strength ({giIntensity.toFixed(2)}×)</span>
                 <input
@@ -342,181 +303,169 @@ export function SettingsModal() {
                   onChange={(e) => setGiIntensity(Number(e.target.value))}
                 />
               </label>
-            </div>
-          </details>
-
-          <details className="asset-group">
-            <summary>
-              Sunbeams &amp; haze
-              <DirtyMark show={marks.godRays} />
-            </summary>
-            <div className="asset-controls">
-              <p>Adjust shafts of light through openings and around columns. Availability depends on graphics quality.</p>
               <label className="setting-check">
                 <input
                   type="checkbox"
-                  checked={godRaysParams.enabled}
-                  onChange={(e) => updateGodRaysParams({ enabled: e.target.checked })}
+                  checked={dofEnabled}
+                  onChange={(e) => setDofEnabled(e.target.checked)}
                 />
-                Enable volumetric light shafts &amp; screen-space god rays
+                Soft distant focus (Depth of Field)
+              </label>
+
+              <details className="asset-group">
+                <summary>
+                  Sunbeams &amp; Haze
+                  <DirtyMark show={marks.godRays} />
+                </summary>
+                <div className="asset-controls">
+                  <p>Atmospheric shafts and coastal haze.{!isHigh ? ' Extra screen-space ray controls unlock in Desktop High.' : ''}</p>
+                  <label className="setting-check">
+                    <input
+                      type="checkbox"
+                      checked={godRaysParams.enabled}
+                      onChange={(e) => updateGodRaysParams({ enabled: e.target.checked })}
+                    />
+                    Enable light shafts &amp; god rays
+                  </label>
+                  <label className="setting-row">
+                    <span>Scattering Intensity ({godRaysParams.scatteringIntensity.toFixed(2)}×)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={6}
+                      step={0.05}
+                      value={godRaysParams.scatteringIntensity}
+                      onChange={(e) => updateGodRaysParams({ scatteringIntensity: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label className="setting-row">
+                    <span>Atmospheric Density ({godRaysParams.atmosphericDensity.toFixed(2)}×)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={6}
+                      step={0.05}
+                      value={godRaysParams.atmosphericDensity}
+                      onChange={(e) => updateGodRaysParams({ atmosphericDensity: Number(e.target.value) })}
+                    />
+                  </label>
+                  {isHigh && (
+                    <>
+                      <label className="setting-row">
+                        <span>Beam Softness ({godRaysParams.beamSoftness.toFixed(2)}×)</span>
+                        <input
+                          type="range"
+                          min={0.2}
+                          max={6}
+                          step={0.05}
+                          value={godRaysParams.beamSoftness}
+                          onChange={(e) => updateGodRaysParams({ beamSoftness: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="setting-row">
+                        <span>Distance Falloff ({godRaysParams.falloff.toFixed(2)}×)</span>
+                        <input
+                          type="range"
+                          min={0.4}
+                          max={6.6}
+                          step={0.05}
+                          value={godRaysParams.falloff}
+                          onChange={(e) => updateGodRaysParams({ falloff: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="setting-row">
+                        <span>Sampling Quality</span>
+                        <select
+                          value={godRaysParams.samplingQuality}
+                          onChange={(e) =>
+                            updateGodRaysParams({ samplingQuality: e.target.value as GodRaysSamplingQuality })
+                          }
+                        >
+                          <option value="auto">Auto (match Graphics Quality)</option>
+                          <option value="low">Low (10 samples, fast)</option>
+                          <option value="medium">Medium (16 samples)</option>
+                          <option value="high">High (28 samples, smooth)</option>
+                        </select>
+                      </label>
+                      <label className="setting-row">
+                        <span>Maximum Distance ({Math.round(godRaysParams.maxDistance)} m)</span>
+                        <input
+                          type="range"
+                          min={40}
+                          max={960}
+                          step={10}
+                          value={godRaysParams.maxDistance}
+                          onChange={(e) => updateGodRaysParams({ maxDistance: Number(e.target.value) })}
+                        />
+                      </label>
+                    </>
+                  )}
+                  <button className="shot-btn" onClick={resetGodRaysParams}>
+                    Reset Sunbeams &amp; Haze
+                  </button>
+                </div>
+              </details>
+            </div>
+          </details>
+
+          {/* Group 2: Landscape & World */}
+          <details className="asset-group">
+            <summary>
+              Landscape &amp; World
+              <DirtyMark show={dirtyLandscape} />
+            </summary>
+            <div className="asset-controls">
+              <label className="setting-check">
+                <input
+                  type="checkbox"
+                  checked={showVegetation}
+                  onChange={(e) => setShowVegetation(e.target.checked)}
+                />
+                Show vegetation (trees, shrubs &amp; shadows)
               </label>
               <label className="setting-row">
-                <span>Scattering Intensity ({godRaysParams.scatteringIntensity.toFixed(2)}×)</span>
+                <span>Vegetation Density ({Math.round(proceduralRules.vegetationDensity * 100)}%)</span>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={4.5}
+                  step={0.05}
+                  value={proceduralRules.vegetationDensity}
+                  onChange={(e) => updateProceduralRules({ vegetationDensity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-check">
+                <input
+                  type="checkbox"
+                  checked={showTerrainRocks}
+                  onChange={(e) => setShowTerrainRocks(e.target.checked)}
+                />
+                Show terrain rocks &amp; scree stones
+              </label>
+              <label className="setting-row">
+                <span>Rocks &amp; Boulders Density ({Math.round(proceduralRules.rockDensity * 100)}%)</span>
                 <input
                   type="range"
                   min={0}
-                  max={6}
+                  max={4.5}
                   step={0.05}
-                  value={godRaysParams.scatteringIntensity}
-                  onChange={(e) => updateGodRaysParams({ scatteringIntensity: Number(e.target.value) })}
+                  value={proceduralRules.rockDensity}
+                  onChange={(e) => updateProceduralRules({ rockDensity: Number(e.target.value) })}
                 />
               </label>
               <label className="setting-row">
-                <span>Beam Softness ({godRaysParams.beamSoftness.toFixed(2)}×)</span>
-                <input
-                  type="range"
-                  min={0.2}
-                  max={6}
-                  step={0.05}
-                  value={godRaysParams.beamSoftness}
-                  onChange={(e) => updateGodRaysParams({ beamSoftness: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Atmospheric Density ({godRaysParams.atmosphericDensity.toFixed(2)}×)</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={6}
-                  step={0.05}
-                  value={godRaysParams.atmosphericDensity}
-                  onChange={(e) => updateGodRaysParams({ atmosphericDensity: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Distance Falloff ({godRaysParams.falloff.toFixed(2)}×)</span>
-                <input
-                  type="range"
-                  min={0.4}
-                  max={6.6}
-                  step={0.05}
-                  value={godRaysParams.falloff}
-                  onChange={(e) => updateGodRaysParams({ falloff: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Sampling Quality</span>
+                <span>Shoreline Scenario</span>
                 <select
-                  value={godRaysParams.samplingQuality}
-                  onChange={(e) =>
-                    updateGodRaysParams({ samplingQuality: e.target.value as GodRaysSamplingQuality })
-                  }
+                  value={shorelineMode}
+                  onChange={(e) => setShorelineMode(e.target.value as ShorelineMode)}
                 >
-                  <option value="auto">Auto (match Graphics Quality)</option>
-                  <option value="low">Low (10 samples, fast)</option>
-                  <option value="medium">Medium (16 samples)</option>
-                  <option value="high">High (28 samples, smooth)</option>
+                  <option value="modern_approx">Modern GLO-30 Approx. (Default)</option>
+                  <option value="uncertainty_band">Show ±0.6 m Uncertainty Band</option>
+                  <option value="minus_0_5m">Hypothetical -0.5 m Test</option>
                 </select>
               </label>
               <label className="setting-row">
-                <span>Maximum Distance ({Math.round(godRaysParams.maxDistance)} m)</span>
-                <input
-                  type="range"
-                  min={40}
-                  max={960}
-                  step={10}
-                  value={godRaysParams.maxDistance}
-                  onChange={(e) => updateGodRaysParams({ maxDistance: Number(e.target.value) })}
-                />
-              </label>
-              <button className="shot-btn" onClick={resetGodRaysParams}>
-                Reset God Rays Defaults
-              </button>
-            </div>
-          </details>
-
-          <details className="asset-group">
-            <summary>
-              Camera &amp; movement
-              <DirtyMark show={marks.camera} />
-            </summary>
-            <div className="asset-controls">
-              <p>Adjust the view, walking controls and harbour camera.</p>
-              <label className="setting-row">
-                <span>Field of View ({settings.fov}°)</span>
-                <input
-                  type="range"
-                  min={55}
-                  max={120}
-                  value={settings.fov}
-                  onChange={(e) => updateSettings({ fov: Number(e.target.value) })}
-                />
-              </label>
-
-              <label className="setting-row">
-                <span>Walk look sensitivity ({settings.sensitivity.toFixed(1)}×)</span>
-                <input
-                  type="range"
-                  min={0.4}
-                  max={6.6}
-                  step={0.1}
-                  value={settings.sensitivity}
-                  onChange={(e) => updateSettings({ sensitivity: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Drone / camera sensitivity ({settings.orbitSensitivity.toFixed(1)}×)</span>
-                <input type="range" min={0.2} max={6} step={0.1} value={settings.orbitSensitivity}
-                  onChange={e => updateSettings({ orbitSensitivity: Number(e.target.value) })} />
-              </label>
-
-              <label className="setting-check">
-                <input
-                  type="checkbox"
-                  checked={settings.invertY}
-                  onChange={(e) => updateSettings({ invertY: e.target.checked })}
-                />
-                Invert vertical look axis
-              </label>
-
-              <label className="setting-check">
-                <input
-                  type="checkbox"
-                  checked={settings.reducedMotion}
-                  onChange={(e) => updateSettings({ reducedMotion: e.target.checked })}
-                />
-                Reduced motion (pauses boat orbit drift)
-              </label>
-
-              <label className="setting-check">
-                <input
-                  type="checkbox"
-                  checked={settings.sprintEnabled}
-                  onChange={(e) => updateSettings({ sprintEnabled: e.target.checked })}
-                />
-                Allow Shift faster walk (~7.2 m/s)
-              </label>
-
-              <label className="setting-check">
-                <input
-                  type="checkbox"
-                  checked={settings.showTouchControls}
-                  onChange={(e) => updateSettings({ showTouchControls: e.target.checked })}
-                />
-                Show on-screen touch controls
-              </label>
-            </div>
-          </details>
-
-          <details className="asset-group">
-            <summary>
-              Houses &amp; terraces
-              <DirtyMark show={marks.houses} />
-            </summary>
-            <div className="asset-controls">
-              <p>Spacing and size affect reconstructed homes. Monument dimensions stay fixed.</p>
-              <label className="setting-row">
-                <span>Terrace Spacing ({proceduralRules.houseSpacingM.toFixed(1)} m)</span>
+                <span>Terrace House Spacing ({proceduralRules.houseSpacingM.toFixed(1)} m)</span>
                 <input
                   type="range"
                   min={11.5}
@@ -540,113 +489,15 @@ export function SettingsModal() {
             </div>
           </details>
 
+          {/* Group 3: Materials & Architecture */}
           <details className="asset-group">
             <summary>
-              Trees, shrubs &amp; ground cover
-              <DirtyMark show={marks.vegetation} />
+              Materials &amp; Architecture
+              <DirtyMark show={dirtyMaterials} />
             </summary>
             <div className="asset-controls">
-              <p>Toggle terrain foliage or scattered ground stones, or adjust their density on the landscape.</p>
-              <label className="setting-check">
-                <input
-                  type="checkbox"
-                  checked={showVegetation}
-                  onChange={(e) => setShowVegetation(e.target.checked)}
-                />
-                Show vegetation (trees, shrubs, grass &amp; shadows)
-              </label>
-              <label className="setting-check">
-                <input
-                  type="checkbox"
-                  checked={showTerrainRocks}
-                  onChange={(e) => setShowTerrainRocks(e.target.checked)}
-                />
-                Show small terrain rocks &amp; stones (scattered rocks, pebbles &amp; shadows)
-              </label>
-              <label className="setting-row">
-                <span>Vegetation Density ({Math.round(proceduralRules.vegetationDensity * 100)}%)</span>
-                <input
-                  type="range"
-                  min={0.5}
-                  max={4.5}
-                  step={0.05}
-                  value={proceduralRules.vegetationDensity}
-                  onChange={(e) => updateProceduralRules({ vegetationDensity: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Boulders &amp; Rocks Density ({Math.round(proceduralRules.rockDensity * 100)}%)</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={4.5}
-                  step={0.05}
-                  value={proceduralRules.rockDensity}
-                  onChange={(e) => updateProceduralRules({ rockDensity: Number(e.target.value) })}
-                />
-              </label>
-            </div>
-          </details>
+              <AgoraSettings dirty={marks.agora} />
 
-          <details className="asset-group">
-            <summary>
-              Walls, houses &amp; boulders
-              <DirtyMark show={marks.geometry} />
-            </summary>
-            <div className="asset-controls">
-              <p>Control stone shapes and how far detailed geometry remains visible.</p>
-              <label className="setting-check">
-                <input
-                  type="checkbox"
-                  checked={procGeometry}
-                  onChange={(e) => setProcGeometry(e.target.checked)}
-                />
-                Use detailed houses, walls and rocks
-              </label>
-              <label className="setting-row">
-                <span>Stone shape variation ({Math.round(geoParams.irregularity * 100)}%)</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={4.5}
-                  step={0.05}
-                  value={geoParams.irregularity}
-                  onChange={(e) => updateGeoParams({ irregularity: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Geometry Detail Density ({geoParams.detail.toFixed(2)}×)</span>
-                <input
-                  type="range"
-                  min={0.6}
-                  max={4.8}
-                  step={0.05}
-                  value={geoParams.detail}
-                  onChange={(e) => updateGeoParams({ detail: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Full-detail viewing distance ({geoParams.lodScale.toFixed(2)}×)</span>
-                <input
-                  type="range"
-                  min={0.5}
-                  max={6}
-                  step={0.05}
-                  value={geoParams.lodScale}
-                  onChange={(e) => updateGeoParams({ lodScale: Number(e.target.value) })}
-                />
-              </label>
-              <button className="shot-btn" onClick={resetGeoParams}>Reset geometry</button>
-            </div>
-          </details>
-
-          <details className="asset-group">
-            <summary>
-              Stone, paving &amp; roof tiles
-              <DirtyMark show={marks.materials} />
-            </summary>
-            <div className="asset-controls">
-              <p>Shared material controls also affect timber and plaster. Weathering adds stains, worn joints and fine cracks to masonry, seats and pillars.</p>
               <label className="setting-row">
                 <span>Weathering ({Math.round((textureParams.weathering ?? 1) * 100)}%)</span>
                 <input
@@ -659,7 +510,7 @@ export function SettingsModal() {
                 />
               </label>
               <label className="setting-row">
-                <span>Pattern scale ({textureParams.patternScale.toFixed(2)}×)</span>
+                <span>Pattern Scale ({textureParams.patternScale.toFixed(2)}×)</span>
                 <input
                   type="range"
                   min={0.6}
@@ -667,17 +518,6 @@ export function SettingsModal() {
                   step={0.05}
                   value={textureParams.patternScale}
                   onChange={(e) => updateTextureParams({ patternScale: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Pattern Density ({(textureParams.patternDensity ?? 1).toFixed(2)}×)</span>
-                <input
-                  type="range"
-                  min={0.5}
-                  max={5.4}
-                  step={0.05}
-                  value={textureParams.patternDensity ?? 1}
-                  onChange={(e) => updateTextureParams({ patternDensity: Number(e.target.value) })}
                 />
               </label>
               <label className="setting-row">
@@ -713,39 +553,8 @@ export function SettingsModal() {
                   onChange={(e) => updateTextureParams({ surfaceDetail: Number(e.target.value) })}
                 />
               </label>
-            </div>
-          </details>
-
-          <details className="asset-group">
-            <summary>
-              Shoreline &amp; sea level
-              <DirtyMark show={marks.shoreline} />
-            </summary>
-            <div className="asset-controls">
-              <p>Compare the modern shoreline with hypothetical water levels.</p>
               <label className="setting-row">
-                <span>Shoreline Scenario (no bathymetry claimed)</span>
-                <select
-                  value={shorelineMode}
-                  onChange={(e) => setShorelineMode(e.target.value as ShorelineMode)}
-                >
-                  <option value="modern_approx">Modern GLO-30 Approx. (Default)</option>
-                  <option value="uncertainty_band">Show ±0.6 m Uncertainty Band</option>
-                  <option value="minus_0_5m">Hypothetical -0.5 m Test</option>
-                </select>
-              </label>
-            </div>
-          </details>
-
-          <details className="asset-group">
-            <summary>
-              Shared surface relief
-              <DirtyMark show={marks.normals} />
-            </summary>
-            <div className="asset-controls">
-              <p>Change how strongly light reveals fine bumps on terrain, masonry, wood and other materials. Shapes stay fixed.</p>
-              <label className="setting-row">
-                <span>Bump strength ({normalParams.normalIntensity.toFixed(2)}×)</span>
+                <span>Bump Strength ({normalParams.normalIntensity.toFixed(2)}×)</span>
                 <input
                   type="range"
                   min={0}
@@ -767,7 +576,7 @@ export function SettingsModal() {
                 />
               </label>
               <label className="setting-row">
-                <span>Fine texture strength ({normalParams.detailBlend.toFixed(2)}×)</span>
+                <span>Fine Relief Blend ({normalParams.detailBlend.toFixed(2)}×)</span>
                 <input
                   type="range"
                   min={0}
@@ -777,153 +586,289 @@ export function SettingsModal() {
                   onChange={(e) => updateNormalParams({ detailBlend: Number(e.target.value) })}
                 />
               </label>
-              <button className="shot-btn" onClick={resetNormalParams}>
-                Reset Normal Defaults
-              </button>
-            </div>
-          </details>
 
-          <details className="asset-group">
-            <summary>
-              Shared landscape &amp; material patterns
-              <DirtyMark show={marks.noise} />
-            </summary>
-            <div className="asset-controls">
-              <p>These settings change the natural variation in ground cover, rock, stone and wood across the scene.</p>
-              <label className="setting-row">
-                <span>Noise Seed</span>
+              <label className="setting-check">
                 <input
-                  type="number"
-                  step={1}
-                  value={noiseParams.seed}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    if (Number.isFinite(n)) updateNoiseParams({ seed: n });
-                  }}
+                  type="checkbox"
+                  checked={procGeometry}
+                  onChange={(e) => setProcGeometry(e.target.checked)}
                 />
+                Use detailed stone geometry
               </label>
               <label className="setting-row">
-                <span>Pattern frequency ({noiseParams.frequency.toFixed(2)}×)</span>
-                <input
-                  type="range"
-                  min={0.4}
-                  max={6.6}
-                  step={0.05}
-                  value={noiseParams.frequency}
-                  onChange={(e) => updateNoiseParams({ frequency: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Pattern strength ({noiseParams.amplitude.toFixed(2)}×)</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={5.4}
-                  step={0.05}
-                  value={noiseParams.amplitude}
-                  onChange={(e) => updateNoiseParams({ amplitude: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Layers of detail ({noiseParams.octaves})</span>
-                <input
-                  type="range"
-                  min={1}
-                  max={5}
-                  step={1}
-                  value={noiseParams.octaves}
-                  onChange={(e) => updateNoiseParams({ octaves: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Fine layer strength ({noiseParams.persistence.toFixed(2)})</span>
-                <input
-                  type="range"
-                  min={0.25}
-                  max={0.95}
-                  step={0.05}
-                  value={noiseParams.persistence}
-                  onChange={(e) => updateNoiseParams({ persistence: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Pattern distortion ({noiseParams.domainWarp.toFixed(2)}×)</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={6}
-                  step={0.05}
-                  value={noiseParams.domainWarp}
-                  onChange={(e) => updateNoiseParams({ domainWarp: Number(e.target.value) })}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Variation Intensity ({noiseParams.variationIntensity.toFixed(2)}×)</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={4.8}
-                  step={0.05}
-                  value={noiseParams.variationIntensity}
-                  onChange={(e) => updateNoiseParams({ variationIntensity: Number(e.target.value) })}
-                />
-              </label>
-              <button className="shot-btn" onClick={resetNoiseParams}>
-                Reset Noise Defaults
-              </button>
-            </div>
-          </details>
-
-          <details className="asset-group">
-            <summary>
-              Shared layout &amp; material seed
-              <DirtyMark show={marks.seed} />
-            </summary>
-            <div className="asset-controls">
-              <p>The seed changes house placement, vegetation and textures together. Layout variation affects houses and ground clutter.</p>
-              <label className="setting-row">
-                <span>Layout and texture seed</span>
-                <input
-                  type="number"
-                  step={1}
-                  value={proceduralRules.seed}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    if (Number.isFinite(n)) {
-                      updateProceduralRules({ seed: n });
-                      updateTextureParams({ seed: n });
-                    }
-                  }}
-                />
-              </label>
-              <label className="setting-row">
-                <span>Layout Variation ({Math.round(proceduralRules.variation * 100)}%)</span>
+                <span>Stone Shape Variation ({Math.round(geoParams.irregularity * 100)}%)</span>
                 <input
                   type="range"
                   min={0}
                   max={4.5}
                   step={0.05}
-                  value={proceduralRules.variation}
-                  onChange={(e) => updateProceduralRules({ variation: Number(e.target.value) })}
+                  value={geoParams.irregularity}
+                  onChange={(e) => updateGeoParams({ irregularity: Number(e.target.value) })}
                 />
+              </label>
+              <label className="setting-row">
+                <span>Geometry Detail Density ({geoParams.detail.toFixed(2)}×)</span>
+                <input
+                  type="range"
+                  min={0.6}
+                  max={4.8}
+                  step={0.05}
+                  value={geoParams.detail}
+                  onChange={(e) => updateGeoParams({ detail: Number(e.target.value) })}
+                />
+              </label>
+              {isHigh && (
+                <label className="setting-row">
+                  <span>Full-detail viewing distance ({geoParams.lodScale.toFixed(2)}×)</span>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={6}
+                    step={0.05}
+                    value={geoParams.lodScale}
+                    onChange={(e) => updateGeoParams({ lodScale: Number(e.target.value) })}
+                  />
+                </label>
+              )}
+
+              <details className="asset-group">
+                <summary>
+                  Advanced Pattern &amp; Seed
+                  <DirtyMark show={marks.noise || marks.seed} />
+                </summary>
+                <div className="asset-controls">
+                  <p>Unified seed updates layout, vegetation, stone placement and procedural noise together.</p>
+                  <label className="setting-row">
+                    <span>Unified World Seed</span>
+                    <input
+                      type="number"
+                      step={1}
+                      value={proceduralRules.seed}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isFinite(n)) {
+                          updateProceduralRules({ seed: n });
+                          updateTextureParams({ seed: n });
+                          updateNoiseParams({ seed: n });
+                        }
+                      }}
+                    />
+                  </label>
+                  <label className="setting-row">
+                    <span>Layout Variation ({Math.round(proceduralRules.variation * 100)}%)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={4.5}
+                      step={0.05}
+                      value={proceduralRules.variation}
+                      onChange={(e) => updateProceduralRules({ variation: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label className="setting-row">
+                    <span>Pattern Frequency ({noiseParams.frequency.toFixed(2)}×)</span>
+                    <input
+                      type="range"
+                      min={0.4}
+                      max={6.6}
+                      step={0.05}
+                      value={noiseParams.frequency}
+                      onChange={(e) => updateNoiseParams({ frequency: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label className="setting-row">
+                    <span>Pattern Strength ({noiseParams.amplitude.toFixed(2)}×)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={5.4}
+                      step={0.05}
+                      value={noiseParams.amplitude}
+                      onChange={(e) => updateNoiseParams({ amplitude: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label className="setting-row">
+                    <span>Pattern Distortion ({noiseParams.domainWarp.toFixed(2)}×)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={6}
+                      step={0.05}
+                      value={noiseParams.domainWarp}
+                      onChange={(e) => updateNoiseParams({ domainWarp: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label className="setting-row">
+                    <span>Variation Intensity ({noiseParams.variationIntensity.toFixed(2)}×)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={4.8}
+                      step={0.05}
+                      value={noiseParams.variationIntensity}
+                      onChange={(e) => updateNoiseParams({ variationIntensity: Number(e.target.value) })}
+                    />
+                  </label>
+                  {isHigh && (
+                    <>
+                      <label className="setting-row">
+                        <span>Noise Octaves ({noiseParams.octaves})</span>
+                        <input
+                          type="range"
+                          min={1}
+                          max={5}
+                          step={1}
+                          value={noiseParams.octaves}
+                          onChange={(e) => updateNoiseParams({ octaves: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="setting-row">
+                        <span>Octave Persistence ({noiseParams.persistence.toFixed(2)})</span>
+                        <input
+                          type="range"
+                          min={0.25}
+                          max={0.95}
+                          step={0.05}
+                          value={noiseParams.persistence}
+                          onChange={(e) => updateNoiseParams({ persistence: Number(e.target.value) })}
+                        />
+                      </label>
+                    </>
+                  )}
+                  <button
+                    className="shot-btn"
+                    onClick={() => {
+                      resetProceduralRules();
+                      resetTextureParams();
+                      resetGeoParams();
+                      resetNormalParams();
+                      resetNoiseParams();
+                    }}
+                  >
+                    Reset All Generation Defaults
+                  </button>
+                </div>
+              </details>
+            </div>
+          </details>
+
+          {/* Group 4: Camera & Controls */}
+          <details className="asset-group">
+            <summary>
+              Camera &amp; Controls
+              <DirtyMark show={dirtyCamera} />
+            </summary>
+            <div className="asset-controls">
+              <label className="setting-row">
+                <span>Field of View ({settings.fov}°)</span>
+                <input
+                  type="range"
+                  min={55}
+                  max={120}
+                  value={settings.fov}
+                  onChange={(e) => updateSettings({ fov: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Walk Look Sensitivity ({settings.sensitivity.toFixed(1)}×)</span>
+                <input
+                  type="range"
+                  min={0.4}
+                  max={6.6}
+                  step={0.1}
+                  value={settings.sensitivity}
+                  onChange={(e) => updateSettings({ sensitivity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-row">
+                <span>Drone / Orbit Sensitivity ({settings.orbitSensitivity.toFixed(1)}×)</span>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={6}
+                  step={0.1}
+                  value={settings.orbitSensitivity}
+                  onChange={(e) => updateSettings({ orbitSensitivity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="setting-check">
+                <input
+                  type="checkbox"
+                  checked={settings.invertY}
+                  onChange={(e) => updateSettings({ invertY: e.target.checked })}
+                />
+                Invert vertical look axis
+              </label>
+              <label className="setting-check">
+                <input
+                  type="checkbox"
+                  checked={settings.reducedMotion}
+                  onChange={(e) => updateSettings({ reducedMotion: e.target.checked })}
+                />
+                Reduced motion
+              </label>
+              <label className="setting-check">
+                <input
+                  type="checkbox"
+                  checked={settings.sprintEnabled}
+                  onChange={(e) => updateSettings({ sprintEnabled: e.target.checked })}
+                />
+                Allow Shift sprint (~7.2 m/s)
+              </label>
+              <label className="setting-check">
+                <input
+                  type="checkbox"
+                  checked={settings.showTouchControls}
+                  onChange={(e) => updateSettings({ showTouchControls: e.target.checked })}
+                />
+                Show on-screen touch controls
               </label>
             </div>
           </details>
 
+          {/* Group 5: View, Evidence & Diagnostics */}
           <details className="asset-group">
             <summary>
-              Performance &amp; diagnostics
-              <DirtyMark show={marks.diagnostics} />
+              View, Evidence &amp; Diagnostics
+              <DirtyMark show={dirtyDiag} />
             </summary>
             <div className="asset-controls">
-              <p>Check frame rate, run a benchmark or inspect measurements.</p>
+              <button
+                className="shot-btn"
+                onClick={() =>
+                  setHistoricalLayer(
+                    historicalLayer === 'roman_150ce' ? 'evidence_now' : 'roman_150ce'
+                  )
+                }
+              >
+                {historicalLayer === 'roman_150ce' ? 'Switch to Evidence Mode' : 'Back to 150 CE Mode'}
+              </button>
+              <label className="setting-row">
+                <span>Evidence Overlay</span>
+                <select
+                  value={evidenceOverlay}
+                  onChange={(e) => setEvidenceOverlay(e.target.value as EvidenceOverlay)}
+                >
+                  <option value="off">Overlay: Natural</option>
+                  <option value="confidence">Overlay: A–D Confidence</option>
+                  <option value="strict">Overlay: Strict (No D)</option>
+                </select>
+              </label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button className="shot-btn" style={{ flex: 1 }} onClick={() => setShowMap(true)}>
+                  Open Map
+                </button>
+                <button className="shot-btn" style={{ flex: 1 }} onClick={resetToNearestSafeWaypoint}>
+                  Reset Waypoint
+                </button>
+              </div>
               <label className="setting-check">
                 <input
                   type="checkbox"
                   checked={showDevOverlay}
                   onChange={(e) => setShowDevOverlay(e.target.checked)}
                 />
-                Developer 10 m grid & E02 Bouleuterion rulers
+                Developer 10 m grid &amp; E02 rulers
               </label>
               <div className="perf-readout">
                 <div>
@@ -936,16 +881,14 @@ export function SettingsModal() {
                   <strong>Triangles:</strong> {perfStats.triangles.toLocaleString()}
                 </div>
               </div>
-
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className="shot-btn" style={{ flex: 1 }} onClick={() => startBenchmark(60)}>
-                  Run 60s PERF-01 Trail
+                  Run 60s Trail
                 </button>
                 <button className="shot-btn" style={{ flex: 1 }} onClick={() => startBenchmark(15)}>
                   Quick 15s Trail
                 </button>
               </div>
-
               {benchmark.lastResult && (
                 <div className="profile-box">
                   <div className="profile-title">
@@ -958,40 +901,6 @@ export function SettingsModal() {
                   </div>
                 </div>
               )}
-            </div>
-          </details>
-
-          <details className="asset-group">
-            <summary>Reset scene generation</summary>
-            <div className="asset-controls">
-              <p>Restore house layout, vegetation, material and geometry settings together.</p>
-              <button
-                className="shot-btn"
-                onClick={() => {
-                  resetProceduralRules();
-                  resetTextureParams();
-                  resetGeoParams();
-                }}
-              >
-                Reset layout, materials and geometry
-              </button>
-            </div>
-          </details>
-
-          <details className="profile-box" style={{ fontSize: 11, lineHeight: 1.45 }}>
-            <summary style={{ cursor: 'pointer', fontWeight: 600, color: '#f3c677' }}>
-              Visual Techniques Matrix (31 / 31 Implemented)
-            </summary>
-            <div style={{ marginTop: 6, color: '#cbd5e1' }}>
-              <strong>Geometry:</strong> Beveling · Subdivision · Procedural Modeling (seeded rules) · Cliff &amp; Boulder Displacement<br />
-              <strong>Textures &amp; Surfaces:</strong> Two-Scale Seeded Noise · Baked Procedural Textures · Normal Maps · Roughness Maps · Triplanar Rock &amp; Terrain<br />
-              <strong>Materials:</strong> Calibrated PBR · Glass Transmission · SSS · Alpha Masking (coverage-preserving mipmaps &amp; shadows) · Emissive Coals<br />
-              <strong>Lighting:</strong> Fresnel Rim · Tuned GTAO (N8AO) · PCSS Soft Shadows · Planar Reflections · Baked Ground-Bounce GI<br />
-              <strong>Post &amp; Water:</strong> Selective Bloom · Single-Pass ACES · Seabed Water Caustics · Coastal Flow Maps · Event-Driven Pooled Particles<br />
-              <strong>Atmosphere &amp; World:</strong> Localized Coastal Mist · Volumetric Light Shafts · Screen-Space God Rays · Volumetric 3D Clouds · Frustum-Culled Tiled Foliage · World Dressing · Fractal Trees<br />
-              <span style={{ opacity: 0.78 }}>
-                Scaling: <strong>Low</strong> uses 1024 PCF fallback, 2D cirrus &amp; distance fog; <strong>Balanced</strong> adds 2048 8-sample PCSS, half-res GTAO, coastal mist &amp; god rays; <strong>High</strong> adds 14-sample PCSS, full-res GTAO, bloom, volumetric clouds/shafts &amp; glass transmission.
-              </span>
             </div>
           </details>
         </div>
