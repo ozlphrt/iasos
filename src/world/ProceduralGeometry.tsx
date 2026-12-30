@@ -128,9 +128,10 @@ interface RocksProps {
   seed: number;
   geo: GeoParams;
   castShadow: boolean;
+  qualityPreset?: 'low' | 'balanced' | 'high';
 }
 
-export function ProceduralRocks({ kit, boulders, seed, geo, castShadow }: RocksProps) {
+export function ProceduralRocks({ kit, boulders, seed, geo, castShadow, qualityPreset = 'balanced' }: RocksProps) {
   const set = useMemo(() => getRockGeometrySet(seed, geo), [seed, geo]);
   const variants = useMemo<LodVariant[]>(
     () =>
@@ -144,7 +145,10 @@ export function ProceduralRocks({ kit, boulders, seed, geo, castShadow }: RocksP
     () => buildRockItems(boulders, seed, geo.irregularity, sampleTerrainHeight).map((r) => ({ ...r })),
     [boulders, seed, geo.irregularity]
   );
-  const nearD = Math.min(82, (boulders.length > 1200 ? 36 : 52) * Math.min(geo.lodScale, 1.65));
-  const farD = boulders.length > 1200 ? 320 : 430;
+  const nearD =
+    qualityPreset === 'high'
+      ? Math.min(82, (boulders.length > 1200 ? 36 : 52) * Math.min(geo.lodScale, 1.65))
+      : 34;
+  const farD = qualityPreset === 'high' ? (boulders.length > 1200 ? 320 : 430) : 165;
   return <LodInstances name="procedural-rocks" items={items} variants={variants} nearDist={nearD} farDist={farD} />;
 }

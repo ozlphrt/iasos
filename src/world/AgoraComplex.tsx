@@ -718,7 +718,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                   kit={kit}
                   brazierGeo={brazierGeo}
                   coalBedGeo={coalBedGeo}
-                  withLight={lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && bi < 4}
+                  withLight={lightingPreset === 'late_afternoon' && qualityPreset === 'high' && bi < 4}
                   lightIntensity={2.8}
                   lightDistance={8}
                   reducedMotion={reducedMotion}

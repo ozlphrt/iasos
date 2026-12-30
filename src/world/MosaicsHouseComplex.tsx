@@ -360,7 +360,7 @@ export function MosaicsHouseComplex({
             kit={kit}
             brazierGeo={brazierGeo}
             coalBedGeo={coalBedGeo}
-            withLight={lightingPreset === 'late_afternoon' && qualityPreset !== 'low'}
+            withLight={lightingPreset === 'late_afternoon' && qualityPreset === 'high'}
             lightIntensity={2.4}
             lightDistance={8}
             reducedMotion={reducedMotion}

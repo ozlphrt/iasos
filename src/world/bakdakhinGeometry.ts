@@ -357,12 +357,12 @@ export function buildBakdakhinGeometries(seed = 1500): BakdakhinGeometrySet {
   ) => {
     let y = yMin;
     while (y < yMax - 0.04) {
-      const ch = 0.085 + r() * 0.075;
+      const ch = 0.19 + r() * 0.14;
       const effH = Math.min(ch, yMax - y);
       const cy = y + effH * 0.5;
       let s = sMin;
       while (s < sMax - 0.05) {
-        const bw = Math.min(sMax - s, 0.18 + r() * 0.36);
+        const bw = Math.min(sMax - s, 0.42 + r() * 0.56);
         const cs = s + bw * 0.5;
         if (!cutout || !cutout(cs, cy)) {
           if (r() < 0.07) {
@@ -377,19 +377,9 @@ export function buildBakdakhinGeometries(seed = 1500): BakdakhinGeometrySet {
             const d = 0.055 + r() * 0.085;
             const col = schistColor(r);
             if (axis === 'z') {
-              pushChipped(b, cs, cy, coord + sign * (d * 0.30), bw - 0.010, effH - 0.008, d, col, r, {
-                bevel: 0.022,
-                chip: 0.024,
-                jitter: 0.020,
-                tilt: 0.06,
-              });
+              pushBox(b, cs, cy, coord + sign * (d * 0.30), bw - 0.010, effH - 0.008, d, col, r, 0.018);
             } else {
-              pushChipped(b, coord + sign * (d * 0.30), cy, cs, d, effH - 0.008, bw - 0.010, col, r, {
-                bevel: 0.022,
-                chip: 0.024,
-                jitter: 0.020,
-                tilt: 0.06,
-              });
+              pushBox(b, coord + sign * (d * 0.30), cy, cs, d, effH - 0.008, bw - 0.010, col, r, 0.018);
             }
           }
         }

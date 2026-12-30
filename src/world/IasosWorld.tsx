@@ -757,6 +757,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
             seed={proceduralRules.seed}
             geo={geoParams}
             castShadow={qualityPreset === 'high'}
+            qualityPreset={qualityPreset}
           />
         ) : (
           <instancedMesh ref={boulderRef} args={[displacedBoulderGeo, undefined, boulderCount]} castShadow={qualityPreset === 'high'} receiveShadow material={kit.boulderRock} />

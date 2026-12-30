@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
@@ -1755,6 +1756,15 @@ export function FortificationsAndHarbours({
       })),
     []
   );
+  // Batched ribbon meshes collapse 70 draw calls -> 2 draw calls on balanced/low
+  const mergedWallLowerGeo = useMemo(
+    () => mergeGeometries(wallLowerGeos.map((w) => w.geo), false),
+    [wallLowerGeos]
+  );
+  const mergedWallUpperGeo = useMemo(
+    () => mergeGeometries(wallUpperGeos.map((w) => w.geo), false),
+    [wallUpperGeos]
+  );
 
   const bastionRoofGeo = useMemo(() => createPitchedGableRoofGeometry(5.6, 5.6, 1.5, 0.35), []);
   const warehouseRoofGeo = useMemo(() => createWeatheredGableRoofGeometry(21.8, 9.0, 2.0, 0.48, 731), []);
@@ -2186,6 +2196,8 @@ export function FortificationsAndHarbours({
     return () => {
       wallLowerGeos.forEach((w) => w.geo.dispose());
       wallUpperGeos.forEach((w) => w.geo.dispose());
+      mergedWallLowerGeo?.dispose();
+      mergedWallUpperGeo?.dispose();
       bastionRoofGeo.dispose();
       warehouseRoofGeo.dispose();
       warehousePedGeo.dispose();
@@ -2215,6 +2227,8 @@ export function FortificationsAndHarbours({
   }, [
     wallLowerGeos,
     wallUpperGeos,
+    mergedWallLowerGeo,
+    mergedWallUpperGeo,
     bastionRoofGeo,
     warehouseRoofGeo,
     warehousePedGeo,
@@ -2247,51 +2261,69 @@ export function FortificationsAndHarbours({
       {/* Peninsula City Walls (WAL-01..10, E35): 2.0 m wide curtains, piece-specific East Gate / T.01 / T.02 / T.03 & Isthmus Gate */}
       {isRoman && (
         <group name="feature-walls" onClick={select('walls-peninsula')}>
-          {/* Lower surviving 2.80 m masonry courses (B): ribbon at range; rule-based ashlar LOD on High only */}
-          {qualityPreset === 'high'
-            ? wallLowerGeos.map((w, i) => (
+          {/* Lower surviving 2.80 m masonry courses (B): merged ribbon on balanced/low (1 dc); ashlar LOD on High */}
+          {qualityPreset === 'high' ? (
+            wallLowerGeos.map((w, i) => (
+              <AshlarWallLod
+                key={w.id}
+                index={i}
+                part="lower"
+                ribbon={w.geo}
+                farMaterial={mat(kit.limestoneWall, 'B')}
+                nearMaterial={mat(kit.masonryLimestone, 'B')}
+                nearDist={150 * geoLodScale}
+              />
+            ))
+          ) : mergedWallLowerGeo ? (
+            <mesh
+              geometry={mergedWallLowerGeo}
+              castShadow
+              receiveShadow
+              material={mat(kit.limestoneWall, 'B')}
+            />
+          ) : (
+            wallLowerGeos.map((w) => (
+              <mesh
+                key={w.id}
+                geometry={w.geo}
+                castShadow
+                receiveShadow
+                material={mat(kit.limestoneWall, 'B')}
+              />
+            ))
+          )}
+          {/* Conjectural upper parapet courses above 2.80 m (D — hidden in Strict Evidence mode!) */}
+          {showD &&
+            (qualityPreset === 'high' ? (
+              wallUpperGeos.map((w, i) => (
                 <AshlarWallLod
                   key={w.id}
                   index={i}
-                  part="lower"
+                  part="upper"
                   ribbon={w.geo}
-                  farMaterial={mat(kit.limestoneWall, 'B')}
-                  nearMaterial={mat(kit.masonryLimestone, 'B')}
+                  farMaterial={mat(kit.limestoneWall, 'D')}
+                  nearMaterial={mat(kit.masonryLimestone, 'D')}
                   nearDist={150 * geoLodScale}
                 />
               ))
-            : wallLowerGeos.map((w) => (
+            ) : mergedWallUpperGeo ? (
+              <mesh
+                geometry={mergedWallUpperGeo}
+                castShadow
+                receiveShadow
+                material={mat(kit.limestoneWall, 'D')}
+              />
+            ) : (
+              wallUpperGeos.map((w) => (
                 <mesh
                   key={w.id}
                   geometry={w.geo}
                   castShadow
                   receiveShadow
-                  material={mat(kit.limestoneWall, 'B')}
+                  material={mat(kit.limestoneWall, 'D')}
                 />
-              ))}
-          {/* Conjectural upper parapet courses above 2.80 m (D — hidden in Strict Evidence mode!) */}
-          {showD &&
-            (qualityPreset === 'high'
-              ? wallUpperGeos.map((w, i) => (
-                  <AshlarWallLod
-                    key={w.id}
-                    index={i}
-                    part="upper"
-                    ribbon={w.geo}
-                    farMaterial={mat(kit.limestoneWall, 'D')}
-                    nearMaterial={mat(kit.masonryLimestone, 'D')}
-                    nearDist={150 * geoLodScale}
-                  />
-                ))
-              : wallUpperGeos.map((w) => (
-                  <mesh
-                    key={w.id}
-                    geometry={w.geo}
-                    castShadow
-                    receiveShadow
-                    material={mat(kit.limestoneWall, 'D')}
-                  />
-                )))}
+              ))
+            ))}
 
           {/* Only 4 historically recorded, phase-uncertain headland watchtowers (D-mode only; WAL-10) */}
           {showD &&
@@ -2372,7 +2404,7 @@ export function FortificationsAndHarbours({
           // Landward abutment extends back 32 m along exact NW vector (3 m overlap at start)
           const westAbutX = HARBOUR_MOLE_METRICS.westMoleStartX - uxW * 13;
           const westAbutZ = HARBOUR_MOLE_METRICS.westMoleStartZ - uzW * 13;
-          const towerLight = lightingPreset === 'late_afternoon' && qualityPreset !== 'low';
+          const towerLight = lightingPreset === 'late_afternoon' && qualityPreset === 'high';
           return (
             <>
               {/* Eastern mole: 55 m marine E–W (20 m base tapering to 5 m top) + seamless beach abutment */}

@@ -525,16 +525,14 @@ function pushProfiledSeatBlock(
   const rear = rowRun + 0.085;
   // Closed CW profile in local (dr, dy) metres relative to (rRow, yRow)
   const profile: ReadonlyArray<[number, number]> = [
-    [0.090, 0.000],              // 0: deeper undercut heel space base (reads crisply from distance!)
-    [0.090, rowRise * 0.64],     // 1: undercut vertical riser top (0.269 m)
-    [0.020, rowRise * 0.745],    // 2: concave cavetto flare
-    [0.000, rowRise * 0.785],    // 3: bullnose underside (0.330 m)
-    [0.000, rowRise - b],        // 4: projecting bullnose fascia (0.407 m)
-    [b,     rowRise],            // 5: 13 mm crisp front seat bevel (0.420 m)
-    [0.380, rowRise - 0.006],    // 6: bench seat top (slight 6 mm drainage pitch)
-    [0.398, rowRise - 0.024],    // 7: footrest step-down bevel
-    [rear,  rowRise - 0.024],    // 8: footrest trough tucked cleanly under next row's riser
-    [rear,  0.000],              // 9: rear solid anchor drop
+    [0.090, 0.000],              // 0: undercut heel space base
+    [0.090, rowRise * 0.68],     // 1: undercut vertical riser top
+    [0.000, rowRise * 0.80],     // 2: bullnose underside flare
+    [0.000, rowRise - b],        // 3: projecting bullnose fascia
+    [b,     rowRise],            // 4: crisp front seat bevel
+    [0.380, rowRise - 0.006],    // 5: bench seat top (slight drainage pitch)
+    [rear,  rowRise - 0.024],    // 6: footrest trough under next row
+    [rear,  0.000],              // 7: rear solid anchor drop
   ];
   // Compute averaged outward miter inset at every profile vertex so bevel strips & end caps share exact vertices
   const inset = b * 0.85;
@@ -644,15 +642,11 @@ function pushProfiledSeatBlock(
       color, normal
     );
   };
-  // Decompose the 10-vertex seat profile cleanly into 3 non-overlapping convex quads
-  // Quad A: lower undercut block (0 -> 1 -> 8 -> 9) — wait: 1 is at y=0.273, 8 is at y=0.396, so split at profile[6/7]
+  // Decompose the 8-vertex seat profile cleanly into 3 non-overlapping convex quads
   const capAt = (theta: number, n: Vec3) => {
-    endCapQuad(theta, n, 0, 1, 8, 9);
-    // Mid cavetto band (1 -> 2 -> 7 -> 8)
-    endCapQuad(theta, n, 1, 2, 7, 8);
-    // Upper bullnose & bench (3 -> 4 -> 5 -> 6) + connector (2 -> 3 -> 6 -> 7)
-    endCapQuad(theta, n, 2, 3, 6, 7);
-    endCapQuad(theta, n, 3, 4, 5, 6);
+    endCapQuad(theta, n, 0, 1, 6, 7);
+    endCapQuad(theta, n, 1, 2, 5, 6);
+    endCapQuad(theta, n, 2, 3, 4, 5);
   };
   capAt(t0, [-tan0[0], 0, -tan0[2]]);
   capAt(t1, tan1);
@@ -988,7 +982,7 @@ export function buildTheatreStoneMeshes(options: TheatreStoneBuildOptions): Thea
 
       const tMid = (spanL + spanR) * 0.5;
       const arcLenM = spanRad * arcDeriv(rMid, tMid);
-      const targetLen = 1.28;
+      const targetLen = 1.85;
       const fullCount = Math.max(1, Math.round(arcLenM / targetLen));
       const blockArcM = arcLenM / fullCount;
       const staggerM = row.rowIdx % 2 === 1 ? blockArcM * 0.5 : 0;
@@ -1009,7 +1003,7 @@ export function buildTheatreStoneMeshes(options: TheatreStoneBuildOptions): Thea
       // Continuous recessed dark-limestone bedding course under this row's blocks (zero light leaks & crisp horizontal rhythm!)
       pushCurvedStoneBlock(
         ashlarAcc, row.r + 0.095, row.r + row.run + 0.08, Math.max(-0.5, row.y - 0.65), row.y + 0.005,
-        spanL, spanR, mode === 'wedge' ? 6 : 4, 0.0, stoneColor(wi, row.rowIdx, 3, colorSeed, 0.80), true
+        spanL, spanR, mode === 'wedge' ? 3 : 2, 0.0, stoneColor(wi, row.rowIdx, 3, colorSeed, 0.80), true
       );
 
       for (let bi = 0; bi < edges.length - 1; bi++) {
@@ -1022,7 +1016,7 @@ export function buildTheatreStoneMeshes(options: TheatreStoneBuildOptions): Thea
         if (bT1 - bT0 <= dGap * 2.5) continue;
 
         const blockColor = stoneColor(wi * 17 + bi, row.rowIdx, 41, colorSeed, 1.0);
-        const arcSegs = mode === 'wedge' ? 3 : 2;
+        const arcSegs = mode === 'wedge' ? 2 : 1;
         pushProfiledSeatBlock(seatAcc, row.r, row.y, row.run, c.rowRise, bT0 + dGap, bT1 - dGap, arcSegs, blockColor);
         seatBlockCount += 1;
       }
