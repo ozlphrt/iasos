@@ -1400,6 +1400,7 @@ function IsthmusGateRuins({
       }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
     }
   }, [rubbleBuckets]);
 
@@ -1418,7 +1419,7 @@ function IsthmusGateRuins({
             ref={(el) => {
               bucketRefs.current[v] = el;
             }}
-            args={[rv.near, undefined, rubbleBuckets[v].length]}
+            args={[qualityPreset === 'high' ? rv.near : rv.far, undefined, rubbleBuckets[v].length]}
             castShadow={qualityPreset === 'high'}
             receiveShadow
             material={kit.boulderRock}
@@ -1649,6 +1650,7 @@ function BreakwaterRubbleMound({
       }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
     }
     if (causewayRef.current) {
       for (let i = 0; i < causeway.length; i++) {
@@ -1663,6 +1665,7 @@ function BreakwaterRubbleMound({
       }
       causewayRef.current.instanceMatrix.needsUpdate = true;
       if (causewayRef.current.instanceColor) causewayRef.current.instanceColor.needsUpdate = true;
+      causewayRef.current.computeBoundingSphere();
     }
   }, [buckets, causeway]);
 
@@ -1675,7 +1678,7 @@ function BreakwaterRubbleMound({
             ref={(el) => {
               bucketRefs.current[v] = el;
             }}
-            args={[rv.near, undefined, buckets[v].length]}
+            args={[qualityPreset === 'high' ? rv.near : rv.far, undefined, buckets[v].length]}
             castShadow={qualityPreset === 'high'}
             receiveShadow
             material={kit.boulderRock}

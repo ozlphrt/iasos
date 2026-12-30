@@ -1868,6 +1868,29 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
            {
              vec3 trW = abs(normalize(vBoxWNorm));
              trW /= max(trW.x + trW.y + trW.z, 0.001);
+             ${fastShader ? `
+             float _trFreq = 1.15 * max(0.4, uNoiseFreq);
+             float trX = wbNoise(vBoxWPos.zy * _trFreq + vec2(uNoiseSeed * 0.013, 3.0));
+             float trY = wbNoise(vBoxWPos.xz * _trFreq + vec2(uNoiseSeed * 0.019, 7.0));
+             float trZ = wbNoise(vBoxWPos.xy * _trFreq + vec2(uNoiseSeed * 0.023, 11.0));
+             float trVal = trX * trW.x + trY * trW.y + trZ * trW.z;
+             float trStrata = sin(vBoxWPos.y * 4.5 + trVal * 3.2) * 0.5 + 0.5;
+             float trFrac = 0.0;
+             float rockDist = length(cameraPosition - vBoxWPos);
+             if (rockDist < 34.0) {
+               vec2 faultP = vBoxWPos.xz * 0.88 * max(0.4, uNoiseFreq)
+                 + vec2(vBoxWPos.y * 0.19, -vBoxWPos.y * 0.24) + vec2(trX, trZ) * 0.35;
+               vec2 _bv = lnVoronoi(faultP, uNoiseSeed + 151.0);
+               float broken = smoothstep(0.32, 0.62, trVal * 0.55 + trY * 0.45);
+               trFrac = clamp(
+                 (1.0 - smoothstep(0.012, 0.075, _bv.x)) * broken
+                   * (1.0 - smoothstep(14.0, 34.0, rockDist))
+                   * clamp(uNoiseAmp, 0.4, 2.2) * 0.16,
+                 0.0,
+                 0.28
+               );
+             }
+             ` : `
              float trX = lnFbm(vBoxWPos.zy * 1.10 * max(0.4, uNoiseFreq), uNoiseSeed + 3.0, 2, clamp(uNoisePersist, 0.25, 0.95));
              float trY = lnFbm(vBoxWPos.xz * 1.10 * max(0.4, uNoiseFreq), uNoiseSeed + 7.0, 2, clamp(uNoisePersist, 0.25, 0.95));
              float trZ = lnFbm(vBoxWPos.xy * 1.10 * max(0.4, uNoiseFreq), uNoiseSeed + 11.0, 2, clamp(uNoisePersist, 0.25, 0.95));
@@ -1888,6 +1911,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
                  0.28
                );
              }
+             `}
              vec3 rDark = vec3(0.33, 0.35, 0.37);
              vec3 rLight = vec3(0.65, 0.67, 0.69);
              vec3 rMoss = vec3(0.28, 0.33, 0.25);
@@ -1898,7 +1922,30 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
         )
         .replace(
           '#include <normal_fragment_maps>',
-          `#include <normal_fragment_maps>
+          fastShader ? `#include <normal_fragment_maps>
+           {
+             vec3 _trWN = normalize(vBoxWNorm);
+             float _trDist = length(cameraPosition - vBoxWPos);
+             if (_trDist < 48.0) {
+               vec3 _trW = abs(_trWN);
+               float _trFade = 1.0 - smoothstep(18.0, 48.0, _trDist);
+               float _trEps = 0.07;
+               vec2 _trP = (_trW.y >= _trW.x && _trW.y >= _trW.z)
+                 ? vBoxWPos.xz
+                 : ((_trW.x >= _trW.z) ? vBoxWPos.zy : vBoxWPos.xy);
+               float _trH0 = wbRidged2(_trP * 1.45);
+               float _trHA = wbRidged2((_trP + vec2(_trEps, 0.0)) * 1.45);
+               float _trHB = wbRidged2((_trP + vec2(0.0, _trEps)) * 1.45);
+               float _trInt = 1.65 * wbSat(uNormalIntensity, 0.68) * _trFade;
+               vec3 _trGrad = (_trW.y >= _trW.x && _trW.y >= _trW.z)
+                 ? vec3(_trH0 - _trHA, 0.0, _trH0 - _trHB)
+                 : ((_trW.x >= _trW.z) ? vec3(0.0, _trH0 - _trHB, _trH0 - _trHA) : vec3(_trH0 - _trHA, _trH0 - _trHB, 0.0));
+               vec3 _trNP = normalize(_trWN + _trGrad * (2.4 * _trInt));
+               normal = normalize(mat3(viewMatrix) * _trNP);
+             } else {
+               normal = normalize(mat3(viewMatrix) * _trWN);
+             }
+           }` : `#include <normal_fragment_maps>
            {
              vec3 _trWN = normalize(vBoxWNorm);
              vec3 _trW = abs(_trWN);
