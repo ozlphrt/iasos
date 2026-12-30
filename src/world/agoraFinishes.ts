@@ -67,7 +67,7 @@ export function createAgoraFinishes(kit: MaterialKit) {
   for (const base of [kit.agoraMarbleColumn, kit.agoraMarbleShaftGray, kit.columnMarbleTrim]) copies.set(base, local(base,'columns'));
   copies.set(kit.terracottaRoof, local(kit.terracottaRoof,'roof'));
   const border = local(kit.polychromeAccentMarble,'paving');
-  const centre = local(kit.dressedPaleStone,'paving');
+  const centre = local(kit.opusSectileVestibule,'paving');
   return {
     copies, border, centre,
     update(values: AgoraFinishes) { updates.forEach(update => update(values)); },

@@ -26,6 +26,8 @@ import {
 import { RomanBrazier } from './RomanBrazier.tsx';
 import { BeveledBox, mergeBeveledBoxes } from './BeveledBox.tsx';
 import { civicLocalToWorld } from './civicTransform.ts';
+import { sampleTerrainHeight } from './terrain.ts';
+import { twoScaleNoise2D } from './seededNoise.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import type { Confidence } from '../data/schemas.ts';
@@ -153,14 +155,54 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
   );
   const backWallsGeo = useMemo(
     () =>
-      mergeBeveledBoxes(
-        walls.map((w) => ({
+      mergeBeveledBoxes([
+        ...walls.map((w) => ({
           pos: [w.cx, baseY + 2.45, w.cz] as [number, number, number],
           size: [w.sizeX, 4.30, w.sizeZ] as [number, number, number],
-        }))
-      ),
-    [walls, baseY]
+        })),
+        // V1: Historically plausible stone masonry closure hiding the 1.35 m rear face of E/W shed roofs (0 extra draw calls)
+        { pos: [m.outerMinX - 0.30, baseY + 6.89, m.centerZ] as [number, number, number], size: [0.14, 1.48, ewEntLen - 0.14] as [number, number, number] },
+        { pos: [m.outerMaxX + 0.30, baseY + 6.89, m.centerZ] as [number, number, number], size: [0.14, 1.48, ewEntLen - 0.14] as [number, number, number] },
+      ]),
+    [walls, baseY, m.outerMinX, m.outerMaxX, m.centerZ, ewEntLen]
   );
+  // Organic, dust-and-grass-encroached North Propylon Roman flagstone causeway (replaces rigid sharp rectangle)
+  const causewayGeo = useMemo(() => {
+    const W = 9.4;
+    const L = 32.0;
+    const geo = new THREE.PlaneGeometry(W, L, 24, 48);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const cz = m.outerMinZ - 16.0;
+    for (let i = 0; i < pos.count; i++) {
+      let lx = pos.getX(i);
+      const lz = pos.getZ(i);
+      // t = 0 at Propylon south edge (lz=+16), 1 at far north approach end (lz=-16)
+      const tNorth = Math.max(0, Math.min(1, (L * 0.5 - lz) / L));
+      const nW = twoScaleNoise2D(lx * 0.45, lz * 0.25, 913, 0.28, 0.85, 0.45) - 0.5;
+      const nH = twoScaleNoise2D(lx * 0.72 + 11, lz * 0.38 - 7, 1171, 0.35, 1.15, 0.48) - 0.5;
+      // Gently taper & organically warp outer edges further from the Propylon threshold
+      const edgeFrac = Math.abs(lx) / (W * 0.5);
+      const warpAmt = tNorth * 0.92 + 0.18;
+      if (edgeFrac > 0.42) {
+        lx += Math.sign(lx) * nW * 1.45 * warpAmt * (edgeFrac - 0.42);
+      }
+      const wPos = civicLocalToWorld(m.centerX + lx, cz + lz);
+      const groundY = sampleTerrainHeight(wPos.x, wPos.z);
+      const crown = (1 - edgeFrac * edgeFrac) * 0.11 * (1 - tNorth * 0.45);
+      // Outer margins and far north end dip slightly beneath surrounding earth so dust & grass drift over stones
+      const sinkEdge = Math.max(0, edgeFrac - 0.62) * 0.36 * (0.55 + tNorth * 0.95);
+      const sinkNorth = Math.pow(Math.max(0, tNorth - 0.68) / 0.32, 1.7) * 0.14;
+      const patchDip = nH * 0.11 * (0.28 + tNorth * 0.95 + edgeFrac * 0.45);
+      const worldY = Math.max(groundY + 0.045, baseY + 0.13) + crown - sinkEdge - sinkNorth + patchDip;
+      // Convert to local space relative to mesh at [m.centerX, baseY, cz]
+      pos.setXYZ(i, lx, worldY - baseY, lz);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+  }, [m.centerX, m.outerMinZ, baseY]);
   // Shaded interior portico wall liners (9 courtyard-facing quads = 18 tris, 1 draw call).
   // Exterior Agora perimeter faces remain on sunlit kit.limestoneWall; inner gallery faces use kit.limestoneWallShaded.
   const backWallsInteriorGeo = useMemo(() => {
@@ -379,8 +421,9 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       propPedGeo.dispose();
       propRoofGeo.dispose();
       tripRoofGeo.dispose();
+      causewayGeo.dispose();
     };
-  }, [plinthGeo, abacusGeo, nstBasePadGeo, nstBlockGeo, benchGeo, dentilGeo, beamNSGeo, beamEWGeo, purlinNSGeo, purlinEWGeo, brazierGeo, coalBedGeo, statueGeo, stoaPedNGeo, stoaPedSGeo, tripPedGeo, gableNRoofGeo, gableSRoofGeo, shedERoofGeo, shedWRoofGeo, amphoraGeo, propPedGeo, propRoofGeo, tripRoofGeo]);
+  }, [plinthGeo, abacusGeo, nstBasePadGeo, nstBlockGeo, benchGeo, dentilGeo, beamNSGeo, beamEWGeo, purlinNSGeo, purlinEWGeo, brazierGeo, coalBedGeo, statueGeo, stoaPedNGeo, stoaPedSGeo, tripPedGeo, gableNRoofGeo, gableSRoofGeo, shedERoofGeo, shedWRoofGeo, amphoraGeo, propPedGeo, propRoofGeo, tripRoofGeo, causewayGeo]);
 
   // Outer columns sit cleanly on raised stylobate top (baseY + 0.30); total column ≈ 4.14 m (AG-01)
   const plinthRef = useInstanced(cols.length, (d, i) => {
@@ -603,10 +646,8 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
         <BeveledBox args={[12.4, 0.03, 12.4]} />
       </mesh>
 
-      {/* North arrival Roman flagstone causeway leading to Propylon */}
-      <mesh position={[m.centerX, baseY - 0.04, m.outerMinZ - 16.0]} receiveShadow material={mat(kit.stoneRoad, 'C')}>
-        <BeveledBox args={[9.2, 0.4, 32.0]} />
-      </mesh>
+      {/* North arrival Roman flagstone causeway with large blocks & organic earth/grass encroachment */}
+      <mesh position={[m.centerX, baseY, m.outerMinZ - 16.0]} geometry={causewayGeo} receiveShadow material={mat(kit.stoneRoad, 'C')} />
 
       {/* Measured Central Agora Naiskos a Edicola (NK-01..07, Masturzo 1995 E24 — NO invented roof!) */}
       <group

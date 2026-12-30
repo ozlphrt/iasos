@@ -182,8 +182,8 @@ export function createPitchedGableRoofGeometry(
   const hz = depthZ / 2 + overhang;
   const wx = widthX + overhang * 2;
   const eaveT = Math.min(0.14, Math.max(0.05, ridgeHeight * 0.12));
-  const ridgeB = Math.min(0.06, ridgeHeight * 0.06, hz * 0.04);
-  const b = Math.min(0.045, eaveT * 0.45, wx * 0.02);
+  const ridgeB = Math.min(0.075, ridgeHeight * 0.07, hz * 0.045);
+  const b = Math.min(0.062, eaveT * 0.48, wx * 0.025);
   const hzIn = Math.max(0.1, hz - b);
   const shape = new THREE.Shape();
   shape.moveTo(-hzIn, b);
@@ -200,13 +200,14 @@ export function createPitchedGableRoofGeometry(
     bevelEnabled: true,
     bevelThickness: b,
     bevelSize: b,
-    bevelSegments: 2,
+    bevelSegments: 3,
   });
   // Extrude runs along +Z; rotate so ridge runs along X axis
   geo.translate(0, 0, -innerLen * 0.5);
   geo.rotateY(Math.PI / 2);
   geo.clearGroups();
   geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.48);
   return geo;
 }
 
@@ -222,7 +223,7 @@ export function createShedRoofGeometry(
 ): THREE.BufferGeometry {
   const hz = depthZ / 2;
   const thickness = 0.24;
-  const b = Math.min(0.038, thickness * 0.16, depthZ * 0.03);
+  const b = Math.min(0.060, thickness * 0.26, depthZ * 0.04);
   const hzIn = Math.max(0.1, hz - b);
   const shape = new THREE.Shape();
   shape.moveTo(-hzIn, b);
@@ -237,12 +238,13 @@ export function createShedRoofGeometry(
     bevelEnabled: true,
     bevelThickness: b,
     bevelSize: b,
-    bevelSegments: 2,
+    bevelSegments: 3,
   });
   geo.translate(0, 0, -innerLen * 0.5);
   geo.rotateY(Math.PI / 2);
   geo.clearGroups();
   geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.48);
   return geo;
 }
 
@@ -310,19 +312,20 @@ export function createRomanArchBayGeometry(
   hole.closePath();
   shape.holes.push(hole);
 
-  const b = Math.min(0.035, pierWidth * 0.06, depth * 0.06);
+  const b = Math.min(0.11, pierWidth * 0.085, depth * 0.085);
   const innerDepth = Math.max(0.08, depth - 2 * b);
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: innerDepth,
     bevelEnabled: true,
     bevelThickness: b,
     bevelSize: b,
-    bevelSegments: 2,
+    bevelSegments: 3,
     curveSegments: 32,
   });
   geo.translate(0, 0, -innerDepth * 0.5);
   geo.clearGroups();
   geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.55);
   return geo;
 }
 
@@ -1118,6 +1121,8 @@ export function createBeveledBoxGeometry(
   }
   uvAttr.needsUpdate = true;
   geo.clearGroups(); // single-material mesh: 1 draw call instead of 6!
+  geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.55);
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return geo;
@@ -1646,14 +1651,33 @@ export function createSlopedTiledRoofSlabGeometry(
   segZ = 6,
   seed = 311
 ): THREE.BufferGeometry {
-  const geo = new THREE.BoxGeometry(lengthX, thickness, depthZ, segX, 1, segZ);
+  // Rounded-box profile along thickness, eaves, and gable ends so zero sharp 90° edges catch sky
+  const geo = new THREE.BoxGeometry(lengthX, thickness, depthZ, segX, 3, segZ);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const hz = depthZ * 0.5;
   const hx = Math.max(0.01, lengthX * 0.5);
+  const hy = Math.max(0.02, thickness * 0.5);
+  const r = Math.min(0.095, hy * 0.78, hz * 0.16, hx * 0.16);
+  const inX = Math.max(0.01, hx - r);
+  const inY = Math.max(0.005, hy - r);
+  const inZ = Math.max(0.01, hz - r);
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    // Project onto rounded inner core BEFORE applying slope and organic sag
+    const cx = Math.max(-inX, Math.min(inX, x));
+    const cy = Math.max(-inY, Math.min(inY, y));
+    const cz = Math.max(-inZ, Math.min(inZ, z));
+    const dx = x - cx;
+    const dy = y - cy;
+    const dz = z - cz;
+    const dl = Math.hypot(dx, dy, dz);
+    if (dl > 1e-5) {
+      x = cx + (dx / dl) * r;
+      y = cy + (dy / dl) * r;
+      z = cz + (dz / dl) * r;
+    }
     const tz = (z + hz) / Math.max(0.01, depthZ); // 0 at back, 1 at front eave
     const tx = x / hx;
     const slopeY = backY * (1 - tz) + frontY * tz;
@@ -1663,16 +1687,16 @@ export function createSlopedTiledRoofSlabGeometry(
       (Math.sin(x * 0.82 + seed * 0.31) * 0.024 +
         Math.cos(x * 1.93 - z * 1.41 + seed * 0.67) * 0.014) *
       (0.5 + 0.5 * tz);
-    const edgeRound = Math.abs(tx) > 0.94 || tz > 0.94 || tz < 0.06 ? -0.022 : 0;
-    pos.setXYZ(i, x, y + slopeY + sag + ripple + edgeRound, z);
+    pos.setXYZ(i, x, y + slopeY + sag + ripple, z);
   }
   pos.needsUpdate = true;
   geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.45);
   return geo;
 }
 
 /**
- * Subdivided pitched gable roof deck with organic ridge sag, softened eaves & hand-laid wobble.
+ * Subdivided pitched gable roof deck with rounded beveled eaves/ridge, organic ridge sag & wobble.
  * Ridge runs along the X axis (centered at X=0, base Y=0, Z=0 ridge).
  */
 export function createWeatheredGableRoofGeometry(
@@ -1684,14 +1708,32 @@ export function createWeatheredGableRoofGeometry(
 ): THREE.BufferGeometry {
   const wx = widthX + overhang * 2;
   const dz = depthZ + overhang * 2;
-  const geo = new THREE.BoxGeometry(wx, 0.24, dz, 14, 1, 8);
+  const thickness = 0.24;
+  const geo = new THREE.BoxGeometry(wx, thickness, dz, 14, 3, 8);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const hx = Math.max(0.01, wx * 0.5);
+  const hy = Math.max(0.02, thickness * 0.5);
   const hz = Math.max(0.01, dz * 0.5);
+  const r = Math.min(0.095, hy * 0.78, hz * 0.16, hx * 0.16);
+  const inX = Math.max(0.01, hx - r);
+  const inY = Math.max(0.005, hy - r);
+  const inZ = Math.max(0.01, hz - r);
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const cx = Math.max(-inX, Math.min(inX, x));
+    const cy = Math.max(-inY, Math.min(inY, y));
+    const cz = Math.max(-inZ, Math.min(inZ, z));
+    const dx = x - cx;
+    const dy = y - cy;
+    const dzv = z - cz;
+    const dl = Math.hypot(dx, dy, dzv);
+    if (dl > 1e-5) {
+      x = cx + (dx / dl) * r;
+      y = cy + (dy / dl) * r;
+      z = cz + (dzv / dl) * r;
+    }
     const az = Math.min(1, Math.abs(z) / hz);
     const tx = x / hx;
     const pitchY = ridgeHeight * (1 - az) + 0.12;
@@ -1703,5 +1745,6 @@ export function createWeatheredGableRoofGeometry(
   }
   pos.needsUpdate = true;
   geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.45);
   return geo;
 }

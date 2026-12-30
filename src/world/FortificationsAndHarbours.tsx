@@ -1978,7 +1978,10 @@ export function FortificationsAndHarbours({
 
     return mb.build();
   }, []);
-  const aqArchGeo = useMemo(() => createRomanArchBayGeometry(9.0, 2.0, 7.4, 9.2, 1.6), []);
+  const aqArchGeo = useMemo(
+    () => weatherGeometryVertices(createRomanArchBayGeometry(9.0, 2.0, 7.4, 9.2, 1.6), 0.020, 0.020, 613),
+    []
+  );
   const mausArchGeo = useMemo(
     () => weatherGeometryVertices(createRomanArchBayGeometry(4.0, 0.85, 2.85, 3.55, 0.72), 0.018, 0.018, 593),
     []
@@ -2756,10 +2759,13 @@ export function FortificationsAndHarbours({
             material={mat(kit.terracottaRoof, 'C')}
           />
 
-          {/* Monumental Eastern Entry Portal (stepped threshold, twin piers, pedimented crown) */}
+          {/* Monumental Eastern Entry Portal (deeply grounded weathered two-step stone threshold, twin piers, pedimented crown) */}
           <group name="mausoleum-east-portal" position={[19.8, 0.16, 0]}>
-            <mesh position={[0.45, 0.12, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-              <BeveledBox args={[2.6, 0.24, 6.8]} bevel={0.06} />
+            <mesh position={[0.55, -0.58, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+              <BeveledBox args={[3.0, 1.35, 7.1]} bevel={0.11} />
+            </mesh>
+            <mesh position={[0.40, 0.11, 0]} castShadow receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
+              <BeveledBox args={[2.45, 0.26, 6.55]} bevel={0.08} />
             </mesh>
             {[-2.35, 2.35].map((pz, i) => (
               <mesh key={`mp-pier-${i}`} position={[0, 2.15, pz]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
@@ -2852,31 +2858,57 @@ export function FortificationsAndHarbours({
         </group>
       )}
 
-      {/* Observed Northern Aqueduct Fragment (unextended per E15) — true semicircular Roman stone arches */}
+      {/* Observed Northern Aqueduct Fragment (unextended per E15) — weathered Roman arches + flush per-bay U-shaped stone specus */}
       {isRoman && (
         <group name="feature-aqueduct" onClick={select('aqueduct-north')}>
           {[-284.5, -293.5, -302.5, -311.5].map((az, i) => {
             const baseY = sampleTerrainHeight(-78, az) - 1.8;
             return (
-              <mesh
-                key={`aq-arch-${i}`}
-                position={[-78, baseY, az]}
-                rotation={[0, Math.PI / 2, 0]}
-                geometry={aqArchGeo}
-                castShadow
-                receiveShadow
-                material={mat(kit.limestoneWall, 'C')}
-              />
+              <group key={`aq-arch-${i}`} position={[-78, baseY, az]}>
+                <mesh
+                  rotation={[0, Math.PI / 2, 0]}
+                  geometry={aqArchGeo}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneWall, 'C')}
+                />
+                {/* Flush weathered stone specus channel bed seated directly on arch top (local y = 9.2) */}
+                <mesh
+                  position={[0, 9.29, 0]}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneWall, 'C')}
+                >
+                  <BeveledBox args={[1.80, 0.34, 9.08]} bevel={0.07} />
+                </mesh>
+                {/* Twin weathered limestone side parapet walls */}
+                <mesh
+                  position={[-0.72, 9.74, 0]}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneWall, 'C')}
+                >
+                  <BeveledBox args={[0.36, 0.72, 9.08]} bevel={0.08} />
+                </mesh>
+                <mesh
+                  position={[0.72, 9.74, 0]}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneWall, 'C')}
+                >
+                  <BeveledBox args={[0.36, 0.72, 9.08]} bevel={0.08} />
+                </mesh>
+                {/* Recessed hydraulic lime-mortar inner trough liner */}
+                <mesh
+                  position={[0, 9.48, 0]}
+                  receiveShadow
+                  material={mat(kit.limestoneDark, 'C')}
+                >
+                  <boxGeometry args={[1.06, 0.04, 9.04]} />
+                </mesh>
+              </group>
             );
           })}
-          <mesh
-            position={[-78, sampleTerrainHeight(-78, -298) + 7.9, -298]}
-            castShadow
-            receiveShadow
-            material={mat(kit.limestoneTrim, 'C')}
-          >
-            <BeveledBox args={[1.95, 1.0, 38.0]} />
-          </mesh>
         </group>
       )}
     </group>
