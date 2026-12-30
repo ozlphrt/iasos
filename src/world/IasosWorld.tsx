@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useLayoutEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildRockLedges } from './rockLedges.ts';
 import {
   buildKitCacheKey,
@@ -329,10 +329,17 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
     [cypressesAll, qualityPreset]
   );
 
-  const [structures,setStructures] = useState<StaticCollider[]>([]);
-  useLayoutEffect(() => {
-    if (worldRootRef.current) setStructures(architecturalSolids(worldRootRef.current));
-  },[historicalLayer, isStrict, procGeometry]);
+  const [structures, setStructures] = useState<StaticCollider[]>([]);
+  const [precompileDone, setPrecompileDone] = useState(false);
+  useEffect(() => {
+    if (!precompileDone || !worldRootRef.current) return;
+    const rafId = window.requestAnimationFrame(() => {
+      if (worldRootRef.current) {
+        setStructures(architecturalSolids(worldRootRef.current));
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [precompileDone, historicalLayer, isStrict, procGeometry]);
   const colliders = useMemo(() => [
     ...buildSceneColliders(historicalLayer), ...ledges.colliders,
     ...landscapeColliders([...olives,...cypresses],showD ? houses : [],showD),
@@ -389,18 +396,17 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
 
   const perfAccumRef = useRef({ frames: 0, time: 0 });
   const precompiledRef = useRef(false);
-  const [precompileDone, setPrecompileDone] = useState(false);
   const firstFrameCountRef = useRef(0);
   const firstFrameFiredRef = useRef(false);
   const worldRootRef = useRef<THREE.Group>(null);
   // Hide world on Frame 1 so R3F never triggers synchronous serialized GetProgramiv stalls,
-  // then dispatch ALL shader compiles in one non-blocking KHR_parallel_shader_compile burst.
+  // then compile unique active shader programs in small sliced KHR_parallel_shader_compile batches
+  // so the progress bar ticks cleanly from 54% -> 98% with zero main-thread freeze.
   useEffect(() => {
     let cancelled = false;
     const waitRaf = () => new Promise<void>((r) => window.requestAnimationFrame(() => r()));
 
     const run = async () => {
-      await waitRaf();
       await waitRaf();
       if (cancelled) return;
       const world = worldRootRef.current;
@@ -422,40 +428,128 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
         });
       };
 
-      const rendererAny = gl as THREE.WebGLRenderer & {
-        compileAsync?: (s: THREE.Scene, c: THREE.Camera) => Promise<void>;
+      const isEffectivelyVisible = (obj: THREE.Object3D, stopAt: THREE.Object3D): boolean => {
+        let cur: THREE.Object3D | null = obj;
+        while (cur && cur !== stopAt) {
+          if (cur.name === 'godrays-sun-emitter' || origVis.get(cur) === false) {
+            return false;
+          }
+          cur = cur.parent;
+        }
+        return true;
       };
 
-      let pct = 91;
-      onShaderProgress?.(pct, 'Compiling GPU shaders in parallel...');
-      const timer = window.setInterval(() => {
-        if (cancelled) return;
-        pct = Math.min(99, pct + 1);
-        onShaderProgress?.(pct, 'Compiling GPU shaders in parallel...');
-      }, 220);
+      const seenKeys = new Set<string>();
+      const heavyMeshes: THREE.Object3D[] = [];
+      const standardMeshes: THREE.Object3D[] = [];
+
+      const collectMesh = (obj: THREE.Object3D, stopAt: THREE.Object3D) => {
+        if (!isEffectivelyVisible(obj, stopAt)) return;
+        const mesh = obj as THREE.Mesh & { isInstancedMesh?: boolean };
+        if (!mesh.isMesh) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const hasVertColor = Boolean(mesh.geometry?.attributes?.color);
+        const meshFlags = `${mesh.isInstancedMesh ? 'I' : 'M'}|${mesh.castShadow ? 'S' : 'N'}|${mesh.receiveShadow ? 'R' : 'N'}|${hasVertColor ? 'C' : 'N'}`;
+        let added = false;
+        let isHeavy =
+          obj.name === 'terrain-peninsula-glo30' ||
+          obj.name === 'peninsula-rock-ledges' ||
+          obj.name === 'terrain-distant-glo30' ||
+          obj.name === 'sky-dome';
+        for (const mat of mats) {
+          if (!mat) continue;
+          const std = mat as THREE.MeshStandardMaterial;
+          const cacheKey =
+            typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey() : '';
+          if (
+            mat.type === 'ShaderMaterial' ||
+            /terrain|triplanar|sea|water|mist|shaft/i.test(cacheKey)
+          ) {
+            isHeavy = true;
+          }
+          const sig = `${mat.type}|${cacheKey}|${std.map ? 1 : 0}|${std.normalMap ? 1 : 0}|${std.roughnessMap ? 1 : 0}|${std.vertexColors ? 1 : 0}|${mat.transparent ? 1 : 0}|${mat.alphaTest > 0 ? 1 : 0}|${meshFlags}`;
+          if (!seenKeys.has(sig)) {
+            seenKeys.add(sig);
+            added = true;
+          }
+        }
+        if (added) {
+          if (isHeavy) heavyMeshes.push(mesh);
+          else standardMeshes.push(mesh);
+        }
+      };
+
+      // Prioritize heavy custom shaders first so longest compiles (e.g. terrain-peninsula-glo30) start at t=0
+      world.traverse((obj) => collectMesh(obj, world));
+      scene.traverse((obj) => {
+        if (obj === world) return;
+        let cur: THREE.Object3D | null = obj.parent;
+        while (cur) {
+          if (cur === world) return;
+          cur = cur.parent;
+        }
+        collectMesh(obj, scene);
+      });
+      // Put terrain-peninsula-glo30 at the very front
+      heavyMeshes.sort((a, b) => {
+        const rank = (o: THREE.Object3D) =>
+          o.name === 'terrain-peninsula-glo30' ? 0 : o.name === 'peninsula-rock-ledges' ? 1 : o.name === 'sky-dome' ? 2 : 3;
+        return rank(a) - rank(b);
+      });
+      const uniqueMeshes = [...heavyMeshes, ...standardMeshes];
+      const total = uniqueMeshes.length;
+
+      const rendererAny = gl as THREE.WebGLRenderer & {
+        compileAsync?: (o: THREE.Object3D, c: THREE.Camera, targetScene?: THREE.Scene) => Promise<void>;
+      };
 
       try {
         // Ensure shadowMap.type matches Three.js r187 runtime value so compileAsync programs are 100% reused on Frame 1
         gl.shadowMap.type = THREE.PCFShadowMap;
-        world.traverse((obj) => {
-          if (obj.name !== 'godrays-sun-emitter') {
-            obj.visible = true;
+        onShaderProgress?.(54, `Compiling GPU shaders (0/${total})...`);
+        await waitRaf();
+
+        const WAVE_SIZE = 4;
+        const allPromises: Promise<void>[] = [];
+        let completed = 0;
+
+        for (let i = 0; i < total; i += WAVE_SIZE) {
+          if (cancelled) break;
+          const wave = uniqueMeshes.slice(i, i + WAVE_SIZE);
+          // Temporarily make world visible ONLY during synchronous compileAsync dispatch so
+          // targetScene.traverseVisible gathers all active lights inside <SceneLighting />.
+          world.visible = true;
+          for (const mesh of wave) {
+            const p = (
+              typeof rendererAny.compileAsync === 'function'
+                ? rendererAny.compileAsync(mesh, camera, scene)
+                : Promise.resolve(gl.compile(mesh, camera, scene))
+            ).then(
+              () => {
+                if (cancelled) return;
+                completed += 1;
+                const pct = Math.round(54 + (completed / Math.max(1, total)) * 43);
+                onShaderProgress?.(pct, `Compiling GPU shaders (${completed}/${total})...`);
+              },
+              () => {
+                if (cancelled) return;
+                completed += 1;
+              }
+            );
+            allPromises.push(p);
           }
-        });
-        const compilePromise =
-          typeof rendererAny.compileAsync === 'function'
-            ? rendererAny.compileAsync(scene, camera)
-            : Promise.resolve(gl.compile(scene, camera));
-        // Immediately re-hide world BEFORE awaiting so rAF never blocks on uncompiled programs
-        restoreAll();
-        world.visible = false;
-        await compilePromise;
+          // Re-hide world immediately before awaiting rAF so R3F never renders half-compiled frames
+          world.visible = false;
+          await waitRaf();
+        }
+
+        await Promise.all(allPromises);
       } catch {
         // Keep startup resilient if a driver rejects compileAsync
       } finally {
-        window.clearInterval(timer);
         restoreAll();
         if (!cancelled) {
+          onShaderProgress?.(98, 'Presenting the opening view...');
           world.visible = true;
           precompiledRef.current = true;
           setPrecompileDone(true);

@@ -161,6 +161,7 @@ const SKY_FRAG = /* glsl */ `
     return disc > 0.0 ? (-b + sqrt(disc)) : -1.0;
   }
 
+  #ifdef VOLUMETRIC_CLOUDS
   // Fair-weather Mediterranean broken cloud streets (~35-48% cover, open azure lanes)
   float cloudCov(vec2 xz, vec2 wind) {
     float macro = sFbm4((xz + wind * 0.35) * 0.00018 + vec2(3.7, -2.1));
@@ -218,6 +219,7 @@ const SKY_FRAG = /* glsl */ `
     }
     return max(0.0, baseC * 1.32);
   }
+  #endif
 
   // High-altitude wind-sheared 3-octave wispy cirrus filaments
   vec3 applyCirrusLayer(vec3 col, vec3 dir, vec3 sunDir, float sunAmt) {
@@ -257,7 +259,7 @@ const SKY_FRAG = /* glsl */ `
       col = applyCirrusLayer(col, dir, sunDir, sunAmt);
       vec2 wind = vec2(uTime * 9.5, -uTime * 4.8);
 
-      if (uQuality < 1.5) {
+      #ifndef VOLUMETRIC_CLOUDS
         // Low & Balanced presets: smooth 4-octave domain-warped stratified Mediterranean cumulus with silver-lining rims
         float tB = raySphereDist(H_BASE + 220.0, dir.y);
         if (tB > 0.0) {
@@ -273,7 +275,7 @@ const SKY_FRAG = /* glsl */ `
           cCol = mix(cCol, uHorizonColor, haze * 0.52);
           col = mix(col, cCol, edge * smoothstep(0.012, 0.095, dir.y) * 0.92);
         }
-      } else {
+      #else
         float tStart = raySphereDist(H_BASE, dir.y);
         float tEnd = raySphereDist(H_TOP, dir.y);
         if (tStart > 0.0 && tEnd > tStart) {
@@ -347,12 +349,14 @@ const SKY_FRAG = /* glsl */ `
             }
           }
         }
-      }
+      #endif
     }
 
     gl_FragColor = vec4(col, 1.0);
   }
 `;
+
+const SKY_VOLUMETRIC_DEFINES = { VOLUMETRIC_CLOUDS: 1 };
 
 /**
  * High-contrast Mediterranean Aegean lighting:
@@ -739,10 +743,12 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       <mesh name="sky-dome" frustumCulled={false} renderOrder={500}>
         <sphereGeometry args={[4800, 40, 24]} />
         <shaderMaterial
+          key={qualityPreset === 'high' ? 'sky-high' : 'sky-fast'}
           ref={skyMatRef}
           vertexShader={SKY_VERT}
           fragmentShader={SKY_FRAG}
           uniforms={skyUniforms}
+          defines={qualityPreset === 'high' ? SKY_VOLUMETRIC_DEFINES : undefined}
           side={THREE.BackSide}
           depthWrite={false}
         />
