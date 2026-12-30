@@ -488,7 +488,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   const sss = opts.sss;
   const rim = opts.fresnelRim;
   const useGiVolume = Boolean(opts.giVolume);
-  const dNorm = opts.detailNormal;
+  const dNorm = fastShader ? undefined : opts.detailNormal;
 
   mat.onBeforeCompile = (shader) => {
     bindAtmosphereUniforms(shader);
@@ -2084,8 +2084,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              float _gH = texture2D(uGroundHeightTex, _gUv).r;
              float _agl = vBoxWPos.y - _gH;
              float _vMask = 1.0 - smoothstep(0.45, 0.82, abs(normalize(vBoxWNorm).y));
-             float _nG = (wbFbm(vBoxWPos.xz * 0.85 + vec2(vBoxWPos.y * 0.4, 0.0)) - 0.5) * 0.34
-                       + (wbNoise(vBoxWPos.xz * 3.2) - 0.5) * 0.14;
+             float _nG = ${fastShader ? '(wbNoise(vBoxWPos.xz * 0.95 + vec2(vBoxWPos.y * 0.4, 0.0)) - 0.5) * 0.36' : '(wbFbm(vBoxWPos.xz * 0.85 + vec2(vBoxWPos.y * 0.4, 0.0)) - 0.5) * 0.34 + (wbNoise(vBoxWPos.xz * 3.2) - 0.5) * 0.14'};
              float _aoMask = (1.0 - smoothstep(-0.08, 0.42, _agl + _nG * 0.45)) * _vMask;
              diffuseColor.rgb *= mix(1.0, 0.58, _aoMask * clamp(uDampStrength * 2.2, 0.35, 0.88));
              float _soilMask = (1.0 - smoothstep(-0.05, 0.92, _agl + _nG)) * _vMask;
@@ -2180,7 +2179,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   vec3 _giBounce = _giUpRad * (_wDown * 0.95 + _wSide * 0.54 + _wUp * 0.14)
                  + _giSideRad * (_wSide * 0.45 + _wUp * 0.56 + _wDown * 0.18);
 
-  // Soft late-afternoon brazier indirect firelight bounce
+  ${!fastShader ? `// Soft late-afternoon brazier indirect firelight bounce
   if (uGiBrazierStrength > 0.01) {
     float _bAcc = 0.0;
     for (int _bi = 0; _bi < 4; _bi++) {
@@ -2193,7 +2192,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
       }
     }
     _giBounce += vec3(1.0, 0.48, 0.16) * (_bAcc * 0.72 * uGiBrazierStrength);
-  }
+  }` : ''}
   reflectedLight.indirectDiffuse += diffuseColor.rgb * _giBounce * (0.50 + 0.50 * _giAo) * uGiIntensity * uGiEnabled * 0.58;
 `;
       } else {

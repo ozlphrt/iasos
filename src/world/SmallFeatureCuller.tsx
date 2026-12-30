@@ -32,6 +32,7 @@ interface Entry {
 export function SmallFeatureCuller({ root }: { root: React.RefObject<THREE.Group | null> }) {
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
+  const qualityPreset = useIasosStore((s) => s.qualityPreset);
   const entries = useRef<Entry[]>([]);
   const frame = useRef(0);
   const tmp = useMemo(() => new THREE.Vector3(), []);
@@ -92,9 +93,10 @@ export function SmallFeatureCuller({ root }: { root: React.RefObject<THREE.Group
     frame.current++;
     if (frame.current % UPDATE_EVERY_N_FRAMES !== 0) return;
     const cam = camera.position;
+    const visK = qualityPreset === 'high' ? VIS_K : 220;
     for (const e of entries.current) {
       const dist = tmp.copy(e.center).sub(cam).length();
-      const visLimit = VIS_K * e.radius;
+      const visLimit = visK * e.radius;
       if (e.hidden) {
         if (dist < visLimit * HYSTERESIS) {
           e.mesh.visible = true;
