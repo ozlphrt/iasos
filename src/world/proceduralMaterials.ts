@@ -325,6 +325,14 @@ interface ArchitecturalEnhanceOpts {
     normalFadeRange?: [number, number];
     minRoughness?: number;
   };
+  proceduralTerracotta?: {
+    tileW?: number;
+    tileL?: number;
+    normalStrength?: number;
+    normalMap?: THREE.Texture;
+    normalFadeRange?: [number, number];
+    minRoughness?: number;
+  };
   triplanarRock?: boolean;
   columnDrums?: boolean;
   waterlineWetness?: { seaY: number; splashHeight: number };
@@ -454,17 +462,18 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   const pAshlar = opts.proceduralAshlar;
   const pFlag = opts.proceduralFlagstone;
   const pPoly = opts.proceduralPolychrome;
-  const hasProcSurface = Boolean(pAshlar || pFlag || pPoly);
+  const pRoof = opts.proceduralTerracotta;
+  const hasProcSurface = Boolean(pAshlar || pFlag || pPoly || pRoof);
   const stoneWear = hasProcSurface || opts.stoneWear;
-  const normalMap = pAshlar?.normalMap ?? pFlag?.normalMap ?? pPoly?.normalMap ?? opts.localWood?.normalMap ?? opts.worldBox?.normalMap ?? null;
-  const normalStrength = pAshlar?.stoneNormalStrength ?? pFlag?.stoneNormalStrength ?? pPoly?.stoneNormalStrength ?? opts.localWood?.normalStrength ?? opts.worldBox?.normalStrength ?? 1.1;
-  const [nFadeStart, nFadeEnd] = pAshlar?.normalFadeRange ?? pFlag?.normalFadeRange ?? pPoly?.normalFadeRange ?? opts.localWood?.normalFadeRange ?? opts.worldBox?.normalFadeRange ?? [45, 165];
-  const minR = pAshlar?.minRoughness ?? pFlag?.minRoughness ?? pPoly?.minRoughness ?? opts.localWood?.minRoughness ?? opts.worldBox?.minRoughness ?? 0.78;
+  const normalMap = pAshlar?.normalMap ?? pFlag?.normalMap ?? pPoly?.normalMap ?? pRoof?.normalMap ?? opts.localWood?.normalMap ?? opts.worldBox?.normalMap ?? null;
+  const normalStrength = pAshlar?.stoneNormalStrength ?? pFlag?.stoneNormalStrength ?? pPoly?.stoneNormalStrength ?? pRoof?.normalStrength ?? opts.localWood?.normalStrength ?? opts.worldBox?.normalStrength ?? 1.1;
+  const [nFadeStart, nFadeEnd] = pAshlar?.normalFadeRange ?? pFlag?.normalFadeRange ?? pPoly?.normalFadeRange ?? pRoof?.normalFadeRange ?? opts.localWood?.normalFadeRange ?? opts.worldBox?.normalFadeRange ?? [45, 165];
+  const minR = pAshlar?.minRoughness ?? pFlag?.minRoughness ?? pPoly?.minRoughness ?? pRoof?.minRoughness ?? opts.localWood?.minRoughness ?? opts.worldBox?.minRoughness ?? 0.78;
   const useLocalWood = Boolean(opts.localWood) && !hasProcSurface;
   const useWBox = Boolean(opts.worldBox) && !hasProcSurface && !useLocalWood;
   const usePerSlabMacro = Boolean(opts.worldBox?.perSlabMacro);
   const useAlignedWBox = Boolean(useWBox && opts.worldBox?.alignToModelXZ);
-  const needAlignedXZ = Boolean(pFlag || pPoly || useAlignedWBox || (pAshlar && !pAshlar.useMeshUv));
+  const needAlignedXZ = Boolean(pFlag || pPoly || pRoof || useAlignedWBox || (pAshlar && !pAshlar.useMeshUv));
   const useTri = Boolean(opts.triplanarRock);
   const useColDrums = Boolean(opts.columnDrums);
   const wet = opts.waterlineWetness;
@@ -520,6 +529,9 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     }
     if (pPoly) {
       shader.uniforms.uPolyMetrics = { value: new THREE.Vector2(pPoly.slabW ?? 1.65, pPoly.slabH ?? 0.72) };
+    }
+    if (pRoof) {
+      shader.uniforms.uRoofMetrics = { value: new THREE.Vector2(pRoof.tileW ?? 0.25, pRoof.tileL ?? 0.48) };
     }
     shader.uniforms.uGiEnabled = giEnabled;
     shader.uniforms.uGiIntensity = giIntensity;
@@ -624,6 +636,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
        ${pAshlar ? 'uniform vec3 uAshBaseCol;\nuniform vec3 uAshJointCol;\nuniform vec2 uAshMetrics;' : ''}
        ${pFlag ? 'uniform vec3 uFlagMetrics;' : ''}
        ${pPoly ? 'uniform vec2 uPolyMetrics;' : ''}
+       ${pRoof ? 'uniform vec2 uRoofMetrics;' : ''}
        ${normalMap ? 'uniform sampler2D uWorldNormalMap;\nuniform float uWorldNormalStrength;' : ''}
        ${dNorm ? 'uniform sampler2D uDetailNormalMap;\nuniform float uDetailNormalTile;\nuniform float uDetailNormalStrength;' : ''}
        ${GLSL_SEEDED_TWO_SCALE_NOISE}
@@ -1280,6 +1293,248 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
                }
                vec3 _pnWP = normalize(_pnWT * _pnT.x + _pnWB * _pnT.y + _pWN * _pnT.z);
                normal = normalize(mix(normal, normalize(mat3(viewMatrix) * _pnWP), _pnFade));
+             }
+           }`
+        );
+      }
+    }
+
+    // === INFINITE ZERO-REPETITION PROCEDURAL MEDITERRANEAN TERRACOTTA (irregular hand-laid tegula & imbrex) ===
+    if (pRoof) {
+      const roofEval = /* glsl */ `
+        vec2 roofMetric(vec3 wp, vec3 wn, out vec3 rT, out vec3 rB) {
+          vec3 n = normalize(wn);
+          // Snap ridge/downslope axes strictly to the building's horizontal local frame (zero wave/vertex-normal swirl!)
+          vec2 mR = normalize(vModelRightXZ);
+          vec2 mF = vec2(-mR.y, mR.x);
+          float aR = abs(dot(n.xz, mR));
+          float aF = abs(dot(n.xz, mF));
+          vec2 hRidge = (aR < aF) ? mR : mF;
+          vec2 hDown  = (aR < aF) ? mF : -mR;
+          if (dot(hDown, n.xz) < 0.0) {
+            hDown = -hDown;
+            hRidge = -hRidge;
+          }
+          rT = vec3(hRidge.x, 0.0, hRidge.y);
+          rB = normalize(vec3(hDown.x, -max(0.0, length(n.xz)) * 0.55, hDown.y));
+          float slopeScale = 1.0 / max(0.55, abs(n.y));
+          return vec2(dot(wp.xz, hRidge), dot(wp.xz, hDown) * min(1.45, slopeScale));
+        }
+        void evalTerracotta(
+          vec2 rawM,
+          float scl,
+          float seed,
+          out vec2 cellId,
+          out vec3 h3,
+          out float imbMask,
+          out float lapAo,
+          out float chipMask,
+          out vec2 slopeN,
+          out float resolved
+        ) {
+          // Organic hand-laid rafter/row wobble so columns never look like machined stamped strips
+          vec2 warp = (vec2(
+            wbNoise(rawM * 0.68 + seed * 0.13),
+            wbNoise(rawM * 0.56 + vec2(7.3, -4.1) + seed * 0.19)
+          ) - 0.5) * vec2(0.028, 0.044);
+          vec2 m = (rawM + warp) * scl;
+          float tw = max(0.14, uRoofMetrics.x);
+          float tl = max(0.24, uRoofMetrics.y);
+
+          // Variable-width columns via adjacent-column deterministic border shift (±16%)
+          float xScaled = m.x / tw;
+          float cIdx = floor(xScaled);
+          float fx = xScaled - cIdx;
+          float xLo = (wbHash(vec2(cIdx, seed * 0.083 + 1.7)) - 0.5) * 0.32;
+          float xHi = 1.0 + (wbHash(vec2(cIdx + 1.0, seed * 0.083 + 1.7)) - 0.5) * 0.32;
+          if (fx < xLo) {
+            cIdx -= 1.0;
+            xHi = xLo + 1.0;
+            xLo = (wbHash(vec2(cIdx, seed * 0.083 + 1.7)) - 0.5) * 0.32;
+            fx += 1.0;
+          } else if (fx > xHi) {
+            cIdx += 1.0;
+            xLo = xHi - 1.0;
+            xHi = 1.0 + (wbHash(vec2(cIdx + 1.0, seed * 0.083 + 1.7)) - 0.5) * 0.32;
+            fx -= 1.0;
+          }
+          float colU = clamp((fx - xLo) / max(0.25, xHi - xLo), 0.0, 1.0);
+
+          // Per-column longitudinal stagger + per-tile downhill slip (±22% of tile length)
+          float colStagger = wbHash(vec2(cIdx * 2.71, seed * 0.137 + 4.3)) * 1.37;
+          float yScaled = m.y / tl + colStagger;
+          float rIdx = floor(yScaled);
+          float fy = yScaled - rIdx;
+          float yLo = (wbHash(vec2(cIdx * 3.13, rIdx + seed * 0.071)) - 0.5) * 0.44;
+          float yHi = 1.0 + (wbHash(vec2(cIdx * 3.13, rIdx + 1.0 + seed * 0.071)) - 0.5) * 0.44;
+          if (fy < yLo) {
+            rIdx -= 1.0;
+            yHi = yLo + 1.0;
+            yLo = (wbHash(vec2(cIdx * 3.13, rIdx + seed * 0.071)) - 0.5) * 0.44;
+            fy += 1.0;
+          } else if (fy > yHi) {
+            rIdx += 1.0;
+            yLo = yHi - 1.0;
+            yHi = 1.0 + (wbHash(vec2(cIdx * 3.13, rIdx + 1.0 + seed * 0.071)) - 0.5) * 0.44;
+            fy -= 1.0;
+          }
+          float rowV = clamp((fy - yLo) / max(0.25, yHi - yLo), 0.0, 1.0);
+
+          cellId = vec2(cIdx, rIdx);
+          h3 = vec3(
+            wbHash(cellId + vec2(seed * 0.041, seed * 0.113)),
+            wbHash(cellId * 1.73 + vec2(19.3, 7.1) + seed * 0.059),
+            wbHash(cellId * 2.41 + vec2(-5.7, 31.9) + seed * 0.097)
+          );
+
+          // Anti-aliasing fade so mid-ground roofs keep crisp individual tiles while horizon stays calm
+          float pxW = max(length(fwidth(m)), 0.0015);
+          resolved = 1.0 - smoothstep(0.32, 1.85, pxW / tw);
+
+          // Variable arched imbrex cap width (33%..45%) paired with dished tegula pan
+          float imbW = 0.39 + (h3.y - 0.5) * 0.12;
+          float chipNoise = wbNoise(rawM * 16.0 + cellId * 3.7);
+          chipMask = step(0.84, h3.z) * smoothstep(0.16, 0.02, rowV) * smoothstep(0.42, 0.78, chipNoise);
+
+          if (colU < imbW) {
+            float s = colU / imbW;
+            imbMask = sin(s * 3.14159265);
+            // Smooth semicircular cap normal (gentle rounded crest, no razor ridge)
+            float nx = cos(s * 3.14159265) * 0.78;
+            slopeN = vec2(nx, 0.0);
+            lapAo = mix(0.68, 1.0, smoothstep(0.0, 0.18, rowV)) * mix(0.76, 1.0, imbMask);
+          } else {
+            float s = (colU - imbW) / max(0.2, 1.0 - imbW);
+            imbMask = 0.0;
+            // Subtle concave tegula pan with soft raised edge rims next to imbrex caps
+            float panEdge = smoothstep(0.0, 0.18, s) * smoothstep(1.0, 0.82, s);
+            float rimSlope = (s < 0.20 ? -(0.20 - s) * 1.8 : (s > 0.80 ? (s - 0.80) * 1.8 : 0.0));
+            slopeN = vec2(rimSlope, 0.0);
+            lapAo = mix(0.66, 1.0, smoothstep(0.0, 0.20, rowV)) * mix(0.74, 1.0, panEdge);
+          }
+
+          // Soft downhill overlap lip tilt (gentle terracotta step, never black waffle)
+          float lip = 1.0 - smoothstep(0.0, 0.14, rowV);
+          slopeN.y += lip * 0.58;
+          // Per-tile hand-laid seating irregularity tilt
+          slopeN += (h3.yz - 0.5) * 0.18;
+          // Chipped edge roughness deflection
+          slopeN += vec2((chipNoise - 0.5) * 0.28, -0.22) * chipMask;
+          // Attenuate normals smoothly at distance
+          slopeN *= resolved;
+          lapAo = mix(0.92, lapAo, resolved);
+        }
+      `;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('// __PROC_SHADER_EVAL_SLOT__', roofEval)
+        .replace(
+          '#include <map_fragment>',
+          `vec3 _rWN = normalize(vBoxWNorm);
+           vec3 _rWT = vec3(1.0, 0.0, 0.0);
+           vec3 _rWB = vec3(0.0, 0.0, 1.0);
+           vec2 _rM = roofMetric(vBoxWPos, _rWN, _rWT, _rWB);
+           float _rSlopeMask = smoothstep(0.18, 0.42, _rWN.y);
+           vec2 _rCid = vec2(0.0);
+           vec3 _rH = vec3(0.5);
+           float _rImb = 0.0;
+           float _rAo = 1.0;
+           float _rChip = 0.0;
+           vec2 _rSlopeN = vec2(0.0);
+           float _rRes = 1.0;
+           float _rLichen = 0.0;
+           float _rPatch = 0.5;
+           #ifdef USE_MAP
+             float _rScl = max(0.45, uPatternScale);
+             float _rVarEff = wbSat(uPatternVariation, 0.65);
+             float _rWeff = wbSat(uWeathering, 0.64);
+             float _rAge = mix(0.68, 1.0, _rWeff);
+             float _rDetEff = mix(0.45, 1.25, wbSat(uSurfaceDetail, 0.55));
+             evalTerracotta(_rM, _rScl, uNoiseSeed + 517.0, _rCid, _rH, _rImb, _rAo, _rChip, _rSlopeN, _rRes);
+             vec2 _rGuv = wbBlockGrainUv(_rM, _rCid, uNoiseSeed + 517.0, 0.42);
+             vec3 _rTex = texture2D(map, _rGuv).rgb;
+             float _rTexLum = dot(_rTex, vec3(0.299, 0.587, 0.114));
+
+             // Multi-scale repair patches across roof planes (breaks any uniform roof tone!)
+             float _rPatchA = wbFbm(_rM * 0.21 + vec2(3.7, -8.9));
+             float _rPatchB = wbFbm(_rM * 0.075 + vec2(-14.2, 6.1));
+             _rPatch = clamp(_rPatchA * 0.62 + _rPatchB * 0.38, 0.0, 1.0);
+             float _rMixKey = fract(_rH.x * 0.72 + _rPatch * 0.52);
+
+             // Authentic sun-baked Aegean kiln-batch terracotta palette (zero uniform neon red!)
+             vec3 _rBuff   = vec3(0.63, 0.46, 0.33); // sun-bleached dusty buff replacement tile
+             vec3 _rClay   = vec3(0.54, 0.33, 0.21); // classic faded Mediterranean terracotta
+             vec3 _rSienna = vec3(0.42, 0.23, 0.15); // deep kiln burnt sienna
+             vec3 _rUmber  = vec3(0.33, 0.22, 0.16); // aged weathered umber
+             vec3 _rCol = _rMixKey < 0.20
+               ? mix(_rBuff, _rClay, _rMixKey / 0.20)
+               : (_rMixKey < 0.62
+                   ? mix(_rClay, _rSienna, (_rMixKey - 0.20) / 0.42)
+                   : mix(_rSienna, _rUmber, (_rMixKey - 0.62) / 0.38));
+
+             // Cluster brighter pale replacement patches vs older darker sections
+             _rCol *= mix(0.80, 1.22, smoothstep(0.26, 0.76, _rPatch));
+             // Strong per-tile kiln-batch luminance jitter + subtle clay surface texture grain
+             _rCol *= mix(1.0, 0.76 + _rH.y * 0.48, clamp(_rVarEff * 1.0, 0.0, 1.0));
+             _rCol *= mix(vec3(1.0), vec3(0.84 + _rTexLum * 0.32), _rDetEff * 0.72);
+
+             // Gentle downhill rain-wash streaks + warm dusty Mediterranean lichen/salt-bloom
+             float _rRain = smoothstep(0.46, 0.88, lnDirectional(_rM * vec2(0.32, 0.10), uNoiseSeed + 529.0, vec2(0.0, 1.0), 3.4)) * 0.22 * _rAge;
+             _rCol = mix(_rCol, _rCol * vec3(0.82, 0.79, 0.74), _rRain);
+             float _rLichN = wbFbm(_rM * 0.56 + vec2(-7.1, 12.4));
+             _rLichen = smoothstep(0.64, 0.90, _rLichN) * smoothstep(0.35, 0.75, 1.0 - _rPatch) * 0.28 * _rAge;
+             _rCol = mix(_rCol, vec3(0.50, 0.46, 0.33), _rLichen);
+
+             // Lighter exposed bisque edge on chipped tiles + subtle overlap dust
+             _rCol = mix(_rCol, vec3(0.62, 0.49, 0.36), _rChip * 0.55);
+             _rCol = mix(_rCol, vec3(0.44, 0.39, 0.31), (1.0 - _rAo) * 0.32 * _rAge);
+             _rCol *= _rAo;
+
+             // Non-slope surfaces (amphora sides, thin fascia edges) keep smooth fired terracotta clay
+             vec3 _rPlain = vec3(0.52, 0.33, 0.22) * (0.86 + _rTexLum * 0.28);
+             diffuseColor.rgb *= max(mix(_rPlain, _rCol, _rSlopeMask), vec3(0.0));
+           #endif`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `float roughnessFactor = roughness;
+           {
+             #ifdef USE_ROUGHNESSMAP
+               vec2 _rrGuv = wbBlockGrainUv(_rM, _rCid, uNoiseSeed + 517.0, 0.42);
+               float _rrTex = texture2D(roughnessMap, _rrGuv).g;
+               roughnessFactor = mix(${minR.toFixed(3)}, 0.95, _rrTex);
+             #endif
+             roughnessFactor -= _rImb * 0.05 * _rSlopeMask * _rRes;
+             roughnessFactor = mix(roughnessFactor, 0.96, max(_rLichen * 1.4, (1.0 - _rAo) * 0.65) * _rSlopeMask);
+             roughnessFactor = clamp(roughnessFactor + (_rH.z - 0.5) * 0.08, ${minR.toFixed(3)}, 0.98);
+           }`
+        );
+      if (normalMap) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+           {
+             float _rnDist = length(cameraPosition - vBoxWPos);
+             float _rnFade = 1.0 - smoothstep(uNFadeRange.x, uNFadeRange.y, _rnDist);
+             if (_rnFade > 0.01 && _rSlopeMask > 0.05) {
+               vec2 _rnRnd = wbHash22(_rCid + vec2((uNoiseSeed + 517.0) * 0.137, (uNoiseSeed + 517.0) * 0.293));
+               vec2 _rnGuv = wbBlockGrainUv(_rM, _rCid, uNoiseSeed + 517.0, 0.42);
+               float _rnDet = mix(0.45, 1.35, wbSat(uSurfaceDetail, 0.50));
+               float _rnInt = 1.25 * wbSat(uNormalIntensity, 0.68);
+               float _rnDBl = 1.15 * wbSat(uDetailBlend, 0.62);
+               float _rnDScl = mix(0.65, 2.20, wbSat(uDetailScale, 0.45));
+               vec3 _rnT = texture2D(uWorldNormalMap, _rnGuv).xyz * 2.0 - 1.0;
+               _rnT.xy = wbTransformBlockNormal(_rnT.xy, _rnRnd);
+               _rnT.xy = wbClampNxy(_rnT.xy * (uWorldNormalStrength * 0.52 * _rnDet * _rnInt) + _rSlopeN * (0.95 * _rnInt), 0.90);
+               _rnT = normalize(_rnT);
+               ${dNorm ? `
+               float _rnDF = nmDetailDistanceFade(_rnDist) * _rnDBl * _rnInt;
+               if (_rnDF > 0.01) {
+                 vec3 _rnDT = texture2D(uDetailNormalMap, (_rM / max(0.1, uDetailNormalTile)) * _rnDScl).xyz * 2.0 - 1.0;
+                 _rnDT.xy = wbClampNxy(_rnDT.xy * (uDetailNormalStrength * _rnDF), 0.68);
+                 _rnT = rnmBlend(_rnT, normalize(_rnDT));
+               }` : ''}
+               vec3 _rnWP = normalize(_rWT * _rnT.x + _rWB * _rnT.y + _rWN * _rnT.z);
+               normal = normalize(mix(normal, normalize(mat3(viewMatrix) * _rnWP), _rnFade * _rSlopeMask));
              }
            }`
         );
@@ -3049,13 +3304,19 @@ export function createMaterialKit(
       map: domOchre.map, roughnessMap: domOchre.roughnessMap, normalMap: domOchre.normalMap, normalScale: new THREE.Vector2(0.95, 0.95), roughness: 1.0, metalness: 0.0, envMapIntensity: 0.46,
     }))),
     terracottaRoof: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: roof.map, roughnessMap: roof.roughnessMap, color: '#d6ccc0',
-      roughness: 0.97, metalness: 0.0, envMapIntensity: 0.36,
+      map: firedClay.map, roughnessMap: firedClay.roughnessMap, color: '#e6ded4',
+      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.34,
     }), {
-      key: 'terracotta-roof-v8-tegula',
-      stoneWear: true,
-      worldBox: { tileMeters: 2.4, normalMap: roof.normalMap, normalStrength: 1.45, patinaStrength: 0.38, minRoughness: 0.78, normalFadeRange },
-      detailNormal: { map: detailNormals.terracottaClay, tileMeters: 0.65, strength: 0.52 },
+      key: 'terracotta-roof-proc-v2',
+      proceduralTerracotta: {
+        tileW: 0.34,
+        tileL: 0.56,
+        normalMap: firedClay.normalMap,
+        normalStrength: 0.76,
+        minRoughness: 0.78,
+        normalFadeRange,
+      },
+      detailNormal: { map: detailNormals.terracottaClay, tileMeters: 0.65, strength: 0.36 },
       giVolume: true,
     })),
     timberDark: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({

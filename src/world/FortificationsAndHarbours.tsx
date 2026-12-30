@@ -1757,7 +1757,11 @@ export function FortificationsAndHarbours({
   );
 
   const bastionRoofGeo = useMemo(() => createPitchedGableRoofGeometry(5.6, 5.6, 1.5, 0.35), []);
-  const warehouseRoofGeo = useMemo(() => createPitchedGableRoofGeometry(9.2, 22.0, 2.1, 0.45), []);
+  const warehouseRoofGeo = useMemo(() => createWeatheredGableRoofGeometry(21.8, 9.0, 2.0, 0.48, 731), []);
+  const warehousePedGeo = useMemo(
+    () => weatherGeometryVertices(createPedimentTriangleGeometry(8.8, 2.0, 0.52), 0.016, 0.016, 733),
+    []
+  );
   const shipHullGeo = useMemo(() => createRomanShipHullGeometry(), []);
   const fishingHullGeo = useMemo(() => createRomanFishingBoatGeometry(), []);
   const sailGeo = useMemo(() => createBillowingSailGeometry(5.4, 3.5), []);
@@ -2184,6 +2188,7 @@ export function FortificationsAndHarbours({
       wallUpperGeos.forEach((w) => w.geo.dispose());
       bastionRoofGeo.dispose();
       warehouseRoofGeo.dispose();
+      warehousePedGeo.dispose();
       shipHullGeo.dispose();
       fishingHullGeo.dispose();
       sailGeo.dispose();
@@ -2212,6 +2217,7 @@ export function FortificationsAndHarbours({
     wallUpperGeos,
     bastionRoofGeo,
     warehouseRoofGeo,
+    warehousePedGeo,
     shipHullGeo,
     fishingHullGeo,
     sailGeo,
@@ -2497,7 +2503,9 @@ export function FortificationsAndHarbours({
               <mesh position={[0, 0.7, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
                 <BeveledBox args={[8.8, 6.2, 21.4]} />
               </mesh>
-              <mesh position={[0, 3.82, 0]} geometry={warehouseRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+              <mesh position={[0, 3.82, 0]} rotation={[0, Math.PI / 2, 0]} geometry={warehouseRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+              <mesh position={[0, 3.82, -10.42]} geometry={warehousePedGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
+              <mesh position={[0, 3.82, 10.42]} geometry={warehousePedGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
               {[-6, 0, 6].map((dz) => (
                 <group key={`whd-${dz}`} position={[-4.42, 1.15, dz]}>
                   {/* Stone doorstep sill meeting foundation plinth */}
