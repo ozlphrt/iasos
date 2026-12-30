@@ -399,7 +399,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
     let cancelled = false;
     const yieldPaint = () =>
       new Promise<void>((resolve) => {
-        window.requestAnimationFrame(() => window.setTimeout(resolve, 0));
+        window.requestAnimationFrame(() => window.setTimeout(resolve, 16));
       });
 
     const run = async () => {

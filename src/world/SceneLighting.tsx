@@ -263,7 +263,7 @@ const SKY_FRAG = /* glsl */ `
         if (tB > 0.0) {
           vec2 uvC = (dir.xz * tB + wind) * 0.00046;
           float baseC = sFbm4(uvC);
-          float litC = sFbm4(uvC + sunDir.xz * 0.14);
+          float litC = sFbm2Fast(uvC + sunDir.xz * 0.14);
           float edge = smoothstep(0.48, 0.78, baseC);
           float sunFactor = clamp(0.46 + (baseC - litC) * 3.1 + pow(sunAmt, 3.0) * 0.42, 0.0, 1.0);
           vec3 shadowCol = mix(uMidColor * 0.56, uHorizonColor * 0.68, 0.42);
@@ -735,7 +735,8 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
 
       <color attach="background" args={[isAfternoon ? '#dbb592' : '#bad2e4']} />
 
-      <mesh name="sky-dome" frustumCulled={false}>
+      {/* Render sky dome last in the opaque pass so hardware Early-Z skips occluded pixels */}
+      <mesh name="sky-dome" frustumCulled={false} renderOrder={500}>
         <sphereGeometry args={[4800, 40, 24]} />
         <shaderMaterial
           ref={skyMatRef}
