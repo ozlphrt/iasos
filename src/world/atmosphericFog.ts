@@ -84,12 +84,12 @@ export function buildAtmoFogFragmentChunk(worldPosVar: string): string {
     float _atFogAmt = clamp(_atBase + _atValley + _atWrap * smoothstep(45.0, 260.0, _atDist), 0.0, 0.90);
     vec3 _atBaseCol = mix(uAtmoFogFarColor, uAtmoValleyColor, clamp(_atValley * 2.2, 0.0, 0.72));
     vec3 _atCol = mix(_atBaseCol, uAtmoFogSunColor, clamp(_atMie * 0.78, 0.0, 0.92));
-    // Gentle distance micro-contrast compression softens sharp distant hilltop trees & ridges at 0 ms cost
-    float _atSoft = smoothstep(75.0, 320.0, _atDist) * clamp(uAtmoDensity, 0.0, 1.35);
+    // Gentle distance micro-contrast compression preserves distant hillside tree depth without snowball bleaching
+    float _atSoft = smoothstep(85.0, 360.0, _atDist) * clamp(uAtmoDensity, 0.0, 1.25);
     float _atLum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(_atLum), _atCol, 0.38), _atSoft * 0.44);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(_atLum), _atCol, 0.34), _atSoft * 0.24);
     // Gentle shadow-black lift across midground silhouettes so distant trunks/rocks soften into air
-    float _atLift = smoothstep(55.0, 320.0, _atDist) * 0.045 * uAtmoDensity;
+    float _atLift = smoothstep(65.0, 340.0, _atDist) * 0.032 * uAtmoDensity;
     gl_FragColor.rgb = max(gl_FragColor.rgb, _atBaseCol * _atLift);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, _atCol, _atFogAmt);
   }

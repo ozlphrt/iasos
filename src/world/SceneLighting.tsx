@@ -250,30 +250,42 @@ const SKY_FRAG = /* glsl */ `
     col = mix(col, uZenithColor, smoothstep(0.22, 0.85, h));
 
     float sunAmt = max(dot(dir, sunDir), 0.0);
-    // Crisp realistic solar disc (~0.54 deg angular width) with tight golden corona & Mie glow
-    col += uSunColor * pow(sunAmt, 14.0) * 0.22;
-    col += uSunColor * pow(sunAmt, 720.0) * 0.55;
-    col += vec3(1.0, 0.99, 0.95) * smoothstep(0.99985, 0.99996, sunAmt) * 2.1;
+    // Feathered golden Aegean solar corona & soft Mie aureole (no harsh clipped white hole)
+    col += uSunColor * pow(sunAmt, 8.0) * 0.16;
+    col += uSunColor * pow(sunAmt, 42.0) * 0.24;
+    col += uSunColor * pow(sunAmt, 420.0) * 0.48;
+    col += vec3(1.0, 0.98, 0.92) * smoothstep(0.99962, 0.99994, sunAmt) * 1.45;
 
-    if (dir.y > 0.012) {
+    if (dir.y > 0.010) {
       col = applyCirrusLayer(col, dir, sunDir, sunAmt);
       vec2 wind = vec2(uTime * 9.5, -uTime * 4.8);
 
       #ifndef VOLUMETRIC_CLOUDS
-        // Low & Balanced presets: smooth 4-octave domain-warped stratified Mediterranean cumulus with silver-lining rims
-        float tB = raySphereDist(H_BASE + 220.0, dir.y);
+        // Soft natural spherical-projected Aegean cumulus banks (zero vertical streaks, zero ring artifacts)
+        float tB = raySphereDist(H_BASE + 240.0, dir.y);
         if (tB > 0.0) {
-          vec2 uvC = (dir.xz * tB + wind) * 0.00046;
-          float baseC = sFbm4(uvC);
-          float litC = sFbm2Fast(uvC + sunDir.xz * 0.14);
-          float edge = smoothstep(0.48, 0.78, baseC);
-          float sunFactor = clamp(0.46 + (baseC - litC) * 3.1 + pow(sunAmt, 3.0) * 0.42, 0.0, 1.0);
-          vec3 shadowCol = mix(uMidColor * 0.56, uHorizonColor * 0.68, 0.42);
-          vec3 litCol = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.32, 0.48);
-          vec3 cCol = mix(shadowCol, litCol, sunFactor);
-          float haze = 1.0 - exp(-tB * 0.000048);
-          cCol = mix(cCol, uHorizonColor, haze * 0.52);
-          col = mix(col, cCol, edge * smoothstep(0.012, 0.095, dir.y) * 0.92);
+          vec2 uvC = (dir.xz * tB + wind * 0.55) * 0.00038;
+          vec2 warpC = vec2(
+            sNoise(uvC * 0.72 + vec2(3.1, -1.7)),
+            sNoise(uvC * 0.72 + vec2(-2.4, 4.9))
+          ) - 0.5;
+          vec2 uw = uvC + warpC * 0.34;
+          float nMacro = sFbm4(uw);
+          float nSoft = sFbm2Fast(uw * 1.95 + vec2(5.2, -2.8));
+          float shape = nMacro * 0.76 + nSoft * 0.24;
+          float edge = smoothstep(0.49, 0.79, shape);
+          float litSample = sFbm2Fast(uw + sunDir.xz * 0.13);
+          float sunFactor = clamp(0.44 + (nMacro - litSample) * 3.1 + pow(sunAmt, 2.6) * 0.42, 0.0, 1.0);
+          vec3 shadowCol = mix(uMidColor * 0.62, uHorizonColor * 0.72, 0.44);
+          vec3 midCol = mix(uMidColor * 0.90, vec3(0.95, 0.92, 0.89), 0.48);
+          vec3 litCol = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.26, 0.46);
+          vec3 cCol = mix(shadowCol, midCol, smoothstep(0.0, 0.52, sunFactor));
+          cCol = mix(cCol, litCol, smoothstep(0.44, 1.0, sunFactor));
+          cCol += uSunColor * pow(sunAmt, 5.5) * (1.0 - edge * 0.55) * 0.26;
+          float haze = 1.0 - exp(-tB * 0.000046);
+          cCol = mix(cCol, uHorizonColor, haze * 0.62);
+          float horizFade = smoothstep(0.045, 0.19, dir.y);
+          col = mix(col, cCol, edge * horizFade * 0.86);
         }
       #else
         float tStart = raySphereDist(H_BASE, dir.y);
