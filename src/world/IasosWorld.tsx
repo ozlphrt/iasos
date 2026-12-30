@@ -54,7 +54,7 @@ import {
 } from './architecturalGeometries.ts';
 import { BeveledBox } from './BeveledBox.tsx';
 import { createFractalCypressGeometry, createFractalOliveTreeGeometries, createMaquisBushGeometry } from './fractalTrees.ts';
-import { useTriplanarTerrainMaterial } from './TerrainSurface.tsx';
+import { useDistantTerrainMaterial, useTriplanarTerrainMaterial } from './TerrainSurface.tsx';
 import { HouseInstances } from './HouseInstances.tsx';
 import { ProceduralHouses, ProceduralRocks } from './ProceduralGeometry.tsx';
 import { TiledVegetation } from './TiledVegetation.tsx';
@@ -216,6 +216,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
   }, [kit, normalParams.normalIntensity, normalParams.detailScale, normalParams.detailBlend]);
 
   const triplanarMat = useTriplanarTerrainMaterial(qualityPreset);
+  const distantTerrainMat = useDistantTerrainMaterial(qualityPreset);
   const prebuiltProps = useMemo(() => getPrebuiltPropGeometries(), []);
   const houseKit1 = useMemo(() => prebuiltProps?.houseKit1 ?? createGenericRomanHouseKit(1), [prebuiltProps]);
   const houseKit2 = useMemo(() => prebuiltProps?.houseKit2 ?? createGenericRomanHouseKit(2), [prebuiltProps]);
@@ -448,7 +449,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
         onClick={clickFeature('acropolis-ridge')}
         name="terrain-peninsula-glo30"
       />
-      <mesh geometry={distantTerrainGeo} receiveShadow material={triplanarMat} name="terrain-distant-glo30" />
+      <mesh geometry={distantTerrainGeo} receiveShadow material={distantTerrainMat} name="terrain-distant-glo30" />
       <mesh geometry={ledges.geometry} material={kit.ledgeRock} name="peninsula-rock-ledges" receiveShadow castShadow />
 
       <AegeanSea
