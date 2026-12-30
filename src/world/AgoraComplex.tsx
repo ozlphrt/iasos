@@ -322,7 +322,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       fountainTrimGeo?.dispose();
     };
   }, [backWallsGeo, backWallsInteriorGeo, tabernaeRecessGeo, westDadoGeo, tabernaeTrimGeo, entablatureTrimGeo, entablatureFriezeGeo, ceilingSoffitsGeo, crepidomaTrimGeo, fountainTrimGeo]);
-  const plinthGeo = useMemo(() => createBeveledBoxGeometry(0.98, 0.2, 0.98, 0.03), []);
+  const plinthGeo = useMemo(() => createBeveledBoxGeometry(0.98, 0.24, 0.98, 0.03), []);
   const abacusGeo = useMemo(() => createBeveledBoxGeometry(0.88, 0.14, 0.88, 0.025), []);
   const nstBasePadGeo = useMemo(
     () => createBeveledBoxGeometry(NORTH_STOA_METRICS.centralBaseX, 0.16, NORTH_STOA_METRICS.centralBaseZ, 0.025, 1),
@@ -384,7 +384,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
 
   // Outer columns sit cleanly on raised stylobate top (baseY + 0.30); total column ≈ 4.14 m (AG-01)
   const plinthRef = useInstanced(cols.length, (d, i) => {
-    d.position.set(cols[i].x, baseY + 0.40, cols[i].z);
+    d.position.set(cols[i].x, baseY + 0.38, cols[i].z);
   });
   const atticRef = useInstanced(cols.length, (d, i) => {
     d.position.set(cols[i].x, baseY + 0.50, cols[i].z);
@@ -399,15 +399,15 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
     d.position.set(cols[i].x, baseY + 4.52, cols[i].z);
   });
   const aoRef = useInstanced(cols.length, (d, i) => {
-    d.position.set(cols[i].x, baseY + 0.312, cols[i].z);
+    d.position.set(cols[i].x, baseY + 0.303, cols[i].z);
     d.rotation.set(-Math.PI / 2, 0, 0);
-    d.scale.set(1.55, 1.55, 1);
+    d.scale.set(1.64, 1.64, 1);
   });
 
   // Double-aisled N/S stoa classical round inner marble columns on square molded plinths
   // (preserving the square foundation pads on Spanu 2013 Fig. 1)
   const innerPlinthRef = useInstanced(innerCols.length, (d, i) => {
-    d.position.set(innerCols[i].x, baseY + 0.40, innerCols[i].z);
+    d.position.set(innerCols[i].x, baseY + 0.38, innerCols[i].z);
   });
   const innerAtticRef = useInstanced(innerCols.length, (d, i) => {
     d.position.set(innerCols[i].x, baseY + 0.50, innerCols[i].z);
@@ -422,9 +422,9 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
     d.position.set(innerCols[i].x, baseY + 4.31, innerCols[i].z);
   });
   const innerAoRef = useInstanced(innerCols.length, (d, i) => {
-    d.position.set(innerCols[i].x, baseY + 0.312, innerCols[i].z);
+    d.position.set(innerCols[i].x, baseY + 0.303, innerCols[i].z);
     d.rotation.set(-Math.PI / 2, 0, 0);
-    d.scale.set(1.55, 1.55, 1);
+    d.scale.set(1.64, 1.64, 1);
   });
   // NST-04: explicit 1.30 × 1.20 m limestone base pads under double-aisle central supports (Romagnoli 2012, E34)
   const innerBasePadRef = useInstanced(innerCols.length, (d, i) => {
@@ -645,8 +645,8 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       {isRoman && (
         <>
           {/* Outer Corinthian colonnade: unified Carian ivory marble across plinth, base, shaft, capital & abacus */}
-          <instancedMesh ref={plinthRef} args={[plinthGeo, undefined, cols.length]} receiveShadow material={mat(kit.columnMarbleTrim, 'B')} />
-          <instancedMesh ref={atticRef} args={[atticGeo, undefined, cols.length]} receiveShadow material={mat(kit.columnMarbleTrim, 'B')} />
+          <instancedMesh ref={plinthRef} args={[plinthGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.columnMarbleTrim, 'B')} />
+          <instancedMesh ref={atticRef} args={[atticGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.columnMarbleTrim, 'B')} />
           <instancedMesh ref={shaftRef} args={[shaftGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'B')} />
           <instancedMesh ref={capRef} args={[capGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.columnMarbleTrim, 'C')} />
           <instancedMesh ref={abacusRef} args={[abacusGeo, undefined, cols.length]} castShadow receiveShadow material={mat(kit.columnMarbleTrim, 'C')} />
@@ -655,10 +655,10 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
           </instancedMesh>
 
           {/* Double-aisled N/S portico inner row: unified Carian ivory marble + NST-04 1.30×1.20 m limestone base pads (E34) */}
-          <instancedMesh ref={innerBasePadRef} args={[nstBasePadGeo, undefined, innerCols.length]} receiveShadow material={mat(kit.limestoneTrim, 'A')} />
+          <instancedMesh ref={innerBasePadRef} args={[nstBasePadGeo, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'A')} />
           <instancedMesh ref={northStylobateBlocksRef} args={[nstBlockGeo, undefined, northBlockSpecs.length]} receiveShadow material={mat(kit.dressedPaleStone, 'A')} />
-          <instancedMesh ref={innerPlinthRef} args={[plinthGeo, undefined, innerCols.length]} receiveShadow material={mat(kit.columnMarbleTrim, 'B')} />
-          <instancedMesh ref={innerAtticRef} args={[atticGeo, undefined, innerCols.length]} receiveShadow material={mat(kit.columnMarbleTrim, 'B')} />
+          <instancedMesh ref={innerPlinthRef} args={[plinthGeo, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.columnMarbleTrim, 'B')} />
+          <instancedMesh ref={innerAtticRef} args={[atticGeo, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.columnMarbleTrim, 'B')} />
           <instancedMesh ref={innerShaftRef} args={[shaftGeo, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'B')} />
           <instancedMesh ref={innerCapRef} args={[innerCapGeo, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.columnMarbleTrim, 'C')} />
           <instancedMesh ref={innerAbacusRef} args={[abacusGeo, undefined, innerCols.length]} castShadow receiveShadow material={mat(kit.columnMarbleTrim, 'C')} />
