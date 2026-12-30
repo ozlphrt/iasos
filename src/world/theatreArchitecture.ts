@@ -79,6 +79,10 @@ export interface TheatreStoneMeshes {
   ashlarGeo: THREE.BufferGeometry;
   /** Curved outer peribolos retaining wall body (for seamless arc-length procedural ashlar shader). */
   peribolosGeo: THREE.BufferGeometry;
+  /** Monolithic stepped analemma retaining walls (for Demeter rock-tile limestoneWall shader). */
+  analemmaGeo: THREE.BufferGeometry;
+  /** Smooth elliptical orchestra floor disc (for Agora-matched marble paving shader). */
+  orchestraGeo: THREE.BufferGeometry;
   dispose: () => void;
   stats: {
     seatBlockCount: number;
@@ -765,7 +769,7 @@ function appendPeribolosRibbon(
  * stepping up with the cavea slope and capped with projecting beveled stone coping slabs.
  */
 function buildAnalemmaWall(
-  ashlarAcc: StoneMeshAccumulator,
+  analemmaAcc: StoneMeshAccumulator,
   seatAcc: StoneMeshAccumulator,
   theta: number,
   outwardSign: 1 | -1,
@@ -783,7 +787,6 @@ function buildAnalemmaWall(
   const courseH = 0.52;
   const stepCount = 12;
   const segLen = (wallREnd - wallRStart) / stepCount;
-  const blockLen = 1.24;
   const gap = c.jointGapM;
 
   // Approximate cavea seating height along radius r so analemma steps track the rake gracefully
@@ -814,37 +817,12 @@ function buildAnalemmaWall(
     const numCourses = Math.max(1, Math.round((rawTop - c.analemmaBaseY) / courseH));
     const topY = st === stepCount - 1 ? c.peribolosTopY : c.analemmaBaseY + numCourses * courseH;
 
-    // Build genuine coursed beveled ashlar blocks above y = -1.2 m (solid core below grade)
-    const ashlarFloorY = Math.max(c.analemmaBaseY, -1.6);
-    if (ashlarFloorY > c.analemmaBaseY) {
-      pushBeveledPrism(
-        ashlarAcc, [0, 0, 0], nOut, up, rDir,
-        wInner, wOuter, c.analemmaBaseY, ashlarFloorY + 0.02, rs0, rs1,
-        0.0, stoneColor(st, 0, 91, colorSeed, 0.84)
-      );
-    }
-
-    for (let ci = 0; ci < numCourses; ci++) {
-      const y0 = c.analemmaBaseY + ci * courseH;
-      const y1 = Math.min(topY, y0 + courseH);
-      if (y1 <= ashlarFloorY) continue;
-      const cy0 = Math.max(ashlarFloorY, y0);
-      const stagger = (ci % 2 === 1) ? blockLen * 0.5 : 0;
-      let rCur = rs0;
-      let bIdx = 0;
-      while (rCur < rs1 - 0.15) {
-        const target = rCur === rs0 && stagger > 0 ? rs0 + stagger : rCur + blockLen;
-        const rNext = target > rs1 - 0.45 ? rs1 : Math.min(rs1, target);
-        const col = stoneColor(outwardSign > 0 ? 1 : 2, ci, st * 10 + bIdx, colorSeed, 0.96);
-        pushBeveledPrism(
-          ashlarAcc, [0, 0, 0], nOut, up, rDir,
-          wInner, wOuter, cy0, y1 - gap * 0.5, rCur + gap * 0.5, rNext - gap * 0.5,
-          0.014, col
-        );
-        rCur = rNext;
-        bIdx++;
-      }
-    }
+    // Monolithic stepped beveled retaining wall prism so procedural Demeter rock-tile masonry flows seamlessly
+    pushBeveledPrism(
+      analemmaAcc, [0, 0, 0], nOut, up, rDir,
+      wInner, wOuter, c.analemmaBaseY, topY, rs0 - 0.01, rs1 + 0.01,
+      0.085, [1, 1, 1]
+    );
 
     // Projecting beveled dressed limestone coping cap stones crowning each stepped terrace
     const capH = 0.22;
@@ -873,6 +851,8 @@ export function buildTheatreStoneMeshes(options: TheatreStoneBuildOptions): Thea
   const seatAcc = new StoneMeshAccumulator();
   const ashlarAcc = new StoneMeshAccumulator();
   const periAcc = new StoneMeshAccumulator();
+  const analemmaAcc = new StoneMeshAccumulator();
+  const orchestraAcc = new StoneMeshAccumulator();
 
   let seatBlockCount = 0;
   let stairStepCount = 0;
@@ -1178,102 +1158,41 @@ export function buildTheatreStoneMeshes(options: TheatreStoneBuildOptions): Thea
 
   // 9. Flanking Stepped Coursed-Ashlar Analemma Retaining Walls (Full Mode only — enclose cavea flanks cleanly!)
   if (mode === 'full') {
-    buildAnalemmaWall(ashlarAcc, seatAcc, c.thetaStart, -1, colorSeed);
-    buildAnalemmaWall(ashlarAcc, seatAcc, c.thetaStart + c.thetaLength, 1, colorSeed);
+    buildAnalemmaWall(analemmaAcc, seatAcc, c.thetaStart, -1, colorSeed);
+    buildAnalemmaWall(analemmaAcc, seatAcc, c.thetaStart + c.thetaLength, 1, colorSeed);
   }
 
-  // 10. Orchestra Paving (orthogonal central slabs inside 8.154 m TH-04 ring + radial outer courses + recessed euripos)
+  // 10. Orchestra Paving (smooth elliptical disc using Agora-matched marble paving + recessed euripos)
   {
-    const innerR = c.orchestraInnerDia * 0.5; // 4.077 m
-    const borderOuterR = innerR + 0.24;       // 4.317 m
     const orchY = 0.20;
-    const borderY = 0.21;
     const euriposY = 0.04;
+    const discSegs = mode === 'wedge' ? 16 : 48;
+    const angStart = mode === 'wedge' ? tModeMin : 0;
+    const angSpan = mode === 'wedge' ? (tModeMax - tModeMin) : Math.PI * 2;
+    const white: RGB = [1, 1, 1];
+    for (let i = 0; i < discSegs; i++) {
+      const a0 = angStart + (i / discSegs) * angSpan;
+      const a1 = angStart + ((i + 1) / discSegs) * angSpan;
+      const p0t = ellipsePos(c.orchestraOuterR, a0, orchY);
+      const p1t = ellipsePos(c.orchestraOuterR, a1, orchY);
+      const p0b = ellipsePos(c.orchestraOuterR, a0, 0.0);
+      const p1b = ellipsePos(c.orchestraOuterR, a1, 0.0);
+      orchestraAcc.pushTri(
+        [0, orchY, 0], p0t, p1t,
+        0, 0, p0t[0] / 2, p0t[2] / 2, p1t[0] / 2, p1t[2] / 2,
+        white, [0, 1, 0]
+      );
+      const outN = normalize3([(p0t[0] + p1t[0]) * 0.5, 0, (p0t[2] + p1t[2]) * 0.5]);
+      orchestraAcc.pushQuad(
+        p0b, p1b, p1t, p0t,
+        a0, 0, a1, 0, a1, orchY, a0, orchY,
+        white, outN
+      );
+    }
 
     if (mode === 'wedge') {
-      // Wedge sector preview floor: crisp radial paving slabs + euripos + stone footbridges
-      const ringDefs: Array<[number, number, number]> = [
-        [0.4, innerR, 1.0],
-        [borderOuterR, c.orchestraOuterR, 1.2],
-      ];
-      for (const [rA, rB, targetW] of ringDefs) {
-        const span = tModeMax - tModeMin;
-        const nS = Math.max(2, Math.round((span * arcDeriv((rA + rB) * 0.5, (tModeMin + tModeMax) * 0.5)) / targetW));
-        const dt = span / nS;
-        for (let bi = 0; bi < nS; bi++) {
-          const b0 = tModeMin + bi * dt;
-          const b1 = b0 + dt;
-          const dG = metersToRad((rA + rB) * 0.5, (b0 + b1) * 0.5, c.jointGapM * 0.45);
-          pushCurvedStoneBlock(seatAcc, rA + 0.005, rB - 0.005, 0.0, orchY, b0 + dG, b1 - dG, 1, 0.008, stoneColor(bi, Math.round(rA), 101, colorSeed, 1.00), true);
-        }
-      }
-      pushCurvedStoneBlock(ashlarAcc, innerR, borderOuterR, 0.0, borderY, tModeMin, tModeMax, 8, 0.008, stoneColor(1, 1, 109, colorSeed, 0.84), true);
       pushCurvedStoneBlock(ashlarAcc, c.orchestraOuterR, c.euriposOuterR, -0.2, euriposY, tModeMin, tModeMax, 8, 0.0, stoneColor(1, 2, 109, colorSeed, 0.78), true);
     } else {
-      // Solid matte stone bedding disc beneath inner TH-04 circle so zero dirt/gaps peek through seams
-      const discSegs = 28;
-      const bedCol = stoneColor(0, 0, 111, colorSeed, 0.85);
-      const keyCol = stoneColor(0, 1, 113, colorSeed, 1.00);
-      const centerR = 1.15;
-      for (let i = 0; i < discSegs; i++) {
-        const a0 = (i / discSegs) * Math.PI * 2;
-        const a1 = ((i + 1) / discSegs) * Math.PI * 2;
-        // Bedding fan at y = 0.17
-        ashlarAcc.pushTri(
-          [0, 0.17, 0],
-          ellipsePos(innerR + 0.02, a0, 0.17),
-          ellipsePos(innerR + 0.02, a1, 0.17),
-          0, 0, Math.sin(a0) * 1.5, Math.cos(a0) * 1.5, Math.sin(a1) * 1.5, Math.cos(a1) * 1.5,
-          bedCol, [0, 1, 0]
-        );
-        // Central dressed stone keystone medallion (r = 0 .. 1.15 m)
-        seatAcc.pushTri(
-          [0, orchY, 0],
-          ellipsePos(centerR - 0.008, a0, orchY),
-          ellipsePos(centerR - 0.008, a1, orchY),
-          0, 0, Math.sin(a0) * 0.55, Math.cos(a0) * 0.55, Math.sin(a1) * 0.55, Math.cos(a1) * 0.55,
-          keyCol, [0, 1, 0]
-        );
-      }
-      // Two staggered concentric radial stone slab rings filling centerR -> innerR completely flush
-      const innerRings: Array<[number, number, number]> = [
-        [centerR, 2.60, 14],
-        [2.60, innerR - 0.004, 22],
-      ];
-      innerRings.forEach(([rA, rB, cnt], rIdx) => {
-        const dt = (Math.PI * 2) / cnt;
-        const stag = rIdx % 2 === 1 ? dt * 0.5 : 0;
-        for (let i = 0; i < cnt; i++) {
-          const a0 = stag + i * dt;
-          const a1 = a0 + dt;
-          const dG = metersToRad((rA + rB) * 0.5, (a0 + a1) * 0.5, 0.005);
-          pushCurvedStoneBlock(
-            seatAcc, rA + 0.004, rB - 0.004, 0.0, orchY,
-            a0 + dG, a1 - dG, 1, 0.008, stoneColor(rIdx + 2, i, 113, colorSeed, 1.00), true
-          );
-        }
-      });
-      // Darker matte limestone TH-04 border ring (beveled segments, full 360°)
-      const ringSegs = 28;
-      for (let i = 0; i < ringSegs; i++) {
-        const a0 = (i / ringSegs) * Math.PI * 2;
-        const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
-        pushCurvedStoneBlock(ashlarAcc, innerR, borderOuterR, 0.0, borderY, a0 + 0.002, a1 - 0.002, 1, 0.008, stoneColor(i, 3, 127, colorSeed, 0.84), true);
-      }
-      // Outer orchestra radial flagstone courses (2 concentric rings, full 360°)
-      const oRings: Array<[number, number, number]> = [
-        [borderOuterR + 0.01, (borderOuterR + c.orchestraOuterR) * 0.5, 32],
-        [(borderOuterR + c.orchestraOuterR) * 0.5 + 0.01, c.orchestraOuterR, 40],
-      ];
-      oRings.forEach(([rA, rB, cnt], rIdx) => {
-        const dt = (Math.PI * 2) / cnt;
-        const stag = rIdx % 2 === 1 ? dt * 0.5 : 0;
-        for (let i = 0; i < cnt; i++) {
-          const a0 = stag + i * dt;
-          const a1 = a0 + dt;
-          pushCurvedStoneBlock(seatAcc, rA, rB, 0.0, orchY, a0 + 0.001, a1 - 0.001, 1, 0.008, stoneColor(rIdx, i, 131, colorSeed, 0.99), true);
-        }
-      });
       // Recessed stone euripos drainage gutter around seating front
       pushCurvedStoneBlock(ashlarAcc, c.orchestraOuterR, c.euriposOuterR, -0.25, euriposY, c.thetaStart, c.thetaStart + c.thetaLength, 36, 0.0, stoneColor(0, 9, 137, colorSeed, 0.78), true);
     }
@@ -1288,20 +1207,31 @@ export function buildTheatreStoneMeshes(options: TheatreStoneBuildOptions): Thea
   const seatGeo = seatAcc.toBufferGeometry();
   const ashlarGeo = ashlarAcc.toBufferGeometry();
   const peribolosGeo = periAcc.toBufferGeometry();
+  const analemmaGeo = analemmaAcc.toBufferGeometry();
+  const orchestraGeo = orchestraAcc.toBufferGeometry();
 
   return {
     seatGeo,
     ashlarGeo,
     peribolosGeo,
+    analemmaGeo,
+    orchestraGeo,
     dispose: () => {
       seatGeo.dispose();
       ashlarGeo.dispose();
       peribolosGeo.dispose();
+      analemmaGeo.dispose();
+      orchestraGeo.dispose();
     },
     stats: {
       seatBlockCount,
       stairStepCount,
-      totalTriangles: seatAcc.triangleCount + ashlarAcc.triangleCount + periAcc.triangleCount,
+      totalTriangles:
+        seatAcc.triangleCount +
+        ashlarAcc.triangleCount +
+        periAcc.triangleCount +
+        analemmaAcc.triangleCount +
+        orchestraAcc.triangleCount,
     },
   };
 }

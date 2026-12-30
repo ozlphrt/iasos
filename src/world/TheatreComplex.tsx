@@ -145,13 +145,32 @@ export function TheatreComplex({
         material={mat(kit.theatreSeatStone, 'B')}
       />
 
-      {/* Coursed ashlar bedding, podium courses, analemma retaining walls & TH-04 border ring */}
+      {/* Coursed ashlar bedding, podium courses & euripos gutter */}
       <mesh
         name="theatre-ashlar-structure"
         geometry={stoneMeshes.ashlarGeo}
         castShadow
         receiveShadow
         material={mat(kit.theatreAshlarStone, 'B')}
+      />
+
+      {/* Stepped analemma retaining walls using the same Demeter rock-tile wall texture as the skene */}
+      {stoneMeshes.analemmaGeo.getIndex() && stoneMeshes.analemmaGeo.getIndex()!.count > 0 && (
+        <mesh
+          name="theatre-analemma-walls"
+          geometry={stoneMeshes.analemmaGeo}
+          castShadow
+          receiveShadow
+          material={mat(kit.limestoneWall, 'B')}
+        />
+      )}
+
+      {/* Elliptical orchestra stage floor paved with the same marble tile material as the Agora */}
+      <mesh
+        name="theatre-orchestra-floor"
+        geometry={stoneMeshes.orchestraGeo}
+        receiveShadow
+        material={mat(kit.agoraMarblePaving, 'B')}
       />
 
       {/* Curved outer peribolos retaining wall — seamless arc-length horizontal procedural ashlar */}
