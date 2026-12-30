@@ -39,7 +39,7 @@ export function GroundScatter({
     const {x,y,z}=camera.position;
     const i=Math.floor(x/CELL), j=Math.floor(z/CELL);
     const st=useIasosStore.getState();
-    const baseVis=st.cameraMode==='walk'&&st.perfLevel<2&&y-Math.max(0,surface(x,z))<42;
+    const baseVis=st.cameraMode==='walk'&&st.perfLevel<2&&y-Math.max(0,surface(x,z))<30;
     rock.visible=showTerrainRocks&&baseVis;
     bush.visible=showVegetation&&baseVis;
     if ((!rock.visible && !bush.visible) || cache.last===i+','+j) return;
@@ -47,7 +47,7 @@ export function GroundScatter({
     const next=new Map<string,Scatter[]>();
     const {dummy,color}=cache;
     rock.count=bush.count=0;
-    for (let a=i-2;a<=i+2;a++) for (let b=j-2;b<=j+2;b++) {
+    for (let a=i-1;a<=i+1;a++) for (let b=j-1;b<=j+1;b++) {
       const key=a+','+b;
       const items=cache.cells.get(key) ?? cache.build(a,b);
       next.set(key,items);
@@ -61,8 +61,9 @@ export function GroundScatter({
         dummy.scale.set(s,s*(p.bush?0.75+t*0.6:0.33+t*0.42),s*(0.54+t*0.51));
         dummy.updateMatrix();
         mesh.setMatrixAt(mesh.count,dummy.matrix);
-        if (p.bush) color.setRGB(0.72+t*0.34,0.79+t*0.35,0.52+t*0.32);
-        else color.setRGB(0.26 + t * 0.26, 0.27 + t * 0.27, 0.29 + t * 0.27);
+        if (p.bush) color.setRGB(0.68+t*0.26,0.74+t*0.28,0.48+t*0.24);
+        // Pale weathered Carian limestone chips matching ledgeRock (not dark charcoal lumps)
+        else color.setRGB(0.58 + t * 0.20, 0.56 + t * 0.20, 0.51 + t * 0.18);
         mesh.setColorAt(mesh.count++,color);
       }
     }
@@ -73,9 +74,9 @@ export function GroundScatter({
     }
   });
   return <group name="near-ground-detail">
-    <instancedMesh ref={stones} args={[undefined,undefined,4500]} receiveShadow frustumCulled={false} raycast={()=>{}}>
+    <instancedMesh ref={stones} args={[undefined,undefined,600]} receiveShadow frustumCulled={false} raycast={()=>{}}>
       <icosahedronGeometry args={[1,0]}/>
-      <meshStandardMaterial roughness={0.98}/>
+      <meshStandardMaterial roughness={0.96} envMapIntensity={0.35}/>
     </instancedMesh>
     <instancedMesh ref={shrubs} args={[scrub,kit.foliageScrub,1000]} receiveShadow frustumCulled={false} raycast={()=>{}}/>
   </group>;

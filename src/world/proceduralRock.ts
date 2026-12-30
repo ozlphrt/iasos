@@ -75,7 +75,8 @@ function deform(p0: V3, shape: RockShape, variant: number, seed: number, irr: nu
 function buildOne(variant: number, params: GeoParams, seed: number, lod: 0 | 1): THREE.BufferGeometry {
   const shape = makeShape(variant, seed);
   const irr = params.irregularity;
-  const ico = new THREE.IcosahedronGeometry(1, lod === 0 ? 4 : 1);
+  // Crisp angular cleaved Carian limestone facets (320 tris near / 20 tris far vs old 1280 tris, LOD ratio 16×)
+  const ico = new THREE.IcosahedronGeometry(1, lod === 0 ? 2 : 0);
   const pos = ico.attributes.position as THREE.BufferAttribute;
   const b = new MeshBuilder();
   const strata = lod === 0 ? 1 : 0.6;
@@ -86,10 +87,11 @@ function buildOne(variant: number, params: GeoParams, seed: number, lod: 0 | 1):
   }
   const colorOf = (cy: number, nx: number): V3 => {
     const layer = Math.floor(cy / shape.layer);
-    const tone = 0.92 + 0.30 * hash01(seed, variant, layer, 17);
-    const ao = 0.72 + 0.28 * smoothstep(shape.floorY, shape.floorY + 0.45, cy);
-    const cool = 0.95 + 0.06 * nx;
-    return [tone * ao * (cool * 0.95), tone * ao * 0.98, tone * ao * (1.03 - 0.04 * nx)];
+    // Pale weathered silver-grey Carian limestone matching ledgeRock with baked basal AO darkening
+    const tone = 0.88 + 0.18 * hash01(seed, variant, layer, 17);
+    const ao = 0.68 + 0.32 * smoothstep(shape.floorY, shape.floorY + 0.45, cy);
+    const cool = 0.96 + 0.04 * nx;
+    return [tone * ao * cool * 1.02, tone * ao * 1.00, tone * ao * (0.96 - 0.03 * nx)];
   };
   for (let i = 0; i < pos.count; i += 3) {
     const a = P[i];

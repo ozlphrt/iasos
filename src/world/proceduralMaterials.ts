@@ -3828,12 +3828,12 @@ export function createMaterialKit(
       detailNormal: { map: detailNormals.terracottaClay, tileMeters: 0.55, strength: 0.54 },
     })),
     fracturedRock: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: rock.map, roughnessMap: rock.roughnessMap, color: '#adb6be', vertexColors: true,
-      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.64,
+      map: rock.map, roughnessMap: rock.roughnessMap, color: '#b8bec4', vertexColors: true,
+      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.38,
     }), {
-      key: 'fractured-rock-vc-v3',
-      worldBox: { tileMeters: 2.4, normalMap: rock.normalMap, normalStrength: 1.2, patinaStrength: 0.14, minRoughness: 0.60, normalFadeRange },
-      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.78, strength: 0.62 },
+      key: 'fractured-rock-vc-v4',
+      worldBox: { tileMeters: 2.6, normalMap: rock.normalMap, normalStrength: 1.05, patinaStrength: 0.14, minRoughness: 0.84, normalFadeRange },
+      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.78, strength: 0.56 },
     })),
     // Fast Fresnel clearcoat glass (ZERO extra full-scene render pass on Low/Balanced!)
     romanGlass: trackMat(enhanceAtmosphereOnly(new THREE.MeshPhysicalMaterial({

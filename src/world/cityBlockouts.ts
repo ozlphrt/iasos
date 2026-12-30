@@ -762,7 +762,7 @@ export function getSeededGroundClutter(
       const bx = x + Math.cos(ang) * rad;
       const bz = z + Math.sin(ang) * rad;
       const by = sampleTerrainHeight(bx, bz);
-      if (by < SEA_LEVEL_Y + 0.8 || by > 68) continue;
+      if (by < SEA_LEVEL_Y + 2.5 || by > 68) continue;
       if (signedDistanceToMonuments(bx, bz) < 1.6) continue;
       if (minDistanceToCityWalls(bx, bz) < 3.0) continue;
       if (minDistanceToRoutes(bx, bz) < 1.2) continue;
@@ -791,7 +791,8 @@ export function getSeededGroundClutter(
       const x = onPeninsula ? -65 + boulderRand() * 460 : -390 + boulderRand() * 880;
       const z = onPeninsula ? -115 + boulderRand() * 770 : -340 + boulderRand() * 1080;
       const y = sampleTerrainHeight(x, z);
-      if (y < SEA_LEVEL_Y + 2.5 || y > 68) continue;
+      // Cluster scree/boulders on rocky hillsides rather than isolated lumps on flat coastal dirt
+      if (y < SEA_LEVEL_Y + 9.0 || y > 68) continue;
       const monDist = signedDistanceToMonuments(x, z);
       if (monDist < 1.8) continue;
       if (monDist < 18.0) {
