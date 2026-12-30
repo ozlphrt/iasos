@@ -89,6 +89,22 @@ export function App() {
     };
   }, []);
 
+  const handleShaderProgress = useCallback((percent: number, detail?: string) => {
+    const elapsedMs =
+      (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
+      startupStartedAtRef.current;
+    setStartupProgress((prev) =>
+      prev.done
+        ? prev
+        : {
+            ...prev,
+            percent: Math.max(prev.percent, Math.min(99, percent)),
+            elapsedMs,
+            activeDetail: detail ?? prev.activeDetail,
+          }
+    );
+  }, []);
+
   const handleFirstFrameReady = useCallback(() => {
     const elapsedMs =
       (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
@@ -152,7 +168,11 @@ export function App() {
           }}
         >
           {mountWorld && (
-            <IasosWorld onSunMeshReady={setSunMesh} onFirstFrameReady={handleFirstFrameReady} />
+            <IasosWorld
+              onSunMeshReady={setSunMesh}
+              onFirstFrameReady={handleFirstFrameReady}
+              onShaderProgress={handleShaderProgress}
+            />
           )}
           <AtmosphericMist />
           <BenchmarkRunner />

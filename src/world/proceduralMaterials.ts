@@ -277,8 +277,11 @@ function heightToNormalCanvas(heightCanvas: HTMLCanvasElement, strength = 2.4): 
 
 export type MaterialQuality = 'low' | 'balanced' | 'high';
 
+let activeFastShader = false;
+
 interface ArchitecturalEnhanceOpts {
   key: string;
+  fastShader?: boolean;
   stoneWear?: boolean;
   worldBox?: {
     tileMeters: number;
@@ -458,6 +461,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   mat: T,
   opts: ArchitecturalEnhanceOpts
 ): T {
+  const fastShader = opts.fastShader ?? activeFastShader;
   const tileM = opts.localWood?.tileMeters ?? opts.worldBox?.tileMeters ?? 3.2;
   const patinaS = opts.localWood?.patinaStrength ?? opts.worldBox?.patinaStrength ?? 0.22;
   const pAshlar = opts.proceduralAshlar;
@@ -864,10 +868,10 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              vec3 _aHue = _aRep > 0.84
                ? vec3(0.84, 0.86, 0.89)
                : (_aRep < 0.16 ? vec3(0.89, 0.78, 0.66) : mix(vec3(0.92, 0.94, 0.98), vec3(1.06, 0.99, 0.89), _aR2.x));
-             float _aBed = wbFbm(vec2(_aM.x * 0.35 + _aR2.y * 5.0, _aM.y * 2.2));
-             float _aRain = smoothstep(0.46, 0.90, lnDirectional(_aM * vec2(0.28, 0.08) * _aNFreqEff, uNoiseSeed + 19.0, vec2(0.0, 1.0), 3.6)) * 0.34 * _aAge * _aNVarEff * _aVert;
-             float _aLichen = clamp(smoothstep(0.62, 0.90, wbFbm(_aM * 0.48 + vec2(14.3, -8.1))) * 0.26 * _aAge * max(_aNorth, _aTop), 0.0, 0.30);
-             float _aDustWash = smoothstep(0.42, 0.86, wbFbm(_aM * 0.20 + vec2(-9.2, 6.4))) * 0.24 * _aAge;
+             float _aBed = ${fastShader ? 'wbNoise(vec2(_aM.x * 0.35 + _aR2.y * 5.0, _aM.y * 2.2))' : 'wbFbm(vec2(_aM.x * 0.35 + _aR2.y * 5.0, _aM.y * 2.2))'};
+             float _aRain = ${fastShader ? 'smoothstep(0.50, 0.90, wbNoise(vec2(_aM.x * 1.15 + uNoiseSeed * 0.07, _aM.y * 0.24))) * 0.32 * _aAge * _aNVarEff * _aVert' : 'smoothstep(0.46, 0.90, lnDirectional(_aM * vec2(0.28, 0.08) * _aNFreqEff, uNoiseSeed + 19.0, vec2(0.0, 1.0), 3.6)) * 0.34 * _aAge * _aNVarEff * _aVert'};
+             float _aLichen = clamp(smoothstep(0.62, 0.90, ${fastShader ? 'wbNoise(_aM * 0.55 + vec2(14.3, -8.1))' : 'wbFbm(_aM * 0.48 + vec2(14.3, -8.1))'}) * 0.26 * _aAge * max(_aNorth, _aTop), 0.0, 0.30);
+             float _aDustWash = smoothstep(0.42, 0.86, ${fastShader ? 'wbNoise(_aM * 0.22 + vec2(-9.2, 6.4))' : 'wbFbm(_aM * 0.20 + vec2(-9.2, 6.4))'}) * 0.24 * _aAge;
              float _aMacro18 = snValue2(_aM * 0.055 * _aScl, uNoiseSeed + 17.0);
              float _aMacro44 = snValue2(_aM * 0.023 * _aScl + vec2(31.4, -19.7), uNoiseSeed + 71.0);
              float _aAnti = mix(0.89, 1.09, mix(_aMacro44, _aMacro18, 0.48));
@@ -895,15 +899,15 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
 
              // Earthy recessed mortar joints with sparse crevice moss & dusty weathered shoulders
              vec3 _aJointBase = uAshJointCol * (0.80 + wbNoise(_aM * 14.0) * 0.32);
-             float _aMoss = _aJ * smoothstep(0.68, 0.88, wbFbm(_aM * 1.75 + vec2(3.1, -9.4))) * _aAge;
+             float _aMoss = _aJ * smoothstep(0.68, 0.88, ${fastShader ? 'wbNoise(_aM * 1.75 + vec2(3.1, -9.4))' : 'wbFbm(_aM * 1.75 + vec2(3.1, -9.4))'}) * _aAge;
              vec3 _aJointCol = mix(_aJointBase, vec3(0.26, 0.29, 0.18), clamp(_aMoss * 0.58, 0.0, 0.58));
              float _aEdgeDust = clamp((1.0 - _aBev) * 0.34 * _aAge, 0.0, 0.40);
              _aStone = mix(_aStone, _aJointCol, _aEdgeDust);
              vec3 _aFinal = mix(_aStone, _aJointCol, _aJ);
              // Blend dusty weathered rubble-cap & lichen patina over horizontal exposed wall tops
              if (_aTop > 0.01) {
-               float _aCapN = wbFbm(vBoxWPos.xz * 0.58 + vec2(4.3, -7.1));
-               float _aCapLich = smoothstep(0.54, 0.86, wbFbm(vBoxWPos.xz * 0.36 + vec2(-11.2, 3.8)));
+               float _aCapN = ${fastShader ? 'wbNoise(vBoxWPos.xz * 0.58 + vec2(4.3, -7.1))' : 'wbFbm(vBoxWPos.xz * 0.58 + vec2(4.3, -7.1))'};
+               float _aCapLich = smoothstep(0.54, 0.86, ${fastShader ? 'wbNoise(vBoxWPos.xz * 0.36 + vec2(-11.2, 3.8))' : 'wbFbm(vBoxWPos.xz * 0.36 + vec2(-11.2, 3.8))'});
                vec3 _aCapCol = mix(vec3(0.45, 0.41, 0.34), vec3(0.36, 0.37, 0.27), _aCapLich * 0.52) * (0.86 + _aCapN * 0.28);
                _aFinal = mix(_aFinal, _aCapCol, _aTop * 0.62 * _aAge);
              }
@@ -1071,18 +1075,29 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              vec2 _fDir = vec2(cos(_fAng), sin(_fAng));
              vec2 _fPerp = vec2(-_fDir.y, _fDir.x);
              vec2 _fLoc = vec2(dot(_fM, _fDir), dot(_fM, _fPerp)) + _fR2 * 12.0;
+             ${fastShader ? `
+             float _fWarp = wbNoise(_fLoc * 0.95);
+             float _fBand = sin(_fLoc.y * (3.8 + _fR2.y * 2.8) + _fWarp * 4.2) * 0.5 + 0.5;
+             float _fVein = smoothstep(0.76, 0.98, _fBand * _fWarp * 1.45);
+             ` : `
              float _fWarp = wbFbm(_fLoc * 0.95);
              float _fBand = sin(_fLoc.y * (3.8 + _fR2.y * 2.8) + _fWarp * 4.5) * 0.5 + 0.5;
              float _fVein = pow(clamp(wbRidged2(_fLoc * 1.25 + _fWarp * 0.35) - 0.68, 0.0, 1.0) * 3.1, 1.8);
+             `}
 
              vec2 _fGuv = wbBlockGrainUv(_fM, _fCid, uNoiseSeed + 404.0, 0.42);
              float _fGrain = dot(texture2D(map, _fGuv).rgb, vec3(0.299, 0.587, 0.114));
 
              // Broad smooth pedestrian wear corridors (24 m + 60 m — ZERO periodic dark stripes!)
+             ${fastShader ? `
+             float _fWearA = wbNoise(_fM * 0.042 + vec2(2.7, -5.1));
+             float _fWear = mix(wbNoise(_fM * 0.021 + vec2(-4.3, 8.7)), _fWearA, 0.52);
+             ` : `
              vec2 _fWarpP = lnDomainWarp(_fM * 0.022 * uNoiseFreq, uNoiseSeed + 419.0, 0.55 * clamp(uNoiseWarp, 0.0, 6.0));
              float _fWearA = wbNoise(_fM * 0.042 + vec2(2.7, -5.1));
              float _fWearB = lnFbm(_fWarpP, uNoiseSeed + 404.0, 2, clamp(uNoisePersist, 0.25, 0.95));
              float _fWear = mix(_fWearB, _fWearA, 0.44);
+             `}
 
              float _fVarEff = wbSat(uPatternVariation, 0.65);
              float _fWeff = wbSat(uWeathering, 0.62);
@@ -1101,16 +1116,16 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              _fCol += vec3(0.026, 0.024, 0.020) * _fVein * _fCeff;
 
              // Natural flat crystalline abrasion & fine micro-pitting (zero puffy clay dimples!)
-             float _fBroadWear = smoothstep(0.32, 0.78, wbFbm(_fM * 0.55 + _fR2 * 5.0));
-             float _fMicroPit = wbNoise(_fM * 14.0) * 0.55 + wbNoise(_fM * 32.0) * 0.45;
+             float _fBroadWear = smoothstep(0.32, 0.78, ${fastShader ? 'wbNoise(_fM * 0.55 + _fR2 * 5.0)' : 'wbFbm(_fM * 0.55 + _fR2 * 5.0)'});
+             float _fMicroPit = wbNoise(_fM * 14.0) * ${fastShader ? '1.0' : '0.55 + wbNoise(_fM * 32.0) * 0.45'};
              _fEtch = _fBroadWear * smoothstep(0.38, 0.84, _fMicroPit) * _fAge * (1.0 - _fJ);
              _fCol = mix(_fCol, _fCol * vec3(1.08, 1.06, 1.02), clamp(_fEtch * 0.42, 0.0, 0.42));
              float _fPinPit = smoothstep(0.82, 0.96, _fMicroPit) * _fBroadWear * _fAge;
              _fCol *= (1.0 - _fPinPit * 0.09);
 
              // Subtle drifted Aegean dust & broad mineral patina (soft, flat, never blobby)
-             _fDustPock = smoothstep(0.46, 0.88, wbFbm(_fM * 0.22 + vec2(7.3, -11.9))) * _fAge;
-             float _fPatina = smoothstep(0.48, 0.86, wbFbm(_fM * 0.14 + vec2(-13.4, 5.2))) * _fAge;
+             _fDustPock = smoothstep(0.46, 0.88, ${fastShader ? 'wbNoise(_fM * 0.22 + vec2(7.3, -11.9))' : 'wbFbm(_fM * 0.22 + vec2(7.3, -11.9))'}) * _fAge;
+             float _fPatina = smoothstep(0.48, 0.86, ${fastShader ? 'wbNoise(_fM * 0.14 + vec2(-13.4, 5.2))' : 'wbFbm(_fM * 0.14 + vec2(-13.4, 5.2))'}) * _fAge;
              vec3 _fDustCol = vec3(0.45, 0.41, 0.35);
              _fCol = mix(_fCol, _fDustCol, clamp(_fDustPock * 0.26, 0.0, 0.28));
              _fCol = mix(_fCol, _fCol * vec3(0.90, 0.89, 0.85), clamp(_fPatina * 0.20, 0.0, 0.22));
@@ -1131,7 +1146,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
 
              // Warm gritty recessed mortar joints, soft dusty worn shoulders & sparse crevice moss
              vec3 _fJoint = vec3(0.27, 0.24, 0.19) * (0.82 + wbNoise(_fM * 19.0) * 0.36);
-             _fMoss = _fJ * smoothstep(0.70, 0.88, wbFbm(_fM * 1.85 + vec2(3.1, -9.4))) * _fAge;
+             _fMoss = _fJ * smoothstep(0.70, 0.88, ${fastShader ? 'wbNoise(_fM * 1.85 + vec2(3.1, -9.4))' : 'wbFbm(_fM * 1.85 + vec2(3.1, -9.4))'}) * _fAge;
              vec3 _fJointFinal = mix(_fJoint, vec3(0.25, 0.28, 0.17), clamp(_fMoss * 0.55, 0.0, 0.55));
              _fCol = mix(_fCol, _fJointFinal, clamp((1.0 - _fBev) * 0.28 * _fAge, 0.0, 0.34));
              float _fFar = smoothstep(0.28, 1.05, length(fwidth(_fM)) * _fScl);
@@ -1915,7 +1930,46 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
         );
     }
 
-    if (stoneWear) {
+    if (stoneWear && fastShader) {
+      // Lightweight balanced/low weathered stone pass (baked world + detail normal maps already carry micro-relief)
+      const block = pAshlar ? '_aBH' : pFlag ? '_fSH' : pPoly ? '_pH' : '0.0';
+      const bevel = pAshlar ? '_aBev' : pFlag ? '_fBev' : pPoly ? '_pBev' : '1.0';
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+         {
+           float wEff = wbSat(uWeathering, 0.62);
+           float cEff = wbSat(uCrackStrength, 0.52);
+           vec3 pos = vBoxWPos;
+           vec3 swN = normalize(vBoxWNorm);
+           float upFace = smoothstep(0.48, 0.92, swN.y);
+           float vertFace = 1.0 - smoothstep(0.38, 0.80, abs(swN.y));
+           float northFace = smoothstep(-0.30, 0.65, -swN.z);
+           float seedOff = mod(uNoiseSeed, 997.0) * 0.17;
+           float hWall = (abs(swN.x) > abs(swN.z)) ? pos.z : pos.x;
+           float runoff = smoothstep(0.48, 0.86, wbNoise(vec2((hWall + seedOff) * 1.35, pos.y * 0.22)));
+           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.82, 0.78), clamp(runoff * vertFace * 0.22 * wEff, 0.0, 0.24));
+           vec2 topCoord = pos.xz + seedOff + ${block} * vec2(7.3, 11.1);
+           float mottle = wbNoise(topCoord * 0.42);
+           float bleach = upFace * (1.0 - northFace * 0.65) * mottle;
+           float patina = smoothstep(0.44, 0.82, 1.0 - mottle) * (0.45 + 0.55 * northFace);
+           diffuseColor.rgb += vec3(0.015, 0.014, 0.011) * clamp(bleach * 0.15 * wEff, 0.0, 0.15);
+           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.87, 0.86, 0.82), clamp(patina * 0.20 * wEff, 0.0, 0.22));
+           roughnessFactor = clamp(roughnessFactor + wEff * 0.06 * patina, 0.14, 0.98);
+           float _swCamD = length(cameraPosition - pos);
+           float nearWear = 1.0 - smoothstep(18.0, 48.0, _swCamD);
+           if (nearWear > 0.0 && wEff > 0.001) {
+             vec2 p = vec2(hWall, pos.y + pos.z * 0.31) + seedOff + ${block} * vec2(13.2, 7.1);
+             float crack = smoothstep(0.70, 0.94, wbRidged2(p * 0.92 + vec2(mottle * 0.35, -mottle * 0.25)));
+             float chip = (1.0 - ${bevel}) * smoothstep(0.55, 0.88, mottle);
+             float loss = clamp(wEff * nearWear * (0.46 * crack * cEff + 0.22 * chip), 0.0, 0.58);
+             vec3 crevice = diffuseColor.rgb * 0.35 + vec3(0.030, 0.027, 0.024);
+             diffuseColor.rgb = mix(diffuseColor.rgb, crevice, loss);
+             roughnessFactor = mix(roughnessFactor, 0.96, clamp(loss * 1.3, 0.0, 0.88));
+           }
+         }`
+      );
+    } else if (stoneWear) {
       // Offset the fracture pattern at masonry joints. Continuous world coordinates
       // keep curved seats and repeated column instances independent of UV seams.
       const block = pAshlar ? '_aBH' : pFlag ? '_fSH' : pPoly ? '_pH' : '0.0';
@@ -2188,7 +2242,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     damp?.heightTex ? 'dm' : '',
     useGiVolume ? 'gi3' : 'gi0',
   ].filter(Boolean).join('-');
-  mat.customProgramCacheKey = () => `iasos-enh-v17-distsoft-${structKey}`;
+  mat.customProgramCacheKey = () => `iasos-enh-v18-${fastShader ? 'f' : 'h'}-${structKey}`;
   return mat;
 }
 
@@ -3089,6 +3143,9 @@ export function createMaterialKit(
   const confTexD = track(createConfidenceTexture('D'));
   const confTexN = track(createConfidenceTexture('null'));
 
+  const prevFastShader = activeFastShader;
+  activeFastShader = qualityPreset !== 'high';
+  try {
   const baseNormalScales: Array<{ mat: THREE.MeshStandardMaterial; bx: number; by: number }> = [];
   const kitObj: MaterialKit = {
     limestoneWall: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
@@ -3676,6 +3733,9 @@ export function createMaterialKit(
     }
   }
   return kitObj;
+  } finally {
+    activeFastShader = prevFastShader;
+  }
 }
 
 export function pickConfidenceMaterial(kit: MaterialKit, c: Confidence): THREE.MeshStandardMaterial {

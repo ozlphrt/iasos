@@ -105,9 +105,10 @@ function useInstancedLayout(
 interface IasosWorldProps {
   onSunMeshReady?: (mesh: THREE.Mesh | null) => void;
   onFirstFrameReady?: () => void;
+  onShaderProgress?: (percent: number, detail?: string) => void;
 }
 
-export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProps) {
+export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress }: IasosWorldProps) {
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
@@ -388,50 +389,88 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
 
   const perfAccumRef = useRef({ frames: 0, time: 0 });
   const precompiledRef = useRef(false);
+  const [precompileDone, setPrecompileDone] = useState(false);
   const firstFrameCountRef = useRef(0);
   const firstFrameFiredRef = useRef(false);
   const worldRootRef = useRef<THREE.Group>(null);
-  // Precompile scene shaders asynchronously while StartupProgressOverlay is visible
-  // so hidden LODs and monument groups never stall the main thread mid-tour.
+  // Precompile scene shaders in small yielded batches while StartupProgressOverlay is visible
+  // so the bar moves smoothly 90% -> 99% and hidden LODs/monuments never stall mid-tour.
   useEffect(() => {
     let cancelled = false;
-    const rafId = window.requestAnimationFrame(() => {
-      if (cancelled) return;
-      const hidden: THREE.Object3D[] = [];
-      scene.traverse((obj) => {
-        if (!obj.visible && obj.name !== 'godrays-sun-emitter') {
-          hidden.push(obj);
-          obj.visible = true;
-        }
+    const yieldPaint = () =>
+      new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => window.setTimeout(resolve, 0));
       });
-      const restore = () => {
-        for (let i = 0; i < hidden.length; i++) {
-          hidden[i].visible = false;
-        }
+
+    const run = async () => {
+      await yieldPaint();
+      if (cancelled) return;
+      const world = worldRootRef.current ?? scene;
+      const batchable = world.children.filter(
+        (ch) => ch.name !== 'godrays-sun-emitter' && (ch.type === 'Group' || ch.type === 'Mesh' || ch.type === 'InstancedMesh')
+      );
+      const origVis = new Map<THREE.Object3D, boolean>();
+      const recordAndSet = (obj: THREE.Object3D, v: boolean) => {
+        if (!origVis.has(obj)) origVis.set(obj, obj.visible);
+        obj.visible = v;
       };
-      const done = () => {
-        restore();
-        if (!cancelled) precompiledRef.current = true;
+      const restoreAll = () => {
+        origVis.forEach((v, obj) => {
+          obj.visible = v;
+        });
       };
+
+      const batchCount = Math.min(6, Math.max(1, batchable.length));
+      const perBatch = Math.ceil(batchable.length / batchCount);
+      const rendererAny = gl as THREE.WebGLRenderer & {
+        compileAsync?: (s: THREE.Scene, c: THREE.Camera) => Promise<void>;
+      };
+
       try {
-        const rendererAny = gl as THREE.WebGLRenderer & {
-          compileAsync?: (s: THREE.Scene, c: THREE.Camera) => Promise<void>;
-        };
-        if (typeof rendererAny.compileAsync === 'function') {
-          rendererAny.compileAsync(scene, camera).then(done, done);
-        } else {
-          gl.compile(scene, camera);
-          done();
+        // Record every descendant visibility state upfront before mutating batches
+        world.traverse((obj) => {
+          if (obj.name !== 'godrays-sun-emitter') origVis.set(obj, obj.visible);
+        });
+        for (let b = 0; b < batchCount; b++) {
+          if (cancelled) break;
+          const start = b * perBatch;
+          const end = Math.min(batchable.length, start + perBatch);
+          for (let i = 0; i < batchable.length; i++) {
+            const ch = batchable[i];
+            const active = i >= start && i < end;
+            recordAndSet(ch, active);
+            if (active) {
+              ch.traverse((desc) => {
+                if (desc.name !== 'godrays-sun-emitter') recordAndSet(desc, true);
+              });
+            }
+          }
+          const pct = Math.min(99, 90 + Math.round(((b + 1) / batchCount) * 9));
+          onShaderProgress?.(pct, `Compiling GPU shaders (${b + 1}/${batchCount})...`);
+          await yieldPaint();
+          if (cancelled) break;
+          if (typeof rendererAny.compileAsync === 'function') {
+            await rendererAny.compileAsync(scene, camera);
+          } else {
+            gl.compile(scene, camera);
+          }
         }
       } catch {
-        done();
+        // Keep startup resilient if a driver rejects compileAsync
+      } finally {
+        restoreAll();
+        if (!cancelled) {
+          precompiledRef.current = true;
+          setPrecompileDone(true);
+        }
       }
-    });
+    };
+
+    void run();
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
     };
-  }, [gl, scene, camera]);
+  }, [gl, scene, camera, onShaderProgress]);
   // Post-processing renders several passes per frame; accumulate render info across them
   // so the HUD reports real draw calls / triangles instead of just the final composite pass.
   useEffect(() => {
@@ -473,7 +512,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
     <group name="iasos-world" ref={worldRootRef}>
       <PlayerController colliders={colliders} surface={surface} />
       <CameraRig clearance={clearance} />
-      <SmallFeatureCuller root={worldRootRef} />
+      {precompileDone && <SmallFeatureCuller root={worldRootRef} />}
       <SceneLighting
         lightingPreset={lightingPreset}
         qualityPreset={qualityPreset}
