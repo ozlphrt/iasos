@@ -20,7 +20,7 @@ export const groupKeys = Object.keys(agoraGroups) as AgoraGroup[];
 export const finishKeys = Object.keys(agoraControls) as (keyof Finish)[];
 
 export const DEFAULT_AGORA_FINISHES: AgoraFinishes = {
-  walls: { brightness: 1.05, weathering: 2.2, fractures: 2.75, size: 2.05 },
+  walls: { brightness: 0.98, weathering: 2.2, fractures: 2.75, size: 2.05 },
   paving: { brightness: 1, weathering: 1, fractures: 1, size: 1 },
   columns: { brightness: 1, weathering: 1, fractures: 1, size: 1 },
   roof: { brightness: 1, weathering: 1, fractures: 1, size: 1 },
@@ -62,7 +62,7 @@ export function createAgoraFinishes(kit: MaterialKit) {
     });
     return copy;
   }
-  for (const base of [kit.limestoneWall, kit.limestoneDark, kit.limestoneTrim]) copies.set(base, local(base,'walls'));
+  for (const base of [kit.limestoneWall, kit.limestoneWallShaded, kit.limestoneDark, kit.limestoneTrim]) copies.set(base, local(base,'walls'));
   for (const base of [kit.agoraMarblePaving, kit.opusSectileVestibule]) copies.set(base, local(base,'paving'));
   for (const base of [kit.agoraMarbleColumn, kit.agoraMarbleShaftGray, kit.columnMarbleTrim]) copies.set(base, local(base,'columns'));
   copies.set(kit.terracottaRoof, local(kit.terracottaRoof,'roof'));

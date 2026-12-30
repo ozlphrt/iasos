@@ -161,6 +161,70 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       ),
     [walls, baseY]
   );
+  // Shaded interior portico wall liners (9 courtyard-facing quads = 18 tris, 1 draw call).
+  // Exterior Agora perimeter faces remain on sunlit kit.limestoneWall; inner gallery faces use kit.limestoneWallShaded.
+  const backWallsInteriorGeo = useMemo(() => {
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const y0 = baseY + 0.30;
+    const y1 = baseY + 4.60;
+    const pushQuad = (
+      x0: number, y0p: number, z0: number,
+      x1: number, y1p: number, z1: number,
+      x2: number, y2p: number, z2: number,
+      x3: number, y3p: number, z3: number,
+      nx: number, ny: number, nz: number,
+      uSpan: number
+    ) => {
+      const base = positions.length / 3;
+      positions.push(x0, y0p, z0, x1, y1p, z1, x2, y2p, z2, x3, y3p, z3);
+      for (let i = 0; i < 4; i++) normals.push(nx, ny, nz);
+      uvs.push(0, 0, uSpan, 0, uSpan, y1 - y0, 0, y1 - y0);
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
+    const inset = 0.04;
+    for (const w of walls) {
+      if (w.id.startsWith('agora-wall-n')) {
+        const hw = Math.max(0.1, w.sizeX * 0.5 - inset);
+        const z = m.outerMinZ + 0.708;
+        pushQuad(w.cx - hw, y0, z, w.cx + hw, y0, z, w.cx + hw, y1, z, w.cx - hw, y1, z, 0, 0, 1, hw * 2);
+      } else if (w.id.startsWith('agora-wall-s')) {
+        const hw = Math.max(0.1, w.sizeX * 0.5 - inset);
+        const z = m.outerMaxZ - 0.708;
+        pushQuad(w.cx + hw, y0, z, w.cx - hw, y0, z, w.cx - hw, y1, z, w.cx + hw, y1, z, 0, 0, -1, hw * 2);
+      } else if (w.id.startsWith('agora-wall-w')) {
+        const hl = Math.max(0.1, w.sizeZ * 0.5 - inset);
+        const x = m.outerMinX + 0.706;
+        pushQuad(x, y0, w.cz + hl, x, y0, w.cz - hl, x, y1, w.cz - hl, x, y1, w.cz + hl, 1, 0, 0, hl * 2);
+      } else if (w.id.startsWith('agora-wall-e')) {
+        const hl = Math.max(0.1, w.sizeZ * 0.5 - inset);
+        const x = m.outerMaxX - 0.706;
+        pushQuad(x, y0, w.cz - hl, x, y0, w.cz + hl, x, y1, w.cz + hl, x, y1, w.cz - hl, -1, 0, 0, hl * 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeBoundingSphere();
+    return geo;
+  }, [walls, baseY, m.outerMinZ, m.outerMaxZ, m.outerMinX, m.outerMaxX]);
+  const tabernaeRecessGeo = useMemo(
+    () =>
+      mergeBeveledBoxes(
+        [-56, -42, -10, 4].flatMap((dz) =>
+          [m.outerMinX + 0.77, m.outerMaxX - 0.77].map((wx) => ({
+            pos: [wx, baseY + 1.65, dz] as [number, number, number],
+            size: [0.04, 2.7, 1.8] as [number, number, number],
+          }))
+        ),
+        0.004
+      ),
+    [m.outerMinX, m.outerMaxX, baseY]
+  );
   const westDadoGeo = useMemo(
     () =>
       mergeBeveledBoxes(
@@ -247,6 +311,8 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
   useEffect(() => {
     return () => {
       backWallsGeo?.dispose();
+      backWallsInteriorGeo?.dispose();
+      tabernaeRecessGeo?.dispose();
       westDadoGeo?.dispose();
       tabernaeTrimGeo?.dispose();
       entablatureTrimGeo?.dispose();
@@ -255,7 +321,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       crepidomaTrimGeo?.dispose();
       fountainTrimGeo?.dispose();
     };
-  }, [backWallsGeo, westDadoGeo, tabernaeTrimGeo, entablatureTrimGeo, entablatureFriezeGeo, ceilingSoffitsGeo, crepidomaTrimGeo, fountainTrimGeo]);
+  }, [backWallsGeo, backWallsInteriorGeo, tabernaeRecessGeo, westDadoGeo, tabernaeTrimGeo, entablatureTrimGeo, entablatureFriezeGeo, ceilingSoffitsGeo, crepidomaTrimGeo, fountainTrimGeo]);
   const plinthGeo = useMemo(() => createBeveledBoxGeometry(0.98, 0.2, 0.98, 0.03), []);
   const abacusGeo = useMemo(() => createBeveledBoxGeometry(0.88, 0.14, 0.88, 0.025), []);
   const nstBasePadGeo = useMemo(
@@ -604,23 +670,27 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
           {backWallsGeo && (
             <mesh geometry={backWallsGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')} />
           )}
+          {/* Shaded interior portico wall liners keeping exterior Agora walls sunlit */}
+          {backWallsInteriorGeo && (
+            <mesh geometry={backWallsInteriorGeo} receiveShadow material={mat(kit.limestoneWallShaded, 'B')} />
+          )}
 
           {/* AG-08: 1.30 m marble wainscoting dado flush against West back wall (batched) */}
           {westDadoGeo && (
             <mesh geometry={westDadoGeo} receiveShadow material={mat(kit.limestoneTrim, 'B')} />
           )}
 
-          {/* Recessed civic tabernae doorways with #13 alpha-masked bronze transom grilles (trims batched) */}
+          {/* Recessed civic tabernae doorways with #13 alpha-masked bronze transom grilles (trims & recesses batched) */}
           {tabernaeTrimGeo && (
             <mesh geometry={tabernaeTrimGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          )}
+          {tabernaeRecessGeo && (
+            <mesh geometry={tabernaeRecessGeo} material={kit.darkRecess} />
           )}
           {[-56, -42, -10, 4].map((dz) => (
             <group key={`tab-${dz}`}>
               {[m.outerMinX + 0.77, m.outerMaxX - 0.77].map((wx, wi) => (
                 <group key={wi} position={[wx, baseY + 1.65, dz]}>
-                  <mesh material={kit.darkRecess}>
-                    <boxGeometry args={[0.04, 2.7, 1.8]} />
-                  </mesh>
                   {/* #13 Alpha-masked Roman bronze transom lattice grille with matched cutout shadow */}
                   <mesh
                     position={[wi === 0 ? 0.08 : -0.08, 1.02, 0]}

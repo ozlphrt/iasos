@@ -154,7 +154,7 @@ export function buildCivicGiProxy(): ProxyBox[] {
   const boulSeat: [number, number, number] = [0.76, 0.72, 0.63];
   const orchestraRed: [number, number, number] = [0.60, 0.34, 0.28];
 
-  const roofBottomY = baseY + m.colHeight + 1.48; // ~10.12 (underside of stoa ceiling)
+  const roofBottomY = baseY + 4.55; // 9.05 m (matches actual stoa ceilingSoffitsGeo at baseY + 4.555)
   const roofCenterY = roofBottomY + 0.65;
   const wallH = m.wallHeight + 0.8;
 
@@ -557,7 +557,7 @@ function bakeSingleVolume(
         if (!solid[id]) continue;
         let aUR = 0, aUG = 0, aUB = 0;
         let aSR = 0, aSG = 0, aSB = 0;
-        let aSky = 0, aAo = 0, cnt = 0;
+        let aSky = 0, aAo = 0, minSky = 1, minAo = 1, cnt = 0;
         for (let d = 0; d < 6; d++) {
           const jx = ix + nDirs[d][0];
           const jy = iy + nDirs[d][1];
@@ -568,14 +568,17 @@ function bakeSingleVolume(
           aUR += upR[nid]; aUG += upG[nid]; aUB += upB[nid];
           aSR += sideR[nid]; aSG += sideG[nid]; aSB += sideB[nid];
           aSky += skyVisArr[nid]; aAo += aoArr[nid];
+          if (skyVisArr[nid] < minSky) minSky = skyVisArr[nid];
+          if (aoArr[nid] < minAo) minAo = aoArr[nid];
           cnt += 1;
         }
         if (cnt > 0) {
           const inv = 1 / cnt;
           upR[id] = aUR * inv; upG[id] = aUG * inv; upB[id] = aUB * inv;
           sideR[id] = aSR * inv; sideG[id] = aSG * inv; sideB[id] = aSB * inv;
-          skyVisArr[id] = aSky * inv;
-          aoArr[id] = aAo * inv;
+          // Bias solid-wall skyVis/AO toward adjacent sheltered air so exterior sky never bleeds onto interior stoa walls
+          skyVisArr[id] = minSky * 0.72 + aSky * inv * 0.28;
+          aoArr[id] = minAo * 0.60 + aAo * inv * 0.40;
         } else {
           upR[id] = groundFallback[0] * 0.28; upG[id] = groundFallback[1] * 0.28; upB[id] = groundFallback[2] * 0.28;
           sideR[id] = skyCol[0] * 0.22; sideG[id] = skyCol[1] * 0.22; sideB[id] = skyCol[2] * 0.22;
