@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   BUILDING_FLYOVER_TARGETS,
@@ -16,8 +17,11 @@ import {
   computeLabelDurationFactor,
   computeLabelReadability,
   computeViewportClampedLabelNdc,
+  isRayBlockedByOccluders,
+  isRayBlockedByTerrain,
   LABEL_MAX_DISPLAY_SEC,
   LABEL_READABLE_MAX_DIST_M,
+  OCCLUSION_ANCHOR_CLEARANCE_M,
   resolveActiveLandmarkSign,
   VIEWPORT_SAFE_BOTTOM,
   VIEWPORT_SAFE_TOP,
@@ -248,6 +252,44 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(fading).toBeLessThan(1);
     expect(computeLabelDurationFactor(10)).toBe(0);
     expect(computeLabelDurationFactor(15)).toBe(0);
+  });
+
+  it('occludes landmark labels behind foreground walls, pillars, and terrain crests', () => {
+    const raycaster = new THREE.Raycaster();
+    const origin = new THREE.Vector3(0, 5, 20);
+    const target = new THREE.Vector3(0, 5, 0);
+
+    const makeBoxEntry = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+      const geo = new THREE.BoxGeometry(sx, sy, sz);
+      const mat = new THREE.MeshBasicMaterial();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.updateMatrixWorld(true);
+      geo.computeBoundingBox();
+      const box = geo.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
+      return { obj: mesh, box };
+    };
+
+    // 1. Foreground wall/pillar between camera and anchor blocks label
+    const fgWall = makeBoxEntry(0, 5, 10, 4, 8, 1);
+    expect(isRayBlockedByOccluders(raycaster, origin, target, [fgWall])).toBe(true);
+
+    // 2. Wall behind the landmark anchor does NOT block label
+    const bgWall = makeBoxEntry(0, 5, -5, 4, 8, 1);
+    expect(isRayBlockedByOccluders(raycaster, origin, target, [bgWall])).toBe(false);
+
+    // 3. Roof/cornice within anchor clearance buffer does NOT self-occlude
+    const roofAtAnchor = makeBoxEntry(0, 5, 0.5, 4, 4, 0.6);
+    expect(OCCLUSION_ANCHOR_CLEARANCE_M).toBeGreaterThanOrEqual(1.0);
+    expect(isRayBlockedByOccluders(raycaster, origin, target, [roofAtAnchor])).toBe(false);
+
+    // 4. Terrain crest rising above the ray blocks line of sight; flat ground below does not
+    const hillHeight = (x: number, z: number) => (z > 6 && z < 14 && Math.abs(x) < 5 ? 8 : 0);
+    const flatHeight = () => 0;
+    expect(isRayBlockedByTerrain(origin, target, hillHeight)).toBe(true);
+    expect(isRayBlockedByTerrain(origin, target, flatHeight)).toBe(false);
+    expect(isRayBlockedByOccluders(raycaster, origin, target, [], hillHeight)).toBe(true);
+    expect(isRayBlockedByOccluders(raycaster, origin, target, [], flatHeight)).toBe(false);
   });
 
   it('keeps chapter waypoint ranges contiguous and tightly aligns every chapter voiceover to its monument', () => {
