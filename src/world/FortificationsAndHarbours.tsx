@@ -1779,6 +1779,13 @@ export function FortificationsAndHarbours({
   const fishingHullGeo = useMemo(() => createRomanFishingBoatGeometry(), []);
   const sailGeo = useMemo(() => createBillowingSailGeometry(5.4, 3.5), []);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
+  const harbourCrateGeo = useMemo(() => createBeveledBoxGeometry(1.15, 0.96, 1.15, 0.035, 1), []);
+  const harbourBollardGeo = useMemo(() => new THREE.CylinderGeometry(0.25, 0.31, 0.72, 16), []);
+  const harbourRopeGeo = useMemo(() => new THREE.TorusGeometry(0.42, 0.08, 10, 22), []);
+  const harbourAmphoraRef = useRef<THREE.InstancedMesh>(null);
+  const harbourCrateRef = useRef<THREE.InstancedMesh>(null);
+  const harbourBollardRef = useRef<THREE.InstancedMesh>(null);
+  const harbourRopeRef = useRef<THREE.InstancedMesh>(null);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
   const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
   const mausRoofGeo = useMemo(() => createWeatheredGableRoofGeometry(10.8, 8.0, 2.0, 0.42, 517), []);
@@ -2174,6 +2181,123 @@ export function FortificationsAndHarbours({
       mausTalusRef.current.computeBoundingSphere();
     }
   }, [mausArchTransforms, mausColPositions, mausRoofTileItems, mausTalusItems, isRoman]);
+  // Stage 7: Instanced harbour waterfront dressing (clusters W & E quays into 4 lean draw calls)
+  const harbourAmphoraItems = useMemo<Array<[number, number, number, number, number, number, number]>>(
+    () => [
+      // Western Harbour north quay cluster (clear of stepped landing z ∈ [95, 102])
+      [-67.5, 1.35, 86.2, 0.05, 0.4, 0.03, 1.06],
+      [-67.0, 1.35, 86.8, -0.06, 1.7, 0.04, 0.92],
+      [-67.9, 1.35, 87.0, 0.03, 2.8, -0.05, 0.98],
+      [-68.3, 1.35, 86.3, -0.04, 0.9, 0.06, 0.88],
+      [-67.5, 1.35, 91.0, 0.02, 1.2, -0.02, 1.02],
+      [-67.1, 1.35, 91.6, -0.05, 2.3, 0.03, 0.94],
+      [-68.0, 1.35, 91.5, 0.06, 0.6, -0.04, 1.09],
+      [-67.6, 1.35, 92.2, -0.03, 1.9, 0.02, 0.90],
+      // Western Harbour mid-south quay clusters
+      [-68.2, 1.35, 118.4, 0.04, 0.8, 0.03, 1.04],
+      [-67.6, 1.35, 118.9, -0.05, 2.1, -0.04, 0.93],
+      [-67.8, 1.35, 126.0, 0.03, 1.5, 0.04, 1.12],
+      [-67.2, 1.35, 126.7, -0.04, 2.9, -0.03, 0.96],
+      [-68.3, 1.35, 126.6, 0.05, 0.2, 0.05, 0.89],
+      [-67.7, 1.35, 134.8, -0.03, 1.1, 0.03, 1.01],
+      [-67.1, 1.35, 135.4, 0.04, 2.5, -0.05, 0.91],
+      [-68.1, 1.35, 135.5, -0.06, 0.7, 0.04, 1.07],
+      // Eastern Harbour quay clusters
+      [381.4, 1.35, 12.0, 0.04, 0.9, -0.03, 1.05],
+      [381.9, 1.35, 12.6, -0.05, 2.2, 0.04, 0.92],
+      [382.5, 1.35, 12.1, 0.03, 1.4, -0.04, 0.97],
+      [381.6, 1.35, 13.2, -0.04, 0.3, 0.03, 0.88],
+      [382.2, 1.35, 38.0, 0.05, 1.8, 0.02, 1.08],
+      [382.8, 1.35, 38.6, -0.03, 0.7, -0.05, 0.94],
+      [381.9, 1.35, 38.9, 0.04, 2.7, 0.03, 0.99],
+      [382.4, 1.35, 28.4, -0.04, 1.3, 0.04, 1.02],
+      [381.8, 1.35, 29.0, 0.06, 2.4, -0.03, 0.89],
+      [382.5, 1.35, 29.4, -0.03, 0.5, 0.02, 0.95],
+    ],
+    []
+  );
+  const harbourCrateItems = useMemo<Array<[number, number, number, number, number]>>(
+    () => [
+      [-71.5, 1.83, 88.0, 0.08, 1.0],
+      [-72.8, 1.83, 89.1, 0.42, 0.92],
+      [-71.9, 2.68, 88.4, -0.18, 0.76],
+      [-71.2, 1.83, 130.0, 0.78, 1.02],
+      [-72.5, 1.83, 131.2, 0.24, 0.88],
+      [-70.8, 1.83, 117.5, -0.35, 0.94],
+      [382.0, 1.83, 18.0, 0.05, 0.98],
+      [383.2, 1.83, 19.1, 0.36, 0.88],
+    ],
+    []
+  );
+  const harbourBollardItems = useMemo<Array<[number, number, number]>>(
+    () => [
+      [-76.8, 1.71, 84], [-76.8, 1.71, 97], [-76.8, 1.71, 110], [-76.8, 1.71, 123], [-76.8, 1.71, 136],
+      [390.6, 1.71, 5], [390.6, 1.71, 15], [390.6, 1.71, 25], [390.6, 1.71, 35], [390.6, 1.71, 45],
+    ],
+    []
+  );
+  const harbourRopeItems = useMemo<Array<[number, number, number]>>(
+    () => [
+      [-76.8, 1.43, 84], [-76.8, 1.43, 110], [-76.8, 1.43, 136],
+      [390.6, 1.43, 15], [390.6, 1.43, 35],
+    ],
+    []
+  );
+
+  useEffect(() => {
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    const rng = rngFrom(51907);
+    if (harbourAmphoraRef.current) {
+      harbourAmphoraItems.forEach(([x, y, z, rx, ry, rz, sc], i) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(rx, ry, rz);
+        dummy.scale.set(sc, sc * (0.94 + rng() * 0.14), sc);
+        dummy.updateMatrix();
+        harbourAmphoraRef.current!.setMatrixAt(i, dummy.matrix);
+        const t = 0.84 + rng() * 0.24;
+        color.setRGB(t * 1.04, t * 0.94, t * 0.86);
+        harbourAmphoraRef.current!.setColorAt(i, color);
+      });
+      harbourAmphoraRef.current.instanceMatrix.needsUpdate = true;
+      if (harbourAmphoraRef.current.instanceColor) harbourAmphoraRef.current.instanceColor.needsUpdate = true;
+      harbourAmphoraRef.current.computeBoundingSphere();
+    }
+    if (harbourCrateRef.current) {
+      harbourCrateItems.forEach(([x, y, z, ry, sc], i) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(0, ry, 0);
+        dummy.scale.set(sc, sc, sc * (0.92 + rng() * 0.16));
+        dummy.updateMatrix();
+        harbourCrateRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      harbourCrateRef.current.instanceMatrix.needsUpdate = true;
+      harbourCrateRef.current.computeBoundingSphere();
+    }
+    if (harbourBollardRef.current) {
+      harbourBollardItems.forEach(([x, y, z], i) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set((rng() - 0.5) * 0.03, rng() * Math.PI * 2, (rng() - 0.5) * 0.03);
+        dummy.scale.set(1, 0.96 + rng() * 0.08, 1);
+        dummy.updateMatrix();
+        harbourBollardRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      harbourBollardRef.current.instanceMatrix.needsUpdate = true;
+      harbourBollardRef.current.computeBoundingSphere();
+    }
+    if (harbourRopeRef.current) {
+      harbourRopeItems.forEach(([x, y, z], i) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(Math.PI / 2, 0, i * 0.9);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        harbourRopeRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      harbourRopeRef.current.instanceMatrix.needsUpdate = true;
+      harbourRopeRef.current.computeBoundingSphere();
+    }
+  }, [harbourAmphoraItems, harbourCrateItems, harbourBollardItems, harbourRopeItems, isRoman, showD]);
+
   const eastMoleGeo = useMemo(
     () =>
       createTrapezoidalMoleGeometry(
@@ -2232,6 +2356,9 @@ export function FortificationsAndHarbours({
       fishingHullGeo.dispose();
       sailGeo.dispose();
       amphoraGeo.dispose();
+      harbourCrateGeo.dispose();
+      harbourBollardGeo.dispose();
+      harbourRopeGeo.dispose();
       brazierGeo.dispose();
       coalBedGeo.dispose();
       mausRoofGeo.dispose();
@@ -2260,6 +2387,9 @@ export function FortificationsAndHarbours({
     fishingHullGeo,
     sailGeo,
     amphoraGeo,
+    harbourCrateGeo,
+    harbourBollardGeo,
+    harbourRopeGeo,
     brazierGeo,
     coalBedGeo,
     mausRoofGeo,
@@ -2533,40 +2663,17 @@ export function FortificationsAndHarbours({
           </mesh>
         ))}
 
-        {isRoman &&
-          [-26, -13, 0, 13, 26].map((dz) => (
-            <mesh key={`bol-${dz}`} position={[-76.8, 1.72, 110 + dz]} material={kit.limestoneDark}>
-              <cylinderGeometry args={[0.26, 0.32, 0.72, 20]} />
-            </mesh>
-          ))}
+        {isRoman && (
+          <instancedMesh ref={harbourBollardRef} args={[harbourBollardGeo, undefined, harbourBollardItems.length]} castShadow receiveShadow material={kit.limestoneDark} />
+        )}
         {/* Molehead navigation braziers now crown the twin ancient towers (or east tip in Strict Mode) */}
 
-        {/* #30 World Dressing: timber cargo crates, coiled mooring ropes & amphora clusters on W. Harbour quay */}
+        {/* #30 World Dressing: instanced amphora shipping clusters, timber cargo crates & coiled ropes across W. & E. Harbour quays */}
         {showD && (
           <group name="west-harbour-dressing">
-            {[
-              [-67.5, 1.35, 91],
-              [-67.2, 1.35, 91.6],
-              [-68.0, 1.35, 91.5],
-              [-67.8, 1.35, 126],
-              [-67.2, 1.35, 126.7],
-            ].map(([ax, ay, az], i) => (
-              <mesh key={`wamp-${i}`} position={[ax, ay, az]} geometry={amphoraGeo} material={kit.terracottaRoof} />
-            ))}
-            {[
-              [-71.5, 1.85, 88],
-              [-72.8, 1.85, 89.1],
-              [-71.2, 1.85, 130],
-            ].map(([cx, cy, cz], ci) => (
-              <mesh key={`wcrate-${ci}`} position={[cx, cy, cz]} rotation={[0, ci * 0.4, 0]} receiveShadow material={kit.timberDark}>
-                <BeveledBox args={[1.15, 0.96, 1.15]} />
-              </mesh>
-            ))}
-            {[-26, 0, 26].map((dz) => (
-              <mesh key={`wrope-${dz}`} position={[-76.8, 1.42, 110 + dz]} rotation={[Math.PI / 2, 0, 0]} material={kit.linenCanopy}>
-                <torusGeometry args={[0.42, 0.08, 12, 28]} />
-              </mesh>
-            ))}
+            <instancedMesh ref={harbourAmphoraRef} args={[amphoraGeo, undefined, harbourAmphoraItems.length]} castShadow receiveShadow material={kit.terracottaRoof} />
+            <instancedMesh ref={harbourCrateRef} args={[harbourCrateGeo, undefined, harbourCrateItems.length]} castShadow receiveShadow material={kit.timberDark} />
+            <instancedMesh ref={harbourRopeRef} args={[harbourRopeGeo, undefined, harbourRopeItems.length]} receiveShadow material={kit.linenCanopy} />
             {/* Relocated inland/south clear of wp-harbour-west (-52, 110) with stepped stone plinth & recessed planked doors */}
             <group position={[-50, 1.18, 136]}>
               {/* Stepped weathered dark-stone foundation plinth seated firmly into beach sand */}
@@ -2632,7 +2739,8 @@ export function FortificationsAndHarbours({
         )}
       </group>
 
-      {/* Eastern Harbour: waterline quay seated at x=+385, z=25 (zero z-fighting; no breakwaters per E11) */}
+      {/* Eastern Harbour: waterline quay seated at x=+385, z=25 (zero z-fighting; no breakwaters per E11).
+          Eastern quay bollards, amphora clusters, crates & ropes are batched inside the W. Harbour InstancedMeshes above. */}
       <group name="feature-harbour-east" onClick={select('harbour-east')}>
         <mesh position={[385, -0.925, 25]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
           <BeveledBox args={[14, 4.55, 56]} />
@@ -2640,37 +2748,6 @@ export function FortificationsAndHarbours({
         <mesh position={[391.8, 1.46, 25]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
           <BeveledBox args={[0.7, 0.22, 56.2]} />
         </mesh>
-        {isRoman &&
-          [-20, -10, 0, 10, 20].map((dz) => (
-            <mesh key={`ebol-${dz}`} position={[390.6, 1.72, 25 + dz]} castShadow material={kit.limestoneDark}>
-              <cylinderGeometry args={[0.25, 0.3, 0.7, 20]} />
-            </mesh>
-          ))}
-        {/* Restrained Eastern Harbour quay dressing reusing existing maritime assets + moored merchantman */}
-        {showD && (
-          <group name="east-harbour-dressing">
-            {[
-              [381.4, 1.35, 12],
-              [381.9, 1.35, 12.6],
-              [382.2, 1.35, 38],
-            ].map(([ax, ay, az], ai) => (
-              <mesh key={`eamp-${ai}`} position={[ax, ay, az]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
-            ))}
-            {[
-              [382.0, 1.83, 18],
-              [383.2, 1.83, 19.1],
-            ].map(([cx, cy, cz], ci) => (
-              <mesh key={`ecrate-${ci}`} position={[cx, cy, cz]} rotation={[0, ci * 0.35, 0]} castShadow receiveShadow material={kit.timberDark}>
-                <BeveledBox args={[1.1, 0.96, 1.1]} />
-              </mesh>
-            ))}
-            {[-10, 10].map((dz) => (
-              <mesh key={`erope-${dz}`} position={[390.6, 1.42, 25 + dz]} rotation={[Math.PI / 2, 0, 0]} material={kit.linenCanopy}>
-                <torusGeometry args={[0.42, 0.08, 12, 28]} />
-              </mesh>
-            ))}
-          </group>
-        )}
       </group>
 
       {/* Mainland Roman Mausoleum / Balık Pazarı (OSM way 1165379133: -112, -261) — East-facing Corinthian temple-tomb inside 4-sided arcaded portico courtyard */}

@@ -590,6 +590,89 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
     d.rotation.set(0, ry, 0);
   });
 
+  // Stage 7: Instanced 150 CE Agora margin dressing (amphora clusters, votive stelai & North Propylon approach kerbstones)
+  const stoaAmphoraSpecs = useMemo(
+    () => [
+      // West Stoa tabernae jamb clusters
+      [m.outerMinX + 1.55, baseY + 0.30, -54.2, 0.04, 0.2, 0.02, 1.04],
+      [m.outerMinX + 1.98, baseY + 0.30, -53.85, -0.06, 1.4, 0.05, 0.90],
+      [m.outerMinX + 1.48, baseY + 0.30, -53.45, 0.05, 2.5, -0.03, 0.96],
+      [m.outerMinX + 1.55, baseY + 0.30, -40.2, -0.03, 0.8, 0.04, 1.08],
+      [m.outerMinX + 1.96, baseY + 0.30, -40.55, 0.06, 2.1, -0.04, 0.88],
+      // East Stoa tabernae jamb clusters
+      [m.outerMaxX - 1.55, baseY + 0.30, -11.8, 0.05, 1.1, -0.04, 1.02],
+      [m.outerMaxX - 1.98, baseY + 0.30, -11.45, -0.04, 2.7, 0.03, 0.91],
+      [m.outerMaxX - 1.52, baseY + 0.30, 5.8, -0.05, 0.4, 0.04, 1.06],
+      [m.outerMaxX - 1.94, baseY + 0.30, 6.25, 0.04, 1.9, -0.05, 0.93],
+      [m.outerMaxX - 1.48, baseY + 0.30, 6.65, 0.03, 3.0, 0.02, 0.86],
+      // North Stoa sheltered inner corners flanking the Propylon axis
+      [m.centerX - 8.2, baseY + 0.30, m.outerMinZ + 1.45, 0.04, 0.7, 0.03, 1.05],
+      [m.centerX - 8.72, baseY + 0.30, m.outerMinZ + 1.75, -0.05, 2.2, -0.04, 0.92],
+      [m.centerX + 8.2, baseY + 0.30, m.outerMinZ + 1.45, -0.04, 1.6, 0.03, 1.03],
+      [m.centerX + 8.72, baseY + 0.30, m.outerMinZ + 1.75, 0.05, 0.3, -0.03, 0.89],
+    ],
+    [m.outerMinX, m.outerMaxX, m.outerMinZ, m.centerX, baseY]
+  );
+
+  const agoraSteleSpecs = useMemo(
+    () => [
+      // Slim honorific/votive limestone stelai along sheltered stoa back-wall margins
+      [m.outerMinX + 1.18, baseY + 1.06, -32.0, Math.PI / 2, 1.0],
+      [m.outerMinX + 1.18, baseY + 1.02, -20.0, Math.PI / 2, 0.94],
+      [m.outerMaxX - 1.18, baseY + 1.08, -48.0, -Math.PI / 2, 1.04],
+      [m.outerMaxX - 1.18, baseY + 1.01, -26.0, -Math.PI / 2, 0.92],
+      [m.centerX - 14.0, baseY + 1.05, m.outerMinZ + 1.22, 0, 0.98],
+      [m.centerX + 14.0, baseY + 1.07, m.outerMinZ + 1.22, 0, 1.02],
+    ],
+    [m.outerMinX, m.outerMaxX, m.outerMinZ, m.centerX, baseY]
+  );
+
+  const agoraKerbSpecs = useMemo(() => {
+    const out: Array<[number, number, number, number, number, number]> = [];
+    const offsets = [-6.5, -12.0, -17.5, -23.0, -28.0];
+    for (let i = 0; i < offsets.length; i++) {
+      const dz = offsets[i];
+      for (const side of [-1, 1]) {
+        const lx = m.centerX + side * (4.92 + (i % 2) * 0.16);
+        const lz = m.outerMinZ + dz;
+        const w = civicLocalToWorld(lx, lz);
+        const gy = sampleTerrainHeight(w.x, w.z);
+        const h = i === 0 || i === 4 ? 0.92 : 0.62 + (i % 2) * 0.14;
+        // Seat bottom 0.25 m into terrain so approach milestones never float
+        out.push([lx, gy + h * 0.5 - 0.25, lz, (i * 0.37 + side * 0.12), h, i === 0 ? 1.15 : 0.92]);
+      }
+    }
+    return out;
+  }, [m.centerX, m.outerMinZ]);
+
+  const agoraAmphoraRef = useInstanced(stoaAmphoraSpecs.length, (d, i) => {
+    const [ax, ay, az, rx, ry, rz, sc] = stoaAmphoraSpecs[i];
+    d.position.set(ax, ay, az);
+    d.rotation.set(rx, ry, rz);
+    d.scale.set(sc, sc * (0.96 + (i % 3) * 0.04), sc);
+  });
+  const agoraSteleRef = useInstanced(agoraSteleSpecs.length, (d, i) => {
+    const [sx, sy, sz, ry, sc] = agoraSteleSpecs[i];
+    d.position.set(sx, sy, sz);
+    d.rotation.set(0, ry, 0);
+    d.scale.set(sc, sc, 1);
+  });
+  const agoraKerbRef = useInstanced(agoraKerbSpecs.length, (d, i) => {
+    const [kx, ky, kz, ry, h, sc] = agoraKerbSpecs[i];
+    d.position.set(kx, ky, kz);
+    d.rotation.set((i % 2 === 0 ? 0.025 : -0.02), ry, 0.015);
+    d.scale.set(sc, h / 0.72, sc * 0.85);
+  });
+
+  const steleGeo = useMemo(() => createBeveledBoxGeometry(0.62, 1.52, 0.24, 0.032, 1), []);
+  const kerbGeo = useMemo(() => createBeveledBoxGeometry(0.46, 0.72, 0.68, 0.065, 2), []);
+  useEffect(() => {
+    return () => {
+      steleGeo.dispose();
+      kerbGeo.dispose();
+    };
+  }, [steleGeo, kerbGeo]);
+
   const showDressing = isRoman && !isStrict;
   const glassMat = qualityPreset === 'high' ? kit.romanGlassTransmissive : kit.romanGlass;
 
@@ -915,15 +998,10 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                   <mesh position={[0, 1.57, 0]} geometry={statueGeo} castShadow receiveShadow material={kit.agoraMarbleColumn} />
                 </group>
               ))}
-              {/* Restrained stoa-margin world dressing: amphorae beside tabernae jambs & East Stoa display tables */}
-              {[
-                [m.outerMinX + 1.55, baseY + 0.30, -54.2],
-                [m.outerMinX + 1.55, baseY + 0.30, -40.2],
-                [m.outerMaxX - 1.55, baseY + 0.30, -11.8],
-                [m.outerMaxX - 1.55, baseY + 0.30, 5.8],
-              ].map(([ax, ay, az], ai) => (
-                <mesh key={`stoa-amp-${ai}`} position={[ax, ay, az]} geometry={amphoraGeo} material={kit.terracottaRoof} />
-              ))}
+              {/* Restrained stoa-margin world dressing: instanced amphora clusters, votive stelai, approach kerbstones & East Stoa display tables */}
+              <instancedMesh ref={agoraAmphoraRef} args={[amphoraGeo, undefined, stoaAmphoraSpecs.length]} castShadow receiveShadow material={kit.terracottaRoof} />
+              <instancedMesh ref={agoraSteleRef} args={[steleGeo, undefined, agoraSteleSpecs.length]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
+              <instancedMesh ref={agoraKerbRef} args={[kerbGeo, undefined, agoraKerbSpecs.length]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
               {[-36, -16].map((tz, ti) => (
                 <group key={`e-table-${ti}`} position={[m.outerMaxX - 2.35, baseY + 0.30, tz]}>
                   <mesh position={[0, 0.42, 0]} castShadow receiveShadow material={mat(kit.timberDark, 'D')}>
