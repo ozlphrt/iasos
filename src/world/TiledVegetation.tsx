@@ -5,6 +5,7 @@ import type { ClutterPlacement, TreePlacement } from './cityBlockouts.ts';
 import {
   createCypressLodGeometries,
   createOliveLodGeometries,
+  createScrubLodGeometry,
   type FractalTreeGeometries,
 } from './fractalTrees.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
@@ -37,14 +38,14 @@ interface TiledVegetationProps {
 }
 
 const GRASS_CULL_DIST_SQ = 95 * 95;
-const SCRUB_CULL_DIST_SQ = 150 * 150;
 // Shadow-casting range: only tiles whose centre is within this distance render into the shadow map.
 const TREE_SHADOW_DIST_SQ = 120 * 120;
 const SCRUB_SHADOW_DIST_SQ = 45 * 45;
 // Projected pixel-height LOD thresholds (with ±15% hysteresis to prevent popping)
-const TREE_LOD0_PX = 140;
-const TREE_LOD1_PX = 20;
-const TREE_HORIZON_DIST_SQ = 550 * 550;
+const TREE_LOD0_PX = 135;
+const TREE_LOD1_PX = 16; // Keep rich organic multi-lobe LOD1 silhouettes across all nearby hills!
+const SCRUB_LOD0_PX = 34;
+const SCRUB_CULL_PX = 6;
 
 const SCRUB_PALETTE: ReadonlyArray<[number, number, number]> = [
   [0.92, 0.96, 0.84], // silvery olive-sage
@@ -174,13 +175,16 @@ export function TiledVegetation({
 }: TiledVegetationProps) {
   const castTreeShadows = qualityPreset !== 'low';
 
-  // Cached LOD1 (midrange ~50–100 tris) & LOD2 (far opaque ~30–56 tris, zero alpha overdraw)
+  // Cached organic multi-lobe LOD1 (nearby hills, opaque Lambert) & LOD2 (distant hills, opaque Lambert)
+  // Two distinct asymmetric variants per species prevent repetitive patterns across neighboring tiles.
   const oliveLod = useMemo(() => createOliveLodGeometries(101), []);
   const cypressLod = useMemo(() => createCypressLodGeometries(202), []);
+  const scrubLodGeo = useMemo(() => createScrubLodGeometry(303), []);
   useEffect(() => () => {
     oliveLod.dispose();
     cypressLod.dispose();
-  }, [oliveLod, cypressLod]);
+    scrubLodGeo.dispose();
+  }, [oliveLod, cypressLod, scrubLodGeo]);
 
   const oliveTiles = useMemo(
     () => groupInstancesIntoSpatialTiles(olives, VEG_TILE_SIZE, 10, 12),
@@ -250,6 +254,7 @@ export function TiledVegetation({
     };
 
   const tileLodStateRef = useRef<Map<string, 0 | 1 | 2>>(new Map());
+  const scrubLodStateRef = useRef<Map<string, 0 | 1 | 2>>(new Map());
 
   // Reused scratch math objects (zero per-frame allocations)
   const frustum = useMemo(() => new THREE.Frustum(), []);
@@ -271,6 +276,7 @@ export function TiledVegetation({
     const focalPx = (Math.max(1, size.height) * 0.5) / Math.tan(fovRad * 0.5);
 
     const tileLodMap = tileLodStateRef.current;
+    const scrubLodMap = scrubLodStateRef.current;
 
     for (const [key, entry] of entriesRef.current) {
       const dx = entry.center.x - camPos.x;
@@ -287,6 +293,33 @@ export function TiledVegetation({
         continue;
       }
 
+      if (entry.isScrub && entry.lodGroup && entry.lodLevel !== undefined) {
+        // Key format: "sc0-<tileKey>" / "sc1-<tileKey>" -> share hysteresis per "<tileKey>"
+        const baseKey = key.slice(4);
+        const boxDist = Math.max(1, entry.bounds.distanceToPoint(camPos));
+        const projPx = (1.35 / boxDist) * focalPx;
+        const prev = scrubLodMap.get(baseKey);
+        const t0 = prev === 0 ? SCRUB_LOD0_PX * 0.85 : SCRUB_LOD0_PX * 1.15;
+        const t1 = prev === 1 ? SCRUB_CULL_PX * 0.85 : SCRUB_CULL_PX * 1.15;
+        const desired: 0 | 1 | 2 = projPx > t0 ? 0 : projPx > t1 ? 1 : 2;
+        scrubLodMap.set(baseKey, desired);
+
+        const vis = entry.lodLevel === desired;
+        entry.group.visible = vis;
+        if (vis && entry.shadowDistSq > 0 && entry.lodLevel === 0) {
+          const mesh = entry.group.children[0] as THREE.Mesh | undefined;
+          if (mesh) {
+            const lim = entry.shadowDistSq * shadowScale;
+            const want = scrubShadowsAllowed && distSq < (mesh.castShadow ? lim * 1.1 : lim * 0.9);
+            if (mesh.castShadow !== want) {
+              mesh.castShadow = want;
+              markShadowMapDirty();
+            }
+          }
+        }
+        continue;
+      }
+
       if (entry.lodGroup && entry.lodLevel !== undefined && entry.nominalH) {
         // Key format: "<species><part><lod>-<tileKey>" -> share hysteresis per "<species>-<tileKey>"
         const baseKey = key.slice(0, 1) + key.slice(3);
@@ -295,28 +328,23 @@ export function TiledVegetation({
         const prev = tileLodMap.get(baseKey);
         let desired: 0 | 1 | 2;
         if (qualityPreset === 'high') {
-          desired = projPx > 95 ? 0 : projPx > 28 ? 1 : 2;
+          desired = projPx > 95 ? 0 : projPx > 24 ? 1 : 2;
         } else {
-          // ±15% hysteresis around TREE_LOD0_PX (140) and TREE_LOD1_PX (20)
+          // ±15% hysteresis around TREE_LOD0_PX (135) and TREE_LOD1_PX (16)
           const t0 = prev === 0 ? TREE_LOD0_PX * 0.85 : TREE_LOD0_PX * 1.15;
           const t1 = prev === 1 ? TREE_LOD1_PX * 0.85 : TREE_LOD1_PX * 1.15;
           desired = projPx > t0 ? 0 : projPx > t1 ? 1 : 2;
         }
         tileLodMap.set(baseKey, desired);
 
-        // Keep far horizon naturally wooded while thinning sub-pixel checker tiles > 550 m
-        const horizonThinned =
-          desired === 2 &&
-          projPx < 10 &&
-          distSq > TREE_HORIZON_DIST_SQ &&
-          (entry.tileHash! & 1) === 1;
-
-        const vis = entry.lodLevel === desired && !horizonThinned;
+        // Preserve 100% of original hillside vegetation density (no horizon tile thinning!)
+        const vis = entry.lodLevel === desired;
         entry.group.visible = vis;
         if (vis && entry.shadowDistSq > 0 && entry.lodLevel === 0) {
           const mesh = entry.group.children[0] as THREE.Mesh | undefined;
           if (mesh) {
-            const want = treeShadowsAllowed && distSq < entry.shadowDistSq * shadowScale;
+            const lim = entry.shadowDistSq * shadowScale;
+            const want = treeShadowsAllowed && distSq < (mesh.castShadow ? lim * 1.1 : lim * 0.9);
             if (mesh.castShadow !== want) {
               mesh.castShadow = want;
               markShadowMapDirty();
@@ -388,9 +416,10 @@ export function TiledVegetation({
     <group name="tiled-vegetation">
       {oliveTiles.map((tile) => {
         const th = Math.abs(tile.tileX + tile.tileZ);
+        const vi = th & 1;
         return (
           <group key={`olive-tile-${tile.key}`}>
-            {/* LOD0 Hero (>140 px) */}
+            {/* LOD0 Hero (>135 px, detailed trunk/branches/sprigs + dynamic shadow) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
@@ -419,45 +448,32 @@ export function TiledVegetation({
               configure={configOlive}
               register={makeRegister(`oc0-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ, false, 0, 5.5, th)}
             />
-            {/* LOD1 Mid (40–140 px) */}
+            {/* LOD1 Nearby hills (16–135 px, 1 draw call, organic multi-lobe opaque Lambert + dappled map, NO shadows) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
               center={tile.center}
-              geometry={oliveLod.midTrunkGeo}
-              material={kit.foliageTrunk}
-              castShadow={false}
-              noiseSeed={noiseSeed + 5}
-              tintBase={baseTint}
-              tintSpread={0.07}
-              configure={configOlive}
-              register={makeRegister(`ot1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 5.5, th)}
-            />
-            <TileInstancedLayer
-              items={tile.items}
-              bounds={tile.bounds}
-              center={tile.center}
-              geometry={oliveLod.midCanopyGeo}
-              material={kit.foliageOliveSprite}
+              geometry={oliveLod.midGeos[vi]}
+              material={kit.foliageHillCrown}
               castShadow={false}
               noiseSeed={noiseSeed + 11}
               tintBase={baseTint}
-              tintSpread={0.10}
+              tintSpread={0.12}
               palette={OLIVE_PALETTE}
               configure={configOlive}
-              register={makeRegister(`oc1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 5.5, th)}
+              register={makeRegister(`om1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 5.5, th)}
             />
-            {/* LOD2 Far opaque (<40 px, 1 draw call, ZERO alpha overdraw!) */}
+            {/* LOD2 Distant hills (<16 px, 1 draw call, ultra-low-poly asymmetric opaque Lambert) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
               center={tile.center}
-              geometry={oliveLod.farGeo}
+              geometry={oliveLod.farGeos[vi]}
               material={kit.foliageDistantCrown}
               castShadow={false}
               noiseSeed={noiseSeed + 11}
               tintBase={baseTint}
-              tintSpread={0.10}
+              tintSpread={0.12}
               palette={OLIVE_PALETTE}
               configure={configOlive}
               register={makeRegister(`of2-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 2, 5.5, th)}
@@ -468,9 +484,10 @@ export function TiledVegetation({
 
       {cypressTiles.map((tile) => {
         const th = Math.abs(tile.tileX + tile.tileZ);
+        const vi = th & 1;
         return (
           <group key={`cypress-tile-${tile.key}`}>
-            {/* LOD0 Hero (>140 px) */}
+            {/* LOD0 Hero (>135 px) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
@@ -498,44 +515,31 @@ export function TiledVegetation({
               configure={configCypress}
               register={makeRegister(`cc0-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ, false, 0, 8.0, th)}
             />
-            {/* LOD1 Mid (40–140 px) */}
+            {/* LOD1 Nearby hills (16–135 px, 1 draw call, organic tufted flame spire opaque Lambert) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
               center={tile.center}
-              geometry={cypressLod.midTrunkGeo}
-              material={kit.foliageTrunk}
-              castShadow={false}
-              noiseSeed={noiseSeed + 13}
-              tintBase={baseTint}
-              tintSpread={0.06}
-              configure={configCypress}
-              register={makeRegister(`ct1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 8.0, th)}
-            />
-            <TileInstancedLayer
-              items={tile.items}
-              bounds={tile.bounds}
-              center={tile.center}
-              geometry={cypressLod.midCanopyGeo}
-              material={kit.foliageCypress}
+              geometry={cypressLod.midGeos[vi]}
+              material={kit.foliageHillCrown}
               castShadow={false}
               noiseSeed={noiseSeed + 17}
               tintBase={baseTint}
-              tintSpread={0.12}
+              tintSpread={0.14}
               configure={configCypress}
-              register={makeRegister(`cc1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 8.0, th)}
+              register={makeRegister(`cm1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 8.0, th)}
             />
-            {/* LOD2 Far opaque (<40 px, 1 draw call, ZERO alpha overdraw!) */}
+            {/* LOD2 Distant hills (<16 px, 1 draw call, ultra-low-poly asymmetric spire opaque Lambert) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
               center={tile.center}
-              geometry={cypressLod.farGeo}
+              geometry={cypressLod.farGeos[vi]}
               material={kit.foliageDistantCrown}
               castShadow={false}
               noiseSeed={noiseSeed + 17}
               tintBase={baseTint}
-              tintSpread={0.12}
+              tintSpread={0.14}
               configure={configCypress}
               register={makeRegister(`cf2-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 2, 8.0, th)}
             />
@@ -544,23 +548,39 @@ export function TiledVegetation({
       })}
 
       {scrubTiles.map((tile) => (
-        <TileInstancedLayer
-          key={`scrub-tile-${tile.key}`}
-          items={tile.items}
-          bounds={tile.bounds}
-          center={tile.center}
-          geometry={maquisGeo}
-          material={kit.foliageScrub}
-          customDepthMaterial={kit.scrubDepthMat}
-          castShadow={castTreeShadows}
-          receiveShadow
-          noiseSeed={noiseSeed + 29}
-          tintBase={baseTint}
-          tintSpread={0.12}
-          palette={SCRUB_PALETTE}
-          configure={configScrub}
-          register={makeRegister(`sc-${tile.key}`, tile.bounds, tile.center, SCRUB_CULL_DIST_SQ, SCRUB_SHADOW_DIST_SQ, true)}
-        />
+        <group key={`scrub-tile-${tile.key}`}>
+          <TileInstancedLayer
+            items={tile.items}
+            bounds={tile.bounds}
+            center={tile.center}
+            geometry={maquisGeo}
+            material={kit.foliageScrub}
+            customDepthMaterial={kit.scrubDepthMat}
+            castShadow={castTreeShadows}
+            receiveShadow
+            noiseSeed={noiseSeed + 29}
+            tintBase={baseTint}
+            tintSpread={0.12}
+            palette={SCRUB_PALETTE}
+            configure={configScrub}
+            register={makeRegister(`sc0-${tile.key}`, tile.bounds, tile.center, 0, SCRUB_SHADOW_DIST_SQ, true, 0, 1.35)}
+          />
+          <TileInstancedLayer
+            items={tile.items}
+            bounds={tile.bounds}
+            center={tile.center}
+            geometry={scrubLodGeo}
+            material={kit.foliageHillCrown}
+            castShadow={false}
+            receiveShadow={false}
+            noiseSeed={noiseSeed + 29}
+            tintBase={baseTint}
+            tintSpread={0.14}
+            palette={SCRUB_PALETTE}
+            configure={configScrub}
+            register={makeRegister(`sc1-${tile.key}`, tile.bounds, tile.center, 0, 0, true, 1, 1.35)}
+          />
+        </group>
       ))}
 
       {grassTiles.map((tile) => (

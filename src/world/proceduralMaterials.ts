@@ -151,7 +151,8 @@ export interface MaterialKit {
   foliageOliveSprite: THREE.MeshStandardMaterial;
   foliageCypress: THREE.MeshStandardMaterial;
   foliageScrub: THREE.MeshStandardMaterial;
-  foliageDistantCrown: THREE.MeshStandardMaterial;
+  foliageHillCrown: THREE.MeshLambertMaterial;
+  foliageDistantCrown: THREE.MeshLambertMaterial;
   foliageTrunk: THREE.MeshStandardMaterial;
   grassTuft: THREE.MeshStandardMaterial;
   boulderRock: THREE.MeshStandardMaterial;
@@ -2292,8 +2293,8 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   return mat;
 }
 
-/** Lightweight shared aerial-perspective hook for simpler un-enhanced materials (trunks, domestic plaster, recesses, glass, grilles). */
-export function enhanceAtmosphereOnly<T extends THREE.MeshStandardMaterial>(mat: T): T {
+/** Lightweight shared aerial-perspective hook for simpler un-enhanced materials (trunks, hill/distant crowns, domestic plaster, recesses, glass, grilles). */
+export function enhanceAtmosphereOnly<T extends THREE.MeshStandardMaterial | THREE.MeshLambertMaterial>(mat: T): T {
   mat.onBeforeCompile = (shader) => {
     bindAtmosphereUniforms(shader);
     shader.vertexShader = shader.vertexShader
@@ -2906,6 +2907,39 @@ function createMosaicFloorKit() {
   };
 }
 
+function createDappledCanopyTexture(seed: number, size = 256, aniso = 4): THREE.CanvasTexture {
+  const rand = createSeededRandom(seed);
+  const [canvas, ctx] = makeCanvas(size);
+  // Warm silvery-neutral olive base so vertex colors control species hue cleanly
+  ctx.fillStyle = '#c8cec0';
+  ctx.fillRect(0, 0, size, size);
+  // Soft layered leaf-cluster pockets & sunlit tips (tileable wrap)
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 5 + rand() * 14;
+    const bright = rand();
+    const fill =
+      bright > 0.62
+        ? `rgba(242,246,232,${0.26 + rand() * 0.20})`
+        : bright < 0.30
+          ? `rgba(116,126,102,${0.28 + rand() * 0.24})`
+          : `rgba(182,190,168,${0.22 + rand() * 0.18})`;
+    ctx.fillStyle = fill;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const px = x + ox;
+        const py = y + oy;
+        if (px + r < 0 || px - r > size || py + r < 0 || py - r > size) continue;
+        ctx.beginPath();
+        ctx.ellipse(px, py, r * (0.7 + rand() * 0.6), r * (0.55 + rand() * 0.5), rand() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  return finalizeTexture(canvas, true, 1, 1, aniso);
+}
+
 function createContactAoTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(128);
   const g = ctx.createRadialGradient(64, 64, 12, 64, 64, 62);
@@ -3126,6 +3160,8 @@ export function createMaterialKit(
   const bronzeGrilleNormal = track(bakeBronzeGrilleNormalMap(propSize, aniso));
   const brazierCoalNormal = track(bakeBrazierCoalNormalMap(911 + seedOff, 256, aniso));
   const oliveSprite = track(createOliveSprigTexture(normP, qualityPreset === 'low' ? 256 : 512));
+  // Opaque mipmapped dappled leaf-cluster stipple for low-poly hill canopy LOD1 (no alpha discard, breaks up faceted/smooth shading organically)
+  const dappledCanopyTex = track(createDappledCanopyTexture(normP.seed + 613, 256, aniso));
   const grassTex = track(createGrassTuftTexture(normP));
   const bronzeGrilleTex = track(createBronzeGrilleTexture());
   const brazierCoals = createBrazierCoalsKit(normP);
@@ -3583,8 +3619,11 @@ export function createMaterialKit(
       key: 'scrub-sss-v2',
       sss: { color: [0.74, 0.80, 0.58], strength: 0.44 },
     })),
-    foliageDistantCrown: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
-      color: '#cfd6c6', vertexColors: true, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.46,
+    foliageHillCrown: trackMat(enhanceAtmosphereOnly(new THREE.MeshLambertMaterial({
+      map: dappledCanopyTex, color: '#eef2e8', vertexColors: true,
+    }))),
+    foliageDistantCrown: trackMat(enhanceAtmosphereOnly(new THREE.MeshLambertMaterial({
+      color: '#eaf0e4', vertexColors: true,
     }))),
     foliageTrunk: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
       map: oliveBark.map, color: '#ffffff',
