@@ -155,6 +155,8 @@ export function App() {
             powerPreference: 'high-performance',
           }}
           onCreated={({ gl }) => {
+            // Match Three.js r187 runtime coercion upfront so compileAsync never double-compiles shaders on Frame 1
+            gl.shadowMap.type = THREE.PCFShadowMap;
             // Half-resolution transmission buffer keeps High preset glass refraction silky fast!
             (gl as THREE.WebGLRenderer & { transmissionResolutionScale?: number }).transmissionResolutionScale = 0.5;
             const canvas = gl.domElement;

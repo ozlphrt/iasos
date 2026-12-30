@@ -393,73 +393,70 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   const firstFrameCountRef = useRef(0);
   const firstFrameFiredRef = useRef(false);
   const worldRootRef = useRef<THREE.Group>(null);
-  // Precompile scene shaders in small yielded batches while StartupProgressOverlay is visible
-  // so the bar moves smoothly 90% -> 99% and hidden LODs/monuments never stall mid-tour.
+  // Hide world on Frame 1 so R3F never triggers synchronous serialized GetProgramiv stalls,
+  // then dispatch ALL shader compiles in one non-blocking KHR_parallel_shader_compile burst.
   useEffect(() => {
     let cancelled = false;
-    const yieldPaint = () =>
-      new Promise<void>((resolve) => {
-        window.requestAnimationFrame(() => window.setTimeout(resolve, 16));
-      });
+    const waitRaf = () => new Promise<void>((r) => window.requestAnimationFrame(() => r()));
 
     const run = async () => {
-      await yieldPaint();
+      await waitRaf();
+      await waitRaf();
       if (cancelled) return;
-      const world = worldRootRef.current ?? scene;
-      const batchable = world.children.filter(
-        (ch) => ch.name !== 'godrays-sun-emitter' && (ch.type === 'Group' || ch.type === 'Mesh' || ch.type === 'InstancedMesh')
-      );
+      const world = worldRootRef.current;
+      if (!world) {
+        precompiledRef.current = true;
+        setPrecompileDone(true);
+        return;
+      }
+
       const origVis = new Map<THREE.Object3D, boolean>();
-      const recordAndSet = (obj: THREE.Object3D, v: boolean) => {
-        if (!origVis.has(obj)) origVis.set(obj, obj.visible);
-        obj.visible = v;
-      };
+      world.traverse((obj) => {
+        if (obj.name !== 'godrays-sun-emitter') {
+          origVis.set(obj, obj.visible);
+        }
+      });
       const restoreAll = () => {
         origVis.forEach((v, obj) => {
           obj.visible = v;
         });
       };
 
-      const batchCount = Math.min(6, Math.max(1, batchable.length));
-      const perBatch = Math.ceil(batchable.length / batchCount);
       const rendererAny = gl as THREE.WebGLRenderer & {
         compileAsync?: (s: THREE.Scene, c: THREE.Camera) => Promise<void>;
       };
 
+      let pct = 91;
+      onShaderProgress?.(pct, 'Compiling GPU shaders in parallel...');
+      const timer = window.setInterval(() => {
+        if (cancelled) return;
+        pct = Math.min(99, pct + 1);
+        onShaderProgress?.(pct, 'Compiling GPU shaders in parallel...');
+      }, 220);
+
       try {
-        // Record every descendant visibility state upfront before mutating batches
+        // Ensure shadowMap.type matches Three.js r187 runtime value so compileAsync programs are 100% reused on Frame 1
+        gl.shadowMap.type = THREE.PCFShadowMap;
         world.traverse((obj) => {
-          if (obj.name !== 'godrays-sun-emitter') origVis.set(obj, obj.visible);
+          if (obj.name !== 'godrays-sun-emitter') {
+            obj.visible = true;
+          }
         });
-        for (let b = 0; b < batchCount; b++) {
-          if (cancelled) break;
-          const start = b * perBatch;
-          const end = Math.min(batchable.length, start + perBatch);
-          for (let i = 0; i < batchable.length; i++) {
-            const ch = batchable[i];
-            const active = i >= start && i < end;
-            recordAndSet(ch, active);
-            if (active) {
-              ch.traverse((desc) => {
-                if (desc.name !== 'godrays-sun-emitter') recordAndSet(desc, true);
-              });
-            }
-          }
-          const pct = Math.min(99, 90 + Math.round(((b + 1) / batchCount) * 9));
-          onShaderProgress?.(pct, `Compiling GPU shaders (${b + 1}/${batchCount})...`);
-          await yieldPaint();
-          if (cancelled) break;
-          if (typeof rendererAny.compileAsync === 'function') {
-            await rendererAny.compileAsync(scene, camera);
-          } else {
-            gl.compile(scene, camera);
-          }
-        }
+        const compilePromise =
+          typeof rendererAny.compileAsync === 'function'
+            ? rendererAny.compileAsync(scene, camera)
+            : Promise.resolve(gl.compile(scene, camera));
+        // Immediately re-hide world BEFORE awaiting so rAF never blocks on uncompiled programs
+        restoreAll();
+        world.visible = false;
+        await compilePromise;
       } catch {
         // Keep startup resilient if a driver rejects compileAsync
       } finally {
+        window.clearInterval(timer);
         restoreAll();
         if (!cancelled) {
+          world.visible = true;
           precompiledRef.current = true;
           setPrecompileDone(true);
         }
@@ -509,7 +506,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   });
 
   return (
-    <group name="iasos-world" ref={worldRootRef}>
+    <group name="iasos-world" ref={worldRootRef} visible={precompileDone}>
       <PlayerController colliders={colliders} surface={surface} />
       <CameraRig clearance={clearance} />
       {precompileDone && <SmallFeatureCuller root={worldRootRef} />}
