@@ -172,54 +172,39 @@ function createPlaqueFaceTexture(title: string, era: string): THREE.CanvasTextur
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  // Rich dark obsidian-slate architectural face with subtle vertical sheen
+  // Ultra-minimalist matte obsidian-charcoal architectural slab
   const bg = ctx.createLinearGradient(0, 0, 0, 512);
-  bg.addColorStop(0, '#192231');
-  bg.addColorStop(0.45, '#121925');
-  bg.addColorStop(1, '#0d131c');
+  bg.addColorStop(0, '#141b27');
+  bg.addColorStop(1, '#0c111a');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 2048, 512);
 
-  // Subtle brushed slate grain
-  for (let y = 0; y < 512; y += 4) {
-    const a = 0.015 + ((Math.sin(y * 1.3) + 1) * 0.5) * 0.018;
-    ctx.fillStyle = `rgba(255, 248, 232, ${a.toFixed(4)})`;
-    ctx.fillRect(0, y, 2048, 2);
-  }
+  // Subtle single whisper-thin anodized gold top hairline accent only
+  ctx.fillStyle = 'rgba(224, 184, 108, 0.72)';
+  ctx.fillRect(96, 46, 2048 - 192, 4);
 
-  // Crisp inset bronze architectural border
-  ctx.strokeStyle = 'rgba(228, 186, 108, 0.90)';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(32, 32, 2048 - 64, 512 - 64);
-  ctx.strokeStyle = 'rgba(232, 194, 122, 0.30)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(52, 52, 2048 - 104, 512 - 104);
-
-  // Bold, ultra-legible auto-scaled white title with subtle dark drop shadow
-  const maxTextW = 1860;
-  let titlePx = 124;
+  // Large, airy, editorial sans-serif title
+  const maxTextW = 1780;
+  let titlePx = 132;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  while (titlePx > 56) {
-    ctx.font = `800 ${titlePx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  while (titlePx > 60) {
+    ctx.font = `700 ${titlePx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     if (ctx.measureText(title).width <= maxTextW) break;
     titlePx -= 4;
   }
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 3;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(title, 1024, 204);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(title, 1024, 224);
 
-  // Bright warm gold era subtitle
-  let eraPx = 66;
-  while (eraPx > 36) {
-    ctx.font = `700 ${eraPx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  // Clean muted gold era subtitle with generous breathing room
+  let eraPx = 68;
+  while (eraPx > 40) {
+    ctx.font = `500 ${eraPx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     if (ctx.measureText(era).width <= maxTextW) break;
     eraPx -= 2;
   }
-  ctx.fillStyle = '#f5cf7c';
-  ctx.fillText(era, 1024, 342);
+  ctx.fillStyle = '#e8c47a';
+  ctx.fillText(era, 1024, 366);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -512,10 +497,8 @@ export function ActiveLandmarkSign3D() {
 
   const geos = useMemo(
     () => ({
-      frameGeo: createBeveledBoxGeometry(9.6, 2.4, 0.42, 0.12, 2),
-      faceGeo: new THREE.PlaneGeometry(9.0, 1.92),
-      pinRodGeo: new THREE.CylinderGeometry(0.05, 0.026, 1.35, 12),
-      pinTipGeo: new THREE.SphereGeometry(0.16, 14, 12),
+      frameGeo: createBeveledBoxGeometry(15.5, 3.4, 0.24, 0.08, 3),
+      faceGeo: new THREE.PlaneGeometry(15.1, 3.12),
     }),
     []
   );
@@ -523,18 +506,18 @@ export function ActiveLandmarkSign3D() {
   const mats = useMemo(
     () => ({
       bronzeMat: new THREE.MeshStandardMaterial({
-        color: '#c49a52',
-        metalness: 0.78,
-        roughness: 0.30,
-        envMapIntensity: 1.25,
+        color: '#b89456',
+        metalness: 0.72,
+        roughness: 0.34,
+        envMapIntensity: 1.05,
       }),
       faceMat: new THREE.MeshStandardMaterial({
         color: '#ffffff',
-        roughness: 0.42,
-        metalness: 0.18,
-        envMapIntensity: 0.95,
+        roughness: 0.56,
+        metalness: 0.08,
+        envMapIntensity: 0.65,
         emissive: '#ffffff',
-        emissiveIntensity: 0.42,
+        emissiveIntensity: 0.48,
       }),
     }),
     []
@@ -544,8 +527,6 @@ export function ActiveLandmarkSign3D() {
     return () => {
       geos.frameGeo.dispose();
       geos.faceGeo.dispose();
-      geos.pinRodGeo.dispose();
-      geos.pinTipGeo.dispose();
       mats.bronzeMat.dispose();
       if (mats.faceMat.map) mats.faceMat.map.dispose();
       mats.faceMat.dispose();
@@ -692,13 +673,14 @@ export function ActiveLandmarkSign3D() {
     prevVisibleRef.current = isVisible;
     if (!isVisible) return;
 
-    const worldScale = THREE.MathUtils.clamp(dist / 26, 0.92, 3.2);
+    // Large minimalist scale from medium/far distance while keeping close arch framing crisp
+    const worldScale = THREE.MathUtils.clamp(dist / 36, 0.72, 3.8);
     if (Math.abs(worldScale - lastShadowScaleRef.current) > 0.15) {
       lastShadowScaleRef.current = worldScale;
       markShadowMapDirty();
     }
 
-    const hoverY = reducedMotion ? 0 : Math.sin(t * 1.4) * 0.14;
+    const hoverY = reducedMotion ? 0 : Math.sin(t * 1.4) * 0.12;
     const riseY = reducedMotion ? 0 : (1 - ease) * -0.45;
     group.position.set(displayed.x, displayed.roofY + 2.55 * worldScale + hoverY + riseY, displayed.z);
 
@@ -740,7 +722,7 @@ export function ActiveLandmarkSign3D() {
       frustumCulled={false}
       userData={{ noSmallCull: true }}
     >
-      {/* Physical beveled bronze plaque housing */}
+      {/* Sleek minimalist beveled architectural slab */}
       <mesh
         geometry={geos.frameGeo}
         material={mats.bronzeMat}
@@ -748,35 +730,20 @@ export function ActiveLandmarkSign3D() {
         receiveShadow
         userData={{ noSmallCull: true }}
       />
-      {/* Front & back inscribed slate face plates */}
+      {/* Front & back matte obsidian face plates */}
       <mesh
-        position={[0, 0, 0.218]}
+        position={[0, 0, 0.126]}
         geometry={geos.faceGeo}
         material={mats.faceMat}
         receiveShadow
         userData={{ noSmallCull: true }}
       />
       <mesh
-        position={[0, 0, -0.218]}
+        position={[0, 0, -0.126]}
         rotation={[0, Math.PI, 0]}
         geometry={geos.faceGeo}
         material={mats.faceMat}
         receiveShadow
-        userData={{ noSmallCull: true }}
-      />
-      {/* Slender bronze vertical anchor rod & finial sphere */}
-      <mesh
-        position={[0, -1.87, 0]}
-        geometry={geos.pinRodGeo}
-        material={mats.bronzeMat}
-        castShadow
-        userData={{ noSmallCull: true }}
-      />
-      <mesh
-        position={[0, -2.55, 0]}
-        geometry={geos.pinTipGeo}
-        material={mats.bronzeMat}
-        castShadow
         userData={{ noSmallCull: true }}
       />
     </group>
