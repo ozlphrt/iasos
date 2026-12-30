@@ -620,9 +620,10 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
         material={triplanarMat}
         onClick={clickFeature('acropolis-ridge')}
         name="terrain-peninsula-glo30"
+        renderOrder={50}
       />
-      <mesh geometry={distantTerrainGeo} receiveShadow material={distantTerrainMat} name="terrain-distant-glo30" />
-      <mesh geometry={ledges.geometry} material={kit.ledgeRock} name="peninsula-rock-ledges" receiveShadow castShadow />
+      <mesh geometry={distantTerrainGeo} receiveShadow material={distantTerrainMat} name="terrain-distant-glo30" renderOrder={50} />
+      <mesh geometry={ledges.geometry} material={kit.ledgeRock} name="peninsula-rock-ledges" receiveShadow castShadow renderOrder={50} />
 
       <AegeanSea
         qualityPreset={qualityPreset}

@@ -595,8 +595,8 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       if (
         focusUnset ||
         radiusChanged ||
-        Math.abs(uSnap - lastShadowFocusRef.current[0]) > 1e-4 ||
-        Math.abs(vSnap - lastShadowFocusRef.current[1]) > 1e-4
+        Math.abs(uSnap - lastShadowFocusRef.current[0]) > 0.01 ||
+        Math.abs(vSnap - lastShadowFocusRef.current[1]) > 0.01
       ) {
         shadowChanged = true;
         lastShadowFocusRef.current[0] = uSnap;

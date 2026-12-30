@@ -73,9 +73,9 @@ export function useTriplanarTerrainMaterial(
   const { material, textures, baker } = useMemo(() => {
     const aniso = qualityPreset === 'low' ? 2 : qualityPreset === 'high' ? 8 : 4;
     const [fadeStart, fadeEnd] =
-      qualityPreset === 'low' ? [22, 68] : qualityPreset === 'high' ? [75, 235] : [28, 82];
+      qualityPreset === 'low' ? [22, 68] : qualityPreset === 'high' ? [75, 235] : [24, 68];
     const [photoStart, photoEnd] =
-      qualityPreset === 'low' ? [20, 62] : qualityPreset === 'high' ? [42, 135] : [30, 85];
+      qualityPreset === 'low' ? [20, 62] : qualityPreset === 'high' ? [42, 135] : [24, 68];
     const grass = loadSet('Ground037', aniso);
     const soil = loadSet('Ground109', aniso);
     const sand = loadSet('Ground080', aniso);
@@ -499,7 +499,7 @@ export function useTriplanarTerrainMaterial(
            float _mbMask = 0.0;
            float _mbCanopyH = 0.0;
            float _mbShadow = 1.0;
-           if (_tCamDist < ${isHigh ? '450.0' : '195.0'} && _tRockMask < 0.92 && _tCoveSand < 0.92 && _tWetBand < 0.92) {
+           if (_tCamDist < ${isHigh ? '450.0' : '115.0'} && _tRockMask < 0.92 && _tCoveSand < 0.92 && _tWetBand < 0.92) {
              vec4 _mbRes = mbEvaluateField(_tP, _tElev, _tSlope, _tCamDist, _mbMacroDens, uNoiseSeed, _mbInterior, _leafGrad, _mbBase0, _mbBase1);
              _mbMask = _mbRes.x * (1.0 - _tRockMask * 0.85) * (1.0 - _tCoveSand) * (1.0 - _tWetBand);
              _mbCanopyH = _mbRes.y;
@@ -607,7 +607,7 @@ export function useTriplanarTerrainMaterial(
 
                // Reoriented Normal Mapping (RNM) micro-detail layer: karst fractures + fine mineral grit
                vec3 _dN = vec3(0.0, 0.0, 1.0);
-               float soilRelief = (1.0 - smoothstep(${isHigh ? '16.0, 72.0' : '12.0, 42.0'}, _nCamDist)) * (1.0 - _tCoveSand) * (1.0 - _tRockMask);
+               float soilRelief = (1.0 - smoothstep(${isHigh ? '16.0, 72.0' : '12.0, 30.0'}, _nCamDist)) * (1.0 - _tCoveSand) * (1.0 - _tRockMask);
                if (soilRelief > 0.01) {
                  vec2 rWarp = _tP * 0.22 + vec2(_tMid * 2.4, -_tMacro * 2.1);
                  vec2 hummocks = mbFolds(rWarp, uNoiseSeed + 356.0).yz;
@@ -617,7 +617,7 @@ export function useTriplanarTerrainMaterial(
                }
                float _dScl = mix(0.65, 2.40, 1.0 - exp(-max(0.0, uDetailScale) * 0.45));
                float _dFade = nmDetailDistanceFade(_nCamDist) * _nSatBlend;
-               if (_tRockMask > 0.08 && _nCamDist < ${isHigh ? '90.0' : '42.0'}) {
+               if (_tRockMask > 0.08 && _nCamDist < ${isHigh ? '90.0' : '30.0'}) {
                  float _rEps = 0.09;
                  float _rf = 0.17 * _tScale * _dScl;
                  float _hC = tRidged2(_tP * _rf) * _tRockMask * 0.55;

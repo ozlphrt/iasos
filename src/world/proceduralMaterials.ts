@@ -1033,8 +1033,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
             min(halfSz.x, halfSz.y) * 0.42,
             0.095 + 0.055 * wbHash(cellId * 2.71 + step(vec2(0.0), pLoc) * 9.13 + seed * 0.17)
           );
-          float edgeJitter = (wbNoise(rawM * 4.8 + seed * 0.31) - 0.5) * 0.022
-                           + (wbNoise(rawM * 14.0 + seed * 0.77) - 0.5) * 0.008;
+          float edgeJitter = (wbNoise(rawM * 4.8 + seed * 0.31) - 0.5) * 0.022${fastShader ? '' : '\n                           + (wbNoise(rawM * 14.0 + seed * 0.77) - 0.5) * 0.008'};
           vec2 q = abs(pLoc) - (halfSz - vec2(cornerR));
           float dEdge = cornerR - (length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0)) + edgeJitter;
 
@@ -1159,7 +1158,11 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
           '#include <roughnessmap_fragment>',
           `float roughnessFactor = roughness;
            {
-             float _frWear = wbNoise(_fM * 0.042 + vec2(2.7, -5.1));
+             ${fastShader ? `#ifdef USE_MAP
+               float _frWear = _fWearA;
+             #else
+               float _frWear = wbNoise(_fM * 0.042 + vec2(2.7, -5.1));
+             #endif` : `float _frWear = wbNoise(_fM * 0.042 + vec2(2.7, -5.1));`}
              #ifdef USE_ROUGHNESSMAP
                vec2 _frGuv = wbBlockGrainUv(_fM, _fCid, uNoiseSeed + 404.0, 0.42);
                float _frTex = texture2D(roughnessMap, _frGuv).g;
@@ -2005,7 +2008,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.87, 0.86, 0.82), clamp(patina * 0.20 * wEff, 0.0, 0.22));
            roughnessFactor = clamp(roughnessFactor + wEff * 0.06 * patina, 0.14, 0.98);
            float _swCamD = length(cameraPosition - pos);
-           float nearWear = 1.0 - smoothstep(18.0, 48.0, _swCamD);
+           float nearWear = 1.0 - smoothstep(14.0, 30.0, _swCamD);
            if (nearWear > 0.0 && wEff > 0.001) {
              vec2 p = vec2(hWall, pos.y + pos.z * 0.31) + seedOff + ${block} * vec2(13.2, 7.1);
              float crack = smoothstep(0.70, 0.94, wbRidged2(p * 0.92 + vec2(mottle * 0.35, -mottle * 0.25)));
@@ -2202,7 +2205,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
       _giSideRad = mix(_giSideRad, _cSd.rgb * 2.5, _cW);
       _giSkyVis = mix(_giSkyVis, _cUp.a, _cW);
       _giAo = mix(_giAo, _cSd.a, _cW);
-    } else {
+    } else if (_giP.z > 460.0) {
       vec3 _vL = giWorldToVillaLocal(_giP);
       vec3 _vUvw = (_vL - vec3(-13.0, 23.3, -14.0)) / vec3(25.0, 7.2, 32.0);
       float _vW = giBoxFade(_vUvw);
