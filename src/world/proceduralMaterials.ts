@@ -510,6 +510,12 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     shader.uniforms.uMinRoughness = { value: minR };
     shader.uniforms.uNFadeRange = { value: new THREE.Vector2(nFadeStart, nFadeEnd) };
     shader.uniforms.uDampStrength = { value: damp?.strength ?? 0.0 };
+    shader.uniforms.uPerSlabMacro = { value: usePerSlabMacro ? 1.0 : 0.0 };
+    shader.uniforms.uWoodAniso = { value: useWoodAniso ? 1.0 : 0.0 };
+    shader.uniforms.uPatinaMetal = { value: usePatinaMetal ? 1.0 : 0.0 };
+    shader.uniforms.uWetParams = {
+      value: new THREE.Vector3(wet ? 1.0 : 0.0, wet?.seaY ?? 0.0, wet?.splashHeight ?? 0.0),
+    };
     if (damp?.heightTex) {
       shader.uniforms.uGroundHeightTex = { value: damp.heightTex };
       shader.uniforms.uGroundHeightBounds = { value: new THREE.Vector4(-440, 560, -900, 800) };
@@ -627,6 +633,10 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
        uniform float uMinRoughness;
        uniform vec2 uNFadeRange;
        uniform float uDampStrength;
+       uniform float uPerSlabMacro;
+       uniform float uWoodAniso;
+       uniform float uPatinaMetal;
+       uniform vec3 uWetParams;
        ${damp?.heightTex ? 'uniform sampler2D uGroundHeightTex;\nuniform vec4 uGroundHeightBounds;' : ''}
        uniform vec3 uSssColor;
        uniform float uSssStrength;
@@ -1635,10 +1645,11 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              float wbMul = 1.0 + (wbPatina - 0.5) * wbAmp;
              vec3 wbExposureDrift = mix(vec3(0.955, 0.962, 0.978), vec3(1.040, 1.018, 0.980), wbAntiTile);
              wbMul *= mix(1.0, 0.94 + wbAntiTile * 0.12, clamp(wbV * 0.78, 0.0, 1.0));
-             ${usePerSlabMacro ? `
-             float _slabTileId = snHash2(floor(vBoxWPos.xz / 1.85), uNoiseSeed + 233.0);
-             float _slabRowId = snHash2(floor(vBoxWPos.xz / vec2(5.8, 5.8)), uNoiseSeed + 419.0);
-             wbMul *= mix(0.955, 1.045, (_slabTileId * 0.65 + _slabRowId * 0.35));` : ''}
+             if (uPerSlabMacro > 0.5) {
+               float _slabTileId = snHash2(floor(vBoxWPos.xz / 1.85), uNoiseSeed + 233.0);
+               float _slabRowId = snHash2(floor(vBoxWPos.xz / vec2(5.8, 5.8)), uNoiseSeed + 419.0);
+               wbMul *= mix(0.955, 1.045, (_slabTileId * 0.65 + _slabRowId * 0.35));
+             }
              vec3 wbCol = sampledDiffuseColor.rgb * wbMul * mix(vec3(1.0), wbExposureDrift, clamp(wbV * 0.72, 0.0, 1.0));
              wbCol = mix(vec3(0.5), wbCol, mix(0.88, 1.10, clamp(wbSat(max(0.0, uContrast - 0.45), 0.60), 0.0, 1.0)));
              diffuseColor.rgb *= max(wbCol, vec3(0.0));
@@ -1704,31 +1715,29 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
       }
     }
 
-    if (wet) {
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
-           {
-             float _wNoise = snTwoScale(vBoxWPos.xz, uNoiseSeed + 211.0, 0.22 * uPatternScale, 0.85 * uPatternScale, 0.45);
-             float _wTop = ${(wet.seaY + wet.splashHeight).toFixed(3)} + (_wNoise - 0.5) * 0.28;
-             float _wMask = 1.0 - smoothstep(${(wet.seaY - 0.15).toFixed(3)}, _wTop, vBoxWPos.y);
-             float _tideBand = (1.0 - smoothstep(${(wet.seaY + 0.02).toFixed(3)}, ${(wet.seaY + 0.44).toFixed(3)} + (_wNoise - 0.5) * 0.16, vBoxWPos.y)) * smoothstep(${(wet.seaY - 0.25).toFixed(3)}, ${(wet.seaY + 0.02).toFixed(3)}, vBoxWPos.y);
-             diffuseColor.rgb *= mix(1.0, 0.56, _wMask);
-             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.84, 0.72), _tideBand * 0.48);
-           }`
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>
-           {
-             float _wrNoise = snTwoScale(vBoxWPos.xz, uNoiseSeed + 211.0, 0.22 * uPatternScale, 0.85 * uPatternScale, 0.45);
-             float _wrTop = ${(wet.seaY + wet.splashHeight).toFixed(3)} + (_wrNoise - 0.5) * 0.28;
-             float _wrMask = 1.0 - smoothstep(${(wet.seaY - 0.15).toFixed(3)}, _wrTop, vBoxWPos.y);
-             roughnessFactor = mix(roughnessFactor, 0.22, _wrMask);
-           }`
-        );
-    }
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         if (uWetParams.x > 0.5) {
+           float _wNoise = snTwoScale(vBoxWPos.xz, uNoiseSeed + 211.0, 0.22 * uPatternScale, 0.85 * uPatternScale, 0.45);
+           float _wTop = (uWetParams.y + uWetParams.z) + (_wNoise - 0.5) * 0.28;
+           float _wMask = 1.0 - smoothstep(uWetParams.y - 0.15, _wTop, vBoxWPos.y);
+           float _tideBand = (1.0 - smoothstep(uWetParams.y + 0.02, uWetParams.y + 0.44 + (_wNoise - 0.5) * 0.16, vBoxWPos.y)) * smoothstep(uWetParams.y - 0.25, uWetParams.y + 0.02, vBoxWPos.y);
+           diffuseColor.rgb *= mix(1.0, 0.56, _wMask);
+           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.84, 0.72), _tideBand * 0.48);
+         }`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         if (uWetParams.x > 0.5) {
+           float _wrNoise = snTwoScale(vBoxWPos.xz, uNoiseSeed + 211.0, 0.22 * uPatternScale, 0.85 * uPatternScale, 0.45);
+           float _wrTop = (uWetParams.y + uWetParams.z) + (_wrNoise - 0.5) * 0.28;
+           float _wrMask = 1.0 - smoothstep(uWetParams.y - 0.15, _wrTop, vBoxWPos.y);
+           roughnessFactor = mix(roughnessFactor, 0.22, _wrMask);
+         }`
+      );
 
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <map_fragment>',
@@ -1744,35 +1753,25 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
        }`
     );
 
-    if (useWoodAniso) {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-         {
-           vec3 _wdN = normalize(vBoxWNorm);
-           float _wdTop = smoothstep(0.55, 0.92, _wdN.y);
-           float _wdGr = snTwoScale(vBoxWPos.xz * vec2(1.0, 0.22), uNoiseSeed + 419.0, 0.35, 1.4, 0.45);
-           // Sun-silvered weathered upper faces on exposed exterior Mediterranean timber
-           vec3 _silver = vec3(0.46, 0.44, 0.39) * (0.88 + _wdGr * 0.24);
-           diffuseColor.rgb = mix(diffuseColor.rgb, _silver, _wdTop * 0.34);
-         }`
-      );
-    }
-
-    if (usePatinaMetal) {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-         {
-           vec3 _pmN = normalize(vBoxWNorm);
-           float _pmCrev = 1.0 - smoothstep(0.05, 0.85, abs(_pmN.y));
-           float _pmN2 = snTwoScale(vBoxWPos.xz + vec2(vBoxWPos.y * 1.4, -vBoxWPos.y * 1.1), uNoiseSeed + 503.0, 1.8, 5.6, 0.45);
-           float _pmOx = smoothstep(0.48, 0.86, _pmN2) * (0.35 + 0.65 * _pmCrev);
-           vec3 _verdigris = vec3(0.28, 0.44, 0.36);
-           diffuseColor.rgb = mix(diffuseColor.rgb, _verdigris, _pmOx * 0.42);
-         }`
-      );
-    }
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+       if (uWoodAniso > 0.5) {
+         vec3 _wdN = normalize(vBoxWNorm);
+         float _wdTop = smoothstep(0.55, 0.92, _wdN.y);
+         float _wdGr = snTwoScale(vBoxWPos.xz * vec2(1.0, 0.22), uNoiseSeed + 419.0, 0.35, 1.4, 0.45);
+         vec3 _silver = vec3(0.46, 0.44, 0.39) * (0.88 + _wdGr * 0.24);
+         diffuseColor.rgb = mix(diffuseColor.rgb, _silver, _wdTop * 0.34);
+       }
+       if (uPatinaMetal > 0.5) {
+         vec3 _pmN = normalize(vBoxWNorm);
+         float _pmCrev = 1.0 - smoothstep(0.05, 0.85, abs(_pmN.y));
+         float _pmN2 = snTwoScale(vBoxWPos.xz + vec2(vBoxWPos.y * 1.4, -vBoxWPos.y * 1.1), uNoiseSeed + 503.0, 1.8, 5.6, 0.45);
+         float _pmOx = smoothstep(0.48, 0.86, _pmN2) * (0.35 + 0.65 * _pmCrev);
+         vec3 _verdigris = vec3(0.28, 0.44, 0.36);
+         diffuseColor.rgb = mix(diffuseColor.rgb, _verdigris, _pmOx * 0.42);
+       }`
+    );
 
     if (useColDrums) {
       shader.fragmentShader = shader.fragmentShader
@@ -2181,15 +2180,12 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   };
   // Structural cache key collapses ~32 per-material shaders into ~9 shared compiled WebGL programs!
   const structKey = [
-    pAshlar ? (pAshlar.useMeshUv ? 'ashUV' : 'ashW') : pFlag ? 'flag' : pPoly ? 'poly' : useLocalWood ? 'lw' : useWBox ? (usePerSlabMacro ? 'wbS' : useAlignedWBox ? 'wbA' : 'wb') : useTri ? 'tri' : 'uv',
+    pAshlar ? (pAshlar.useMeshUv ? 'ashUV' : 'ashW') : pFlag ? 'flag' : pPoly ? 'poly' : useLocalWood ? 'lw' : useWBox ? (useAlignedWBox ? 'wbA' : 'wb') : useTri ? 'tri' : 'uv',
     normalMap ? 'nm' : '',
     dNorm ? 'dn' : '',
     useColDrums ? 'dr' : '',
     stoneWear ? 'wear' : '',
     damp?.heightTex ? 'dm' : '',
-    wet ? 'wt' : '',
-    useWoodAniso ? 'wd' : '',
-    usePatinaMetal ? 'pm' : '',
     useGiVolume ? 'gi3' : 'gi0',
   ].filter(Boolean).join('-');
   mat.customProgramCacheKey = () => `iasos-enh-v17-distsoft-${structKey}`;

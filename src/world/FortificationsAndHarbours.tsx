@@ -2247,31 +2247,51 @@ export function FortificationsAndHarbours({
       {/* Peninsula City Walls (WAL-01..10, E35): 2.0 m wide curtains, piece-specific East Gate / T.01 / T.02 / T.03 & Isthmus Gate */}
       {isRoman && (
         <group name="feature-walls" onClick={select('walls-peninsula')}>
-          {/* Lower surviving 2.80 m masonry courses (B): ribbon at range, rule-based ashlar within 150 m */}
-          {wallLowerGeos.map((w, i) => (
-            <AshlarWallLod
-              key={w.id}
-              index={i}
-              part="lower"
-              ribbon={w.geo}
-              farMaterial={mat(kit.limestoneWall, 'B')}
-              nearMaterial={mat(kit.masonryLimestone, 'B')}
-              nearDist={150 * geoLodScale}
-            />
-          ))}
+          {/* Lower surviving 2.80 m masonry courses (B): ribbon at range; rule-based ashlar LOD on High only */}
+          {qualityPreset === 'high'
+            ? wallLowerGeos.map((w, i) => (
+                <AshlarWallLod
+                  key={w.id}
+                  index={i}
+                  part="lower"
+                  ribbon={w.geo}
+                  farMaterial={mat(kit.limestoneWall, 'B')}
+                  nearMaterial={mat(kit.masonryLimestone, 'B')}
+                  nearDist={150 * geoLodScale}
+                />
+              ))
+            : wallLowerGeos.map((w) => (
+                <mesh
+                  key={w.id}
+                  geometry={w.geo}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneWall, 'B')}
+                />
+              ))}
           {/* Conjectural upper parapet courses above 2.80 m (D — hidden in Strict Evidence mode!) */}
           {showD &&
-            wallUpperGeos.map((w, i) => (
-              <AshlarWallLod
-                key={w.id}
-                index={i}
-                part="upper"
-                ribbon={w.geo}
-                farMaterial={mat(kit.limestoneWall, 'D')}
-                nearMaterial={mat(kit.masonryLimestone, 'D')}
-                nearDist={150 * geoLodScale}
-              />
-            ))}
+            (qualityPreset === 'high'
+              ? wallUpperGeos.map((w, i) => (
+                  <AshlarWallLod
+                    key={w.id}
+                    index={i}
+                    part="upper"
+                    ribbon={w.geo}
+                    farMaterial={mat(kit.limestoneWall, 'D')}
+                    nearMaterial={mat(kit.masonryLimestone, 'D')}
+                    nearDist={150 * geoLodScale}
+                  />
+                ))
+              : wallUpperGeos.map((w) => (
+                  <mesh
+                    key={w.id}
+                    geometry={w.geo}
+                    castShadow
+                    receiveShadow
+                    material={mat(kit.limestoneWall, 'D')}
+                  />
+                )))}
 
           {/* Only 4 historically recorded, phase-uncertain headland watchtowers (D-mode only; WAL-10) */}
           {showD &&

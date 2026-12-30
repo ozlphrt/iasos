@@ -124,7 +124,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
   const normalParams = useIasosStore((s) => s.normalParams);
   const noiseParams = useIasosStore((s) => s.noiseParams);
   const setPerfStats = useIasosStore((s) => s.setPerfStats);
-  const { gl } = useThree();
+  const { gl, scene, camera } = useThree();
   const ptrRef = useRef({ downX: 0, downY: 0, upX: 0, upY: 0, dragDist: 0 });
 
   useEffect(() => {
@@ -387,9 +387,51 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
   }, [grassTuftsAll, qualityPreset]);
 
   const perfAccumRef = useRef({ frames: 0, time: 0 });
+  const precompiledRef = useRef(false);
   const firstFrameCountRef = useRef(0);
   const firstFrameFiredRef = useRef(false);
   const worldRootRef = useRef<THREE.Group>(null);
+  // Precompile scene shaders asynchronously while StartupProgressOverlay is visible
+  // so hidden LODs and monument groups never stall the main thread mid-tour.
+  useEffect(() => {
+    let cancelled = false;
+    const rafId = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      const hidden: THREE.Object3D[] = [];
+      scene.traverse((obj) => {
+        if (!obj.visible && obj.name !== 'godrays-sun-emitter') {
+          hidden.push(obj);
+          obj.visible = true;
+        }
+      });
+      const restore = () => {
+        for (let i = 0; i < hidden.length; i++) {
+          hidden[i].visible = false;
+        }
+      };
+      const done = () => {
+        restore();
+        if (!cancelled) precompiledRef.current = true;
+      };
+      try {
+        const rendererAny = gl as THREE.WebGLRenderer & {
+          compileAsync?: (s: THREE.Scene, c: THREE.Camera) => Promise<void>;
+        };
+        if (typeof rendererAny.compileAsync === 'function') {
+          rendererAny.compileAsync(scene, camera).then(done, done);
+        } else {
+          gl.compile(scene, camera);
+          done();
+        }
+      } catch {
+        done();
+      }
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [gl, scene, camera]);
   // Post-processing renders several passes per frame; accumulate render info across them
   // so the HUD reports real draw calls / triangles instead of just the final composite pass.
   useEffect(() => {
@@ -399,7 +441,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
     };
   }, [gl]);
   useFrame((_state, delta) => {
-    if (!firstFrameFiredRef.current) {
+    if (!firstFrameFiredRef.current && precompiledRef.current) {
       firstFrameCountRef.current += 1;
       if (firstFrameCountRef.current >= 2) {
         firstFrameFiredRef.current = true;
