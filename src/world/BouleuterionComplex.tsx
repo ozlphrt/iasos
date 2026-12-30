@@ -16,6 +16,7 @@ import {
   createCaveaTierArcGeometry,
   createClassicalCapitalGeometry,
   createPedimentTriangleGeometry,
+  createRadialArcTileCoursesGeometry,
   createShedRoofGeometry,
 } from './architecturalGeometries.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
@@ -226,6 +227,35 @@ export function BouleuterionComplex({
     [wallTopY, m.facadeZ, m.backZ]
   );
 
+  const orchRedRingGeo = useMemo(
+    () =>
+      createRadialArcTileCoursesGeometry({
+        courses: [
+          { innerR: 1.66, outerR: 2.07, count: 18, angleOffset: 0 },
+          { innerR: 2.085, outerR: 2.5, count: 22, angleOffset: Math.PI / 22 },
+        ],
+        height: 0.036,
+        gap: 0.014,
+        arcSubdivs: 4,
+      }),
+    []
+  );
+  const orchInnerStageGeo = useMemo(
+    () =>
+      createRadialArcTileCoursesGeometry({
+        centerDiscR: 0.42,
+        courses: [
+          { innerR: 0.435, outerR: 0.84, count: 10, angleOffset: 0 },
+          { innerR: 0.855, outerR: 1.25, count: 14, angleOffset: Math.PI / 14 },
+          { innerR: 1.265, outerR: 1.65, count: 18, angleOffset: 0 },
+        ],
+        height: 0.028,
+        gap: 0.014,
+        arcSubdivs: 4,
+      }),
+    []
+  );
+
   useEffect(() => {
     return () => {
       seating.dispose();
@@ -250,8 +280,10 @@ export function BouleuterionComplex({
       bemaStairsGeo?.dispose();
       nicheTrimGeo?.dispose();
       acroteriaGeo?.dispose();
+      orchRedRingGeo.dispose();
+      orchInnerStageGeo.dispose();
     };
-  }, [seating, innerDiazomaGeo, outerDrumGeo, caveaSubstructureGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo, bemaBlockGeo, doorLintelGeo, pilasterBaseGeo, pilasterShaftGeo, pilasterCapGeo, stringcourseGeo, brazierGeo, coalBedGeo, bemaPedGeo, lowerWallsGeo, upperWallsGeo, upperCorniceTrimGeo, bemaStairsGeo, nicheTrimGeo, acroteriaGeo]);
+  }, [seating, innerDiazomaGeo, outerDrumGeo, caveaSubstructureGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo, bemaBlockGeo, doorLintelGeo, pilasterBaseGeo, pilasterShaftGeo, pilasterCapGeo, stringcourseGeo, brazierGeo, coalBedGeo, bemaPedGeo, lowerWallsGeo, upperWallsGeo, upperCorniceTrimGeo, bemaStairsGeo, nicheTrimGeo, acroteriaGeo, orchRedRingGeo, orchInnerStageGeo]);
 
   return (
     <group name="feature-bouleuterion" onClick={(e) => { e.stopPropagation(); onSelect(); }}>
@@ -265,13 +297,12 @@ export function BouleuterionComplex({
         <BeveledBox args={[m.orchestraFlatSpanE, 0.1, 0.5]} />
       </mesh>
 
-      {/* Weathered red-and-white marble orchestra inlay (documented in Source B Parapetti pp. 75–77) */}
-      <mesh position={[0, m.baseY + 0.18, CAVEA_CENTER_Z]} receiveShadow material={mat(kit.polychromeAccentMarble, 'B')}>
-        <cylinderGeometry args={[2.5, 2.5, 0.04, 56]} />
+      {/* Weathered red-and-white marble orchestra inlay cut as staggered concentric curved arcs (Source B Parapetti pp. 75–77) */}
+      <mesh position={[0, m.baseY + 0.172, CAVEA_CENTER_Z]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <cylinderGeometry args={[2.51, 2.51, 0.024, 56]} />
       </mesh>
-      <mesh position={[0, m.baseY + 0.205, CAVEA_CENTER_Z]} receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
-        <cylinderGeometry args={[1.65, 1.65, 0.02, 48]} />
-      </mesh>
+      <mesh position={[0, m.baseY + 0.174, CAVEA_CENTER_Z]} geometry={orchRedRingGeo} receiveShadow material={mat(kit.polychromeArcMarble, 'B')} />
+      <mesh position={[0, m.baseY + 0.194, CAVEA_CENTER_Z]} geometry={orchInnerStageGeo} receiveShadow material={mat(kit.agoraArcMarble, 'B')} />
 
       {/* #1 Beveled speaker's bema body (B — matte block-jointed pale dressed limestone) + #14 flanking emissive bronze braziers */}
       <mesh position={[0, m.baseY + 0.48, m.orchestraZ - 2.3]} geometry={bemaBlockGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'B')} />

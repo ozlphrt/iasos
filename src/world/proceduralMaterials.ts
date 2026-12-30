@@ -48,12 +48,12 @@ export interface ProceduralTextureParams {
 }
 
 export const DEFAULT_TEXTURE_PARAMS: Required<ProceduralTextureParams> = {
-  patternScale: 1.65,
+  patternScale: 2.25,
   patternDensity: 2.25,
-  contrast: 2.7,
-  variation: 2.35,
-  surfaceDetail: 4.5,
-  weathering: 1.9,
+  contrast: 2.8,
+  variation: 3.45,
+  surfaceDetail: 4.85,
+  weathering: 2.6,
   seed: 1500,
 };
 
@@ -124,11 +124,14 @@ export interface MaterialKit {
   limestoneTrim: THREE.MeshStandardMaterial;
   dressedPaleStone: THREE.MeshStandardMaterial;
   agoraMarblePaving: THREE.MeshStandardMaterial;
+  agoraCenterEmblema: THREE.MeshStandardMaterial;
+  agoraArcMarble: THREE.MeshStandardMaterial;
   agoraMarbleColumn: THREE.MeshStandardMaterial;
   agoraMarbleShaftGray: THREE.MeshStandardMaterial;
   columnMarbleTrim: THREE.MeshStandardMaterial;
   opusSectileVestibule: THREE.MeshStandardMaterial;
   polychromeAccentMarble: THREE.MeshStandardMaterial;
+  polychromeArcMarble: THREE.MeshStandardMaterial;
   plasterWarm: THREE.MeshStandardMaterial;
   plasterOchre: THREE.MeshStandardMaterial;
   domesticFacadeWarm: THREE.MeshStandardMaterial;
@@ -2331,6 +2334,22 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
 `;
       }
       lightingBlock += `
+  // Subtle shade contrast: separate upward horizontal treads/ledges from darker vertical risers & crevices
+  {
+    float _dirLum = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722));
+    float _inShade = 1.0 - smoothstep(0.04, 0.32, _dirLum);
+    vec3 _shNW = normalize(vec3(
+      dot(viewMatrix[0].xyz, normal),
+      dot(viewMatrix[1].xyz, normal),
+      dot(viewMatrix[2].xyz, normal)
+    ));
+    float _skyFace = smoothstep(-0.20, 0.85, _shNW.y);
+    vec3 _shTint = mix(vec3(1.03, 0.97, 0.91), vec3(0.95, 0.99, 1.06), _skyFace);
+    float _shLift = mix(0.76, 1.24, _skyFace);
+    float _microRel = clamp(dot(_shNW, normalize(_enhNW + vec3(0.0, 0.45, 0.0) - _enhSunDir * 0.25)), 0.0, 1.0);
+    float _shMod = mix(1.0, _shLift * (0.78 + 0.34 * _microRel), _inShade * 0.82);
+    reflectedLight.indirectDiffuse *= mix(vec3(1.0), _shTint, _inShade * 0.65) * _shMod;
+  }
   // Subtle optical backlit atmospheric rim-wrap softening silhouettes against bright sky
   float _lwBack = pow(clamp(dot(-_enhViewW, normalize(uAtmoSunDir)), 0.0, 1.0), 2.4);
   float _lwEdge = pow(1.0 - abs(dot(_enhNW, _enhViewW)), 2.5);
@@ -2926,6 +2945,327 @@ function createWearRoughnessTexture(seed: number, minV = 155, maxV = 242): THREE
   return finalizeTexture(c, false, 2, 2);
 }
 
+/**
+ * Monumental Roman opus sectile composition mapped 1:1 across the entire 12.4 × 12.4 m Agora
+ * center square as ONE coherent multi-tile motif (never tiled small-scale):
+ *   - Outer multi-slab meander / Greek-key border frame (dark Carian slate & cream marble)
+ *   - Central 8-pointed Roman compass star (~5.4 m) cut from 16 alternating red/cream/grey lozenges
+ *   - 4 bold nested-diamond corner coffers (~2.8 m) linked by 4 cardinal staggered marble panels
+ *   - Dusty recessed mortar joints, natural veining, matte-honed roughness & Scharr normals
+ */
+function createAgoraCenterEmblemaKit(size = 1024, aniso = 8) {
+  const rand = createSeededRandom(1509);
+  const [cA, ctx] = makeCanvas(size);
+  const [cR, rtx] = makeCanvas(size);
+  const [cH, htx] = makeCanvas(size);
+
+  // Dark dusty mortar base
+  ctx.fillStyle = '#473e34';
+  ctx.fillRect(0, 0, size, size);
+  rtx.fillStyle = 'rgb(232,232,232)';
+  rtx.fillRect(0, 0, size, size);
+  htx.fillStyle = '#404040';
+  htx.fillRect(0, 0, size, size);
+
+  const cream = ['#d7cdba', '#cfc4af', '#e0d6c4', '#c9bda7'];
+  const rosso = ['#964538', '#873d31', '#a35143', '#7d372c'];
+  const slate = ['#3d4147', '#464a51', '#35393f', '#4e5259'];
+  const ochre = ['#b6996c', '#a98d62', '#c1a579'];
+  const pick = (arr: string[]) => arr[Math.floor(rand() * arr.length)];
+
+  const addSlab = (pts: [number, number][], fill: string, rough = 196, hBase = 196) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    // Subtle mineral veining inside clipped slab (guarded for minimal headless test canvas mocks)
+    if (typeof ctx.clip === 'function') {
+      ctx.save();
+      ctx.clip();
+      let minX = size, maxX = 0, minY = size, maxY = 0;
+      for (const [px, py] of pts) {
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+      const veins = 2 + Math.floor(rand() * 3);
+      for (let v = 0; v < veins; v++) {
+        ctx.strokeStyle = rand() > 0.45 ? 'rgba(255,248,236,0.16)' : 'rgba(38,28,20,0.14)';
+        ctx.lineWidth = 1.2 + rand() * 2.2;
+        const sx = minX + rand() * (maxX - minX);
+        const sy = minY + rand() * (maxY - minY);
+        ctx.beginPath();
+        ctx.moveTo(sx - 30, sy + (rand() - 0.5) * 40);
+        ctx.quadraticCurveTo(sx, sy + (rand() - 0.5) * 35, sx + 45, sy + (rand() - 0.5) * 40);
+        ctx.stroke();
+      }
+      // Soft dusty edge weathering
+      ctx.strokeStyle = 'rgba(55,46,36,0.28)';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Mortar joint recess line
+    ctx.strokeStyle = '#3f362d';
+    ctx.lineWidth = Math.max(2.5, size * 0.0032);
+    ctx.stroke();
+
+    const rv = Math.max(168, Math.min(238, Math.round(rough + (rand() - 0.5) * 26)));
+    rtx.beginPath();
+    rtx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) rtx.lineTo(pts[i][0], pts[i][1]);
+    rtx.closePath();
+    rtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rtx.fill();
+    rtx.strokeStyle = 'rgb(242,242,242)';
+    rtx.lineWidth = Math.max(3, size * 0.0038);
+    rtx.stroke();
+
+    const hv = Math.max(150, Math.min(230, Math.round(hBase + (rand() - 0.5) * 28)));
+    htx.beginPath();
+    htx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) htx.lineTo(pts[i][0], pts[i][1]);
+    htx.closePath();
+    htx.fillStyle = `rgb(${hv},${hv},${hv})`;
+    htx.fill();
+    htx.strokeStyle = '#484848';
+    htx.lineWidth = Math.max(3, size * 0.0038);
+    htx.stroke();
+  };
+
+  const addRect = (x: number, y: number, w: number, h: number, fill: string, rough = 196) =>
+    addSlab([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], fill, rough);
+
+  // 1. Background warm cream marble field split into large slab grid
+  const pad = size * 0.032;
+  const field = size - pad * 2;
+  const step = field / 8;
+  for (let gy = 0; gy < 8; gy++) {
+    for (let gx = 0; gx < 8; gx++) {
+      addRect(pad + gx * step, pad + gy * step, step, step, pick(cream), 202);
+    }
+  }
+
+  // 2. Outer multi-slab alternating dark-slate & cream meander frame border
+  const frameB = size * 0.068;
+  const nBord = 16;
+  const bLen = (size - frameB * 0.5) / nBord;
+  for (let i = 0; i < nBord; i++) {
+    const p = i * (size / nBord);
+    const w = size / nBord;
+    const isDark = i % 2 === 0;
+    addRect(p, 0, w, frameB, isDark ? pick(slate) : pick(cream), isDark ? 186 : 204);
+    addRect(p, size - frameB, w, frameB, isDark ? pick(cream) : pick(slate), isDark ? 204 : 186);
+    if (i > 0 && i < nBord - 1) {
+      addRect(0, p, frameB, w, isDark ? pick(slate) : pick(cream), isDark ? 186 : 204);
+      addRect(size - frameB, p, frameB, w, isDark ? pick(cream) : pick(slate), isDark ? 204 : 186);
+    }
+  }
+  void bLen;
+
+  // Inner thin rosso framing band
+  const rIn = frameB;
+  const rW = size * 0.034;
+  for (let i = 0; i < 10; i++) {
+    const seg = (size - rIn * 2) / 10;
+    const p = rIn + i * seg;
+    addRect(p, rIn, seg, rW, pick(rosso), 184);
+    addRect(p, size - rIn - rW, seg, rW, pick(rosso), 184);
+    addRect(rIn, p, rW, seg, pick(rosso), 184);
+    addRect(size - rIn - rW, p, rW, seg, pick(rosso), 184);
+  }
+
+  // 3. Four bold corner coffers (~2.8 m each) with nested rotated diamonds
+  const cofferOff = rIn + rW + size * 0.018;
+  const cofferSz = size * 0.21;
+  const corners: [number, number][] = [
+    [cofferOff, cofferOff],
+    [size - cofferOff - cofferSz, cofferOff],
+    [cofferOff, size - cofferOff - cofferSz],
+    [size - cofferOff - cofferSz, size - cofferOff - cofferSz],
+  ];
+  for (const [cx0, cy0] of corners) {
+    const cx = cx0 + cofferSz * 0.5;
+    const cy = cy0 + cofferSz * 0.5;
+    const r = cofferSz * 0.5;
+    addRect(cx0, cy0, cofferSz, cofferSz, pick(slate), 186);
+    // Corner triangles in cream leaving central rotated diamond
+    addSlab([[cx0, cy0], [cx, cy0], [cx0, cy]], pick(cream), 202);
+    addSlab([[cx, cy0], [cx0 + cofferSz, cy0], [cx0 + cofferSz, cy]], pick(cream), 202);
+    addSlab([[cx0 + cofferSz, cy], [cx0 + cofferSz, cy0 + cofferSz], [cx, cy0 + cofferSz]], pick(cream), 202);
+    addSlab([[cx, cy0 + cofferSz], [cx0, cy0 + cofferSz], [cx0, cy]], pick(cream), 202);
+    addSlab([[cx, cy - r * 0.92], [cx + r * 0.92, cy], [cx, cy + r * 0.92], [cx - r * 0.92, cy]], pick(rosso), 182);
+    addSlab([[cx, cy - r * 0.58], [cx + r * 0.58, cy], [cx, cy + r * 0.58], [cx - r * 0.58, cy]], pick(cream), 200);
+    addSlab([[cx, cy - r * 0.30], [cx + r * 0.30, cy], [cx, cy + r * 0.30], [cx - r * 0.30, cy]], pick(ochre), 192);
+  }
+
+  // 4. Four cardinal geometric threshold panels linking the corner coffers
+  const mid = size * 0.5;
+  const pSpan = size - (cofferOff + cofferSz + size * 0.018) * 2;
+  const pThick = cofferSz * 0.72;
+  const buildPanel = (isHoriz: boolean, pos: number) => {
+    const segs = 4;
+    const sLen = pSpan / segs;
+    for (let i = 0; i < segs; i++) {
+      const s0 = mid - pSpan * 0.5 + i * sLen;
+      const col = i % 2 === 0 ? pick(ochre) : pick(slate);
+      if (isHoriz) {
+        addRect(s0, pos, sLen, pThick * 0.5, i % 2 === 0 ? pick(cream) : pick(rosso), 194);
+        addRect(s0, pos + pThick * 0.5, sLen, pThick * 0.5, col, 190);
+      } else {
+        addRect(pos, s0, pThick * 0.5, sLen, i % 2 === 0 ? pick(cream) : pick(rosso), 194);
+        addRect(pos + pThick * 0.5, s0, pThick * 0.5, sLen, col, 190);
+      }
+    }
+  };
+  buildPanel(true, cofferOff + cofferSz * 0.14);
+  buildPanel(true, size - cofferOff - cofferSz * 0.86);
+  buildPanel(false, cofferOff + cofferSz * 0.14);
+  buildPanel(false, size - cofferOff - cofferSz * 0.86);
+
+  // 5. Monumental Central Octagonal Frame & 8-Pointed Roman Compass Star (~5.4 m across)
+  const rOuter = size * 0.285;
+  const rMid = size * 0.235;
+  const rInner = size * 0.115;
+  const rBoss = size * 0.056;
+
+  // Octagonal dark slate surround ring
+  const octPts = (rad: number, rot = Math.PI / 8): [number, number][] =>
+    Array.from({ length: 8 }, (_, k) => {
+      const a = rot + (k * Math.PI) / 4;
+      return [mid + Math.cos(a) * rad, mid + Math.sin(a) * rad] as [number, number];
+    });
+  const oOut = octPts(rOuter);
+  const oMid = octPts(rMid);
+  for (let k = 0; k < 8; k++) {
+    const kn = (k + 1) % 8;
+    addSlab([oOut[k], oOut[kn], oMid[kn], oMid[k]], k % 2 === 0 ? pick(slate) : pick(rosso), 184);
+  }
+  // Cream octagonal inner backing
+  addSlab(oMid, pick(cream), 202);
+
+  // 16 alternating beveled lozenge wedges forming a bold 8-pointed compass star
+  const nPts = 16;
+  for (let k = 0; k < nPts; k++) {
+    const a0 = (k * Math.PI * 2) / nPts;
+    const a1 = ((k + 1) * Math.PI * 2) / nPts;
+    const aM = (a0 + a1) * 0.5;
+    const tipR = k % 2 === 0 ? rMid * 0.96 : rMid * 0.68;
+    addSlab(
+      [
+        [mid + Math.cos(a0) * rInner, mid + Math.sin(a0) * rInner],
+        [mid + Math.cos(aM) * tipR, mid + Math.sin(aM) * tipR],
+        [mid + Math.cos(a1) * rInner, mid + Math.sin(a1) * rInner],
+        [mid + Math.cos(aM) * rBoss, mid + Math.sin(aM) * rBoss],
+      ],
+      k % 4 === 0 ? pick(rosso) : k % 4 === 1 ? pick(ochre) : k % 4 === 2 ? pick(slate) : pick(cream),
+      188
+    );
+  }
+
+  // Central carved circular boss medallion (ring of 8 wedges + pale marble eye)
+  for (let k = 0; k < 8; k++) {
+    const a0 = (k * Math.PI) / 4;
+    const a1 = ((k + 1) * Math.PI) / 4;
+    addSlab(
+      [
+        [mid, mid],
+        [mid + Math.cos(a0) * rBoss, mid + Math.sin(a0) * rBoss],
+        [mid + Math.cos(a1) * rBoss, mid + Math.sin(a1) * rBoss],
+      ],
+      k % 2 === 0 ? pick(rosso) : pick(cream),
+      182
+    );
+  }
+  ctx.beginPath();
+  ctx.arc(mid, mid, rBoss * 0.42, 0, Math.PI * 2);
+  ctx.fillStyle = pick(ochre);
+  ctx.fill();
+  ctx.strokeStyle = '#3f362d';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  const map = finalizeTexture(cA, true, 1, 1, aniso);
+  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  const roughnessMap = finalizeTexture(cR, false, 1, 1, aniso);
+  roughnessMap.wrapS = THREE.ClampToEdgeWrapping;
+  roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
+  const normalMap = finalizeTexture(heightToNormalCanvas(cH, 2.4), false, 1, 1, aniso);
+  normalMap.wrapS = THREE.ClampToEdgeWrapping;
+  normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  return { map, roughnessMap, normalMap };
+}
+
+/**
+ * Joint-free veined marble slab textures for curved arc-cut circular floor rings
+ * (Bouleuterion & Theatre orchestras) so individual 3D voussoir meshes hold natural veining
+ * along the arc with zero mismatched rectangular brick lines.
+ */
+function createSmoothMarbleSlabKit(
+  seed: number,
+  baseHex: string,
+  veinHex: string,
+  veinLightHex: string,
+  minR = 150,
+  maxR = 205,
+  size = 512,
+  aniso = 8
+) {
+  const rand = createSeededRandom(seed);
+  const [cA, ctx] = makeCanvas(size);
+  const [cR, rtx] = makeCanvas(size);
+  const [cH, htx] = makeCanvas(size);
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+  rtx.fillStyle = `rgb(${Math.round((minR + maxR) * 0.5)},${Math.round((minR + maxR) * 0.5)},${Math.round((minR + maxR) * 0.5)})`;
+  rtx.fillRect(0, 0, size, size);
+  htx.fillStyle = '#a0a0a0';
+  htx.fillRect(0, 0, size, size);
+
+  // Flowing longitudinal mineral veins aligned along U (arc direction)
+  for (let v = 0; v < 24; v++) {
+    const y0 = rand() * size;
+    const isLight = v % 3 === 0;
+    ctx.strokeStyle = isLight ? veinLightHex : veinHex;
+    ctx.globalAlpha = isLight ? 0.28 + rand() * 0.22 : 0.18 + rand() * 0.18;
+    ctx.lineWidth = 2 + rand() * 14;
+    ctx.beginPath();
+    ctx.moveTo(0, y0);
+    for (let x = 32; x <= size; x += 32) {
+      const wave = Math.sin((x / size) * Math.PI * 2 + v * 1.3) * (10 + rand() * 16) + (rand() - 0.5) * 6;
+      ctx.lineTo(x, y0 + wave);
+    }
+    ctx.stroke();
+    htx.strokeStyle = isLight ? '#b4b4b4' : '#8e8e8e';
+    htx.globalAlpha = 0.25;
+    htx.lineWidth = ctx.lineWidth * 0.6;
+    htx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  htx.globalAlpha = 1;
+  for (let k = 0; k < 220; k++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rv = Math.round(minR + rand() * (maxR - minR));
+    rtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rtx.globalAlpha = 0.24;
+    rtx.beginPath();
+    rtx.ellipse(x, y, 8 + rand() * 28, 4 + rand() * 14, rand() * 0.4, 0, Math.PI * 2);
+    rtx.fill();
+  }
+  rtx.globalAlpha = 1;
+
+  return {
+    map: finalizeTexture(cA, true, 1, 1, aniso),
+    roughnessMap: finalizeTexture(cR, false, 1, 1, aniso),
+    normalMap: finalizeTexture(heightToNormalCanvas(cH, 1.4), false, 1, 1, aniso),
+  };
+}
+
 function createMosaicFloorKit() {
   const size = 512;
   const rand = createSeededRandom(808);
@@ -3221,6 +3561,9 @@ export function createMaterialKit(
   const theatreDressed = bakeCarianTheatreLimestone(bakeMid(341 + seedOff), 'dressed');
   const theatreCoursed = bakeCarianTheatreLimestone(bakeMid(373 + seedOff), 'coursed');
   const opusSectile = createOpusSectileVestibuleKit(propSize, aniso);
+  const agoraEmblema = createAgoraCenterEmblemaKit(qualityPreset === 'low' ? 512 : 1024, aniso);
+  const arcRosso = createSmoothMarbleSlabKit(1517, '#7c342b', '#4d1b16', '#e2c9be', 120, 178, propSize, aniso);
+  const arcPale = createSmoothMarbleSlabKit(1523, '#cfc5b2', '#8f8472', '#ede7da', 166, 224, propSize, aniso);
   const domWarm = bakeDomesticLimePlaster(bakeProp(611 + seedOff), '#e4d8c0');
   const domOchre = bakeDomesticLimePlaster(bakeProp(622 + seedOff), '#cfa778');
   const timber = bakeAgedCedarTimber(bakeMid(505 + seedOff), [104, 84, 64], false);
@@ -3280,6 +3623,9 @@ export function createMaterialKit(
     theatreDressed.map, theatreDressed.roughnessMap, theatreDressed.normalMap,
     theatreCoursed.map, theatreCoursed.roughnessMap, theatreCoursed.normalMap,
     opusSectile.map, opusSectile.roughnessMap, opusSectile.normalMap,
+    agoraEmblema.map, agoraEmblema.roughnessMap, agoraEmblema.normalMap,
+    arcRosso.map, arcRosso.roughnessMap, arcRosso.normalMap,
+    arcPale.map, arcPale.roughnessMap, arcPale.normalMap,
     domWarm.map, domWarm.roughnessMap, domWarm.normalMap,
     domOchre.map, domOchre.roughnessMap, domOchre.normalMap,
     timber.map, timber.normalMap, timber.roughnessMap,
@@ -3442,8 +3788,8 @@ export function createMaterialKit(
     })),
     agoraMarbleColumn: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: fluted.map, color: '#bfb59f', roughnessMap: fluted.roughnessMap,
-      normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.84, 0.84),
-      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.36,
+      normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.62, 0.62),
+      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.28,
     }), {
       key: 'marble-col-v10',
       stoneWear: true,
@@ -3456,8 +3802,8 @@ export function createMaterialKit(
     })),
     agoraMarbleShaftGray: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: fluted.map, color: '#b6ae9c', roughnessMap: fluted.roughnessMap,
-      normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.84, 0.84),
-      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.34,
+      normalMap: fluted.normalMap, normalScale: new THREE.Vector2(0.62, 0.62),
+      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.28,
     }), {
       key: 'marble-gray-v10',
       stoneWear: true,
@@ -3487,6 +3833,24 @@ export function createMaterialKit(
       roughness: 1.0, metalness: 0.0, envMapIntensity: 0.82,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }), { key: 'opus-sectile', stoneWear: true })),
+    agoraCenterEmblema: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: agoraEmblema.map, roughnessMap: agoraEmblema.roughnessMap,
+      normalMap: agoraEmblema.normalMap, normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.34,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }), { key: 'agora-center-emblema-v1', stoneWear: true, giVolume: true })),
+    agoraArcMarble: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: arcPale.map, roughnessMap: arcPale.roughnessMap,
+      normalMap: arcPale.normalMap, normalScale: new THREE.Vector2(0.65, 0.65),
+      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.30,
+      vertexColors: true,
+    }), { key: 'agora-arc-marble-v1', stoneWear: true, giVolume: true })),
+    polychromeArcMarble: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: arcRosso.map, roughnessMap: arcRosso.roughnessMap,
+      normalMap: arcRosso.normalMap, normalScale: new THREE.Vector2(0.60, 0.60),
+      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.48,
+      vertexColors: true,
+    }), { key: 'poly-arc-marble-v1', stoneWear: true, sss: { color: [0.95, 0.74, 0.64], strength: 0.03 }, giVolume: true })),
     polychromeAccentMarble: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: travertine.map, roughnessMap: travertine.roughnessMap,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.82,
@@ -3890,11 +4254,11 @@ export function createMaterialKit(
       normalScale: new THREE.Vector2(0.95, 0.95),
       emissiveMap: brazierCoals.emissiveMap,
       color: '#ffffff',
-      emissive: new THREE.Color('#ff5e18'),
-      emissiveIntensity: 1.55,
+      emissive: new THREE.Color('#ff4d0e'),
+      emissiveIntensity: 4.2,
       roughness: 0.94,
       metalness: 0.0,
-      toneMapped: true,
+      toneMapped: false,
     }))),
     oliveDepthMat: trackMat(new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,

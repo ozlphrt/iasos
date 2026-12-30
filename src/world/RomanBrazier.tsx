@@ -68,18 +68,39 @@ const FLAME_FRAG = /* glsl */ `
 
     if (shape < 0.02) discard;
 
-    // Warm gold core -> rich orange mid -> deep amber/red outer tip
-    float core = smoothstep(0.45, 0.95, shape) * (1.0 - y * 0.82);
-    vec3 outerCol = vec3(0.86, 0.24, 0.03);
-    vec3 midCol = vec3(1.0, 0.52, 0.09);
-    vec3 coreCol = vec3(1.0, 0.86, 0.42);
-    vec3 col = mix(outerCol, midCol, smoothstep(0.12, 0.58, shape));
+    // HDR warm-white core -> glowing golden orange -> deep amber outer tip (drives EffectComposer Bloom)
+    float core = smoothstep(0.42, 0.94, shape) * (1.0 - y * 0.78);
+    vec3 outerCol = vec3(1.9, 0.36, 0.04);
+    vec3 midCol = vec3(3.2, 1.22, 0.15);
+    vec3 coreCol = vec3(5.0, 3.25, 1.30);
+    vec3 col = mix(outerCol, midCol, smoothstep(0.12, 0.56, shape));
     col = mix(col, coreCol, core);
 
-    float alpha = shape * (0.78 + 0.18 * n2);
+    float alpha = shape * (0.86 + 0.14 * n2);
     gl_FragColor = vec4(col, alpha);
   }
 `;
+
+// Shared soft radial additive bloom halo texture (created once, zero per-brazier allocations)
+let sharedGlowTex: THREE.CanvasTexture | null = null;
+function getGlowHaloTexture(): THREE.CanvasTexture {
+  if (sharedGlowTex) return sharedGlowTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+  g.addColorStop(0.0, 'rgba(255, 212, 128, 0.92)');
+  g.addColorStop(0.24, 'rgba(255, 128, 32, 0.58)');
+  g.addColorStop(0.55, 'rgba(255, 76, 12, 0.22)');
+  g.addColorStop(1.0, 'rgba(255, 48, 0, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  sharedGlowTex = t;
+  return t;
+}
 
 const FLAME_ANGLES = [0, Math.PI / 3, (2 * Math.PI) / 3];
 
@@ -117,8 +138,36 @@ export function RomanBrazier({
         depthWrite: false,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
+        toneMapped: false,
       }),
     [phase]
+  );
+
+  const glowMat = useMemo(
+    () =>
+      new THREE.SpriteMaterial({
+        map: getGlowHaloTexture(),
+        color: new THREE.Color(2.4, 0.92, 0.22),
+        transparent: true,
+        opacity: 0.58,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      }),
+    []
+  );
+
+  const emberDiscMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(3.6, 1.05, 0.14),
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      }),
+    []
   );
 
   const lightRef = useRef<THREE.PointLight>(null);
@@ -126,19 +175,24 @@ export function RomanBrazier({
   useEffect(() => {
     return () => {
       flameMat.dispose();
+      glowMat.dispose();
+      emberDiscMat.dispose();
     };
-  }, [flameMat]);
+  }, [flameMat, glowMat, emberDiscMat]);
 
   useFrame((_state, delta) => {
     if (reducedMotion) {
       if (lightRef.current) lightRef.current.intensity = lightIntensity;
+      glowMat.opacity = 0.58;
       return;
     }
     const dt = Math.min(delta, 0.05);
     flameMat.uniforms.uTime.value += dt;
+    const t = flameMat.uniforms.uTime.value + phase;
+    const flicker = 1.0 + Math.sin(t * 7.3) * 0.055 + Math.sin(t * 13.7) * 0.045;
+    glowMat.opacity = 0.52 + (flicker - 0.90) * 0.72;
+    emberDiscMat.opacity = 0.44 + (flicker - 0.90) * 0.55;
     if (lightRef.current) {
-      const t = flameMat.uniforms.uTime.value + phase;
-      const flicker = 1.0 + Math.sin(t * 7.3) * 0.055 + Math.sin(t * 13.7) * 0.045;
       lightRef.current.intensity = lightIntensity * flicker;
     }
   });
@@ -147,6 +201,10 @@ export function RomanBrazier({
     <group position={position} scale={[scale, scale, scale]}>
       <mesh geometry={brazierGeo} castShadow material={kit.bronzeHardware} />
       <mesh position={[0, 0.87, 0]} geometry={coalBedGeo} material={kit.brazierEmber} />
+      {/* Glowing ember-bed thermal cushion */}
+      <mesh position={[0, 0.905, 0]} rotation={[-Math.PI / 2, 0, 0]} material={emberDiscMat} renderOrder={2}>
+        <circleGeometry args={[0.21, 14]} />
+      </mesh>
       {FLAME_ANGLES.map((rotY, idx) => (
         <mesh
           key={idx}
@@ -158,6 +216,8 @@ export function RomanBrazier({
           <planeGeometry args={[0.36, 0.44]} />
         </mesh>
       ))}
+      {/* Soft radial optical bloom halo visible on Low, Balanced & High */}
+      <sprite position={[0, 1.08, 0]} scale={[0.92, 0.92, 1]} material={glowMat} renderOrder={3} />
       {withLight && (
         <pointLight
           ref={lightRef}

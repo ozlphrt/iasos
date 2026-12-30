@@ -57,7 +57,7 @@ export function createEntasisColumnShaftGeometry(
   pts.push(new THREE.Vector2(topR + 0.015, height));
   pts.push(new THREE.Vector2(0.0, height));
 
-  const geo = new THREE.LatheGeometry(pts, detail === 'high' ? 40 : 20);
+  const geo = new THREE.LatheGeometry(pts, detail === 'high' ? 40 : 28);
   geo.computeVertexNormals();
   return geo;
 }
@@ -1641,6 +1641,26 @@ export function weatherGeometryVertices(
  * Slopes linearly from backY at -depthZ/2 down to frontY at +depthZ/2 with gentle organic sag
  * and hand-laid eave waviness.
  */
+/**
+ * Remaps a uniformly spaced BoxGeometry coordinate in [-half, +half] with `segs` divisions
+ * so only the outermost ring sits inside a tight `edgeW` bevel strip while all inner rings
+ * span the flat/sloped roof deck evenly (preserving exact 0 at center ridge for even `segs`).
+ */
+function tightEdgeCoord(val: number, half: number, segs: number, edgeW: number): number {
+  const inner = Math.max(0.01, half - edgeW);
+  const t = Math.max(-1, Math.min(1, val / Math.max(1e-5, half))); // [-1, 1]
+  const u = (t + 1) * 0.5 * segs; // [0, segs]
+  if (u <= 0.5) return -half;
+  if (u >= segs - 0.5) return half;
+  const i = Math.round(u); // 1 .. segs - 1
+  if (segs <= 2) return 0;
+  return -inner + ((i - 1) / (segs - 2)) * (inner * 2);
+}
+
+/**
+ * Subdivided sloped shed roof slab with a tight rounded eave/gable lip (~7.5 cm),
+ * organic ridge sag & subtle wave wobble — zero wide picture-frame border distortion.
+ */
 export function createSlopedTiledRoofSlabGeometry(
   lengthX: number,
   depthZ: number,
@@ -1651,21 +1671,23 @@ export function createSlopedTiledRoofSlabGeometry(
   segZ = 6,
   seed = 311
 ): THREE.BufferGeometry {
-  // Rounded-box profile along thickness, eaves, and gable ends so zero sharp 90° edges catch sky
-  const geo = new THREE.BoxGeometry(lengthX, thickness, depthZ, segX, 3, segZ);
+  const sx = Math.max(4, segX + 2);
+  const sz = Math.max(4, segZ + 2);
+  const geo = new THREE.BoxGeometry(lengthX, thickness, depthZ, sx, 3, sz);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const hz = depthZ * 0.5;
   const hx = Math.max(0.01, lengthX * 0.5);
   const hy = Math.max(0.02, thickness * 0.5);
-  const r = Math.min(0.095, hy * 0.78, hz * 0.16, hx * 0.16);
+  const r = Math.min(0.065, hy * 0.72, hz * 0.12, hx * 0.12);
+  const edgeW = r * 1.15;
   const inX = Math.max(0.01, hx - r);
   const inY = Math.max(0.005, hy - r);
   const inZ = Math.max(0.01, hz - r);
   for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i);
+    let x = tightEdgeCoord(pos.getX(i), hx, sx, edgeW);
     let y = pos.getY(i);
-    let z = pos.getZ(i);
-    // Project onto rounded inner core BEFORE applying slope and organic sag
+    let z = tightEdgeCoord(pos.getZ(i), hz, sz, edgeW);
+    // Project onto rounded inner core strictly inside the tight 7.5 cm border strip
     const cx = Math.max(-inX, Math.min(inX, x));
     const cy = Math.max(-inY, Math.min(inY, y));
     const cz = Math.max(-inZ, Math.min(inZ, z));
@@ -1691,12 +1713,13 @@ export function createSlopedTiledRoofSlabGeometry(
   }
   pos.needsUpdate = true;
   geo.computeVertexNormals();
-  smoothBevelNormals(geo, 0.45);
+  smoothBevelNormals(geo, 0.35);
   return geo;
 }
 
 /**
- * Subdivided pitched gable roof deck with rounded beveled eaves/ridge, organic ridge sag & wobble.
+ * Subdivided pitched gable roof deck with a tight rounded eave/gable lip (~7.5 cm),
+ * organic ridge sag & wobble — zero wide picture-frame border distortion.
  * Ridge runs along the X axis (centered at X=0, base Y=0, Z=0 ridge).
  */
 export function createWeatheredGableRoofGeometry(
@@ -1709,19 +1732,22 @@ export function createWeatheredGableRoofGeometry(
   const wx = widthX + overhang * 2;
   const dz = depthZ + overhang * 2;
   const thickness = 0.24;
-  const geo = new THREE.BoxGeometry(wx, thickness, dz, 14, 3, 8);
+  const sx = 16;
+  const sz = 10; // even so z=0 ridge stays exact
+  const geo = new THREE.BoxGeometry(wx, thickness, dz, sx, 3, sz);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const hx = Math.max(0.01, wx * 0.5);
   const hy = Math.max(0.02, thickness * 0.5);
   const hz = Math.max(0.01, dz * 0.5);
-  const r = Math.min(0.095, hy * 0.78, hz * 0.16, hx * 0.16);
+  const r = Math.min(0.065, hy * 0.72, hz * 0.12, hx * 0.12);
+  const edgeW = r * 1.15;
   const inX = Math.max(0.01, hx - r);
   const inY = Math.max(0.005, hy - r);
   const inZ = Math.max(0.01, hz - r);
   for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i);
+    let x = tightEdgeCoord(pos.getX(i), hx, sx, edgeW);
     let y = pos.getY(i);
-    let z = pos.getZ(i);
+    let z = tightEdgeCoord(pos.getZ(i), hz, sz, edgeW);
     const cx = Math.max(-inX, Math.min(inX, x));
     const cy = Math.max(-inY, Math.min(inY, y));
     const cz = Math.max(-inZ, Math.min(inZ, z));
@@ -1745,6 +1771,216 @@ export function createWeatheredGableRoofGeometry(
   }
   pos.needsUpdate = true;
   geo.computeVertexNormals();
-  smoothBevelNormals(geo, 0.45);
+  smoothBevelNormals(geo, 0.35);
+  return geo;
+}
+
+export interface RadialArcTileCourse {
+  innerR: number;
+  outerR: number;
+  count: number;
+  angleOffset?: number;
+}
+
+/**
+ * Generates ONE merged BufferGeometry of curved, individually cut arc-shaped stone voussoirs
+ * arranged in staggered concentric courses (running-bond radial masonry), with clean mortar gaps,
+ * subtle top-edge chamfers, polar UVs flowing along each arc, and slight per-slab tonal variation.
+ */
+export function createRadialArcTileCoursesGeometry(opts: {
+  courses: RadialArcTileCourse[];
+  height: number;
+  gap?: number;
+  arcSubdivs?: number;
+  startAngle?: number;
+  endAngle?: number;
+  scaleZ?: number;
+  centerDiscR?: number;
+}): THREE.BufferGeometry {
+  const {
+    courses,
+    height,
+    gap = 0.014,
+    arcSubdivs = 4,
+    startAngle = 0,
+    endAngle = Math.PI * 2,
+    scaleZ = 1.0,
+    centerDiscR = 0,
+  } = opts;
+  const fullCircle = Math.abs(endAngle - startAngle - Math.PI * 2) < 1e-4;
+  const span = endAngle - startAngle;
+  const chamfer = Math.min(0.012, height * 0.35);
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+
+  const pushTri = (
+    ax: number, ay: number, az: number, au: number, av: number,
+    bx: number, by: number, bz: number, bu: number, bv: number,
+    cx: number, cy: number, cz: number, cu: number, cv: number,
+    rCol: number, gCol: number, bCol: number
+  ) => {
+    positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    uvs.push(au, av, bu, bv, cu, cv);
+    colors.push(rCol, gCol, bCol, rCol, gCol, bCol, rCol, gCol, bCol);
+  };
+
+  const pushQuad = (
+    p0: [number, number, number], uv0: [number, number],
+    p1: [number, number, number], uv1: [number, number],
+    p2: [number, number, number], uv2: [number, number],
+    p3: [number, number, number], uv3: [number, number],
+    rCol: number, gCol: number, bCol: number
+  ) => {
+    pushTri(p0[0], p0[1], p0[2], uv0[0], uv0[1], p1[0], p1[1], p1[2], uv1[0], uv1[1], p2[0], p2[1], p2[2], uv2[0], uv2[1], rCol, gCol, bCol);
+    pushTri(p0[0], p0[1], p0[2], uv0[0], uv0[1], p2[0], p2[1], p2[2], uv2[0], uv2[1], p3[0], p3[1], p3[2], uv3[0], uv3[1], rCol, gCol, bCol);
+  };
+
+  const slabHash = (ci: number, si: number) => {
+    const s = Math.sin(ci * 127.1 + si * 311.7 + 19.3) * 43758.5453;
+    return s - Math.floor(s);
+  };
+
+  const pt = (r: number, a: number, y: number): [number, number, number] => [
+    Math.sin(a) * r,
+    y,
+    Math.cos(a) * r * scaleZ,
+  ];
+
+  // Optional central circular stone boss slab
+  if (centerDiscR > 0.02) {
+    const segs = 24;
+    const h = slabHash(99, 1);
+    const tone = 0.94 + h * 0.12;
+    const topR = Math.max(0.01, centerDiscR - chamfer);
+    for (let i = 0; i < segs; i++) {
+      const a0 = startAngle + (i / segs) * span;
+      const a1 = startAngle + ((i + 1) / segs) * span;
+      const p0t = pt(topR, a0, height);
+      const p1t = pt(topR, a1, height);
+      const p0m = pt(centerDiscR, a0, height - chamfer);
+      const p1m = pt(centerDiscR, a1, height - chamfer);
+      const p0b = pt(centerDiscR, a0, 0);
+      const p1b = pt(centerDiscR, a1, 0);
+      // CCW when viewed from +Y (normal pointing +Y)
+      pushTri(
+        0, height, 0, 0.5, 0.5,
+        p0t[0], p0t[1], p0t[2], 0.5 + Math.sin(a0) * 0.45, 0.5 + Math.cos(a0) * 0.45,
+        p1t[0], p1t[1], p1t[2], 0.5 + Math.sin(a1) * 0.45, 0.5 + Math.cos(a1) * 0.45,
+        tone, tone * 0.995, tone * 0.985
+      );
+      pushQuad(p0t, [0, 0], p0m, [0, 0.1], p1m, [1, 0.1], p1t, [1, 0], tone * 0.92, tone * 0.91, tone * 0.90);
+      pushQuad(p0m, [0, 0], p0b, [0, 0.2], p1b, [1, 0.2], p1m, [1, 0], tone * 0.78, tone * 0.77, tone * 0.75);
+    }
+  }
+
+  for (let ci = 0; ci < courses.length; ci++) {
+    const { innerR, outerR, count, angleOffset = 0 } = courses[ci];
+    const r0 = innerR + gap * 0.5;
+    const r1 = outerR - gap * 0.5;
+    if (r1 <= r0 + 0.02 || count <= 0) continue;
+    const rMid = (r0 + r1) * 0.5;
+    const dTheta = span / count;
+    const gapAng = Math.min(dTheta * 0.18, gap / Math.max(0.25, rMid));
+    const r0T = Math.min(rMid - 0.005, r0 + chamfer);
+    const r1T = Math.max(rMid + 0.005, r1 - chamfer);
+
+    for (let si = 0; si < count; si++) {
+      const baseA0 = startAngle + angleOffset + si * dTheta;
+      const a0 = baseA0 + gapAng * 0.5;
+      const a1 = baseA0 + dTheta - gapAng * 0.5;
+      if (!fullCircle && (a1 < startAngle - 0.001 || a0 > endAngle + 0.001)) continue;
+      const clampedA0 = fullCircle ? a0 : Math.max(startAngle, a0);
+      const clampedA1 = fullCircle ? a1 : Math.min(endAngle, a1);
+      if (clampedA1 <= clampedA0 + 0.004) continue;
+
+      const hVal = slabHash(ci, si);
+      const tone = 0.89 + hVal * 0.19;
+      const warm = (slabHash(ci + 7, si + 3) - 0.5) * 0.04;
+      const cR = Math.min(1.08, tone + warm);
+      const cG = Math.min(1.08, tone + warm * 0.35);
+      const cB = Math.min(1.08, tone - warm * 0.45);
+      const uShift = hVal * 1.7;
+      const vShift = slabHash(ci + 3, si + 11) * 1.3;
+
+      const a0T = clampedA0 + Math.min((clampedA1 - clampedA0) * 0.12, chamfer / Math.max(0.25, rMid));
+      const a1T = clampedA1 - Math.min((clampedA1 - clampedA0) * 0.12, chamfer / Math.max(0.25, rMid));
+
+      for (let k = 0; k < arcSubdivs; k++) {
+        const f0 = k / arcSubdivs;
+        const f1 = (k + 1) / arcSubdivs;
+        const ta0 = a0T + (a1T - a0T) * f0;
+        const ta1 = a0T + (a1T - a0T) * f1;
+        const ba0 = clampedA0 + (clampedA1 - clampedA0) * f0;
+        const ba1 = clampedA0 + (clampedA1 - clampedA0) * f1;
+        const u0 = uShift + ta0 * rMid * 0.55;
+        const u1 = uShift + ta1 * rMid * 0.55;
+        const v0 = vShift + r0 * 0.55;
+        const v1 = vShift + r1 * 0.55;
+
+        // Top curved face (normal +Y)
+        pushQuad(
+          pt(r0T, ta0, height), [u0, v0],
+          pt(r1T, ta0, height), [u0, v1],
+          pt(r1T, ta1, height), [u1, v1],
+          pt(r0T, ta1, height), [u1, v0],
+          cR, cG, cB
+        );
+        // Outer chamfer & vertical face
+        pushQuad(
+          pt(r1T, ta0, height), [u0, v1],
+          pt(r1, ba0, height - chamfer), [u0, v1 + 0.03],
+          pt(r1, ba1, height - chamfer), [u1, v1 + 0.03],
+          pt(r1T, ta1, height), [u1, v1],
+          cR * 0.90, cG * 0.90, cB * 0.89
+        );
+        pushQuad(
+          pt(r1, ba0, height - chamfer), [u0, 0],
+          pt(r1, ba0, 0), [u0, 0.12],
+          pt(r1, ba1, 0), [u1, 0.12],
+          pt(r1, ba1, height - chamfer), [u1, 0],
+          cR * 0.78, cG * 0.77, cB * 0.76
+        );
+        // Inner chamfer & vertical face
+        pushQuad(
+          pt(r0, ba0, height - chamfer), [u0, v0 - 0.03],
+          pt(r0T, ta0, height), [u0, v0],
+          pt(r0T, ta1, height), [u1, v0],
+          pt(r0, ba1, height - chamfer), [u1, v0 - 0.03],
+          cR * 0.90, cG * 0.90, cB * 0.89
+        );
+        pushQuad(
+          pt(r0, ba0, 0), [u0, 0.12],
+          pt(r0, ba0, height - chamfer), [u0, 0],
+          pt(r0, ba1, height - chamfer), [u1, 0],
+          pt(r0, ba1, 0), [u1, 0.12],
+          cR * 0.78, cG * 0.77, cB * 0.76
+        );
+      }
+
+      // Radial end caps (a0 & a1)
+      pushQuad(
+        pt(r0, clampedA0, 0), [0, 0],
+        pt(r1, clampedA0, 0), [1, 0],
+        pt(r1, clampedA0, height - chamfer), [1, 0.12],
+        pt(r0, clampedA0, height - chamfer), [0, 0.12],
+        cR * 0.76, cG * 0.75, cB * 0.74
+      );
+      pushQuad(
+        pt(r1, clampedA1, 0), [1, 0],
+        pt(r0, clampedA1, 0), [0, 0],
+        pt(r0, clampedA1, height - chamfer), [0, 0.12],
+        pt(r1, clampedA1, height - chamfer), [1, 0.12],
+        cR * 0.76, cG * 0.75, cB * 0.74
+      );
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
   return geo;
 }

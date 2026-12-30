@@ -4,7 +4,7 @@ import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
-import { createPitchedGableRoofGeometry } from './architecturalGeometries.ts';
+import { createPitchedGableRoofGeometry, createRadialArcTileCoursesGeometry } from './architecturalGeometries.ts';
 import { buildTheatreStoneMeshes, THEATRE_ARCH_CONSTANTS } from './theatreArchitecture.ts';
 import { BeveledBox } from './BeveledBox.tsx';
 import { THEATRE_ORCHESTRA_Y } from './terrain.ts';
@@ -116,12 +116,33 @@ export function TheatreComplex({
     [sm.skeneBuildingDepth]
   );
 
+  const orchArcGeo = useMemo(
+    () =>
+      createRadialArcTileCoursesGeometry({
+        centerDiscR: 1.25,
+        scaleZ: THEATRE_ARCH_CONSTANTS.ellipseRatioZ,
+        courses: [
+          { innerR: 1.27, outerR: 2.4, count: 14, angleOffset: 0 },
+          { innerR: 2.42, outerR: 3.55, count: 20, angleOffset: Math.PI / 20 },
+          { innerR: 3.57, outerR: 4.7, count: 26, angleOffset: 0 },
+          { innerR: 4.72, outerR: 5.85, count: 32, angleOffset: Math.PI / 32 },
+          { innerR: 5.87, outerR: 6.95, count: 38, angleOffset: 0 },
+          { innerR: 6.97, outerR: 8.04, count: 44, angleOffset: Math.PI / 44 },
+        ],
+        height: 0.032,
+        gap: 0.018,
+        arcSubdivs: 3,
+      }),
+    []
+  );
+
   useEffect(() => {
     return () => {
       stoneMeshes.dispose();
       stageRoofGeo.dispose();
+      orchArcGeo.dispose();
     };
-  }, [stoneMeshes, stageRoofGeo]);
+  }, [stoneMeshes, stageRoofGeo, orchArcGeo]);
 
   const dSpace = sm.skeneDoorwaySpacing; // 5.436 m (TH-11)
   const dW = sm.skeneDoorwayWidth; // 1.208 m (TH-10)
@@ -165,12 +186,19 @@ export function TheatreComplex({
         />
       )}
 
-      {/* Elliptical orchestra stage floor paved with the same marble tile material as the Agora */}
+      {/* Elliptical orchestra stage floor: recessed dark mortar base + concentric arc-cut marble courses */}
       <mesh
         name="theatre-orchestra-floor"
         geometry={stoneMeshes.orchestraGeo}
         receiveShadow
-        material={mat(kit.agoraMarblePaving, 'B')}
+        material={mat(kit.limestoneDark, 'B')}
+      />
+      <mesh
+        name="theatre-orchestra-arc-tiles"
+        position={[0, 0.195, 0]}
+        geometry={orchArcGeo}
+        receiveShadow
+        material={mat(kit.agoraArcMarble, 'B')}
       />
 
       {/* Curved outer peribolos retaining wall — seamless arc-length horizontal procedural ashlar */}

@@ -230,9 +230,9 @@ export function App() {
               {/* #16 Ground-Truth Ambient Occlusion (half-res on Balanced; dropped by adaptive level 2) */}
               {aoOn ? (
                 <N8AO
-                  aoRadius={qualityPreset === 'high' ? 0.88 : 0.72}
+                  aoRadius={qualityPreset === 'high' ? 0.88 : 0.78}
                   distanceFalloff={qualityPreset === 'high' ? 0.62 : 0.55}
-                  intensity={qualityPreset === 'high' ? 1.15 : 0.95}
+                  intensity={qualityPreset === 'high' ? 1.15 : 1.18}
                   aoSamples={qualityPreset === 'high' ? 12 : 4}
                   denoiseSamples={qualityPreset === 'high' ? 5 : 3}
                   denoiseRadius={qualityPreset === 'high' ? 7 : 4}

@@ -28,7 +28,7 @@ import {
   weatherGeometryVertices,
 } from './architecturalGeometries.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
-import { BeveledBox } from './BeveledBox.tsx';
+import { BeveledBox, mergeBeveledBoxes } from './BeveledBox.tsx';
 import { PENINSULA_WALL_SEGMENTS, distancePointToSegment } from './cityBlockouts.ts';
 import { MeshBuilder, rngFrom, tint, type V3 } from './proceduralKit.ts';
 import { getAshlarWallGeometry, type WallPart } from './proceduralWall.ts';
@@ -1812,6 +1812,185 @@ export function FortificationsAndHarbours({
     () => createSlopedTiledRoofSlabGeometry(40.0, 4.6, 0.85, 0.12, 0.24, 24, 6, 577),
     []
   );
+  // Aged-cedar hand-hewn random plank ceiling soffit & organically varied tie-beams/purlins/corbels
+  // under all 4 Balik Pazari portico roofs (matching Agora's timber framing with natural ancient variation)
+  const mausTimberCeilingGeo = useMemo(() => {
+    const mb = new MeshBuilder();
+    const rng = rngFrom(91337);
+    const AX: V3 = [1, 0, 0];
+    const AY: V3 = [0, 1, 0];
+    const AZ: V3 = [0, 0, 1];
+    // Thin dark shadow backing strips at y=3.975 so plank gaps read deep without leaking terracotta
+    const backStrips: Array<[number, number, number, number]> = [
+      [0, -21.4, 39.2, 4.02],
+      [0, 21.4, 39.2, 4.02],
+      [-17.4, 0, 4.02, 39.2],
+      [17.4, 0, 4.02, 39.2],
+    ];
+    for (const [cx, cz, sx, sz] of backStrips) {
+      mb.color = [0.16, 0.13, 0.10];
+      mb.chippedObox([cx, 3.975, cz], AX, AY, AZ, sx * 0.5, 0.012, sz * 0.5, { bevel: 0.005, chip: 0, rng });
+    }
+    const buildAislePlanks = (alongX: boolean, crossMin: number, crossMax: number, runMin: number, runMax: number) => {
+      let c = crossMin;
+      while (c < crossMax - 0.18) {
+        const w = Math.min(crossMax - c, 0.30 + rng() * 0.14);
+        const gap = 0.015 + rng() * 0.010;
+        const cMid = c + w * 0.5;
+        let r = runMin + (rng() > 0.35 ? -(0.6 + rng() * 1.8) : 0);
+        while (r < runMax - 0.3) {
+          const len = 2.6 + rng() * 2.8;
+          const s0 = Math.max(runMin, r);
+          const s1 = Math.min(runMax, r + len - 0.015);
+          if (s1 - s0 > 0.25) {
+            const sMid = (s0 + s1) * 0.5;
+            const sLen = s1 - s0;
+            const thick = 0.048 + rng() * 0.020;
+            const py = 3.935 + (rng() - 0.5) * 0.022;
+            const sh = 0.72 + rng() * 0.42;
+            const tilt = (rng() - 0.5) * 0.008;
+            // Always keep uAxis along +X and wAxis along +Z so (hx, hy, hz) match world (X, Y, Z)
+            const uAxis: V3 = [1, tilt, 0];
+            const vAxis: V3 = [0, 1, 0];
+            const wAxis: V3 = [0, -tilt, 1];
+            const warmDrift = rng() > 0.5 ? [sh * 1.08, sh * 0.96, sh * 0.82] : [sh * 0.98, sh * 0.94, sh * 0.88];
+            mb.color = tint(warmDrift as V3, rng, 0.16);
+            mb.chippedObox(
+              alongX ? [sMid, py, cMid] : [cMid, py, sMid],
+              uAxis,
+              vAxis,
+              wAxis,
+              (alongX ? sLen : w - gap) * 0.5,
+              thick * 0.5,
+              (alongX ? w - gap : sLen) * 0.5,
+              { bevel: 0.012, chip: 0.010, rng }
+            );
+          }
+          r += len;
+        }
+        c += w;
+      }
+    };
+    buildAislePlanks(true, -23.4, -19.4, -19.4, 19.4);
+    buildAislePlanks(true, 19.4, 23.4, -19.4, 19.4);
+    buildAislePlanks(false, -19.4, -15.4, -19.2, 19.2);
+    buildAislePlanks(false, 15.4, 19.4, -19.2, 19.2);
+    return mb.build();
+  }, []);
+
+  const mausTimberBeamsGeo = useMemo(() => {
+    const mb = new MeshBuilder();
+    const rng = rngFrom(94771);
+    const buildAisleFraming = (alongX: boolean, aisleCenter: number, runMin: number, runMax: number) => {
+      // Hand-hewn transverse tie-beams spaced organically (1.90–2.75 m bays)
+      const beamPositions: number[] = [];
+      let pos = runMin + 0.5 + rng() * 0.8;
+      while (pos < runMax - 0.6) {
+        beamPositions.push(pos);
+        const bw = 0.19 + rng() * 0.09;
+        const bh = 0.18 + rng() * 0.08;
+        const by = 3.78 + (rng() - 0.5) * 0.036;
+        const yaw = (rng() - 0.5) * 0.014;
+        const pitch = (rng() - 0.5) * 0.010;
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        // Always keep uAxis along +X and wAxis along +Z so (hx, hy, hz) match world (X, Y, Z)
+        const uAxis: V3 = [c, pitch, s];
+        const vAxis: V3 = [0, 1, 0];
+        const wAxis: V3 = [-s, -pitch, c];
+        const sh = 0.50 + rng() * 0.34;
+        mb.color = tint([sh * 1.06, sh * 0.92, sh * 0.78], rng, 0.15);
+        mb.chippedObox(
+          alongX ? [pos, by, aisleCenter] : [aisleCenter, by, pos],
+          uAxis,
+          vAxis,
+          wAxis,
+          (alongX ? bw : 3.96) * 0.5,
+          bh * 0.5,
+          (alongX ? 3.96 : bw) * 0.5,
+          { bevel: 0.028, chip: 0.022, rng }
+        );
+        // Carved wooden corbel brackets tucked under ~75% of wall/arcade ends
+        if (rng() < 0.75) {
+          for (const side of [-1, 1]) {
+            const cOff = aisleCenter + side * 1.68;
+            const cSh = sh * (0.86 + rng() * 0.22);
+            mb.color = tint([cSh * 1.04, cSh * 0.92, cSh * 0.78], rng, 0.14);
+            mb.chippedObox(
+              alongX ? [pos, by - bh * 0.62, cOff] : [cOff, by - bh * 0.62, pos],
+              uAxis,
+              vAxis,
+              wAxis,
+              (alongX ? bw * 0.92 : 0.44) * 0.5,
+              0.09,
+              (alongX ? 0.44 : bw * 0.92) * 0.5,
+              { bevel: 0.022, chip: 0.016, rng }
+            );
+          }
+        }
+        pos += 1.9 + rng() * 0.85;
+      }
+      // Scarfed longitudinal purlins (2 lines per aisle built from overlapping 3.4–6.2 m segments)
+      for (const lineOff of [-1.00, 1.00]) {
+        let p = runMin;
+        while (p < runMax - 0.3) {
+          const segLen = Math.min(runMax - p, 3.4 + rng() * 2.8);
+          const pMid = p + segLen * 0.5;
+          const lat = aisleCenter + lineOff + (rng() - 0.5) * 0.12;
+          const pw = 0.13 + rng() * 0.06;
+          const ph = 0.12 + rng() * 0.04;
+          const py = 3.86 + (rng() - 0.5) * 0.024;
+          const tilt = (rng() - 0.5) * 0.008;
+          const sh = 0.56 + rng() * 0.32;
+          mb.color = tint([sh * 1.06, sh * 0.94, sh * 0.80], rng, 0.15);
+          mb.chippedObox(
+            alongX ? [pMid, py, lat] : [lat, py, pMid],
+            [1, tilt, 0],
+            [0, 1, 0],
+            [0, -tilt, 1],
+            (alongX ? segLen : pw) * 0.5,
+            ph * 0.5,
+            (alongX ? pw : segLen) * 0.5,
+            { bevel: 0.018, chip: 0.014, rng }
+          );
+          p += segLen - 0.08;
+        }
+      }
+      // Irregular wooden cross-noggins between purlins in ~35% of bays
+      for (let i = 1; i < beamPositions.length; i++) {
+        if (rng() > 0.35) continue;
+        const mid = (beamPositions[i - 1] + beamPositions[i]) * 0.5 + (rng() - 0.5) * 0.35;
+        const sh = 0.54 + rng() * 0.30;
+        mb.color = tint([sh * 1.05, sh * 0.92, sh * 0.78], rng, 0.15);
+        mb.chippedObox(
+          alongX ? [mid, 3.865, aisleCenter + (rng() - 0.5) * 0.08] : [aisleCenter + (rng() - 0.5) * 0.08, 3.865, mid],
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+          (alongX ? 0.14 : 1.94) * 0.5,
+          0.065,
+          (alongX ? 1.94 : 0.14) * 0.5,
+          { bevel: 0.015, chip: 0.012, rng }
+        );
+      }
+    };
+    buildAisleFraming(true, -21.4, -19.2, 19.2);
+    buildAisleFraming(true, 21.4, -19.2, 19.2);
+    buildAisleFraming(false, -17.4, -19.2, 19.2);
+    buildAisleFraming(false, 17.4, -19.2, 19.2);
+    return mb.build();
+  }, []);
+
+  // 4 solid square corner piers matching the exact ashlar material (kit.limestoneWall) of the arches
+  const mausCornerPiersGeo = useMemo(
+    () =>
+      mergeBeveledBoxes([
+        { pos: [-15.4, 0.16 + 3.55 * 0.5, -19.4], size: [1.02, 3.55, 1.02], bevel: 0.08 },
+        { pos: [15.4, 0.16 + 3.55 * 0.5, -19.4], size: [1.02, 3.55, 1.02], bevel: 0.08 },
+        { pos: [-15.4, 0.16 + 3.55 * 0.5, 19.4], size: [1.02, 3.55, 1.02], bevel: 0.08 },
+        { pos: [15.4, 0.16 + 3.55 * 0.5, 19.4], size: [1.02, 3.55, 1.02], bevel: 0.08 },
+      ]),
+    []
+  );
   const mausStoneworkGeo = useMemo(() => {
     const mb = new MeshBuilder();
     const rng = rngFrom(81937);
@@ -1950,9 +2129,9 @@ export function FortificationsAndHarbours({
       addRow(5.55, cz, 8.65, cz, 2.12, 0.16, 0.84, 1.05, 0.02, 0.028);
     }
 
-    // 5. Segmented inner courtyard arcade entablature blocks (y = 3.70..3.98) & courtyard curb blocks (y = 0.16..0.24)
-    addRow(-18.2, -19.4, 18.2, -19.4, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
-    addRow(-18.2, 19.4, 18.2, 19.4, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
+    // 5. Segmented inner courtyard arcade entablature blocks (y = 3.70..3.98) & curb blocks
+    addRow(-15.92, -19.4, 15.92, -19.4, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
+    addRow(-15.92, 19.4, 15.92, 19.4, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
     addRow(-15.4, -19.6, -15.4, 19.6, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
     addRow(15.4, -19.6, 15.4, -2.2, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
     addRow(15.4, 2.2, 15.4, 19.6, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
@@ -2070,12 +2249,24 @@ export function FortificationsAndHarbours({
   }, []);
 
   const mausArchTransforms = useMemo(() => {
-    const list: Array<{ x: number; z: number; rotY: number }> = [];
-    for (let i = 0; i < 9; i++) list.push({ x: -16 + i * 4, z: -19.4, rotY: 0 });
-    for (let i = 0; i < 9; i++) list.push({ x: -16 + i * 4, z: 19.4, rotY: 0 });
-    for (let i = 0; i < 9; i++) list.push({ x: -15.4, z: -16 + i * 4, rotY: Math.PI / 2 });
-    for (const bz of [-16, -12, -8, -4, 4, 8, 12, 16]) {
-      list.push({ x: 15.4, z: bz, rotY: Math.PI / 2 });
+    const list: Array<{ x: number; z: number; rotY: number; scaleX: number }> = [];
+    // North & South: 8 bays spanning exact x ∈ [-15.4, +15.4] (bayW = 3.85 m)
+    const nsBayW = 30.8 / 8;
+    const nsScale = nsBayW / 4.0;
+    for (let i = 0; i < 8; i++) {
+      const x = -15.4 + (i + 0.5) * nsBayW;
+      list.push({ x, z: -19.4, rotY: 0, scaleX: nsScale });
+      list.push({ x, z: 19.4, rotY: 0, scaleX: nsScale });
+    }
+    // West & East: 9 bays spanning exact z ∈ [-19.4, +19.4] (bayW = 4.311 m); omit center bay i=4 on East portal
+    const ewBayW = 38.8 / 9;
+    const ewScale = ewBayW / 4.0;
+    for (let i = 0; i < 9; i++) {
+      const z = -19.4 + (i + 0.5) * ewBayW;
+      list.push({ x: -15.4, z, rotY: Math.PI / 2, scaleX: ewScale });
+      if (i !== 4) {
+        list.push({ x: 15.4, z, rotY: Math.PI / 2, scaleX: ewScale });
+      }
     }
     return list;
   }, []);
@@ -2098,9 +2289,9 @@ export function FortificationsAndHarbours({
     const rng = rngFrom(71231);
     if (mausArchRef.current) {
       mausArchTransforms.forEach((t, i) => {
-        dummy.position.set(t.x, 0.16 + (rng() - 0.5) * 0.036, t.z);
-        dummy.rotation.set((rng() - 0.5) * 0.016, t.rotY + (rng() - 0.5) * 0.014, (rng() - 0.5) * 0.016);
-        dummy.scale.set(1, 1, 1);
+        dummy.position.set(t.x, 0.16 + (rng() - 0.5) * 0.012, t.z);
+        dummy.rotation.set((rng() - 0.5) * 0.004, t.rotY + (rng() - 0.5) * 0.004, (rng() - 0.5) * 0.004);
+        dummy.scale.set(t.scaleX, 1, 1);
         dummy.updateMatrix();
         mausArchRef.current!.setMatrixAt(i, dummy.matrix);
         const shade = 0.80 + rng() * 0.24;
@@ -2365,6 +2556,9 @@ export function FortificationsAndHarbours({
       mausPedGeo.dispose();
       mausPorticoRoofNS.dispose();
       mausPorticoRoofEW.dispose();
+      mausTimberCeilingGeo?.dispose();
+      mausTimberBeamsGeo?.dispose();
+      mausCornerPiersGeo?.dispose();
       mausStoneworkGeo.dispose();
       aqArchGeo.dispose();
       mausArchGeo.dispose();
@@ -2396,6 +2590,9 @@ export function FortificationsAndHarbours({
     mausPedGeo,
     mausPorticoRoofNS,
     mausPorticoRoofEW,
+    mausTimberCeilingGeo,
+    mausTimberBeamsGeo,
+    mausCornerPiersGeo,
     mausStoneworkGeo,
     aqArchGeo,
     mausArchGeo,
@@ -2842,6 +3039,15 @@ export function FortificationsAndHarbours({
           <mesh position={[0, 3.98, 21.7]} rotation={[0, Math.PI, 0]} geometry={mausPorticoRoofNS} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
           <mesh position={[-17.7, 3.98, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
           <mesh position={[17.7, 3.98, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          {mausTimberCeilingGeo && (
+            <mesh geometry={mausTimberCeilingGeo} receiveShadow material={mat(kit.houseTimber, 'C')} />
+          )}
+          {mausTimberBeamsGeo && (
+            <mesh geometry={mausTimberBeamsGeo} castShadow receiveShadow material={mat(kit.houseTimber, 'C')} />
+          )}
+          {mausCornerPiersGeo && (
+            <mesh geometry={mausCornerPiersGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+          )}
           <instancedMesh
             ref={mausRoofTileRef}
             args={[mausImbrexGeo, undefined, mausRoofTileItems.length]}

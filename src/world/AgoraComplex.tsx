@@ -726,7 +726,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
         <BeveledBox args={[16.0, 0.035, 16.0]} />
       </mesh>
       <mesh position={[m.centerX, baseY + 0.23, m.centerZ]} receiveShadow material={mat(finishes.centre, 'C')}>
-        <BeveledBox args={[12.4, 0.03, 12.4]} />
+        <boxGeometry args={[12.4, 0.03, 12.4]} />
       </mesh>
 
       {/* North arrival Roman flagstone causeway with large blocks & organic earth/grass encroachment */}

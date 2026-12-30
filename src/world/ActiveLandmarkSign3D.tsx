@@ -172,39 +172,36 @@ function createPlaqueFaceTexture(title: string, era: string): THREE.CanvasTextur
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  // Ultra-minimalist matte obsidian-charcoal architectural slab
+  // Matte obsidian-basalt face seamlessly matched to the 3D monolith slab
   const bg = ctx.createLinearGradient(0, 0, 0, 512);
-  bg.addColorStop(0, '#141b27');
-  bg.addColorStop(1, '#0c111a');
+  bg.addColorStop(0, '#141923');
+  bg.addColorStop(1, '#10151e');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 2048, 512);
 
-  // Subtle single whisper-thin anodized gold top hairline accent only
-  ctx.fillStyle = 'rgba(224, 184, 108, 0.72)';
-  ctx.fillRect(96, 46, 2048 - 192, 4);
-
-  // Large, airy, editorial sans-serif title
-  const maxTextW = 1780;
-  let titlePx = 132;
+  // Bold geometric sans-serif monument title in uppercase
+  const upperTitle = title.toUpperCase();
+  const maxTextW = 1800;
+  let titlePx = 176;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  while (titlePx > 60) {
+  while (titlePx > 72) {
     ctx.font = `700 ${titlePx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-    if (ctx.measureText(title).width <= maxTextW) break;
+    if (ctx.measureText(upperTitle).width <= maxTextW) break;
     titlePx -= 4;
   }
   ctx.fillStyle = '#f8fafc';
-  ctx.fillText(title, 1024, 224);
+  ctx.fillText(upperTitle, 1024, 220);
 
-  // Clean muted gold era subtitle with generous breathing room
-  let eraPx = 68;
-  while (eraPx > 40) {
-    ctx.font = `500 ${eraPx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  // Clean warm anodized-gold era subtitle
+  let eraPx = 76;
+  while (eraPx > 42) {
+    ctx.font = `600 ${eraPx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     if (ctx.measureText(era).width <= maxTextW) break;
     eraPx -= 2;
   }
-  ctx.fillStyle = '#e8c47a';
-  ctx.fillText(era, 1024, 366);
+  ctx.fillStyle = '#e2be76';
+  ctx.fillText(era, 1024, 374);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -497,27 +494,36 @@ export function ActiveLandmarkSign3D() {
 
   const geos = useMemo(
     () => ({
-      frameGeo: createBeveledBoxGeometry(15.5, 3.4, 0.24, 0.08, 3),
-      faceGeo: new THREE.PlaneGeometry(15.1, 3.12),
+      slabGeo: createBeveledBoxGeometry(15.2, 4.1, 0.56, 0.12, 3),
+      faceGeo: new THREE.PlaneGeometry(14.5, 3.68),
+      goldBarGeo: new THREE.BoxGeometry(13.5, 0.12, 0.08),
+      pinGeo: new THREE.CylinderGeometry(0.065, 0.065, 2.2, 12),
+      tipGeo: new THREE.OctahedronGeometry(0.24, 0),
     }),
     []
   );
 
   const mats = useMemo(
     () => ({
-      bronzeMat: new THREE.MeshStandardMaterial({
-        color: '#b89456',
-        metalness: 0.72,
-        roughness: 0.34,
-        envMapIntensity: 1.05,
+      obsidianMat: new THREE.MeshStandardMaterial({
+        color: '#141923',
+        metalness: 0.16,
+        roughness: 0.58,
+        envMapIntensity: 0.78,
+      }),
+      goldMat: new THREE.MeshStandardMaterial({
+        color: '#d6a95c',
+        metalness: 0.85,
+        roughness: 0.28,
+        envMapIntensity: 1.15,
       }),
       faceMat: new THREE.MeshStandardMaterial({
         color: '#ffffff',
-        roughness: 0.56,
-        metalness: 0.08,
-        envMapIntensity: 0.65,
+        roughness: 0.60,
+        metalness: 0.06,
+        envMapIntensity: 0.60,
         emissive: '#ffffff',
-        emissiveIntensity: 0.48,
+        emissiveIntensity: 0.44,
       }),
     }),
     []
@@ -525,9 +531,13 @@ export function ActiveLandmarkSign3D() {
 
   useEffect(() => {
     return () => {
-      geos.frameGeo.dispose();
+      geos.slabGeo.dispose();
       geos.faceGeo.dispose();
-      mats.bronzeMat.dispose();
+      geos.goldBarGeo.dispose();
+      geos.pinGeo.dispose();
+      geos.tipGeo.dispose();
+      mats.obsidianMat.dispose();
+      mats.goldMat.dispose();
       if (mats.faceMat.map) mats.faceMat.map.dispose();
       mats.faceMat.dispose();
     };
@@ -682,7 +692,7 @@ export function ActiveLandmarkSign3D() {
 
     const hoverY = reducedMotion ? 0 : Math.sin(t * 1.4) * 0.12;
     const riseY = reducedMotion ? 0 : (1 - ease) * -0.45;
-    group.position.set(displayed.x, displayed.roofY + 2.55 * worldScale + hoverY + riseY, displayed.z);
+    group.position.set(displayed.x, displayed.roofY + 3.4 * worldScale + hoverY + riseY, displayed.z);
 
     // Upright architectural sign facing the camera horizontally (never tilted like a billboard sprite)
     const targetYaw = Math.atan2(camera.position.x - displayed.x, camera.position.z - displayed.z);
@@ -701,16 +711,20 @@ export function ActiveLandmarkSign3D() {
     const needTransparent = ease < 0.98;
     if (needTransparent !== lastTransparentRef.current) {
       lastTransparentRef.current = needTransparent;
-      mats.bronzeMat.transparent = needTransparent;
+      mats.obsidianMat.transparent = needTransparent;
+      mats.goldMat.transparent = needTransparent;
       mats.faceMat.transparent = needTransparent;
-      mats.bronzeMat.needsUpdate = true;
+      mats.obsidianMat.needsUpdate = true;
+      mats.goldMat.needsUpdate = true;
       mats.faceMat.needsUpdate = true;
     }
     const op = needTransparent ? ease : 1;
-    mats.bronzeMat.opacity = op;
+    mats.obsidianMat.opacity = op;
+    mats.goldMat.opacity = op;
     mats.faceMat.opacity = op;
     const dw = ease > 0.5;
-    mats.bronzeMat.depthWrite = dw;
+    mats.obsidianMat.depthWrite = dw;
+    mats.goldMat.depthWrite = dw;
     mats.faceMat.depthWrite = dw;
   });
 
@@ -722,27 +736,61 @@ export function ActiveLandmarkSign3D() {
       frustumCulled={false}
       userData={{ noSmallCull: true }}
     >
-      {/* Sleek minimalist beveled architectural slab */}
+      {/* Floating Obsidian Monolith (#1): thick beveled dark-basalt slab */}
       <mesh
-        geometry={geos.frameGeo}
-        material={mats.bronzeMat}
+        geometry={geos.slabGeo}
+        material={mats.obsidianMat}
         castShadow
         receiveShadow
         userData={{ noSmallCull: true }}
       />
-      {/* Front & back matte obsidian face plates */}
+      {/* Recessed brushed-gold top edge inlay bars (front & back) */}
       <mesh
-        position={[0, 0, 0.126]}
+        position={[0, 1.46, 0.28]}
+        geometry={geos.goldBarGeo}
+        material={mats.goldMat}
+        castShadow
+        receiveShadow
+        userData={{ noSmallCull: true }}
+      />
+      <mesh
+        position={[0, 1.46, -0.28]}
+        geometry={geos.goldBarGeo}
+        material={mats.goldMat}
+        castShadow
+        receiveShadow
+        userData={{ noSmallCull: true }}
+      />
+      {/* Front & back matte obsidian text faces */}
+      <mesh
+        position={[0, 0, 0.286]}
         geometry={geos.faceGeo}
         material={mats.faceMat}
         receiveShadow
         userData={{ noSmallCull: true }}
       />
       <mesh
-        position={[0, 0, -0.126]}
+        position={[0, 0, -0.286]}
         rotation={[0, Math.PI, 0]}
         geometry={geos.faceGeo}
         material={mats.faceMat}
+        receiveShadow
+        userData={{ noSmallCull: true }}
+      />
+      {/* Delicate vertical brass anchor pin & diamond octahedron tip */}
+      <mesh
+        position={[0, -3.15, 0]}
+        geometry={geos.pinGeo}
+        material={mats.goldMat}
+        castShadow
+        receiveShadow
+        userData={{ noSmallCull: true }}
+      />
+      <mesh
+        position={[0, -4.28, 0]}
+        geometry={geos.tipGeo}
+        material={mats.goldMat}
+        castShadow
         receiveShadow
         userData={{ noSmallCull: true }}
       />
