@@ -151,6 +151,7 @@ export interface MaterialKit {
   foliageOliveSprite: THREE.MeshStandardMaterial;
   foliageCypress: THREE.MeshStandardMaterial;
   foliageScrub: THREE.MeshStandardMaterial;
+  foliageDistantCrown: THREE.MeshStandardMaterial;
   foliageTrunk: THREE.MeshStandardMaterial;
   grassTuft: THREE.MeshStandardMaterial;
   boulderRock: THREE.MeshStandardMaterial;
@@ -3466,30 +3467,33 @@ export function createMaterialKit(
     })),
     foliageCanopy: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({ color: '#768c64', roughness: 0.86, metalness: 0.0, envMapIntensity: 0.78 }))),
     foliageOliveSprite: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: oliveSprite, color: '#eef2e8', vertexColors: true, alphaTest: 0.34, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.88,
+      map: oliveSprite, color: '#eef2e8', vertexColors: true, alphaTest: 0.42, alphaToCoverage: false, side: THREE.DoubleSide, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.88,
     }), {
       key: 'olive-sss-v7',
       sss: { color: [0.76, 0.84, 0.62], strength: 0.48 },
     })),
     foliageCypress: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: oliveSprite, color: '#8aa67a', alphaTest: 0.34, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.74,
+      map: oliveSprite, color: '#8aa67a', alphaTest: 0.42, alphaToCoverage: false, side: THREE.DoubleSide, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.74,
     }), {
       key: 'cypress-sss-v6',
       sss: { color: [0.62, 0.76, 0.48], strength: 0.36 },
     })),
     foliageScrub: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: oliveSprite, color: '#e8eee0', vertexColors: true, alphaTest: 0.34, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.86, metalness: 0.0, envMapIntensity: 0.84,
+      map: oliveSprite, color: '#e8eee0', vertexColors: true, alphaTest: 0.42, alphaToCoverage: false, side: THREE.DoubleSide, roughness: 0.86, metalness: 0.0, envMapIntensity: 0.84,
     }), {
       key: 'scrub-sss-v2',
       sss: { color: [0.74, 0.80, 0.58], strength: 0.44 },
     })),
+    foliageDistantCrown: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
+      color: '#cfd6c6', vertexColors: true, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.46,
+    }))),
     foliageTrunk: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
       map: oliveBark.map, color: '#ffffff',
       normalMap: oliveBark.normalMap, normalScale: new THREE.Vector2(1.0, 1.0),
       roughnessMap: oliveBark.roughnessMap, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.58,
     }))),
     grassTuft: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: grassTex, color: '#e4d6a2', alphaTest: 0.34, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.44,
+      map: grassTex, color: '#e4d6a2', alphaTest: 0.42, alphaToCoverage: false, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.44,
     }), {
       key: 'grass-sss-v5',
       sss: { color: [0.85, 0.84, 0.42], strength: 0.45 },

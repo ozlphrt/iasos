@@ -484,6 +484,13 @@ export function createFractalOliveTreeGeometries(seed = 101): FractalTreeGeometr
   };
 }
 
+export interface TreeLodGeometries {
+  midTrunkGeo: THREE.BufferGeometry;
+  midCanopyGeo: THREE.BufferGeometry;
+  farGeo: THREE.BufferGeometry;
+  dispose: () => void;
+}
+
 /**
  * Generates an organic multi-tiered Mediterranean cypress spire with subtle wind-sculpted
  * tiered foliage clusters (replaces simple stacked cones). Origin at y = 0, height ~7.6 m.
@@ -522,5 +529,170 @@ export function createFractalCypressGeometry(seed = 202): FractalTreeGeometries 
   return {
     trunkGeo: finalizeBuilder(trunk),
     canopyGeo: finalizeBuilder(canopy),
+  };
+}
+
+function appendColoredPart(
+  dstPos: number[],
+  dstNrm: number[],
+  dstCol: number[],
+  src: THREE.BufferGeometry,
+  offset: [number, number, number],
+  scale: [number, number, number],
+  color: [number, number, number]
+) {
+  const nonIdx = src.index ? src.toNonIndexed() : src;
+  const pos = nonIdx.attributes.position;
+  const nrm = nonIdx.attributes.normal;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) * scale[0] + offset[0];
+    const y = pos.getY(i) * scale[1] + offset[1];
+    const z = pos.getZ(i) * scale[2] + offset[2];
+    dstPos.push(x, y, z);
+    const nx = nrm ? nrm.getX(i) / scale[0] : 0;
+    const ny = nrm ? nrm.getY(i) / scale[1] : 1;
+    const nz = nrm ? nrm.getZ(i) / scale[2] : 0;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    dstNrm.push(nx / l, ny / l, nz / l);
+    // Gentle vertical shading matches sunlit upper crown / shaded underside
+    const shade = 0.72 + Math.min(0.32, Math.max(0, (y - 0.6) * 0.09));
+    dstCol.push(color[0] * shade, color[1] * shade, color[2] * shade);
+  }
+  if (nonIdx !== src) nonIdx.dispose();
+}
+
+/**
+ * Generates lightweight LOD1 (midrange ~100 tris) and LOD2 (far opaque ~56 tris, 1 draw call,
+ * ZERO alpha overdraw) geometries matching the silhouette and palette of the hero olive tree.
+ */
+export function createOliveLodGeometries(seed = 101): TreeLodGeometries {
+  const rand = createSeededRandom(seed + 711);
+  const midTrunk = createBuilder();
+  const midCanopy = createBuilder();
+  const colors: number[] = [];
+  const crownCenter = new THREE.Vector3(0, 3.05, 0);
+  const tint = new THREE.Color();
+
+  // Simplified trunk + 4 short primary boughs
+  appendCylinderBranch(midTrunk, new THREE.Vector3(0, -0.05, 0), new THREE.Vector3(0, 1.35, 0), 0.30, 0.18, 5);
+  const baseAz = rand() * Math.PI * 2;
+  for (let p = 0; p < 4; p++) {
+    const az = baseAz + (p / 4) * Math.PI * 2 + (rand() - 0.5) * 0.35;
+    const tip = new THREE.Vector3(Math.cos(az) * 1.45, 2.75 + (rand() - 0.5) * 0.35, Math.sin(az) * 1.45);
+    appendCylinderBranch(midTrunk, new THREE.Vector3(0, 1.25, 0), tip, 0.13, 0.06, 4);
+    for (let c = 0; c < 3; c++) {
+      const a = az + (c - 1) * 0.8 + rand() * 0.3;
+      const sh = 0.66 + c * 0.08 + (rand() - 0.5) * 0.06;
+      tint.setRGB(sh * 0.96, sh * 1.0, sh * 0.94);
+      appendCuppedSprigCard(
+        midCanopy,
+        colors,
+        tip.clone().add(new THREE.Vector3(Math.cos(a) * 0.45, (rand() - 0.3) * 0.55, Math.sin(a) * 0.45)),
+        1.75 + rand() * 0.35,
+        1.45 + rand() * 0.25,
+        a + Math.PI * 0.5,
+        (c === 1 ? 0.35 : -0.28) + (rand() - 0.5) * 0.3,
+        0,
+        0.16,
+        crownCenter,
+        tint
+      );
+    }
+  }
+  tint.setRGB(0.76, 0.80, 0.74);
+  appendCuppedSprigCard(midCanopy, colors, new THREE.Vector3(0, 3.65, 0), 2.1, 1.6, 0.4, 0.2, 0, 0.18, crownCenter, tint);
+  appendCuppedSprigCard(midCanopy, colors, new THREE.Vector3(0, 3.55, 0), 2.0, 1.55, Math.PI * 0.5 + 0.3, -0.18, 0, 0.18, crownCenter, tint);
+
+  const midCanopyGeo = finalizeBuilder(midCanopy);
+  midCanopyGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  midCanopyGeo.computeBoundingSphere();
+  const midTrunkGeo = finalizeBuilder(midTrunk);
+
+  // Opaque LOD2 far olive: stub trunk + 3 overlapping low-poly foliage crown domes (~92 tris? keep <= 64 tris via low-seg octa/icosa!)
+  const fPos: number[] = [];
+  const fNrm: number[] = [];
+  const fCol: number[] = [];
+  const trunkCyl = new THREE.CylinderGeometry(0.18, 0.28, 1.9, 5, 1);
+  appendColoredPart(fPos, fNrm, fCol, trunkCyl, [0, 0.9, 0], [1, 1, 1], [0.28, 0.23, 0.18]);
+  trunkCyl.dispose();
+  const crownBase = new THREE.IcosahedronGeometry(1.0, 0);
+  const crownStart = fNrm.length;
+  appendColoredPart(fPos, fNrm, fCol, crownBase, [0, 3.15, 0], [2.15, 1.35, 2.05], [0.34, 0.38, 0.29]);
+  appendColoredPart(fPos, fNrm, fCol, crownBase, [1.05, 2.85, 0.55], [1.35, 1.0, 1.3], [0.36, 0.40, 0.31]);
+  appendColoredPart(fPos, fNrm, fCol, crownBase, [-0.95, 2.95, -0.6], [1.4, 1.05, 1.3], [0.31, 0.35, 0.26]);
+  crownBase.dispose();
+  // Smooth radial crown normals eliminate harsh flat-shaded polygon facets on distant olive domes
+  for (let i = crownStart; i < fPos.length; i += 3) {
+    const nx = fPos[i] * 0.65;
+    const ny = (fPos[i + 1] - 2.65) * 0.95 + 0.35;
+    const nz = fPos[i + 2] * 0.65;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    fNrm[i] = nx / l;
+    fNrm[i + 1] = ny / l;
+    fNrm[i + 2] = nz / l;
+  }
+  const farGeo = new THREE.BufferGeometry();
+  farGeo.setAttribute('position', new THREE.Float32BufferAttribute(fPos, 3));
+  farGeo.setAttribute('normal', new THREE.Float32BufferAttribute(fNrm, 3));
+  farGeo.setAttribute('color', new THREE.Float32BufferAttribute(fCol, 3));
+  farGeo.computeBoundingSphere();
+
+  return {
+    midTrunkGeo,
+    midCanopyGeo,
+    farGeo,
+    dispose: () => {
+      midTrunkGeo.dispose();
+      midCanopyGeo.dispose();
+      farGeo.dispose();
+    },
+  };
+}
+
+/**
+ * Generates lightweight LOD1 (midrange ~52 tris) and LOD2 (far opaque ~30 tris, 1 draw call,
+ * ZERO alpha overdraw) geometries matching the tall spire silhouette of the hero cypress.
+ */
+export function createCypressLodGeometries(_seed = 202): TreeLodGeometries {
+  const midTrunk = createBuilder();
+  const midCanopy = createBuilder();
+  appendCylinderBranch(midTrunk, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 6.8, 0), 0.16, 0.04, 4);
+  for (let i = 0; i < 6; i++) {
+    const t = i / 5;
+    const y = 1.65 + t * 5.0;
+    const w = Math.max(0.8, Math.sin(Math.pow(t, 0.72) * Math.PI * 0.94) * 1.9);
+    appendFoliageCrossCard(midCanopy, new THREE.Vector3(0, y, 0), w, 1.8, (i * Math.PI) / 3, 0.08);
+    appendFoliageCrossCard(midCanopy, new THREE.Vector3(0, y, 0), w, 1.8, (i * Math.PI) / 3 + Math.PI * 0.5, -0.08);
+  }
+  const midTrunkGeo = finalizeBuilder(midTrunk);
+  const midCanopyGeo = finalizeBuilder(midCanopy);
+
+  const fPos: number[] = [];
+  const fNrm: number[] = [];
+  const fCol: number[] = [];
+  const trunkCyl = new THREE.CylinderGeometry(0.11, 0.18, 1.7, 4, 1);
+  appendColoredPart(fPos, fNrm, fCol, trunkCyl, [0, 0.85, 0], [1, 1, 1], [0.24, 0.19, 0.14]);
+  trunkCyl.dispose();
+  const spireLow = new THREE.ConeGeometry(1.02, 4.2, 6, 1);
+  appendColoredPart(fPos, fNrm, fCol, spireLow, [0, 3.6, 0], [1, 1, 1], [0.16, 0.23, 0.13]);
+  spireLow.dispose();
+  const spireTop = new THREE.ConeGeometry(0.76, 3.4, 6, 1);
+  appendColoredPart(fPos, fNrm, fCol, spireTop, [0, 5.7, 0], [1, 1, 1], [0.19, 0.27, 0.15]);
+  spireTop.dispose();
+  const farGeo = new THREE.BufferGeometry();
+  farGeo.setAttribute('position', new THREE.Float32BufferAttribute(fPos, 3));
+  farGeo.setAttribute('normal', new THREE.Float32BufferAttribute(fNrm, 3));
+  farGeo.setAttribute('color', new THREE.Float32BufferAttribute(fCol, 3));
+  farGeo.computeBoundingSphere();
+
+  return {
+    midTrunkGeo,
+    midCanopyGeo,
+    farGeo,
+    dispose: () => {
+      midTrunkGeo.dispose();
+      midCanopyGeo.dispose();
+      farGeo.dispose();
+    },
   };
 }
