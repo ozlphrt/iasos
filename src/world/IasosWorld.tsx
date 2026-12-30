@@ -717,6 +717,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
               houses={houses}
               seed={proceduralRules.seed}
               geo={geoParams}
+              qualityPreset={qualityPreset}
             />
           ) : (
             <>

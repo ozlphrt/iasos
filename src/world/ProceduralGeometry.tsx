@@ -33,13 +33,14 @@ interface HousesProps {
   houses: HousePlacement[];
   seed: number;
   geo: GeoParams;
+  qualityPreset?: 'low' | 'balanced' | 'high';
 }
 
 /**
  * Generic (confidence D) courtyard houses with real tiled roofs, door/window reveals, rubble courtyards,
  * annex / portico variants and flagstone-paved retaining plinths. LOD instanced (7 variants, near+far).
  */
-export function ProceduralHouses({ kit, overlay, houses, seed, geo }: HousesProps) {
+export function ProceduralHouses({ kit, overlay, houses, seed, geo, qualityPreset = 'balanced' }: HousesProps) {
   const mat = useMat(kit, overlay);
   const set = useMemo(() => getHouseGeometrySet(seed, geo), [seed, geo]);
   const plinths = useMemo(() => getPlinthGeometrySet(seed, geo), [seed, geo]);
@@ -113,7 +114,10 @@ export function ProceduralHouses({ kit, overlay, houses, seed, geo }: HousesProp
     [houses]
   );
 
-  const nearD = 68 * geo.lodScale;
+  const nearD =
+    qualityPreset === 'high'
+      ? Math.min(115, 68 * Math.min(geo.lodScale, 1.7))
+      : 46;
   return (
     <>
       <LodInstances name="procedural-house-plinths" items={plinthItems} variants={plinthVariants} nearDist={nearD} farDist={1e9} />

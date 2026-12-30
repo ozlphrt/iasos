@@ -10,7 +10,7 @@ import { twoScaleNoise2D } from './seededNoise.ts';
  */
 
 /** Molded Attic-Ionic column base (lower torus, concave scotia, upper torus & fillet). */
-export function createAtticBaseGeometry(): THREE.LatheGeometry {
+export function createAtticBaseGeometry(detail: 'balanced' | 'high' = 'high'): THREE.LatheGeometry {
   const pts = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.45, 0.0),
@@ -26,13 +26,16 @@ export function createAtticBaseGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.355, 0.26), // fillet
     new THREE.Vector2(0.0, 0.26),
   ];
-  const geo = new THREE.LatheGeometry(pts, 36);
+  const geo = new THREE.LatheGeometry(pts, detail === 'high' ? 36 : 18);
   geo.computeVertexNormals();
   return geo;
 }
 
 /** Tapered classical column shaft with subtle entasis bulge, bottom apophyge & necking astragal. */
-export function createEntasisColumnShaftGeometry(height = 3.85): THREE.LatheGeometry {
+export function createEntasisColumnShaftGeometry(
+  height = 3.85,
+  detail: 'balanced' | 'high' = 'high'
+): THREE.LatheGeometry {
   const baseR = 0.34;
   const topR = 0.28;
   const pts: THREE.Vector2[] = [
@@ -40,7 +43,7 @@ export function createEntasisColumnShaftGeometry(height = 3.85): THREE.LatheGeom
     new THREE.Vector2(baseR + 0.03, 0.0), // apophyge flare
     new THREE.Vector2(baseR + 0.01, 0.08),
   ];
-  const segs = 12;
+  const segs = detail === 'high' ? 12 : 7;
   for (let i = 1; i < segs; i++) {
     const t = i / segs;
     const y = 0.08 + t * (height - 0.18);
@@ -54,13 +57,13 @@ export function createEntasisColumnShaftGeometry(height = 3.85): THREE.LatheGeom
   pts.push(new THREE.Vector2(topR + 0.015, height));
   pts.push(new THREE.Vector2(0.0, height));
 
-  const geo = new THREE.LatheGeometry(pts, 40);
+  const geo = new THREE.LatheGeometry(pts, detail === 'high' ? 40 : 20);
   geo.computeVertexNormals();
   return geo;
 }
 
 /** Curved echinus / ovolo capital profile matching Ionic/Doric transitional proportions. */
-export function createClassicalCapitalGeometry(): THREE.LatheGeometry {
+export function createClassicalCapitalGeometry(detail: 'balanced' | 'high' = 'high'): THREE.LatheGeometry {
   const pts = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.295, 0.0),
@@ -71,7 +74,7 @@ export function createClassicalCapitalGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.41, 0.24),
     new THREE.Vector2(0.0, 0.24),
   ];
-  const geo = new THREE.LatheGeometry(pts, 36);
+  const geo = new THREE.LatheGeometry(pts, detail === 'high' ? 36 : 18);
   geo.computeVertexNormals();
   return geo;
 }
@@ -80,7 +83,11 @@ export function createClassicalCapitalGeometry(): THREE.LatheGeometry {
  * Corinthian bell-calathus capital with two tiered acanthus flare collars (Source A/C:
  * Roman Agora W/E porticoes use Corinthian order, NOT generic Doric!).
  */
-export function createCorinthianCapitalGeometry(height = 0.44): THREE.BufferGeometry {
+export function createCorinthianCapitalGeometry(
+  height = 0.44,
+  detail: 'balanced' | 'high' = 'high'
+): THREE.BufferGeometry {
+  const isHigh = detail === 'high';
   const pts = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.285, 0.0),
@@ -94,13 +101,15 @@ export function createCorinthianCapitalGeometry(height = 0.44): THREE.BufferGeom
     new THREE.Vector2(0.455, height),
     new THREE.Vector2(0.0, height),
   ];
-  const bell = new THREE.LatheGeometry(pts, 32);
+  const bell = new THREE.LatheGeometry(pts, isHigh ? 32 : 16);
   bell.computeVertexNormals();
 
   // Two rings of 8 acanthus leaves (curled ellipsoid blades) + 4 corner volute horns
+  const leafW = isHigh ? 12 : 5;
+  const leafH = isHigh ? 8 : 4;
   const parts: THREE.BufferGeometry[] = [bell];
   const addLeaf = (angle: number, radius: number, y: number, w: number, h: number, tilt: number) => {
-    const leaf = new THREE.SphereGeometry(1, 12, 8);
+    const leaf = new THREE.SphereGeometry(1, leafW, leafH);
     leaf.scale(w, h, w * 0.38);
     leaf.rotateX(tilt);
     leaf.translate(0, y, radius);
@@ -112,7 +121,7 @@ export function createCorinthianCapitalGeometry(height = 0.44): THREE.BufferGeom
     addLeaf(((i + 0.5) / 8) * Math.PI * 2, 0.40, height * 0.56, height * 0.15, height * 0.25, -0.34);
   }
   for (let i = 0; i < 4; i++) {
-    const horn = new THREE.SphereGeometry(1, 12, 8);
+    const horn = new THREE.SphereGeometry(1, leafW, leafH);
     horn.scale(height * 0.15, height * 0.15, height * 0.26);
     horn.rotateX(-0.5);
     horn.translate(0, height * 0.9, 0.43);

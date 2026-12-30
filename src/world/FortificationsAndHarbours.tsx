@@ -1786,9 +1786,17 @@ export function FortificationsAndHarbours({
     () => weatherGeometryVertices(createPedimentTriangleGeometry(7.7, 1.9, 0.48), 0.018, 0.018, 521),
     []
   );
-  const mausColBaseGeo = useMemo(() => createAtticBaseGeometry(), []);
-  const mausColShaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.22), []);
-  const mausColCapGeo = useMemo(() => createCorinthianCapitalGeometry(0.46), []);
+  const geoDetail: 'balanced' | 'high' = qualityPreset === 'high' ? 'high' : 'balanced';
+  const mausColBaseGeo = useMemo(() => createAtticBaseGeometry(geoDetail), [geoDetail]);
+  const mausColShaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.22, geoDetail), [geoDetail]);
+  const mausColCapGeo = useMemo(() => createCorinthianCapitalGeometry(0.46, geoDetail), [geoDetail]);
+  useEffect(() => {
+    return () => {
+      mausColBaseGeo.dispose();
+      mausColShaftGeo.dispose();
+      mausColCapGeo.dispose();
+    };
+  }, [mausColBaseGeo, mausColShaftGeo, mausColCapGeo]);
   const mausPorticoRoofNS = useMemo(
     () => createSlopedTiledRoofSlabGeometry(40.4, 4.6, 0.85, 0.12, 0.24, 24, 6, 541),
     []
@@ -2212,9 +2220,6 @@ export function FortificationsAndHarbours({
       coalBedGeo.dispose();
       mausRoofGeo.dispose();
       mausPedGeo.dispose();
-      mausColBaseGeo.dispose();
-      mausColShaftGeo.dispose();
-      mausColCapGeo.dispose();
       mausPorticoRoofNS.dispose();
       mausPorticoRoofEW.dispose();
       mausStoneworkGeo.dispose();
@@ -2243,9 +2248,6 @@ export function FortificationsAndHarbours({
     coalBedGeo,
     mausRoofGeo,
     mausPedGeo,
-    mausColBaseGeo,
-    mausColShaftGeo,
-    mausColCapGeo,
     mausPorticoRoofNS,
     mausPorticoRoofEW,
     mausStoneworkGeo,

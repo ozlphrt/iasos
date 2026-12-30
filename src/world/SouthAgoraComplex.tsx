@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
@@ -9,7 +9,7 @@ import {
   createPitchedGableRoofGeometry,
   createShedRoofGeometry,
 } from './architecturalGeometries.ts';
-import { BeveledBox } from './BeveledBox.tsx';
+import { BeveledBox, getCachedBeveledBoxGeometry, mergeBeveledBoxes } from './BeveledBox.tsx';
 
 export const SOUTH_AGORA_METRICS = {
   cx: 27,
@@ -94,6 +94,75 @@ export function SouthAgoraComplex({
     return out;
   }, []);
 
+  // Batched static masonry & instanced portico columns (115+ draw calls -> ~14 draw calls)
+  const colPlinthGeo = useMemo(() => getCachedBeveledBoxGeometry(0.68, 0.2, 0.68), []);
+  const colShaftGeo = useMemo(() => new THREE.CylinderGeometry(0.21, 0.25, 3.4, 16), []);
+  const colCapGeo = useMemo(() => getCachedBeveledBoxGeometry(0.64, 0.16, 0.64), []);
+  const stylobateTrimGeo = useMemo(
+    () =>
+      mergeBeveledBoxes([
+        { pos: [0, 0.24, -23.3], size: [22.2, 0.12, 3.6] },
+        { pos: [0, 0.24, 23.3], size: [22.2, 0.12, 3.6] },
+        { pos: [-9.3, 0.24, 0], size: [3.6, 0.12, 42.9] },
+        { pos: [9.3, 0.24, 0], size: [3.6, 0.12, 42.9] },
+      ]),
+    []
+  );
+  const architraveTrimGeo = useMemo(
+    () =>
+      mergeBeveledBoxes([
+        { pos: [0, 4.24, -23.3], size: [22.2, 0.36, 3.6] },
+        { pos: [0, 4.24, 23.3], size: [22.2, 0.36, 3.6] },
+        { pos: [-9.3, 4.24, 0], size: [3.6, 0.36, 42.9] },
+        { pos: [9.3, 4.24, 0], size: [3.6, 0.36, 42.9] },
+        { pos: [0, 4.34, 0], size: [8.2, 0.32, 16.8] },
+      ]),
+    []
+  );
+  const cellaWallsGeo = useMemo(
+    () =>
+      mergeBeveledBoxes([
+        { pos: [0, 2.72, 2.0], size: [7.2, 2.92, 11.4] },
+        { pos: [-3.2, 2.72, -5.52], size: [0.8, 2.92, 3.56] },
+        { pos: [3.2, 2.72, -5.52], size: [0.8, 2.92, 3.56] },
+      ]),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      colShaftGeo.dispose();
+      stylobateTrimGeo?.dispose();
+      architraveTrimGeo?.dispose();
+      cellaWallsGeo?.dispose();
+    };
+  }, [colShaftGeo, stylobateTrimGeo, architraveTrimGeo, cellaWallsGeo]);
+
+  const colPlinthRef = useRef<THREE.InstancedMesh>(null);
+  const colShaftRef = useRef<THREE.InstancedMesh>(null);
+  const colCapRef = useRef<THREE.InstancedMesh>(null);
+  useEffect(() => {
+    if (!isRoman) return;
+    const dummy = new THREE.Object3D();
+    const sets: Array<[THREE.InstancedMesh | null, number]> = [
+      [colPlinthRef.current, 0.40],
+      [colShaftRef.current, 2.20],
+      [colCapRef.current, 3.98],
+    ];
+    for (const [mesh, y] of sets) {
+      if (!mesh) continue;
+      for (let i = 0; i < colPositions.length; i++) {
+        dummy.position.set(colPositions[i][0], y, colPositions[i][1]);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }, [isRoman, colPositions]);
+
   return (
     <group
       name="feature-south-agora"
@@ -108,50 +177,22 @@ export function SouthAgoraComplex({
         <BeveledBox args={[m.width, 0.4, m.depth]} />
       </mesh>
 
-      {/* Stepped perimeter travertine stylobate curbs (top +0.30, proud of floor) */}
-      <mesh position={[0, 0.24, -23.3]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <BeveledBox args={[22.2, 0.12, 3.6]} />
-      </mesh>
-      <mesh position={[0, 0.24, 23.3]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <BeveledBox args={[22.2, 0.12, 3.6]} />
-      </mesh>
-      <mesh position={[-9.3, 0.24, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <BeveledBox args={[3.6, 0.12, 42.9]} />
-      </mesh>
-      <mesh position={[9.3, 0.24, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-        <BeveledBox args={[3.6, 0.12, 42.9]} />
-      </mesh>
+      {/* Stepped perimeter travertine stylobate curbs (batched into 1 draw call) */}
+      {stylobateTrimGeo && (
+        <mesh geometry={stylobateTrimGeo} receiveShadow material={mat(kit.limestoneTrim, 'C')} />
+      )}
 
       {/* Colonnaded imperial peribolos porticoes (NO post-150 CE Commodus exedrae!) */}
       {isRoman && (
         <>
-          {colPositions.map(([px, pz], idx) => (
-            <group key={`sa-col-${idx}`} position={[px, 0.30, pz]}>
-              <mesh position={[0, 0.1, 0]} castShadow material={mat(kit.columnMarbleTrim, 'C')}>
-                <BeveledBox args={[0.68, 0.2, 0.68]} />
-              </mesh>
-              <mesh position={[0, 1.9, 0]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-                <cylinderGeometry args={[0.21, 0.25, 3.4, 28]} />
-              </mesh>
-              <mesh position={[0, 3.68, 0]} castShadow material={mat(kit.columnMarbleTrim, 'C')}>
-                <BeveledBox args={[0.64, 0.16, 0.64]} />
-              </mesh>
-            </group>
-          ))}
+          <instancedMesh ref={colPlinthRef} args={[colPlinthGeo, undefined, colPositions.length]} castShadow material={mat(kit.columnMarbleTrim, 'C')} />
+          <instancedMesh ref={colShaftRef} args={[colShaftGeo, undefined, colPositions.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')} />
+          <instancedMesh ref={colCapRef} args={[colCapGeo, undefined, colPositions.length]} castShadow material={mat(kit.columnMarbleTrim, 'C')} />
 
-          {/* Travertine architraves */}
-          <mesh position={[0, 4.24, -23.3]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[22.2, 0.36, 3.6]} />
-          </mesh>
-          <mesh position={[0, 4.24, 23.3]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[22.2, 0.36, 3.6]} />
-          </mesh>
-          <mesh position={[-9.3, 4.24, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[3.6, 0.36, 42.9]} />
-          </mesh>
-          <mesh position={[9.3, 4.24, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[3.6, 0.36, 42.9]} />
-          </mesh>
+          {/* Travertine architraves + temple entablature (batched into 1 draw call) */}
+          {architraveTrimGeo && (
+            <mesh geometry={architraveTrimGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          )}
 
           {/* True inward-sloping terracotta shed portico roofs */}
           <mesh position={[0, 4.42, -23.3]} geometry={portNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
@@ -170,25 +211,21 @@ export function SouthAgoraComplex({
           <BeveledBox args={[4.4, 0.48, 1.2]} />
         </mesh>
 
-        <mesh position={[0, 2.72, 2.0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
-          <BeveledBox args={[7.2, 2.92, 11.4]} />
-        </mesh>
-        <mesh position={[-3.2, 2.72, -5.52]} castShadow material={mat(kit.limestoneWall, 'C')}>
-          <BeveledBox args={[0.8, 2.92, 3.56]} />
-        </mesh>
-        <mesh position={[3.2, 2.72, -5.52]} castShadow material={mat(kit.limestoneWall, 'C')}>
-          <BeveledBox args={[0.8, 2.92, 3.56]} />
-        </mesh>
+        {cellaWallsGeo && (
+          <mesh geometry={cellaWallsGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+        )}
         <mesh position={[-1.25, 2.72, -6.9]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-          <cylinderGeometry args={[0.26, 0.30, 2.92, 28]} />
+          <cylinderGeometry args={[0.26, 0.30, 2.92, 16]} />
         </mesh>
         <mesh position={[1.25, 2.72, -6.9]} castShadow material={mat(kit.agoraMarbleColumn, 'C')}>
-          <cylinderGeometry args={[0.26, 0.30, 2.92, 28]} />
+          <cylinderGeometry args={[0.26, 0.30, 2.92, 16]} />
         </mesh>
 
-        <mesh position={[0, 4.34, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-          <BeveledBox args={[8.2, 0.32, 16.8]} />
-        </mesh>
+        {!isRoman && (
+          <mesh position={[0, 4.34, 0]} castShadow material={mat(kit.limestoneTrim, 'C')}>
+            <BeveledBox args={[8.2, 0.32, 16.8]} />
+          </mesh>
+        )}
 
         {showD && (
           <group>
