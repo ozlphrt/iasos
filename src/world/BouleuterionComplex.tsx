@@ -2,6 +2,7 @@ import { buildCouncilSeating } from './theatreArchitecture.ts';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Line } from '@react-three/drei';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BOULEUTERION_METRICS,
   getBouleuterionMeasurementEndpoints,
@@ -89,6 +90,38 @@ export function BouleuterionComplex({
       ),
     []
   );
+
+  // Solid stepped masonry substructure sealing the under-seat & under-diazoma cavity (1 draw call)
+  const caveaSubstructureGeo = useMemo(() => {
+    const parts: THREE.BufferGeometry[] = [];
+    const subThetaStart = THETA_START + 0.004;
+    const subThetaLen = THETA_LENGTH - 0.008;
+    for (let row = 0; row < m.caveaTiers; row++) {
+      const r0 = m.caveaRadiusInner + row * m.rowRun + (row >= m.walkwayAfter ? m.walkwayWidth : 0);
+      const rInner = row === 0 ? r0 + 0.02 : r0 + 0.015;
+      const rOuter = row === m.caveaTiers - 1 ? CAVEA_OUTER_R + 0.14 : r0 + m.rowRun + 0.03;
+      const h = row === 0 ? 0.06 : 0.04 + row * m.rowRise + 0.02;
+      parts.push(createCaveaTierArcGeometry(rInner, rOuter, h, subThetaStart, subThetaLen, 52));
+    }
+    const diazomaH = 0.04 + m.walkwayAfter * m.rowRise - 0.16;
+    parts.push(
+      createCaveaTierArcGeometry(
+        walkwayR + 0.015,
+        walkwayR + m.walkwayWidth + 0.03,
+        diazomaH,
+        subThetaStart,
+        subThetaLen,
+        52
+      )
+    );
+    const merged = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    if (merged) {
+      merged.computeBoundingBox();
+      merged.computeBoundingSphere();
+    }
+    return merged;
+  }, [m.caveaTiers, m.caveaRadiusInner, m.rowRun, m.rowRise, m.walkwayAfter, m.walkwayWidth, walkwayR]);
 
   // Refined open-sky perimeter terracotta eaves framing the sunlit amphitheater
   const eaveNSGeo = useMemo(() => createShedRoofGeometry(m.facadeWidthK + 1.2, 2.4, 0.62, 0.08), [m.facadeWidthK]);
@@ -198,6 +231,7 @@ export function BouleuterionComplex({
       seating.dispose();
       innerDiazomaGeo.dispose();
       outerDrumGeo.dispose();
+      caveaSubstructureGeo?.dispose();
       eaveNSGeo.dispose();
       eaveEWGeo.dispose();
       nicheHoodGeo.dispose();
@@ -217,7 +251,7 @@ export function BouleuterionComplex({
       nicheTrimGeo?.dispose();
       acroteriaGeo?.dispose();
     };
-  }, [seating, innerDiazomaGeo, outerDrumGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo, bemaBlockGeo, doorLintelGeo, pilasterBaseGeo, pilasterShaftGeo, pilasterCapGeo, stringcourseGeo, brazierGeo, coalBedGeo, bemaPedGeo, lowerWallsGeo, upperWallsGeo, upperCorniceTrimGeo, bemaStairsGeo, nicheTrimGeo, acroteriaGeo]);
+  }, [seating, innerDiazomaGeo, outerDrumGeo, caveaSubstructureGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo, bemaBlockGeo, doorLintelGeo, pilasterBaseGeo, pilasterShaftGeo, pilasterCapGeo, stringcourseGeo, brazierGeo, coalBedGeo, bemaPedGeo, lowerWallsGeo, upperWallsGeo, upperCorniceTrimGeo, bemaStairsGeo, nicheTrimGeo, acroteriaGeo]);
 
   return (
     <group name="feature-bouleuterion" onClick={(e) => { e.stopPropagation(); onSelect(); }}>
@@ -444,6 +478,17 @@ export function BouleuterionComplex({
       <group name="bouleuterion-horseshoe-cavea" position={[0, 0, CAVEA_CENTER_Z]}>
         <mesh geometry={seating} position={[0, m.baseY + 0.20, 0]} castShadow receiveShadow
           material={mat(kit.theatreSeatStone, 'B')} />
+
+        {/* Solid stepped ashlar masonry substructure closing hollows beneath seating tiers & diazoma */}
+        {caveaSubstructureGeo && (
+          <mesh
+            position={[0, m.baseY + 0.16, 0]}
+            geometry={caveaSubstructureGeo}
+            castShadow
+            receiveShadow
+            material={mat(kit.limestoneWall, 'B')}
+          />
+        )}
 
         {/* Inner diazoma walkway between tier 5 and tier 6 (Source B Parapetti) */}
         <mesh
