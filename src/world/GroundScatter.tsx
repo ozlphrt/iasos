@@ -12,24 +12,37 @@ interface Props {
   rockDensity?: number;
   kit: MaterialKit;
   scrub: THREE.BufferGeometry;
+  showVegetation?: boolean;
+  showTerrainRocks?: boolean;
 }
 
 // Two draw calls. Reuse overlapping cells when the camera enters a new patch.
-export function GroundScatter({surface, seed, density, rockDensity = density, kit, scrub}:Props) {
+export function GroundScatter({
+  surface,
+  seed,
+  density,
+  rockDensity = density,
+  kit,
+  scrub,
+  showVegetation = true,
+  showTerrainRocks = true,
+}: Props) {
   const stones = useRef<THREE.InstancedMesh>(null);
   const shrubs = useRef<THREE.InstancedMesh>(null);
   const cache = useMemo(() => ({
     cells:new Map<string,Scatter[]>(), last:'', dummy:new THREE.Object3D(), color:new THREE.Color(),
     build:(i:number,j:number)=>groundCell(i,j,seed,density,surface,rockDensity),
-  }),[seed,density,rockDensity,surface]);
+  }),[seed,density,rockDensity,surface,showVegetation,showTerrainRocks]);
   useFrame(({camera}) => {
     const rock=stones.current, bush=shrubs.current;
     if (!rock || !bush) return;
     const {x,y,z}=camera.position;
     const i=Math.floor(x/CELL), j=Math.floor(z/CELL);
     const st=useIasosStore.getState();
-    rock.visible=bush.visible=st.cameraMode==='walk'&&st.perfLevel<2&&y-Math.max(0,surface(x,z))<42;
-    if (!rock.visible || cache.last===i+','+j) return;
+    const baseVis=st.cameraMode==='walk'&&st.perfLevel<2&&y-Math.max(0,surface(x,z))<42;
+    rock.visible=showTerrainRocks&&baseVis;
+    bush.visible=showVegetation&&baseVis;
+    if ((!rock.visible && !bush.visible) || cache.last===i+','+j) return;
     cache.last=i+','+j;
     const next=new Map<string,Scatter[]>();
     const {dummy,color}=cache;
@@ -39,6 +52,7 @@ export function GroundScatter({surface, seed, density, rockDensity = density, ki
       const items=cache.cells.get(key) ?? cache.build(a,b);
       next.set(key,items);
       for (const p of items) {
+        if (p.bush ? !showVegetation : !showTerrainRocks) continue;
         const mesh=p.bush?bush:rock;
         if (mesh.count>=mesh.instanceMatrix.count) continue;
         const s=p.size, t=p.tint;

@@ -124,12 +124,16 @@ export function SettingsModal() {
   const lightingPreset = useIasosStore((s) => s.lightingPreset);
   const shorelineMode = useIasosStore((s) => s.shorelineMode);
   const showDevOverlay = useIasosStore((s) => s.showDevOverlay);
+  const showVegetation = useIasosStore((s) => s.showVegetation);
+  const showTerrainRocks = useIasosStore((s) => s.showTerrainRocks);
   const benchmark = useIasosStore((s) => s.benchmark);
   const perfStats = useIasosStore((s) => s.perfStats);
   const proceduralRules = useIasosStore((s) => s.proceduralRules);
   const textureParams = useIasosStore((s) => s.textureParams);
   const setShowSettings = useIasosStore((s) => s.setShowSettings);
   const setShowDevOverlay = useIasosStore((s) => s.setShowDevOverlay);
+  const setShowVegetation = useIasosStore((s) => s.setShowVegetation);
+  const setShowTerrainRocks = useIasosStore((s) => s.setShowTerrainRocks);
   const updateSettings = useIasosStore((s) => s.updateSettings);
   const updateProceduralRules = useIasosStore((s) => s.updateProceduralRules);
   const resetProceduralRules = useIasosStore((s) => s.resetProceduralRules);
@@ -182,6 +186,8 @@ export function SettingsModal() {
     lightingPreset,
     shorelineMode,
     showDevOverlay,
+    showVegetation,
+    showTerrainRocks,
     procGeometry,
     giEnabled,
     giIntensity,
@@ -540,7 +546,23 @@ export function SettingsModal() {
               <DirtyMark show={marks.vegetation} />
             </summary>
             <div className="asset-controls">
-              <p>Density changes the number of plants and scattered rocks on the landscape.</p>
+              <p>Toggle terrain foliage or scattered ground stones, or adjust their density on the landscape.</p>
+              <label className="setting-check">
+                <input
+                  type="checkbox"
+                  checked={showVegetation}
+                  onChange={(e) => setShowVegetation(e.target.checked)}
+                />
+                Show vegetation (trees, shrubs, grass &amp; shadows)
+              </label>
+              <label className="setting-check">
+                <input
+                  type="checkbox"
+                  checked={showTerrainRocks}
+                  onChange={(e) => setShowTerrainRocks(e.target.checked)}
+                />
+                Show small terrain rocks &amp; stones (scattered rocks, pebbles &amp; shadows)
+              </label>
               <label className="setting-row">
                 <span>Vegetation Density ({Math.round(proceduralRules.vegetationDensity * 100)}%)</span>
                 <input

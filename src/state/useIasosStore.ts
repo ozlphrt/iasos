@@ -140,6 +140,8 @@ export interface IasosState {
   showMap: boolean;
   showSettings: boolean;
   showDevOverlay: boolean;
+  showVegetation: boolean;
+  showTerrainRocks: boolean;
   selectedFeatureId: string | null;
   tooltipFeature: FeatureTooltipState | null;
   lastDismissedUiAt: number;
@@ -204,6 +206,8 @@ export interface IasosState {
   setShowMap: (open: boolean) => void;
   setShowSettings: (open: boolean) => void;
   setShowDevOverlay: (open: boolean) => void;
+  setShowVegetation: (on: boolean) => void;
+  setShowTerrainRocks: (on: boolean) => void;
   jumpToValidationShot: (shot: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G') => void;
   selectFeature: (id: string | null) => void;
   showFeatureTooltip: (id: string, x: number, y: number) => void;
@@ -267,6 +271,8 @@ function settingsSnapshot(s: Partial<IasosState>) {
     lightingPreset: s.lightingPreset === 'daylight' ? 'daylight' as const : 'late_afternoon' as const,
     shorelineMode: s.shorelineMode === 'uncertainty_band' || s.shorelineMode === 'minus_0_5m' ? s.shorelineMode : 'modern_approx' as const,
     showDevOverlay: s.showDevOverlay === true,
+    showVegetation: s.showVegetation === true,
+    showTerrainRocks: s.showTerrainRocks === true,
     procGeometry: s.procGeometry !== false,
     dofEnabled: s.dofEnabled === true,
     giEnabled: s.giEnabled !== false,
@@ -326,6 +332,8 @@ export function getUncopiedSettingsMarks(
     cur.proceduralRules.houseSpacingM !== base.proceduralRules.houseSpacingM ||
     cur.proceduralRules.houseScale !== base.proceduralRules.houseScale;
   const vegetation =
+    cur.showVegetation !== base.showVegetation ||
+    cur.showTerrainRocks !== base.showTerrainRocks ||
     cur.proceduralRules.vegetationDensity !== base.proceduralRules.vegetationDensity ||
     cur.proceduralRules.rockDensity !== base.proceduralRules.rockDensity;
   const geometry =
@@ -398,6 +406,8 @@ function loadDefaults() {
     if (query.has('geo')) saved.procGeometry = query.get('geo') !== 'legacy';
     if (query.has('gi')) saved.giEnabled = query.get('gi') !== 'off';
     if (query.has('godrays')) saved.godRaysParams.enabled = query.get('godrays') !== 'off';
+    if (query.has('veg')) saved.showVegetation = query.get('veg') === 'on' || query.get('veg') === '1';
+    if (query.has('rocks')) saved.showTerrainRocks = query.get('rocks') === 'on' || query.get('rocks') === '1';
     return saved;
   } catch {
     return {};
@@ -409,6 +419,14 @@ const INITIAL_SETTINGS_STATE: Partial<IasosState> = {
   lightingPreset: 'late_afternoon',
   shorelineMode: 'modern_approx',
   showDevOverlay: false,
+  showVegetation:
+    typeof window === 'undefined'
+      ? false
+      : ['on', '1'].includes(new URLSearchParams(window.location.search).get('veg') ?? ''),
+  showTerrainRocks:
+    typeof window === 'undefined'
+      ? false
+      : ['on', '1'].includes(new URLSearchParams(window.location.search).get('rocks') ?? ''),
   settings: defaultSettings,
   proceduralRules: DEFAULT_PROCEDURAL_RULES,
   textureParams: DEFAULT_TEXTURE_PARAMS,
@@ -467,6 +485,8 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   lightingPreset: INITIAL_SETTINGS_STATE.lightingPreset!,
   shorelineMode: INITIAL_SETTINGS_STATE.shorelineMode!,
   showDevOverlay: INITIAL_SETTINGS_STATE.showDevOverlay!,
+  showVegetation: INITIAL_SETTINGS_STATE.showVegetation!,
+  showTerrainRocks: INITIAL_SETTINGS_STATE.showTerrainRocks!,
   settings: INITIAL_SETTINGS_STATE.settings!,
   proceduralRules: INITIAL_SETTINGS_STATE.proceduralRules!,
   textureParams: INITIAL_SETTINGS_STATE.textureParams!,
@@ -580,6 +600,8 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   setShowSettings: (open) =>
     set({ showSettings: open, tooltipFeature: open ? null : get().tooltipFeature, pointerLocked: open ? false : get().pointerLocked }),
   setShowDevOverlay: (open) => set({ showDevOverlay: open }),
+  setShowVegetation: (on) => set({ showVegetation: on }),
+  setShowTerrainRocks: (on) => set({ showTerrainRocks: on }),
   jumpToValidationShot: (shot) => {
     const shots: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G', { label: string; x: number; z: number; yawDeg: number; pitchDeg: number }> = {
       A: { label: 'Shot A — Agora North Entry', x: 66.02, z: -54.35, yawDeg: 208.9, pitchDeg: -2 },

@@ -386,7 +386,7 @@ export function Hud() {
                   : m === 'drone'
                     ? 'Drone mode'
                     : m === 'orbit'
-                      ? 'Orbit mode'
+                      ? 'Orbit mode (Ctrl+O)'
                       : 'Boat cruise';
               return (
                 <button

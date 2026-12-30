@@ -51,3 +51,31 @@ it('exports valid JSON settings snapshot with 3x upper slider ranges preserved',
   expect(parsed.normalParams.normalIntensity).toBeCloseTo(5.5, 2);
   expect(parsed.textureParams.weathering).toBeCloseTo(4.0, 2);
 });
+
+it('defaults vegetation and terrain rocks to off, persists toggles, and honors URL overrides', async () => {
+  const data = new Map<string, string>();
+  const location = { search: '' };
+  vi.stubGlobal('window', {
+    location,
+    localStorage: { getItem: data.get.bind(data), setItem: data.set.bind(data) },
+  });
+  const { useIasosStore, saveSettingsDefaults } = await import('../src/state/useIasosStore.ts');
+  const st = useIasosStore.getState();
+  expect(st.showVegetation).toBe(false);
+  expect(st.showTerrainRocks).toBe(false);
+
+  st.setShowVegetation(true);
+  st.setShowTerrainRocks(true);
+  expect(saveSettingsDefaults()).toBe(true);
+
+  vi.resetModules();
+  const restored = (await import('../src/state/useIasosStore.ts')).useIasosStore.getState();
+  expect(restored.showVegetation).toBe(true);
+  expect(restored.showTerrainRocks).toBe(true);
+
+  location.search = '?veg=off&rocks=off';
+  vi.resetModules();
+  const overridden = (await import('../src/state/useIasosStore.ts')).useIasosStore.getState();
+  expect(overridden.showVegetation).toBe(false);
+  expect(overridden.showTerrainRocks).toBe(false);
+});

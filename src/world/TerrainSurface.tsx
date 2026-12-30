@@ -66,7 +66,8 @@ function loadSet(name: string, anisotropy: number) {
 }
 
 export function useTriplanarTerrainMaterial(
-  qualityPreset: QualityPreset = 'balanced'
+  qualityPreset: QualityPreset = 'balanced',
+  showVegetation = true
 ): THREE.MeshStandardMaterial {
   const gl = useThree((s) => s.gl);
   const isHigh = qualityPreset === 'high';
@@ -88,7 +89,7 @@ export function useTriplanarTerrainMaterial(
     baker.bake(enhNoiseSeed.value);
     const mbFieldU = { value: baker.texture };
     const mbRectU = { value: baker.rect };
-    const mbOnU = { value: 1 };
+    const mbOnU = { value: showVegetation ? 1 : 0 };
 
     const mat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
@@ -97,6 +98,7 @@ export function useTriplanarTerrainMaterial(
       envMapIntensity: 0.64,
     });
     mat.userData.uTime = uTime;
+    mat.userData.uMbOn = mbOnU;
 
     mat.onBeforeCompile = (shader) => {
       bindAtmosphereUniforms(shader);
@@ -499,7 +501,7 @@ export function useTriplanarTerrainMaterial(
            float _mbMask = 0.0;
            float _mbCanopyH = 0.0;
            float _mbShadow = 1.0;
-           if (_tCamDist < ${isHigh ? '450.0' : '115.0'} && _tRockMask < 0.92 && _tCoveSand < 0.92 && _tWetBand < 0.92) {
+           if (uMbOn > 0.5 && _tCamDist < ${isHigh ? '450.0' : '115.0'} && _tRockMask < 0.92 && _tCoveSand < 0.92 && _tWetBand < 0.92) {
              vec4 _mbRes = mbEvaluateField(_tP, _tElev, _tSlope, _tCamDist, _mbMacroDens, uNoiseSeed, _mbInterior, _leafGrad, _mbBase0, _mbBase1);
              _mbMask = _mbRes.x * (1.0 - _tRockMask * 0.85) * (1.0 - _tCoveSand) * (1.0 - _tWetBand);
              _mbCanopyH = _mbRes.y;
@@ -507,7 +509,7 @@ export function useTriplanarTerrainMaterial(
              // Cast one-sided live sun-direction shadow onto bare calcareous earth beside thickets, then blend foliage
              _tLowland *= _mbShadow;
              _tLowland = mix(_tLowland, mbFolCol(_mbCanopyH, _mbInterior, _mbRes.z), _mbMask);
-           } else if (_mbBase0 > 0.42 && _tElev > 2.2 && _tSlope < 0.44) {
+           } else if (uMbOn > 0.5 && _mbBase0 > 0.42 && _tElev > 2.2 && _tSlope < 0.44) {
              // Fast zero-mbFolds distant maquis tint matching close-range thickets seamlessly
              float _dM = smoothstep(0.42, 0.58, _mbBase0) * (1.0 - _tRockMask * 0.85) * (1.0 - _tCoveSand) * (1.0 - _tWetBand);
              _tLowland = mix(_tLowland, vec3(0.14, 0.165, 0.105), _dM * 0.72);
@@ -672,7 +674,7 @@ export function useTriplanarTerrainMaterial(
         .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vTerrainWorldPos'));
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v25-distsoft-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v26-distsoft-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap, grass.roughnessMap,
       soil.map, soil.normalMap, soil.roughnessMap,
@@ -681,6 +683,13 @@ export function useTriplanarTerrainMaterial(
     ];
     return { material: mat, textures: all, baker };
   }, [qualityPreset, gl]);
+
+  // Sync maquis terrain overlay toggle live without rebuilding shaders or re-baking textures
+  useEffect(() => {
+    if (material.userData.uMbOn) {
+      material.userData.uMbOn.value = showVegetation ? 1 : 0;
+    }
+  }, [material, showVegetation]);
 
   // Re-bake the maquis density only if the user changes the procedural noise seed
   useFrame(() => {

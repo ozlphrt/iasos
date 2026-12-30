@@ -46,6 +46,17 @@ const TREE_LOD0_PX = 135;
 const TREE_LOD1_PX = 16; // Keep rich organic multi-lobe LOD1 silhouettes across all nearby hills!
 const SCRUB_LOD0_PX = 34;
 const SCRUB_CULL_PX = 6;
+// Far hillside understory: keeps a sparse, larger-clump maquis layer on hills beyond the 6 px scrub cull so
+// medium/long-distance slopes keep believable green ground cover (no dynamic shadows, 1 draw call per tile).
+const SCRUB_FAR_MIN_ELEV = 8;
+const SCRUB_FAR_KEEP = 0.42;
+const SCRUB_FAR_SCALE = 1.75;
+const SCRUB_FAR_CULL_DIST_SQ = 560 * 560;
+
+function hash01(x: number, z: number): number {
+  const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return h - Math.floor(h);
+}
 
 const SCRUB_PALETTE: ReadonlyArray<[number, number, number]> = [
   [0.92, 0.96, 0.84], // silvery olive-sage
@@ -201,6 +212,15 @@ export function TiledVegetation({
   const grassTiles = useMemo(
     () => groupInstancesIntoSpatialTiles(grassTufts, VEG_TILE_SIZE, 6, 4),
     [grassTufts]
+  );
+  // Hillside-only far understory subset (deterministic hash thinning; never touches beaches / plains)
+  const farScrubs = useMemo(
+    () => scrubs.filter((s) => s.y >= SCRUB_FAR_MIN_ELEV && hash01(s.x, s.z) < SCRUB_FAR_KEEP),
+    [scrubs]
+  );
+  const farScrubTiles = useMemo(
+    () => groupInstancesIntoSpatialTiles(farScrubs, VEG_TILE_SIZE, 8, 6),
+    [farScrubs]
   );
 
   // Track refs for zero-allocation frustum culling & projected-size LOD in useFrame
@@ -401,6 +421,20 @@ export function TiledVegetation({
     [noiseSeed]
   );
 
+  const configScrubFar = useMemo(
+    () => (d: THREE.Object3D, c: ClutterPlacement) => {
+      const lean = (twoScaleNoise2D(c.x, c.z, noiseSeed + 47, 0.09, 0.35, 0.5) - 0.5) * 0.08;
+      d.position.set(c.x, c.y - 0.08, c.z);
+      d.rotation.set(lean, c.rotY, -lean * 0.6);
+      d.scale.set(
+        c.scaleX * SCRUB_FAR_SCALE * 0.8,
+        (c.scaleY * 0.8 + 0.2) * SCRUB_FAR_SCALE * 0.9,
+        c.scaleZ * SCRUB_FAR_SCALE * 0.8
+      );
+    },
+    [noiseSeed]
+  );
+
   const configGrass = useMemo(
     () => (d: THREE.Object3D, g: GrassTuftPlacement) => {
       d.position.set(g.x, g.y - 0.05, g.z);
@@ -581,6 +615,25 @@ export function TiledVegetation({
             register={makeRegister(`sc1-${tile.key}`, tile.bounds, tile.center, 0, 0, true, 1, 1.35)}
           />
         </group>
+      ))}
+
+      {farScrubTiles.map((tile) => (
+        <TileInstancedLayer
+          key={`scrub-far-tile-${tile.key}`}
+          items={tile.items}
+          bounds={tile.bounds}
+          center={tile.center}
+          geometry={scrubLodGeo}
+          material={kit.foliageHillCrown}
+          castShadow={false}
+          receiveShadow={false}
+          noiseSeed={noiseSeed + 29}
+          tintBase={baseTint}
+          tintSpread={0.14}
+          palette={SCRUB_PALETTE}
+          configure={configScrubFar}
+          register={makeRegister(`sc2-${tile.key}`, tile.bounds, tile.center, SCRUB_FAR_CULL_DIST_SQ, 0, true, 2, 1.35)}
+        />
       ))}
 
       {grassTiles.map((tile) => (

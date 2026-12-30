@@ -59,7 +59,7 @@ import { HouseInstances } from './HouseInstances.tsx';
 import { ProceduralHouses, ProceduralRocks } from './ProceduralGeometry.tsx';
 import { TiledVegetation } from './TiledVegetation.tsx';
 import { SmallFeatureCuller } from './SmallFeatureCuller.tsx';
-import { SceneLighting } from './SceneLighting.tsx';
+import { SceneLighting, markShadowMapDirty } from './SceneLighting.tsx';
 import { AtmosphericEffects } from './AtmosphericEffects.tsx';
 import { AtmosphericParticles } from './AtmosphericParticles.tsx';
 import { ActiveLandmarkSign3D } from './ActiveLandmarkSign3D.tsx';
@@ -115,6 +115,8 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   const lightingPreset = useIasosStore((s) => s.lightingPreset);
   const shorelineMode = useIasosStore((s) => s.shorelineMode);
   const showDevOverlay = useIasosStore((s) => s.showDevOverlay);
+  const showVegetation = useIasosStore((s) => s.showVegetation);
+  const showTerrainRocks = useIasosStore((s) => s.showTerrainRocks);
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const proceduralRules = useIasosStore((s) => s.proceduralRules);
   const textureParams = useIasosStore((s) => s.textureParams);
@@ -216,7 +218,11 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
     kit.setNormalIntensity(normalParams.normalIntensity);
   }, [kit, normalParams.normalIntensity, normalParams.detailScale, normalParams.detailBlend]);
 
-  const triplanarMat = useTriplanarTerrainMaterial(qualityPreset);
+  useEffect(() => {
+    markShadowMapDirty();
+  }, [showVegetation, showTerrainRocks]);
+
+  const triplanarMat = useTriplanarTerrainMaterial(qualityPreset, showVegetation);
   const distantTerrainMat = useDistantTerrainMaterial(qualityPreset);
   const prebuiltProps = useMemo(() => getPrebuiltPropGeometries(), []);
   const houseKit1 = useMemo(() => prebuiltProps?.houseKit1 ?? createGenericRomanHouseKit(1), [prebuiltProps]);
@@ -342,9 +348,9 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   }, [precompileDone, historicalLayer, isStrict, procGeometry]);
   const colliders = useMemo(() => [
     ...buildSceneColliders(historicalLayer), ...ledges.colliders,
-    ...landscapeColliders([...olives,...cypresses],showD ? houses : [],showD),
+    ...landscapeColliders(showVegetation ? [...olives, ...cypresses] : [], showD ? houses : [], showD),
     ...structures,
-  ],[historicalLayer,ledges,olives,cypresses,houses,showD,structures]);
+  ],[historicalLayer,ledges,olives,cypresses,houses,showD,structures,showVegetation]);
   const clearance = useMemo(() => new CameraClearance(surface,colliders),[surface,colliders]);
 
   // Ground clutter: weathered displaced triplanar limestone boulders & low scrub bushes
@@ -357,7 +363,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
     [scrubsAll, qualityPreset]
   );
 
-  const boulderRef = useInstancedLayout(boulderCount, (d, i) => {
+  const boulderRef = useInstancedLayout(showTerrainRocks ? boulderCount : 0, (d, i) => {
     const c = boulders[i];
     d.position.set(c.x, c.y + c.scaleY * 0.25, c.z);
     d.rotation.set(c.rotY * 0.2, c.rotY, 0);
@@ -866,33 +872,46 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
 
       {/* #29/#31 Spatially tiled, frustum-culled fractal trees & foliage + displaced triplanar boulders */}
       <group name="foliage-instanced">
-        <GroundScatter surface={surface} seed={proceduralRules.seed} kit={kit} scrub={maquisGeo}
-          density={proceduralRules.vegetationDensity * (qualityPreset === 'low' ? 0.42 : 1)}
-          rockDensity={proceduralRules.rockDensity * (qualityPreset === 'low' ? 0.42 : 1)} />
-        <TiledVegetation
-          olives={olives}
-          cypresses={cypresses}
-          scrubs={scrubs}
-          grassTufts={grassTufts}
-          fractalOlive={fractalOlive}
-          fractalCypress={fractalCypress}
-          maquisGeo={maquisGeo}
-          grassTuftGeo={grassTuftGeo}
-          kit={kit}
-          qualityPreset={qualityPreset}
-          noiseSeed={proceduralRules.seed}
-        />
-        {procGeometry ? (
-          <ProceduralRocks
-            kit={kit}
-            boulders={boulders.slice(0, boulderCount)}
+        {(showVegetation || showTerrainRocks) && (
+          <GroundScatter
+            surface={surface}
             seed={proceduralRules.seed}
-            geo={geoParams}
-            castShadow={qualityPreset === 'high'}
-            qualityPreset={qualityPreset}
+            kit={kit}
+            scrub={maquisGeo}
+            showVegetation={showVegetation}
+            showTerrainRocks={showTerrainRocks}
+            density={proceduralRules.vegetationDensity * (qualityPreset === 'low' ? 0.42 : 1)}
+            rockDensity={proceduralRules.rockDensity * (qualityPreset === 'low' ? 0.42 : 1)}
           />
-        ) : (
-          <instancedMesh ref={boulderRef} args={[displacedBoulderGeo, undefined, boulderCount]} castShadow={qualityPreset === 'high'} receiveShadow material={kit.boulderRock} />
+        )}
+        {showVegetation && (
+          <TiledVegetation
+            olives={olives}
+            cypresses={cypresses}
+            scrubs={scrubs}
+            grassTufts={grassTufts}
+            fractalOlive={fractalOlive}
+            fractalCypress={fractalCypress}
+            maquisGeo={maquisGeo}
+            grassTuftGeo={grassTuftGeo}
+            kit={kit}
+            qualityPreset={qualityPreset}
+            noiseSeed={proceduralRules.seed}
+          />
+        )}
+        {showTerrainRocks && (
+          procGeometry ? (
+            <ProceduralRocks
+              kit={kit}
+              boulders={boulders.slice(0, boulderCount)}
+              seed={proceduralRules.seed}
+              geo={geoParams}
+              castShadow={qualityPreset === 'high'}
+              qualityPreset={qualityPreset}
+            />
+          ) : (
+            <instancedMesh ref={boulderRef} args={[displacedBoulderGeo, undefined, boulderCount]} castShadow={qualityPreset === 'high'} receiveShadow material={kit.boulderRock} />
+          )
         )}
       </group>
     </group>

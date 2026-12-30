@@ -672,46 +672,48 @@ function buildOliveMidVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.22, 0.18, 0.14];
   const trunkColT: [number, number, number] = [0.34, 0.29, 0.23];
-  const colBot: [number, number, number] = [0.22, 0.27, 0.19];
-  const colMid: [number, number, number] = [0.43, 0.49, 0.36];
-  const colTop: [number, number, number] = [0.62, 0.67, 0.53];
+  // Lighter silvery-olive foliage (reads as living grove canopy rather than near-black umbrellas at medium range)
+  const colBot: [number, number, number] = [0.30, 0.35, 0.24];
+  const colMid: [number, number, number] = [0.50, 0.56, 0.40];
+  const colTop: [number, number, number] = [0.69, 0.73, 0.56];
 
-  const leanX = (rand() - 0.5) * 0.24;
-  const leanZ = (rand() - 0.5) * 0.24;
+  const leanX = (rand() - 0.5) * 0.30;
+  const leanZ = (rand() - 0.5) * 0.30;
   const pRoot = new THREE.Vector3(0, -0.15, 0);
-  const pFork = new THREE.Vector3(leanX, 1.48 + (rand() - 0.5) * 0.18, leanZ);
+  const pFork = new THREE.Vector3(leanX, 1.22 + (rand() - 0.5) * 0.18, leanZ);
   pushWoodTube(a, pRoot, pFork, 0.30, 0.19, 4, trunkColB, trunkColT);
 
-  // 3 short angled scaffold stubs + 5 asymmetric wide-spreading umbrella/vase crown lobes
+  // 3 short angled scaffold stubs + 5 asymmetric rounded, bushy crown lobes that descend lower toward the
+  // trunk like a gnarled multi-limbed olive (fills the gap between trunk and canopy, breaks the umbrella look)
   const baseAz = rand() * Math.PI * 2;
   for (let i = 0; i < 3; i++) {
-    const az = baseAz + (i / 3) * Math.PI * 2 + (rand() - 0.5) * 0.5;
-    const rad = 1.15 + rand() * 0.35;
+    const az = baseAz + (i / 3) * Math.PI * 2 + (rand() - 0.5) * 0.6;
+    const rad = 1.05 + rand() * 0.45;
     const tip = new THREE.Vector3(
       leanX + Math.cos(az) * rad,
-      2.65 + (rand() - 0.5) * 0.38,
+      2.05 + (rand() - 0.5) * 0.45,
       leanZ + Math.sin(az) * rad
     );
     pushWoodTube(a, pFork, tip, 0.13, 0.06, 3, trunkColT, trunkColT);
     pushOrganicLobe(
       a,
-      tip.x * 1.18, tip.y + 0.42, tip.z * 1.18,
-      1.35 + rand() * 0.38, 1.05 + rand() * 0.25, 1.25 + rand() * 0.35,
-      6, rand, colBot, colMid, colTop, 2.35, 0.48, 0.60
+      tip.x * 1.2, tip.y + 0.55, tip.z * 1.2,
+      1.55 + rand() * 0.42, 1.25 + rand() * 0.30, 1.45 + rand() * 0.40,
+      6, rand, colBot, colMid, colTop, 2.0, 0.48, 0.80
     );
   }
   // Upper crown mass with two offset asymmetric tufts (prevents mushroom silhouette)
   pushOrganicLobe(
     a,
-    leanX + (rand() - 0.5) * 0.7, 3.65 + rand() * 0.3, leanZ + (rand() - 0.5) * 0.7,
-    1.75 + rand() * 0.35, 1.02 + rand() * 0.22, 1.55 + rand() * 0.3,
-    6, rand, colBot, colMid, colTop, 2.45, 0.48, 0.56
+    leanX + (rand() - 0.5) * 0.8, 3.05 + rand() * 0.35, leanZ + (rand() - 0.5) * 0.8,
+    1.95 + rand() * 0.40, 1.25 + rand() * 0.26, 1.75 + rand() * 0.34,
+    6, rand, colBot, colMid, colTop, 2.1, 0.48, 0.76
   );
   pushOrganicLobe(
     a,
-    leanX + (rand() - 0.5) * 1.6, 3.45 + rand() * 0.4, leanZ + (rand() - 0.5) * 1.6,
-    1.22 + rand() * 0.3, 0.88 + rand() * 0.2, 1.18 + rand() * 0.3,
-    5, rand, colBot, colMid, colTop, 2.45, 0.48, 0.68
+    leanX + (rand() - 0.5) * 1.8, 2.80 + rand() * 0.45, leanZ + (rand() - 0.5) * 1.8,
+    1.35 + rand() * 0.34, 1.05 + rand() * 0.24, 1.32 + rand() * 0.34,
+    5, rand, colBot, colMid, colTop, 2.1, 0.48, 0.84
   );
   return finalizeAccum(a);
 }
@@ -721,30 +723,30 @@ function buildOliveFarVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.22, 0.18, 0.14];
   const trunkColT: [number, number, number] = [0.32, 0.27, 0.21];
-  const colBot: [number, number, number] = [0.23, 0.28, 0.20];
-  const colMid: [number, number, number] = [0.44, 0.50, 0.37];
-  const colTop: [number, number, number] = [0.63, 0.67, 0.53];
+  const colBot: [number, number, number] = [0.31, 0.36, 0.25];
+  const colMid: [number, number, number] = [0.51, 0.57, 0.41];
+  const colTop: [number, number, number] = [0.70, 0.74, 0.57];
 
-  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.85, 0), 0.28, 0.17, 3, trunkColB, trunkColT);
+  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.55, 0), 0.28, 0.17, 3, trunkColB, trunkColT);
   const baseAz = rand() * Math.PI * 2;
-  // 3 irregular flat-topped spreading clusters (~30 tris total, ZERO spheres!)
+  // 3 irregular rounded spreading clusters set lower on the trunk (~30 tris total, ZERO spheres!)
   pushOrganicLobe(
     a,
-    Math.cos(baseAz) * 0.85, 3.15 + rand() * 0.25, Math.sin(baseAz) * 0.85,
-    1.75 + rand() * 0.25, 1.15, 1.55 + rand() * 0.25,
-    5, rand, colBot, colMid, colTop, 2.35, 0.4, 0.58
+    Math.cos(baseAz) * 0.85, 2.55 + rand() * 0.25, Math.sin(baseAz) * 0.85,
+    1.98 + rand() * 0.28, 1.38, 1.76 + rand() * 0.28,
+    5, rand, colBot, colMid, colTop, 2.0, 0.4, 0.76
   );
   pushOrganicLobe(
     a,
-    Math.cos(baseAz + 2.15) * 1.18, 2.85 + rand() * 0.3, Math.sin(baseAz + 2.15) * 1.18,
-    1.45 + rand() * 0.25, 0.98, 1.35 + rand() * 0.25,
-    4, rand, colBot, colMid, colTop, 2.35, 0.4, 0.62
+    Math.cos(baseAz + 2.15) * 1.18, 2.25 + rand() * 0.3, Math.sin(baseAz + 2.15) * 1.18,
+    1.65 + rand() * 0.28, 1.2, 1.52 + rand() * 0.28,
+    4, rand, colBot, colMid, colTop, 2.0, 0.4, 0.78
   );
   pushOrganicLobe(
     a,
-    Math.cos(baseAz + 4.3) * 0.95, 3.55 + rand() * 0.25, Math.sin(baseAz + 4.3) * 0.95,
-    1.35 + rand() * 0.25, 0.95, 1.25 + rand() * 0.25,
-    4, rand, colBot, colMid, colTop, 2.35, 0.4, 0.65
+    Math.cos(baseAz + 4.3) * 0.95, 2.95 + rand() * 0.25, Math.sin(baseAz + 4.3) * 0.95,
+    1.52 + rand() * 0.28, 1.14, 1.4 + rand() * 0.28,
+    4, rand, colBot, colMid, colTop, 2.0, 0.4, 0.80
   );
   return finalizeAccum(a);
 }
@@ -856,4 +858,104 @@ export function createCypressLodGeometries(seed = 202): TreeLodGeometries {
       farGeos[1].dispose();
     },
   };
+}
+
+/**
+ * Hillside-infill species (low-poly only, never used as hero geometry):
+ * Turkish pine (Pinus brutia) — tall bare stem with layered irregular dark blue-green crown pads.
+ */
+function buildPineVariant(seed: number, far: boolean): THREE.BufferGeometry {
+  const rand = createSeededRandom(seed);
+  const a = makeAccum();
+  const trunkColB: [number, number, number] = [0.20, 0.15, 0.11];
+  const trunkColT: [number, number, number] = [0.30, 0.22, 0.16];
+  const colBot: [number, number, number] = [0.15, 0.22, 0.14];
+  const colMid: [number, number, number] = [0.27, 0.37, 0.22];
+  const colTop: [number, number, number] = [0.40, 0.51, 0.30];
+  const leanX = (rand() - 0.5) * 0.5;
+  const leanZ = (rand() - 0.5) * 0.5;
+  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(leanX, far ? 3.4 : 4.1, leanZ), 0.24, 0.13, far ? 3 : 4, trunkColB, trunkColT);
+  const pads: Array<[number, number, number, number, number]> = far
+    ? [
+        [0.7, 4.3, 0.25, 1.55, 0.95],
+        [-0.6, 5.2, -0.35, 1.45, 0.9],
+      ]
+    : [
+        [0.95, 4.3, 0.25, 1.55, 0.92],
+        [-0.85, 5.0, -0.4, 1.75, 0.98],
+        [0.35, 5.85, 0.75, 1.5, 0.9],
+        [-0.15, 6.55, -0.2, 1.05, 0.8],
+      ];
+  for (const [px, py, pz, rr, ry] of pads) {
+    pushOrganicLobe(
+      a,
+      leanX + px + (rand() - 0.5) * 0.3, py + rand() * 0.2, leanZ + pz + (rand() - 0.5) * 0.3,
+      rr * (0.92 + rand() * 0.2), ry, rr * (0.88 + rand() * 0.22),
+      far ? 4 : 5, rand, colBot, colMid, colTop, 4.6, 0.5, 0.66
+    );
+  }
+  return finalizeAccum(a);
+}
+
+/**
+ * Kermes oak / carob style dense broad round-headed crown (short stem, deep green) for hillside infill.
+ */
+function buildOakVariant(seed: number, far: boolean): THREE.BufferGeometry {
+  const rand = createSeededRandom(seed);
+  const a = makeAccum();
+  const trunkColB: [number, number, number] = [0.19, 0.15, 0.11];
+  const trunkColT: [number, number, number] = [0.29, 0.23, 0.17];
+  const colBot: [number, number, number] = [0.18, 0.25, 0.14];
+  const colMid: [number, number, number] = [0.33, 0.43, 0.24];
+  const colTop: [number, number, number] = [0.50, 0.60, 0.34];
+  const leanX = (rand() - 0.5) * 0.3;
+  const leanZ = (rand() - 0.5) * 0.3;
+  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(leanX, 1.35, leanZ), 0.30, 0.20, far ? 3 : 4, trunkColB, trunkColT);
+  const baseAz = rand() * Math.PI * 2;
+  const sideCount = far ? 2 : 3;
+  for (let i = 0; i < sideCount; i++) {
+    const az = baseAz + (i / sideCount) * Math.PI * 2 + (rand() - 0.5) * 0.6;
+    const rad = 1.25 + rand() * 0.45;
+    pushOrganicLobe(
+      a,
+      leanX + Math.cos(az) * rad, 2.35 + rand() * 0.45, leanZ + Math.sin(az) * rad,
+      1.55 + rand() * 0.35, 1.28 + rand() * 0.25, 1.5 + rand() * 0.35,
+      far ? 4 : 6, rand, colBot, colMid, colTop, 2.3, 0.5, 0.78
+    );
+  }
+  pushOrganicLobe(
+    a,
+    leanX + (rand() - 0.5) * 0.6, 3.15 + rand() * 0.35, leanZ + (rand() - 0.5) * 0.6,
+    2.0 + rand() * 0.35, 1.45 + rand() * 0.25, 1.9 + rand() * 0.3,
+    far ? 5 : 6, rand, colBot, colMid, colTop, 2.3, 0.5, 0.74
+  );
+  return finalizeAccum(a);
+}
+
+function makeLodPair(
+  build: (seed: number, far: boolean) => THREE.BufferGeometry,
+  seed: number
+): TreeLodGeometries {
+  const midGeos: [THREE.BufferGeometry, THREE.BufferGeometry] = [build(seed + 911, false), build(seed + 1733, false)];
+  const farGeos: [THREE.BufferGeometry, THREE.BufferGeometry] = [build(seed + 2377, true), build(seed + 3041, true)];
+  return {
+    midGeos,
+    farGeos,
+    dispose: () => {
+      midGeos[0].dispose();
+      midGeos[1].dispose();
+      farGeos[0].dispose();
+      farGeos[1].dispose();
+    },
+  };
+}
+
+/** 2 mid (~70–90 tris) + 2 far (~30 tris) Turkish-pine variants for hillside infill. */
+export function createPineLodGeometries(seed = 404): TreeLodGeometries {
+  return makeLodPair(buildPineVariant, seed);
+}
+
+/** 2 mid (~80–100 tris) + 2 far (~35 tris) kermes-oak/carob variants for hillside infill. */
+export function createOakLodGeometries(seed = 505): TreeLodGeometries {
+  return makeLodPair(buildOakVariant, seed);
 }

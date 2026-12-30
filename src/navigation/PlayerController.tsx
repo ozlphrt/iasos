@@ -313,6 +313,26 @@ export function PlayerController({
       const code = e.code;
       const st = useIasosStore.getState();
 
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && code === 'KeyO') {
+        e.preventDefault();
+        if (!e.repeat && st.started) {
+          if (document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+          }
+          const isTourPlaying =
+            (st.historianTourActive && st.droneFlightStatus === 'playing') ||
+            (st.cameraMode === 'drone' &&
+              st.droneFlightStatus === 'playing' &&
+              st.droneWaypoints === HISTORIAN_TOUR_FLIGHT);
+          if (isTourPlaying) {
+            historianAudio.pauseTour();
+            useIasosStore.setState({ droneFlightStatus: 'paused', historianTourActive: false });
+          }
+          st.setCameraMode('orbit');
+        }
+        return;
+      }
+
       if (code === 'Space') {
         if (st.started) {
           e.preventDefault();
@@ -476,8 +496,11 @@ export function PlayerController({
             Math.min(84, orbitDesiredSphericalRef.current.pitchDeg + dy * 0.22 * st.settings.orbitSensitivity * invY)
           );
         } else if (drag.mode === 'pan') {
-          const panScale = orbitDesiredSphericalRef.current.radius * 0.0018;
-          const yawRad = orbitSphericalRef.current.yawDeg * DEG2RAD;
+          const fovRad = (st.settings.fov || 62) * DEG2RAD;
+          const viewH = Math.max(300, dom.clientHeight || window.innerHeight || 720);
+          const worldPerPx = (2 * orbitDesiredSphericalRef.current.radius * Math.tan(fovRad * 0.5)) / viewH;
+          const panScale = Math.max(0.032, worldPerPx * 2.5) * st.settings.orbitSensitivity;
+          const yawRad = orbitDesiredSphericalRef.current.yawDeg * DEG2RAD;
           scratchRight.set(Math.cos(yawRad), 0, -Math.sin(yawRad));
           scratchPanFwd.set(-Math.sin(yawRad), 0, -Math.cos(yawRad));
           const dtgt = orbitDesiredTargetRef.current;
@@ -507,8 +530,9 @@ export function PlayerController({
       if (!st.started || st.showMap) return;
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       if (st.cameraMode === 'orbit') {
-        if (st.showSettings || st.selectedFeatureId !== null) return;
+        if (st.selectedFeatureId !== null) return;
         const isPan = e.button === 2 || e.button === 1 || (e.button === 0 && e.shiftKey);
+        if (isPan) e.preventDefault();
         orbitDragRef.current = {
           mode: isPan ? 'pan' : e.button === 0 ? 'rotate' : 'none',
           x: e.clientX,
@@ -954,16 +978,16 @@ export function PlayerController({
       // Exponentially damp target & spherical orbit coordinates
       const tgt = orbitTargetRef.current;
       const dtgt = orbitDesiredTargetRef.current;
-      tgt.x = THREE.MathUtils.damp(tgt.x, dtgt.x, 10, dt);
-      tgt.y = THREE.MathUtils.damp(tgt.y, dtgt.y, 10, dt);
-      tgt.z = THREE.MathUtils.damp(tgt.z, dtgt.z, 10, dt);
+      tgt.x = THREE.MathUtils.damp(tgt.x, dtgt.x, 24, dt);
+      tgt.y = THREE.MathUtils.damp(tgt.y, dtgt.y, 24, dt);
+      tgt.z = THREE.MathUtils.damp(tgt.z, dtgt.z, 24, dt);
 
       const sph = orbitSphericalRef.current;
       const dsph = orbitDesiredSphericalRef.current;
-      sph.radius = THREE.MathUtils.damp(sph.radius, dsph.radius, 11, dt);
+      sph.radius = THREE.MathUtils.damp(sph.radius, dsph.radius, 18, dt);
       const yawDiff = ((dsph.yawDeg - sph.yawDeg + 540) % 360) - 180;
-      sph.yawDeg = (sph.yawDeg + yawDiff * (1 - Math.exp(-11 * dt)) + 360) % 360;
-      sph.pitchDeg = THREE.MathUtils.damp(sph.pitchDeg, dsph.pitchDeg, 11, dt);
+      sph.yawDeg = (sph.yawDeg + yawDiff * (1 - Math.exp(-18 * dt)) + 360) % 360;
+      sph.pitchDeg = THREE.MathUtils.damp(sph.pitchDeg, dsph.pitchDeg, 18, dt);
 
       const pitchRad = sph.pitchDeg * DEG2RAD;
       const yawRad = sph.yawDeg * DEG2RAD;
