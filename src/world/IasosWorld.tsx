@@ -118,6 +118,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   const showVegetation = useIasosStore((s) => s.showVegetation);
   const showTerrainRocks = useIasosStore((s) => s.showTerrainRocks);
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
+  const worldReady = useIasosStore((s) => s.worldReady);
   const proceduralRules = useIasosStore((s) => s.proceduralRules);
   const textureParams = useIasosStore((s) => s.textureParams);
   const geoParams = useIasosStore((s) => s.geoParams);
@@ -338,14 +339,14 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   const [structures, setStructures] = useState<StaticCollider[]>([]);
   const [precompileDone, setPrecompileDone] = useState(false);
   useEffect(() => {
-    if (!precompileDone || !worldRootRef.current) return;
-    const rafId = window.requestAnimationFrame(() => {
+    if (!worldReady || !worldRootRef.current) return;
+    const timer = window.setTimeout(() => {
       if (worldRootRef.current) {
         setStructures(architecturalSolids(worldRootRef.current));
       }
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [precompileDone, historicalLayer, isStrict, procGeometry]);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [worldReady, historicalLayer, isStrict, procGeometry]);
   const colliders = useMemo(() => [
     ...buildSceneColliders(historicalLayer), ...ledges.colliders,
     ...landscapeColliders(showVegetation ? [...olives, ...cypresses] : [], showD ? houses : [], showD),
@@ -410,6 +411,8 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   // so the progress bar ticks cleanly from 54% -> 98% with zero main-thread freeze.
   useEffect(() => {
     let cancelled = false;
+    firstFrameFiredRef.current = false;
+    firstFrameCountRef.current = 0;
     const waitRaf = () => new Promise<void>((r) => window.requestAnimationFrame(() => r()));
 
     const run = async () => {
@@ -473,7 +476,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
           ) {
             isHeavy = true;
           }
-          const sig = `${mat.type}|${cacheKey}|${std.map ? 1 : 0}|${std.normalMap ? 1 : 0}|${std.roughnessMap ? 1 : 0}|${std.vertexColors ? 1 : 0}|${mat.transparent ? 1 : 0}|${mat.alphaTest > 0 ? 1 : 0}|${meshFlags}`;
+          const sig = `${mat.type}|${cacheKey}|${std.map ? 1 : 0}|${std.normalMap ? 1 : 0}|${std.roughnessMap ? 1 : 0}|${std.bumpMap ? 1 : 0}|${std.aoMap ? 1 : 0}|${std.emissiveMap ? 1 : 0}|${mat.side}|${std.flatShading ? 1 : 0}|${std.fog ? 1 : 0}|${std.vertexColors ? 1 : 0}|${mat.transparent ? 1 : 0}|${mat.alphaTest > 0 ? 1 : 0}|${meshFlags}`;
           if (!seenKeys.has(sig)) {
             seenKeys.add(sig);
             added = true;
@@ -568,6 +571,16 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
       cancelled = true;
     };
   }, [gl, scene, camera, onShaderProgress]);
+  useEffect(() => {
+    if (!precompileDone || worldReady) return;
+    const timer = window.setTimeout(() => {
+      if (!firstFrameFiredRef.current) {
+        firstFrameFiredRef.current = true;
+        onFirstFrameReady?.();
+      }
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [precompileDone, worldReady, onFirstFrameReady]);
   // Post-processing renders several passes per frame; accumulate render info across them
   // so the HUD reports real draw calls / triangles instead of just the final composite pass.
   useEffect(() => {
@@ -579,7 +592,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   useFrame((_state, delta) => {
     if (!firstFrameFiredRef.current && precompiledRef.current) {
       firstFrameCountRef.current += 1;
-      if (firstFrameCountRef.current >= 2) {
+      if (firstFrameCountRef.current >= 1) {
         firstFrameFiredRef.current = true;
         onFirstFrameReady?.();
       }
@@ -609,7 +622,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
     <group name="iasos-world" ref={worldRootRef} visible={precompileDone}>
       <PlayerController colliders={colliders} surface={surface} />
       <CameraRig clearance={clearance} />
-      {precompileDone && <SmallFeatureCuller root={worldRootRef} />}
+      {worldReady && <SmallFeatureCuller root={worldRootRef} />}
       <SceneLighting
         lightingPreset={lightingPreset}
         qualityPreset={qualityPreset}

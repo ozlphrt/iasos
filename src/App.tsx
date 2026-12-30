@@ -55,6 +55,7 @@ export function App() {
       setPerfMonitorArmed(false);
       return;
     }
+    setStartupProgress((prev) => (prev.done ? prev : markStartupComplete(prev, prev.elapsedMs)));
     setPerfLevel(0);
     lastPerfChangeRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const timer = window.setTimeout(() => {
