@@ -8,6 +8,7 @@ import {
 } from './cityBlockouts.ts';
 import { createSeededRandom } from './coordinates.ts';
 import { fbmNoise2D, hash2D, valueNoise2D } from './seededNoise.ts';
+import { evalTerrainDistributionAt, isTerrainCleared } from './terrainDistribution.ts';
 import { sampleTerrainNormal, TERRAIN_MAX_X, TERRAIN_MIN_X, TERRAIN_MAX_Z, TERRAIN_MIN_Z } from './terrain.ts';
 
 const paths = ROUTES.flatMap(r => r.points.slice(1).map((b,i) => ({
@@ -19,7 +20,7 @@ function monSmoothstep(e0: number, e1: number, x: number): number {
 }
 export function openGround(x:number, z:number, margin = 0) {
   if (BUILDABLE_ZONES.some(r => overlapsRect(x-margin,x+margin,z-margin,z+margin,r))) return false;
-  if (signedDistanceToMonuments(x, z) < margin + 1.1) return false;
+  if (signedDistanceToMonuments(x, z) < margin + 0.25) return false;
   return !paths.some(({a,b,margin:m}) => x >= Math.min(a.x,b.x)-m-margin && x <= Math.max(a.x,b.x)+m+margin &&
     z >= Math.min(a.z,b.z)-m-margin && z <= Math.max(a.z,b.z)+m+margin &&
     distancePointToSegment(x,z,a.x,a.z,b.x,b.z) <= m+margin);
@@ -45,14 +46,23 @@ export function roughenGround(mesh: BufferGeometry) {
   const pos = mesh.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    if (y < 2 || !openGround(x, z, 6)) continue;
-    // Smooth multi-scale geological undulation (18–38 m wavelengths — zero 4.3 m vertex egg-carton!)
-    const broad = fbmNoise2D(x * 0.032, z * 0.032, 420, 3, 0.5) - 0.5;
-    const roll = fbmNoise2D(x * 0.072 + 11.4, z * 0.072 - 7.8, 733, 2, 0.45) - 0.5;
-    const monFade = Math.min(1, Math.max(0, (signedDistanceToMonuments(x, z) - 6) / 14));
+    if (y < 1.8) continue;
+    const dMon = signedDistanceToMonuments(x, z);
+    if (dMon <= 0.15) continue;
+    const clearFade = monSmoothstep(0.05, 0.55, isTerrainCleared(x, z));
+    if (clearFade <= 0.001) continue;
+    const monRamp = dMon < 4.5 ? (dMon <= 0.2 ? 0 : 0.22 + 0.78 * monSmoothstep(0.4, 4.5, dMon)) : 1.0;
+    const maxUp = dMon < 3.5 ? 0.24 : 2.2;
     const edgeDist = Math.min(x - TERRAIN_MIN_X, TERRAIN_MAX_X - x, z - TERRAIN_MIN_Z, TERRAIN_MAX_Z - z);
     const edgeFade = Math.min(1, Math.max(0, (edgeDist - 2) / 18));
-    const delta = (broad * 0.42 + roll * 0.16) * monFade * edgeFade;
+    // Sculpt real 3D rolling Mediterranean micro-hills, karst knolls & subtle bumps across open ground
+    const hills = (fbmNoise2D(x * 0.028, z * 0.028, 420, 3, 0.52) - 0.38) * 1.95;
+    const mounds = (fbmNoise2D(x * 0.068 + 11.4, z * 0.068 - 7.8, 733, 2, 0.48) - 0.42) * 0.92;
+    const bumps = (valueNoise2D(x * 0.105 - 4.2, z * 0.105 + 9.7, 911) - 0.45) * 0.36;
+    const raw = hills + mounds + bumps;
+    // Clamp negative dips gently so water tables & distant terrain never poke through,
+    // and cap upward rise right outside wall footings so earth banks organically without burying doors
+    const delta = Math.max(-0.08, Math.min(maxUp, raw * clearFade * monRamp * edgeFade));
     pos.setY(i, y + delta);
   }
   pos.needsUpdate = true;
@@ -89,39 +99,59 @@ export function groundCell(
 ) {
   const rand = createSeededRandom(Math.floor(hash2D(ix,iz,seed)*4294967296));
   const items: Scatter[] = [];
-  for (let i=0; i<12*density; i++) {
+  // Sparse near-camera silhouette shrubs driven by baked/shared scrub distribution mask
+  const bushTries = Math.max(1, Math.round(7 * density));
+  for (let i=0; i<bushTries; i++) {
     const cx=(ix+rand())*CELL, cz=(iz+rand())*CELL;
     const y=surface(cx,cz);
-    if (y<1.6 || !openGround(cx,cz,1.5)) continue;
+    if (y<1.8 || !openGround(cx,cz,0.45)) continue;
+    const nrm = sampleTerrainNormal(cx, cz);
+    const slope = 1 - Math.max(0, nrm.y);
+    const dist = evalTerrainDistributionAt(cx, cz, y, slope, seed);
+    if (dist.siteClear < 0.12) continue;
     const monDist = signedDistanceToMonuments(cx, cz);
-    if (monDist < 16.0 && rand() >= 0.26 + 0.74 * monSmoothstep(1.1, 16.0, monDist)) continue;
-    const lush=valueNoise2D(cx/9,cz/9,seed+921);
-    if (rand()>=0.16+lush*0.36) continue;
-    const n=1+Math.floor(rand()*3);
-    const scale=0.22+rand()*0.42;
+    if (monDist < 2.2 && rand() >= 0.55 + 0.45 * monSmoothstep(0.45, 2.2, monDist)) continue;
+    const wallTuftBonus = monDist >= 0.45 && monDist < 3.8 ? 0.26 : 0;
+    const lush = valueNoise2D(cx/9,cz/9,seed+921);
+    if (rand() >= 0.14 + dist.scrub * 0.50 + lush * 0.16 + wallTuftBonus) continue;
+    const n=1+Math.floor(rand()*2);
+    const scale=0.28+rand()*0.46;
     for (let k=0;k<n;k++) {
-      const a=rand()*Math.PI*2, radius=k===0?0:rand()*1.4;
+      const a=rand()*Math.PI*2, radius=k===0?0:0.4+rand()*1.45;
       const x=cx+Math.cos(a)*radius, z=cz+Math.sin(a)*radius;
       const h=surface(x,z);
-      if (h<1.3 || Math.abs(h-y)>1) continue;
-      items.push({x,y:h,z,size:scale*(k===0?1:0.32+rand()*0.6),angle:rand()*6.28,tint:rand(),bush:true});
+      if (h<1.4 || Math.abs(h-y)>1.1 || !openGround(x,z,0.35)) continue;
+      items.push({x,y:h,z,size:scale*(k===0?1:0.40+rand()*0.52),angle:rand()*6.283,tint:rand(),bush:true});
     }
   }
+  // Sparse 20–60 cm angular cleaved limestone stones (half-extent radius 0.10–0.30 m)
+  // clustered organically by slope, erosion gullies, scree zones, wall footings & rocky path shoulders
   const rockRand = createSeededRandom(Math.floor(hash2D(ix,iz,seed+4099)*4294967296));
-  for (let i=0; i<24*rockDensity; i++) {
+  const rockTries = Math.max(1, Math.round(12 * rockDensity));
+  for (let i=0; i<rockTries; i++) {
     const cx=(ix+rockRand())*CELL, cz=(iz+rockRand())*CELL;
     const y=surface(cx,cz);
-    if (y<1.6 || !openGround(cx,cz,1.5)) continue;
+    if (y<1.6 || !openGround(cx,cz,0.30)) continue;
+    const nrm = sampleTerrainNormal(cx, cz);
+    const slope = 1 - Math.max(0, nrm.y);
+    const dist = evalTerrainDistributionAt(cx, cz, y, slope, seed);
+    if (dist.siteClear < 0.10) continue;
     const monDist = signedDistanceToMonuments(cx, cz);
-    if (monDist < 16.0 && rockRand() >= 0.26 + 0.74 * monSmoothstep(1.1, 16.0, monDist)) continue;
-    const n=1+Math.floor(rockRand()*7);
-    const scale=0.045+rockRand()**2*0.18;
+    const wallRubbleBonus = monDist >= 0.30 && monDist < 4.2 ? 0.32 : 0;
+    const prob = 0.10 + dist.scree * 0.62 + dist.pathShoulder * 0.34 + wallRubbleBonus;
+    if (rockRand() >= prob) continue;
+    if (monDist < 1.8 && rockRand() >= 0.65 + 0.35 * monSmoothstep(0.30, 1.8, monDist)) continue;
+    const n = 1 + Math.floor(rockRand() * (dist.scree > 0.45 ? 4 : 2));
+    // Primary stone diameter ~36–88 cm -> radius 0.18..0.44 m (matches larger baked limestone slabs)
+    const baseR = 0.18 + rockRand() * rockRand() * 0.26;
     for (let k=0;k<n;k++) {
-      const a=rockRand()*Math.PI*2, radius=k===0?0:rockRand()*1.4;
+      const a=rockRand()*Math.PI*2, radius=k===0?0:0.42+rockRand()*1.45;
       const x=cx+Math.cos(a)*radius, z=cz+Math.sin(a)*radius;
       const h=surface(x,z);
-      if (h<1.3 || Math.abs(h-y)>1) continue;
-      items.push({x,y:h,z,size:scale*(k===0?1:0.32+rockRand()*0.6),angle:rockRand()*6.28,tint:rockRand(),bush:false});
+      if (h<1.3 || Math.abs(h-y)>1.2 || !openGround(x,z,0.25)) continue;
+      // Companion stones stay within 22–72 cm natural angular fragment range
+      const sz = Math.max(0.11, Math.min(0.44, baseR * (k===0?1:0.50+rockRand()*0.44)));
+      items.push({x,y:h,z,size:sz,angle:rockRand()*6.283,tint:rockRand(),bush:false});
     }
   }
   return items;

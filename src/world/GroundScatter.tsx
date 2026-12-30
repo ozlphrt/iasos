@@ -1,7 +1,8 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CELL, groundCell, type Scatter } from './groundDetail.ts';
+import { createScreeStoneGeometry } from './proceduralRock.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { useIasosStore } from '../state/useIasosStore.ts';
 
@@ -16,7 +17,8 @@ interface Props {
   showTerrainRocks?: boolean;
 }
 
-// Two draw calls. Reuse overlapping cells when the camera enters a new patch.
+// Sparse near-camera 20–60 cm angular limestone stones & silhouette shrubs (2 draw calls total).
+// Transitions cleanly into baked terrain 5–20 cm scree & phrygana past ~20–30 m.
 export function GroundScatter({
   surface,
   seed,
@@ -29,17 +31,21 @@ export function GroundScatter({
 }: Props) {
   const stones = useRef<THREE.InstancedMesh>(null);
   const shrubs = useRef<THREE.InstancedMesh>(null);
+  const stoneGeo = useMemo(() => createScreeStoneGeometry(seed + 701), [seed]);
+  useEffect(() => () => stoneGeo.dispose(), [stoneGeo]);
+
   const cache = useMemo(() => ({
     cells:new Map<string,Scatter[]>(), last:'', dummy:new THREE.Object3D(), color:new THREE.Color(),
     build:(i:number,j:number)=>groundCell(i,j,seed,density,surface,rockDensity),
   }),[seed,density,rockDensity,surface,showVegetation,showTerrainRocks]);
+
   useFrame(({camera}) => {
     const rock=stones.current, bush=shrubs.current;
     if (!rock || !bush) return;
     const {x,y,z}=camera.position;
     const i=Math.floor(x/CELL), j=Math.floor(z/CELL);
     const st=useIasosStore.getState();
-    const baseVis=st.cameraMode==='walk'&&st.perfLevel<2&&y-Math.max(0,surface(x,z))<30;
+    const baseVis=st.perfLevel<2 && y-Math.max(0,surface(x,z))<38;
     rock.visible=showTerrainRocks&&baseVis;
     bush.visible=showVegetation&&baseVis;
     if ((!rock.visible && !bush.visible) || cache.last===i+','+j) return;
@@ -47,6 +53,8 @@ export function GroundScatter({
     const next=new Map<string,Scatter[]>();
     const {dummy,color}=cache;
     rock.count=bush.count=0;
+    const cellCx = (i + 0.5) * CELL;
+    const cellCz = (j + 0.5) * CELL;
     for (let a=i-1;a<=i+1;a++) for (let b=j-1;b<=j+1;b++) {
       const key=a+','+b;
       const items=cache.cells.get(key) ?? cache.build(a,b);
@@ -55,15 +63,24 @@ export function GroundScatter({
         if (p.bush ? !showVegetation : !showTerrainRocks) continue;
         const mesh=p.bush?bush:rock;
         if (mesh.count>=mesh.instanceMatrix.count) continue;
-        const s=p.size, t=p.tint;
-        dummy.position.set(p.x,p.y-(p.bush?0.08:0.04)*s,p.z);
-        dummy.rotation.set(0.22*(t-0.5),p.angle,p.bush?0:0.5*t);
-        dummy.scale.set(s,s*(p.bush?0.75+t*0.6:0.33+t*0.42),s*(0.54+t*0.51));
+        // Smooth radial size fade between 18–26 m so distant stones sink seamlessly into baked scree
+        const hd = Math.hypot(p.x - cellCx, p.z - cellCz);
+        const fade = hd <= 16 ? 1 : Math.max(0, 1 - (hd - 16) / 10);
+        if (fade < 0.12) continue;
+        const s=p.size * fade, t=p.tint;
+        // Embed stones ~30% into the slope so cleaved limestone chunks never look perched or floating
+        dummy.position.set(p.x, p.y - (p.bush ? 0.08 : 0.11) * s, p.z);
+        dummy.rotation.set(0.28 * (t - 0.5), p.angle, (p.bush ? 0 : 0.42 * (t - 0.5)));
+        dummy.scale.set(
+          s * (0.88 + t * 0.34),
+          s * (p.bush ? 0.72 + t * 0.52 : 0.36 + t * 0.28),
+          s * (0.64 + (1 - t) * 0.42)
+        );
         dummy.updateMatrix();
         mesh.setMatrixAt(mesh.count,dummy.matrix);
-        if (p.bush) color.setRGB(0.68+t*0.26,0.74+t*0.28,0.48+t*0.24);
-        // Pale weathered Carian limestone chips matching ledgeRock (not dark charcoal lumps)
-        else color.setRGB(0.58 + t * 0.20, 0.56 + t * 0.20, 0.51 + t * 0.18);
+        if (p.bush) color.setRGB(0.68+t*0.24,0.74+t*0.24,0.50+t*0.22);
+        // Pale weathered silver-grey Carian limestone chips matching ledgeRock & scree atlas
+        else color.setRGB(0.76 + t * 0.20, 0.75 + t * 0.19, 0.70 + t * 0.18);
         mesh.setColorAt(mesh.count++,color);
       }
     }
@@ -74,10 +91,9 @@ export function GroundScatter({
     }
   });
   return <group name="near-ground-detail">
-    <instancedMesh ref={stones} args={[undefined,undefined,600]} receiveShadow frustumCulled={false} raycast={()=>{}}>
-      <icosahedronGeometry args={[1,0]}/>
-      <meshStandardMaterial roughness={0.96} envMapIntensity={0.35}/>
+    <instancedMesh ref={stones} args={[stoneGeo,undefined,320]} receiveShadow frustumCulled={false} raycast={()=>{}}>
+      <meshStandardMaterial vertexColors roughness={0.94} metalness={0.0} envMapIntensity={0.35}/>
     </instancedMesh>
-    <instancedMesh ref={shrubs} args={[scrub,kit.foliageScrub,1000]} receiveShadow frustumCulled={false} raycast={()=>{}}/>
+    <instancedMesh ref={shrubs} args={[scrub,kit.foliageScrub,240]} receiveShadow frustumCulled={false} raycast={()=>{}}/>
   </group>;
 }

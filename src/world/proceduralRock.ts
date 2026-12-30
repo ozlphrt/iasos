@@ -187,3 +187,54 @@ export function buildRockItems(
   });
   return out;
 }
+
+/**
+ * Single crisp, low-poly cleaved Carian limestone scree stone (20 tris, flat-shaded facets,
+ * flattened ground-contact base, pale silver-grey limestone vertex colors with baked basal AO)
+ * for sparse 20–60 cm near-camera instanced accents transitioning into baked terrain cobbles.
+ */
+export function createScreeStoneGeometry(seed = 701): THREE.BufferGeometry {
+  const rng = rngFrom((Math.imul(seed | 0, 2654435761) ^ 0x9e3779b9) >>> 0);
+  const cuts: Array<{ n: V3; d: number }> = [];
+  for (let i = 0; i < 6; i++) {
+    const phi = (i / 6) * Math.PI * 2 + (rng() - 0.5) * 0.55;
+    const cy = (rng() - 0.5) * 1.35;
+    const rr = Math.sqrt(Math.max(0, 1 - cy * cy));
+    cuts.push({ n: [Math.cos(phi) * rr, cy, Math.sin(phi) * rr], d: 0.52 + rng() * 0.30 });
+  }
+  const ico = new THREE.IcosahedronGeometry(1, 0);
+  const pos = ico.attributes.position as THREE.BufferAttribute;
+  const b = new MeshBuilder();
+  const P: V3[] = [];
+  const floorY = -0.34;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    for (const c of cuts) {
+      const k = x * c.n[0] + y * c.n[1] + z * c.n[2] - c.d;
+      if (k > 0) {
+        x -= k * c.n[0];
+        y -= k * c.n[1];
+        z -= k * c.n[2];
+      }
+    }
+    x *= 1.18;
+    y *= 0.62;
+    z *= 0.86;
+    if (y < floorY) y = floorY;
+    P.push([x, y, z]);
+  }
+  for (let i = 0; i < P.length; i += 3) {
+    const a = P[i];
+    const c = P[i + 1];
+    const d = P[i + 2];
+    const cen: V3 = [(a[0] + c[0] + d[0]) / 3, (a[1] + c[1] + d[1]) / 3, (a[2] + c[2] + d[2]) / 3];
+    const ao = 0.66 + 0.34 * smoothstep(floorY, floorY + 0.42, cen[1]);
+    const faceTone = 0.90 + 0.14 * hash01(seed, i, 7, 13);
+    b.setColor(faceTone * ao * 1.01, faceTone * ao * 0.99, faceTone * ao * 0.94);
+    b.tri(a, c, d, cen);
+  }
+  ico.dispose();
+  return b.build();
+}

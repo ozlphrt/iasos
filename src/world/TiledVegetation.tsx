@@ -4,9 +4,7 @@ import * as THREE from 'three';
 import type { ClutterPlacement, TreePlacement } from './cityBlockouts.ts';
 import {
   createCypressLodGeometries,
-  createOakLodGeometries,
   createOliveLodGeometries,
-  createPineLodGeometries,
   createScrubLodGeometry,
   type FractalTreeGeometries,
 } from './fractalTrees.ts';
@@ -28,8 +26,6 @@ export interface GrassTuftPlacement {
 interface TiledVegetationProps {
   olives: TreePlacement[];
   cypresses: TreePlacement[];
-  pines?: TreePlacement[];
-  oaks?: TreePlacement[];
   scrubs: ClutterPlacement[];
   grassTufts: GrassTuftPlacement[];
   fractalOlive: FractalTreeGeometries;
@@ -46,10 +42,10 @@ const GRASS_CULL_DIST_SQ = 75 * 75;
 const TREE_SHADOW_DIST_SQ = 45 * 45;
 const SCRUB_SHADOW_DIST_SQ = 32 * 32;
 // 4-tier screen-space projected pixel-height LOD thresholds (±15% hysteresis prevents popping)
-const TREE_LOD0_PX = 180;
-const TREE_LOD1_PX = 40;
-const SCRUB_LOD0_PX = 38;
-const SCRUB_CULL_PX = 10;
+const TREE_LOD0_PX = 220;
+const TREE_LOD1_PX = 58;
+const SCRUB_LOD0_PX = 42;
+const SCRUB_CULL_PX = 16;
 
 const SCRUB_PALETTE: ReadonlyArray<[number, number, number]> = [
   [0.78, 0.84, 0.70], // silvery olive-sage
@@ -167,8 +163,6 @@ function TileInstancedLayer<T extends { x: number; y: number; z: number }>({
 export function TiledVegetation({
   olives,
   cypresses,
-  pines = [],
-  oaks = [],
   scrubs,
   grassTufts,
   fractalOlive,
@@ -184,16 +178,12 @@ export function TiledVegetation({
   // Cached organic multi-lobe LOD1 (nearby hills, opaque Lambert) & LOD2/3 (distant hills, opaque Lambert)
   const oliveLod = useMemo(() => createOliveLodGeometries(101), []);
   const cypressLod = useMemo(() => createCypressLodGeometries(202), []);
-  const pineLod = useMemo(() => createPineLodGeometries(404), []);
-  const oakLod = useMemo(() => createOakLodGeometries(505), []);
   const scrubLodGeo = useMemo(() => createScrubLodGeometry(303), []);
   useEffect(() => () => {
     oliveLod.dispose();
     cypressLod.dispose();
-    pineLod.dispose();
-    oakLod.dispose();
     scrubLodGeo.dispose();
-  }, [oliveLod, cypressLod, pineLod, oakLod, scrubLodGeo]);
+  }, [oliveLod, cypressLod, scrubLodGeo]);
 
   const oliveTiles = useMemo(
     () => groupInstancesIntoSpatialTiles(olives, VEG_TILE_SIZE, 10, 12),
@@ -202,14 +192,6 @@ export function TiledVegetation({
   const cypressTiles = useMemo(
     () => groupInstancesIntoSpatialTiles(cypresses, VEG_TILE_SIZE, 10, 14),
     [cypresses]
-  );
-  const pineTiles = useMemo(
-    () => groupInstancesIntoSpatialTiles(pines, VEG_TILE_SIZE, 10, 14),
-    [pines]
-  );
-  const oakTiles = useMemo(
-    () => groupInstancesIntoSpatialTiles(oaks, VEG_TILE_SIZE, 10, 12),
-    [oaks]
   );
   const scrubTiles = useMemo(
     () => groupInstancesIntoSpatialTiles(scrubs, VEG_TILE_SIZE, 8, 6),
@@ -351,10 +333,6 @@ export function TiledVegetation({
           const t0 = prev === 0 ? TREE_LOD0_PX * 0.85 : TREE_LOD0_PX * 1.15;
           const t1 = prev === 1 ? TREE_LOD1_PX * 0.85 : TREE_LOD1_PX * 1.15;
           desired = projPx > t0 ? 0 : projPx > t1 ? 1 : 2;
-        }
-        // Pines ('p') & oaks ('k') share sculpted multi-lobe LOD1 for close views (never vanish at >180 px!)
-        if (desired === 0 && (key.startsWith('pm') || key.startsWith('pf') || key.startsWith('km') || key.startsWith('kf'))) {
-          desired = 1;
         }
         tileLodMap.set(baseKey, desired);
 
@@ -603,76 +581,6 @@ export function TiledVegetation({
           />
         </group>
       ))}
-
-      {pineTiles.map((tile) => {
-        const th = Math.abs(tile.tileX + tile.tileZ);
-        const vi = th & 1;
-        return (
-          <group key={`pine-tile-${tile.key}`}>
-            <TileInstancedLayer
-              items={tile.items}
-              bounds={tile.bounds}
-              center={tile.center}
-              geometry={pineLod.midGeos[vi]}
-              material={kit.foliageHillCrown}
-              castShadow={false}
-              noiseSeed={noiseSeed + 53}
-              tintBase={baseTint}
-              tintSpread={0.10}
-              configure={configCypress}
-              register={makeRegister(`pm1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 7.2, th)}
-            />
-            <TileInstancedLayer
-              items={tile.items}
-              bounds={tile.bounds}
-              center={tile.center}
-              geometry={pineLod.farGeos[vi]}
-              material={kit.foliageDistantCrown}
-              castShadow={false}
-              noiseSeed={noiseSeed + 53}
-              tintBase={baseTint}
-              tintSpread={0.10}
-              configure={configCypress}
-              register={makeRegister(`pf2-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 2, 7.2, th)}
-            />
-          </group>
-        );
-      })}
-
-      {oakTiles.map((tile) => {
-        const th = Math.abs(tile.tileX + tile.tileZ);
-        const vi = th & 1;
-        return (
-          <group key={`oak-tile-${tile.key}`}>
-            <TileInstancedLayer
-              items={tile.items}
-              bounds={tile.bounds}
-              center={tile.center}
-              geometry={oakLod.midGeos[vi]}
-              material={kit.foliageHillCrown}
-              castShadow={false}
-              noiseSeed={noiseSeed + 61}
-              tintBase={baseTint}
-              tintSpread={0.12}
-              configure={configOlive}
-              register={makeRegister(`km1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 5.2, th)}
-            />
-            <TileInstancedLayer
-              items={tile.items}
-              bounds={tile.bounds}
-              center={tile.center}
-              geometry={oakLod.farGeos[vi]}
-              material={kit.foliageDistantCrown}
-              castShadow={false}
-              noiseSeed={noiseSeed + 61}
-              tintBase={baseTint}
-              tintSpread={0.12}
-              configure={configOlive}
-              register={makeRegister(`kf2-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 2, 5.2, th)}
-            />
-          </group>
-        );
-      })}
 
       {grassTiles.map((tile) => (
         <TileInstancedLayer

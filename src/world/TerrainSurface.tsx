@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLSL_LAYERED_NOISE, GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
 import { GLSL_MEDITERRANEAN_BUSH } from './mediterraneanBushTexture.ts';
 import { createMaquisFieldBaker } from './maquisFieldBake.ts';
+import { getTerrainScreeAtlas } from './terrainDetailAtlas.ts';
 import { GLSL_RNM_NORMAL_BLENDING } from './normalMapping.ts';
 import {
   bindAtmosphereUniforms,
@@ -79,23 +80,29 @@ export function useTriplanarTerrainMaterial(
       qualityPreset === 'low' ? [20, 62] : qualityPreset === 'high' ? [42, 135] : [24, 68];
     const grass = loadSet('Ground037', aniso);
     const soil = loadSet('Ground109', aniso);
-    const sand = loadSet('Ground080', aniso);
     const rock = loadSet('Rock051', aniso);
+    const screeAtlas = getTerrainScreeAtlas(enhNoiseSeed.value, aniso);
     const uTime = { value: 0 };
+    const protoOnlyVal =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('terrainProto') === '1'
+        ? 1.0
+        : 0.0;
 
-    // One-time GPU bake of the low-frequency maquis density (re-baked only when the noise seed changes)
+    // One-time GPU bake of all 4 terrain distribution channels (R=scrub, G=scree, B=gravelEarth, A=siteClear)
     const bakeSize = qualityPreset === 'low' ? 512 : qualityPreset === 'high' ? 2048 : 1024;
     const baker = createMaquisFieldBaker(gl, bakeSize);
     baker.bake(enhNoiseSeed.value);
     const mbFieldU = { value: baker.texture };
     const mbRectU = { value: baker.rect };
     const mbOnU = { value: showVegetation ? 1 : 0 };
+    const protoOnlyU = { value: protoOnlyVal };
 
     const mat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       roughness: 1.0,
       metalness: 0.0,
-      envMapIntensity: 0.64,
+      envMapIntensity: 0.56,
     });
     mat.userData.uTime = uTime;
     mat.userData.uMbOn = mbOnU;
@@ -129,12 +136,12 @@ export function useTriplanarTerrainMaterial(
       shader.uniforms.uSoilMap = { value: soil.map };
       shader.uniforms.uSoilNormal = { value: soil.normalMap };
       shader.uniforms.uSoilRough = { value: soil.roughnessMap };
-      shader.uniforms.uSandMap = { value: sand.map };
-      shader.uniforms.uSandNormal = { value: sand.normalMap };
-      shader.uniforms.uSandRough = { value: sand.roughnessMap };
       shader.uniforms.uRockMap = { value: rock.map };
       shader.uniforms.uRockNormal = { value: rock.normalMap };
       shader.uniforms.uRockRough = { value: rock.roughnessMap };
+      shader.uniforms.uScreeAlbedoAO = { value: screeAtlas.albedoAO };
+      shader.uniforms.uScreeNormalRough = { value: screeAtlas.normalRough };
+      shader.uniforms.uProtoOnly = protoOnlyU;
       shader.uniforms.uMbField = mbFieldU;
       shader.uniforms.uMbRect = mbRectU;
       shader.uniforms.uMbOn = mbOnU;
@@ -183,12 +190,12 @@ export function useTriplanarTerrainMaterial(
            uniform sampler2D uSoilMap;
            uniform sampler2D uSoilNormal;
            uniform sampler2D uSoilRough;
-           uniform sampler2D uSandMap;
-           uniform sampler2D uSandNormal;
-           uniform sampler2D uSandRough;
            uniform sampler2D uRockMap;
            uniform sampler2D uRockNormal;
            uniform sampler2D uRockRough;
+           uniform sampler2D uScreeAlbedoAO;
+           uniform sampler2D uScreeNormalRough;
+           uniform float uProtoOnly;
            varying vec3 vTerrainWorldPos;
            varying vec3 vTerrainWorldNormal;
            ${GLSL_SEEDED_TWO_SCALE_NOISE}
@@ -316,6 +323,7 @@ export function useTriplanarTerrainMaterial(
            // Shared biome masks & UVs declared at main() scope for reuse in roughness & normal stages
            vec3 _tWp = vTerrainWorldPos;
            vec3 _tWn = normalize(vTerrainWorldNormal);
+           vec3 _tStoneWorldN = _tWn;
            float _tElev = _tWp.y;
            float _tSlope = 1.0 - clamp(_tWn.y, 0.0, 1.0);
 
@@ -388,21 +396,16 @@ export function useTriplanarTerrainMaterial(
            ` : ''}
            vec3 _tSoilTex = vec3(0.5);
            vec3 _tGrassTex = vec3(0.5);
-           vec3 _tSandTex = vec3(0.55);
            vec3 _tRockTex = vec3(0.5);
            if (_tPhotoFade > 0.01) {
              ${isHigh ? `
              _tSoilTex = mix(vec3(0.5), groundSample(uSoilMap, soilUV, soilPatch).rgb, _tPhotoFade);
              _tGrassTex = mix(vec3(0.5), groundSample(uGrassMap, grassUV, grassPatch).rgb, _tPhotoFade);
-             _tSandTex = mix(vec3(0.55), texture2D(uSandMap, _tUvA * 1.08).rgb, _tPhotoFade);
              _tRockTex = mix(vec3(0.5), groundSample(uRockMap, rockUV, rockPatch).rgb, _tPhotoFade);
              ` : `
              _tSoilTex = mix(vec3(0.5), texture2D(uSoilMap, soilUV).rgb, _tPhotoFade);
              if (_tElev > 1.0 && _tSlope < 0.48) {
                _tGrassTex = mix(vec3(0.5), texture2D(uGrassMap, grassUV).rgb, _tPhotoFade);
-             }
-             if (_tElev < 2.2) {
-               _tSandTex = mix(vec3(0.55), texture2D(uSandMap, _tUvA * 1.08).rgb, _tPhotoFade);
              }
              if (_tSlope > 0.04 || _tElev > 20.0 || _tElev < 2.5) {
                _tRockTex = mix(vec3(0.5), texture2D(uRockMap, rockUV).rgb, _tPhotoFade);
@@ -414,6 +417,7 @@ export function useTriplanarTerrainMaterial(
                _tRockTex = mix(_tRockTex, mix(vec3(0.5), _tSideRock, _tPhotoFade), smoothstep(0.24, 0.50, _tSlope));
              }
            }
+           vec3 _tSandTex = _tSoilTex;
            float _tStrata = sin(_tElev * 0.62 + _tMacro * 3.8 + _tRidge * 2.4) * 0.5 + 0.5;
            float _tCrack = ${isHigh
              ? 'clamp(pow(clamp(tRidged2(_tP * 0.17 * _tScale * _tNFreq) - 0.60, 0.0, 1.0) * 2.5, 1.9) * _tAmpEff + _tVoroCrack * 0.45 * _tAmpEff, 0.0, 1.0)'
@@ -467,31 +471,84 @@ export function useTriplanarTerrainMaterial(
            // Wet-rock waterline darkening (shared with bush mask)
            float _tWetBand = 1.0 - smoothstep(-0.15, 0.95 + (_tShoreNoise - 0.5) * 0.35, _tElev);
 
-           // Fine angular grit variation along scree margins in LINEAR space (NO circular polka dots or white halos!)
-           float _tScreeBand = smoothstep(0.10, 0.48, _tRockMask) * (1.0 - smoothstep(0.68, 0.96, _tRockMask));
-           float _tGrit = ${isHigh ? 'tFbmLow(_tP * 1.65 * _tScale)' : 'tNoise(_tP * 1.65 * _tScale)'};
-           _tLowland = mix(_tLowland, mix(vec3(0.21, 0.18, 0.14), vec3(0.30, 0.26, 0.21), _tGrit), _tScreeBand * 0.36);
-
-           // Broad organic calcareous earth / dry garrigue drift (removes sharp contour-worm stripes!)
-           float _mbPath = smoothstep(0.32, 0.78, _tMacro * 0.58 + _tMid * 0.42);
-           _tLowland = mix(_tLowland, _tLowland * 1.07 + vec3(0.012, 0.010, 0.008), _mbPath * 0.30 * (1.0 - _tRockMask * 0.75));
-
-           // Procedural 3-scale organic fractal Mediterranean maquis thicket field (shared with roughness & normal stages)
-           float _mbInterior = 0.0;
-           float _mbMacroDens = clamp(_tMacro * 0.55 + _tMoisture * 0.28 + _tNorthFace * 0.25 - _mbPath * 0.42, 0.0, 1.0);
+           // Single world-space tap delivers ALL 4 baked deterministic distribution channels:
+           // R=scrubBase, G=screeMask, B=gravelEarth, A=siteClear (0=streets/plazas/buildings, 1=open hills)
            vec2 _mbUv = (_tP - uMbRect.xy) * uMbRect.zw;
-           float _mbEdge = uMbOn > 0.5
-             ? smoothstep(0.0, 0.03, min(min(_mbUv.x, 1.0 - _mbUv.x), min(_mbUv.y, 1.0 - _mbUv.y)))
-             : 0.0;
+           float _mbInRect = smoothstep(0.0, 0.03, min(min(_mbUv.x, 1.0 - _mbUv.x), min(_mbUv.y, 1.0 - _mbUv.y)));
+           float _mbEdge = uMbOn > 0.5 ? _mbInRect : 0.0;
            // Taps live at main() scope (uniform control flow) so mip derivatives stay valid
-           float _mbBk0 = texture2D(uMbField, clamp(_mbUv, 0.004, 0.996)).r;
+           vec4 _tDistTap = texture2D(uMbField, clamp(_mbUv, 0.004, 0.996));
+           float _dScrub = _tDistTap.r;
+           float _dScree = mix(0.25, _tDistTap.g, _mbInRect);
+           float _dGravel = mix(0.45, _tDistTap.b, _mbInRect);
+           float _dClear = mix(1.0, _tDistTap.a, _mbInRect);
+           float _protoMask = uProtoOnly > 0.5
+             ? (smoothstep(100.0, 120.0, _tWp.x) * (1.0 - smoothstep(320.0, 340.0, _tWp.x))
+              * smoothstep(130.0, 150.0, _tWp.z) * (1.0 - smoothstep(330.0, 350.0, _tWp.z)))
+             : 1.0;
+
+           // Fast zero-repetition hardware texture2D dual-scale coprime-ratio rotated sampling (4 taps total, NO warp smear or textureGrad stall!)
+           // Primary 9.2 m tile (0.72–1.30 m slabs) + rotated 37° secondary 15.7 m tile for multi-scale zero-repeat variation
+           vec2 _scUvA = (_tWp.xz / 9.2) * _tScale;
+           vec2 _scP37 = vec2(_tWp.x * 0.7986355 - _tWp.z * 0.6018150, _tWp.x * 0.6018150 + _tWp.z * 0.7986355);
+           vec2 _scUvB = (_scP37 / 15.7) * _tScale + vec2(0.37, 0.61);
+           float _scMix = smoothstep(0.24, 0.76, _tMid * 0.65 + _tMacro * 0.35);
+
+           float _scFade1 = 1.0 - smoothstep(42.0, 105.0, _tCamDist);
+           float _scFade2 = 1.0 - smoothstep(85.0, 220.0, _tCamDist);
+           vec4 _scAlb = mix(
+             texture2D(uScreeAlbedoAO, _scUvA),
+             texture2D(uScreeAlbedoAO, _scUvB),
+             _scMix
+           );
+           vec4 _scNRA = texture2D(uScreeNormalRough, _scUvA);
+           vec4 _scNRB = texture2D(uScreeNormalRough, _scUvB);
+           vec2 _scNXYA = _scNRA.rg * 2.0 - 1.0;
+           vec2 _scNRBr = _scNRB.rg * 2.0 - 1.0;
+           // Counter-rotate secondary normal by -37°
+           vec2 _scNXYB = vec2(_scNRBr.x * 0.7986355 + _scNRBr.y * 0.6018150, -_scNRBr.x * 0.6018150 + _scNRBr.y * 0.7986355);
+           vec2 _scNormXY = mix(_scNXYA, _scNXYB, _scMix);
+           float _scRough = mix(_scNRA.b, _scNRB.b, _scMix);
+           float _scHeight = mix(_scNRA.a, _scNRB.a, _scMix);
+           float _scAO = _scAlb.a;
+
+           // Fine grit & height-based emergence of angular limestone rocks broken up by macro earth/straw patches
+           float _tScreeBand = smoothstep(0.10, 0.48, _tRockMask) * (1.0 - smoothstep(0.68, 0.96, _tRockMask));
+           float _scPatch = smoothstep(0.22, 0.78, _dScree * 0.65 + _tMid * 0.35);
+           float _scSlopeBias = smoothstep(0.025, 0.18, _tSlope) * 0.68 + 0.08;
+           float _scCov = clamp(max(_scPatch * 1.15, _scSlopeBias * (0.45 + 0.55 * _tMid)), 0.0, 1.0)
+             * smoothstep(0.02, 0.22, _dClear) * (1.0 - _tCoveSand) * (1.0 - _tWetBand) * smoothstep(1.2, 3.0, _tElev);
+           float _scEmerg = smoothstep(0.42 - _scCov * 0.34, 0.58 - _scCov * 0.20, _scHeight) * clamp(_scCov * 1.15, 0.0, 1.0) * (1.0 - smoothstep(0.30, 0.56, _tSlope)) * _protoMask;
+           // Restrained compacted limestone gravel on unpaved elevated hillside trails (elev > 8 m);
+           // civic plazas & paved lower roads (< 8 m) remain strictly cleared by _dClear
+           float _hillTrailGravel = smoothstep(8.0, 14.0, _tElev) * 0.56;
+           float _gravelClear = max(smoothstep(0.02, 0.22, _dClear), _hillTrailGravel);
+           float _scGritBed = clamp(smoothstep(0.16, 0.72, _dGravel) * 0.80 + _scCov * 0.50 + _hillTrailGravel * 0.32, 0.0, 1.0)
+             * _gravelClear * (1.0 - _tCoveSand) * (1.0 - _tWetBand) * _protoMask;
+
+           // Legacy fallback grit for non-prototype regions when terrainProto=1
+           float _tGrit = ${isHigh ? 'tFbmLow(_tP * 1.65 * _tScale)' : 'tNoise(_tP * 1.65 * _tScale)'};
+           _tLowland = mix(_tLowland, mix(vec3(0.21, 0.18, 0.14), vec3(0.30, 0.26, 0.21), _tGrit), _tScreeBand * 0.36 * (1.0 - _protoMask));
+
+           // Blend natural gritty calcareous soil + angular cleaved limestone rocks with strong crevice AO
+           vec3 _scStoneCol = _scAlb.rgb * mix(0.38, 1.14, _scAO);
+           vec3 _scDustCol = mix(_tLowland, _scStoneCol * vec3(0.86, 0.82, 0.74), 0.62 * _scGritBed * _scFade2);
+           _tLowland = mix(_tLowland, _scDustCol, _scGritBed * 0.68 * _scFade2);
+           // Exposed dry hillside earth & scree stay free of bright uniform bands
+           float _mbPath = smoothstep(0.32, 0.78, _tMacro * 0.58 + _tMid * 0.42);
+           _tLowland = mix(_tLowland, _tLowland * 1.05 + vec3(0.010, 0.008, 0.006), _mbPath * 0.20 * (1.0 - _tRockMask * 0.75) * (1.0 - _protoMask * 0.55));
+           _tLowland = mix(_tLowland, _scStoneCol, clamp(_scEmerg * (0.78 + 0.22 * _scFade2), 0.0, 0.96));
+
+           // Procedural 3-scale organic fractal Mediterranean maquis / phrygana scrub field (shared with roughness & normal stages)
+           float _mbInterior = 0.0;
+           float _mbMacroDens = clamp(_tMacro * 0.48 + _tMoisture * 0.24 + _tNorthFace * 0.24 + (_dScrub - 0.5) * 0.28 - _mbPath * 0.32, 0.0, 1.0);
            vec2 _mbSd = uEnhSunDir.xz;
            float _mbSl = length(_mbSd);
            vec2 _mbShUv = _mbUv + (_mbSl > 1e-4 ? (_mbSd / _mbSl) * 1.15 * uMbRect.zw : vec2(0.0));
            float _mbBk1 = texture2D(uMbField, clamp(_mbShUv, 0.004, 0.996)).r;
            float _mbBase0 = ${isHigh
-             ? '_mbEdge >= 0.99 ? _mbBk0 : (_mbEdge <= 0.01 ? -1.0 : mix(mbBaseAnalytic(_tP, uNoiseSeed), _mbBk0, _mbEdge))'
-             : '_mbEdge >= 0.5 ? _mbBk0 : mix(0.28, _mbBk0, _mbEdge * 2.0)'};
+             ? '_mbEdge >= 0.99 ? _dScrub : (_mbEdge <= 0.01 ? -1.0 : mix(mbBaseAnalytic(_tP, uNoiseSeed), _dScrub, _mbEdge))'
+             : '_mbEdge >= 0.5 ? _dScrub : mix(0.28, _dScrub, _mbEdge * 2.0)'};
            float _mbBase1 = ${isHigh
              ? '_mbEdge >= 0.99 ? _mbBk1 : (_mbEdge <= 0.01 ? -1.0 : mix(mbBaseAnalytic(_tP + (_mbSl > 1e-4 ? (_mbSd / _mbSl) * 1.15 : vec2(0.0)), uNoiseSeed), _mbBk1, _mbEdge))'
              : '_mbEdge >= 0.5 ? _mbBk1 : mix(0.28, _mbBk1, _mbEdge * 2.0)'};
@@ -499,27 +556,36 @@ export function useTriplanarTerrainMaterial(
            float _mbMask = 0.0;
            float _mbCanopyH = 0.0;
            float _mbShadow = 1.0;
-           if (uMbOn > 0.5 && _tCamDist < ${isHigh ? '450.0' : '115.0'} && _tRockMask < 0.92 && _tCoveSand < 0.92 && _tWetBand < 0.92) {
+           if (uMbOn > 0.5 && _tCamDist < ${isHigh ? '450.0' : '115.0'} && _tRockMask < 0.92 && _tCoveSand < 0.92 && _tWetBand < 0.92 && _dClear > 0.04) {
              vec4 _mbRes = mbEvaluateField(_tP, _tElev, _tSlope, _tCamDist, _mbMacroDens, uNoiseSeed, _mbInterior, _leafGrad, _mbBase0, _mbBase1);
-             _mbMask = _mbRes.x * (1.0 - _tRockMask * 0.85) * (1.0 - _tCoveSand) * (1.0 - _tWetBand);
+             float _scSuppress = 1.0 - _scEmerg * 0.72;
+             _mbMask = _mbRes.x * _dClear * _scSuppress * (1.0 - _tRockMask * 0.85) * (1.0 - _tCoveSand) * (1.0 - _tWetBand);
              _mbCanopyH = _mbRes.y;
-             _mbShadow = mix(1.0, _mbRes.w, (1.0 - _tRockMask * 0.65) * (1.0 - _tCoveSand));
-             // Cast one-sided live sun-direction shadow onto bare calcareous earth beside thickets, then blend foliage
+             _mbShadow = mix(1.0, _mbRes.w, _dClear * (1.0 - _tRockMask * 0.65) * (1.0 - _tCoveSand));
+             // Cast one-sided live sun-direction contact shadow onto scree/earth beside thickets, then blend foliage
              _tLowland *= _mbShadow;
-             _tLowland = mix(_tLowland, mbFolCol(_mbCanopyH, _mbInterior, _mbRes.z), _mbMask);
-           } else if (uMbOn > 0.5 && _mbBase0 > 0.42 && _tElev > 2.2 && _tSlope < 0.44) {
-             // Fast zero-mbFolds distant maquis tint matching close-range thickets seamlessly
-             float _dM = smoothstep(0.42, 0.58, _mbBase0) * (1.0 - _tRockMask * 0.85) * (1.0 - _tCoveSand) * (1.0 - _tWetBand);
-             _tLowland = mix(_tLowland, vec3(0.14, 0.165, 0.105), _dM * 0.72);
+             vec3 _dryScrubTone = mbFolCol(_mbCanopyH, _mbInterior, _mbRes.z);
+             // Subtle dry Mediterranean thyme/phrygana variation on drier rocky exposures
+             _dryScrubTone = mix(_dryScrubTone, _dryScrubTone * vec3(1.16, 1.06, 0.84), smoothstep(0.45, 0.85, _dGravel) * 0.35 * _protoMask);
+             _tLowland = mix(_tLowland, _dryScrubTone, _mbMask);
+           } else if (uMbOn > 0.5 && _dScrub > 0.40 && _tElev > 2.0 && _tSlope < 0.44 && _dClear > 0.06) {
+             // Fast zero-mbFolds mipmapped distant scrub matching close-range phrygana seamlessly
+             float _dM = smoothstep(0.40, 0.60, _dScrub) * _dClear * (1.0 - _scEmerg * 0.55) * (1.0 - _tRockMask * 0.85) * (1.0 - _tCoveSand) * (1.0 - _tWetBand);
+             vec3 _dScrubCol = mix(vec3(0.132, 0.156, 0.098), vec3(0.172, 0.174, 0.112), _dGravel * 0.55);
+             _tLowland = mix(_tLowland, _dScrubCol, _dM * 0.76);
              _mbMask = _dM;
              _mbCanopyH = _dM * 0.5;
            }
 
-           // Sheltered cove sand & seabed
-           _tLowland = mix(_tLowland, _tSandTex * vec3(0.78, 0.73, 0.62), _tCoveSand * 0.80);
+           // Sheltered cove sand & seabed (reuses uSoilMap tinted warm Aegean cove sand, saving 3 samplers)
+           _tLowland = mix(_tLowland, _tSandTex * vec3(0.78, 0.72, 0.60), _tCoveSand * 0.80);
            _tLowland = mix(vec3(0.07, 0.20, 0.24) * (0.6 + _tSandTex * 0.9), _tLowland, smoothstep(-2.4, 0.05, _tElev));
 
-           vec3 _tFinalCol = mix(_tLowland, _tKarstCol, _tRockMask);
+           // Blend baked cobbles & fine gravel visibly across karst bedrock slopes too (outcrop -> scree -> earth!)
+           vec3 _tKarstBlended = mix(_tKarstCol, _scStoneCol * mix(0.86, 1.08, _tStrata), clamp(_scEmerg * 0.82 + _scGritBed * 0.24, 0.0, 0.92) * _scFade2);
+           vec3 _tFinalCol = mix(_tLowland, _tKarstBlended, _tRockMask);
+           // Re-apply subtle baked shrub contact shading over scree-laden slopes so bushes sit naturally inside rocky ground
+           _tFinalCol = mix(_tFinalCol, mix(_tFinalCol * vec3(0.95, 0.98, 0.90), vec3(0.145, 0.168, 0.108), _mbMask * 0.42), _tRockMask * _mbMask * 0.55);
 
            // Exposure drift, subtle lichen patina & micro mineral grit
            float _tMicroCol = ${isHigh
@@ -549,25 +615,25 @@ export function useTriplanarTerrainMaterial(
            {
              float _rSoil = 0.5;
              float _rGrass = 0.5;
-             float _rSand = 0.5;
              float _rRock = 0.5;
              if (_tPhotoFade > 0.01) {
                ${isHigh ? `
                _rSoil = mix(0.5, groundSample(uSoilRough, soilUV, soilPatch).g, _tPhotoFade);
                if (_tGrassMask > 0.02) _rGrass = mix(0.5, groundSample(uGrassRough, grassUV, grassPatch).g, _tPhotoFade);
-               if (_tCoveSand > 0.02) _rSand = mix(0.5, texture2D(uSandRough, _tUvA * 1.08).g, _tPhotoFade);
                if (_tRockMask > 0.02) _rRock = mix(0.5, groundSample(uRockRough, rockUV, rockPatch).g, _tPhotoFade);
                ` : `
                _rSoil = mix(0.5, texture2D(uSoilRough, soilUV).g, _tPhotoFade);
                if (_tGrassMask > 0.04) _rGrass = mix(0.5, texture2D(uGrassRough, grassUV).g, _tPhotoFade);
-               if (_tCoveSand > 0.04) _rSand = mix(0.5, texture2D(uSandRough, _tUvA * 1.08).g, _tPhotoFade);
                if (_tRockMask > 0.04) _rRock = mix(0.5, texture2D(uRockRough, rockUV).g, _tPhotoFade);
                `}
              }
+             float _rSand = _rSoil;
              float _rBase = mix(mix(0.90, 0.97, _rSoil), mix(0.84, 0.94, _rGrass), _tGrassMask * 0.52);
-             _rBase = mix(_rBase, mix(0.95, 0.74, smoothstep(0.15, 0.85, _mbCanopyH)), _mbMask);
-             _rBase = mix(_rBase, mix(0.70, 0.90, _rSand), _tCoveSand * 0.88);
-             float _rMicro = (tNoise(_tP * 2.4 + vec2(13.7, -5.3)) - 0.5) * 0.05 * _tDetail;
+             _rBase = mix(_rBase, mix(0.92, 0.97, _scRough), _scGritBed * 0.45 * _scFade2);
+             _rBase = mix(_rBase, clamp(_scRough, 0.84, 0.96), clamp(_scEmerg * 0.90, 0.0, 1.0));
+             _rBase = mix(_rBase, mix(0.95, 0.80, smoothstep(0.15, 0.85, _mbCanopyH)), _mbMask);
+             _rBase = mix(_rBase, mix(0.76, 0.92, _rSand), _tCoveSand * 0.88);
+             float _rMicro = (tNoise(_tP * 2.4 + vec2(13.7, -5.3)) - 0.5) * 0.045 * _tDetail * (1.0 - _scEmerg * 0.5);
              // Matte Carian limestone & dry hillside soil (kills wet-plastic crest sheen!)
              float _rRockVal = mix(0.84, 0.96, _rRock) + _tCrack * 0.05;
              float _rDry = clamp(mix(_rBase, _rRockVal, _tRockMask) + _rMicro, 0.84, 0.98);
@@ -586,12 +652,12 @@ export function useTriplanarTerrainMaterial(
                ${isHigh ? `
                vec3 _sn = groundSampleNormal(uSoilNormal, soilUV, soilPatch);
                vec3 _gn = _tGrassMask > 0.02 ? groundSampleNormal(uGrassNormal, grassUV, grassPatch) : vec3(0.0, 0.0, 1.0);
-               vec3 _sdn = _tCoveSand > 0.02 ? (texture2D(uSandNormal, _tUvA * 1.08).xyz * 2.0 - 1.0) : vec3(0.0, 0.0, 1.0);
+               vec3 _sdn = _sn;
                vec3 _rn = _tRockMask > 0.02 ? groundSampleNormal(uRockNormal, rockUV, rockPatch) : vec3(0.0, 0.0, 1.0);
                ` : `
                vec3 _sn = texture2D(uSoilNormal, soilUV).xyz * 2.0 - 1.0;
                vec3 _gn = _tGrassMask > 0.04 ? (texture2D(uGrassNormal, grassUV).xyz * 2.0 - 1.0) : vec3(0.0, 0.0, 1.0);
-               vec3 _sdn = _tCoveSand > 0.04 ? (texture2D(uSandNormal, _tUvA * 1.08).xyz * 2.0 - 1.0) : vec3(0.0, 0.0, 1.0);
+               vec3 _sdn = _sn;
                vec3 _rn = _tRockMask > 0.04 ? (texture2D(uRockNormal, rockUV).xyz * 2.0 - 1.0) : vec3(0.0, 0.0, 1.0);
                `}
                if (_tSlope > 0.24 && _tRockMask > 0.02) {
@@ -604,23 +670,31 @@ export function useTriplanarTerrainMaterial(
                float _nSatInt = 1.65 * (1.0 - exp(-max(0.0, uNormalIntensity) * 0.68));
                float _nSatBlend = 1.35 * (1.0 - exp(-max(0.0, uDetailBlend) * 0.62));
                float _nInt = _nSatInt * _tDetEff;
-               float _distNormAtten = mix(1.0, 0.34, smoothstep(14.0, 95.0, _nCamDist));
-               _tn.xy *= mix(0.74, 1.06, _tRockMask) * _nInt * _distNormAtten;
+               float _distNormAtten = mix(1.0, 0.26, smoothstep(12.0, 68.0, _nCamDist));
+               _tn.xy *= mix(0.70, 1.02, _tRockMask) * _nInt * _distNormAtten;
                _tn = normalize(_tn);
 
-               // Reoriented Normal Mapping (RNM) micro-detail layer: karst fractures + fine mineral grit
-               vec3 _dN = vec3(0.0, 0.0, 1.0);
-               float soilRelief = (1.0 - smoothstep(${isHigh ? '16.0, 72.0' : '12.0, 30.0'}, _nCamDist)) * (1.0 - _tCoveSand) * (1.0 - _tRockMask);
-               if (soilRelief > 0.01) {
-                 vec2 rWarp = _tP * 0.22 + vec2(_tMid * 2.4, -_tMacro * 2.1);
-                 vec2 hummocks = mbFolds(rWarp, uNoiseSeed + 356.0).yz;
-                 vec2 clods = ${isHigh ? 'mbFolds(tRot60(rWarp) * 2.35, uNoiseSeed + 192.0).yz' : 'vec2(0.0)'};
-                 float reliefScale = mix(1.0, 0.42, _tGrassMask) * soilRelief * _nInt;
-                 _dN.xy -= (hummocks * 0.026 + clods * 0.022) * reliefScale;
+               // Baked angular limestone rock relief normal (zero extra noise loop, counter-rotated per hex patch!)
+               float _scNormWt = max(_scEmerg * 1.0, _scGritBed * 0.52) * _scFade1 * _distNormAtten;
+               if (_scNormWt > 0.02) {
+                 vec3 _scN = normalize(vec3(_scNormXY * _scNormWt * 1.85 * _nSatInt, sqrt(max(0.04, 1.0 - min(0.95, dot(_scNormXY, _scNormXY))))));
+                 _tn = rnmBlend(_tn, _scN);
                }
+
+               // Gentle natural terrain micro-bumps (scaled safely so mbFolds 42× gradient NEVER flips normals black!)
+               vec3 _dN = vec3(0.0, 0.0, 1.0);
+               float _bumpFade = (1.0 - smoothstep(16.0, 52.0, _nCamDist)) * (1.0 - _tCoveSand) * (1.0 - _tWetBand) * smoothstep(0.02, 0.22, _dClear);
+               if (_bumpFade > 0.01) {
+                 vec3 _hBig = mbFolds(_tP * 0.145 + vec2(_tMid * 1.8, -_tMacro * 1.6), uNoiseSeed + 356.0);
+                 vec3 _hMed = _nCamDist < 28.0
+                   ? mbFolds(tRot60(_tP) * 0.36, uNoiseSeed + 192.0) * (1.0 - smoothstep(12.0, 28.0, _nCamDist))
+                   : vec3(0.0);
+                 _dN.xy -= (_hBig.yz * 0.022 + _hMed.yz * 0.015) * _bumpFade * _nInt;
+               }
+               ${isHigh ? `
                float _dScl = mix(0.65, 2.40, 1.0 - exp(-max(0.0, uDetailScale) * 0.45));
                float _dFade = nmDetailDistanceFade(_nCamDist) * _nSatBlend;
-               if (_tRockMask > 0.08 && _nCamDist < ${isHigh ? '90.0' : '30.0'}) {
+               if (_tRockMask > 0.08 && _nCamDist < 90.0) {
                  float _rEps = 0.09;
                  float _rf = 0.17 * _tScale * _dScl;
                  float _hC = tRidged2(_tP * _rf) * _tRockMask * 0.55;
@@ -628,7 +702,6 @@ export function useTriplanarTerrainMaterial(
                  float _hZ = tRidged2((_tP + vec2(0.0, _rEps)) * _rf) * _tRockMask * 0.55;
                  _dN.xy += vec2(_hC - _hX, _hC - _hZ) * 1.85 * _nSatBlend * _nSatInt;
                }
-               ${isHigh ? `
                if (_dFade > 0.01) {
                  float gritScale = 15.2 * _dScl;
                  float pixelSize = gritScale * max(length(soilPatch.dx),length(soilPatch.dy));
@@ -647,6 +720,7 @@ export function useTriplanarTerrainMaterial(
                vec3 _wT = normalize(_wUp - _tWn * dot(_wUp, _tWn));
                vec3 _wB = normalize(cross(_tWn, _wT));
                vec3 _wPert = normalize(_wT * _tn.x + _wB * _tn.y + _tWn * _tn.z);
+               _tStoneWorldN = _wPert;
                normal = normalize(mix(normal, normalize(mat3(viewMatrix) * _wPert), _nFade));
              }
            }`
@@ -666,6 +740,13 @@ export function useTriplanarTerrainMaterial(
           '#include <lights_fragment_end>',
           `#include <lights_fragment_end>
            {
+             // Strong 3D relief even inside cast shadows: baked crevice AO + sky-facet visibility + cool zenith crown bounce
+             float _scShadeW = clamp(_scEmerg * 0.95 + _scGritBed * 0.32, 0.0, 1.0) * _scFade1;
+             if (_scShadeW > 0.01) {
+               float _skyFacet = clamp(dot(_tStoneWorldN, normalize(vec3(0.26, 0.93, -0.25))) * 0.54 + 0.56, 0.40, 1.26);
+               reflectedLight.indirectDiffuse *= mix(1.0, mix(0.36, 1.14, _scAO) * _skyFacet, _scShadeW);
+               reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.065, 0.080, 0.098) * smoothstep(0.42, 0.92, _scHeight) * _scShadeW * max(0.0, _tStoneWorldN.y - 0.52);
+             }
              float _tSlopeShade = clamp(1.0 - max(_tWn.y, 0.0), 0.0, 1.0);
              float _tSeaMix = (1.0 - smoothstep(0.5, 11.0, _tElev)) * smoothstep(-0.4, 0.8, _tElev);
              vec3 _tBounce = uGiSunBounceCol * (_tSlopeShade * 0.14 + 0.04) + uGiSeaBounceCol * (_tSeaMix * 0.18);
@@ -675,11 +756,10 @@ export function useTriplanarTerrainMaterial(
         .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vTerrainWorldPos'));
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v26-distsoft-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v30-real-microhills-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap, grass.roughnessMap,
       soil.map, soil.normalMap, soil.roughnessMap,
-      sand.map, sand.normalMap, sand.roughnessMap,
       rock.map, rock.normalMap, rock.roughnessMap,
     ];
     return { material: mat, textures: all, baker };
@@ -784,14 +864,14 @@ export function useDistantTerrainMaterial(
            float _dMid = dNoise(_dWp.xz * 0.026 + vec2(7.3, -4.1));
            float _dStrata = sin(_dElev * 0.48 + _dMacro * 4.4 + _dMid * 1.9) * 0.5 + 0.5;
            float _dNorth = smoothstep(-0.22, 0.62, -_dWn.z) * smoothstep(0.03, 0.22, _dSlope);
-           vec3 _dEarth = mix(vec3(0.41, 0.37, 0.30), vec3(0.30, 0.26, 0.21), _dMid * 0.55 + _dMacro * 0.20);
-           vec3 _dGrass = vec3(0.155, 0.178, 0.112) * mix(0.84, 1.14, _dMid);
-           vec3 _dMaquis = vec3(0.118, 0.145, 0.095) * mix(0.84, 1.14, _dMacro);
+           vec3 _dEarth = mix(vec3(0.41, 0.37, 0.31), vec3(0.32, 0.28, 0.23), _dMid * 0.55 + _dMacro * 0.20);
+           vec3 _dGrass = vec3(0.165, 0.180, 0.114) * mix(0.84, 1.14, _dMid);
+           vec3 _dMaquis = vec3(0.128, 0.152, 0.098) * mix(0.84, 1.14, _dMacro);
            float _dGrassM = smoothstep(0.28, 0.72, _dMacro * 0.55 + _dMid * 0.45) * smoothstep(1.5, 5.0, _dElev) * (1.0 - smoothstep(0.26, 0.44, _dSlope));
            float _dMaqM = smoothstep(0.40, 0.70, _dMid * 0.58 + _dMacro * 0.42 + _dNorth * 0.18) * smoothstep(2.5, 7.0, _dElev) * (1.0 - smoothstep(0.30, 0.48, _dSlope));
-           vec3 _dLow = mix(_dEarth, _dGrass, _dGrassM * 0.56);
-           _dLow = mix(_dLow, _dMaquis, _dMaqM * 0.54);
-           vec3 _dKarst = mix(vec3(0.30, 0.30, 0.28), vec3(0.44, 0.42, 0.38), _dStrata * 0.62 + _dMid * 0.38);
+           vec3 _dLow = mix(_dEarth, _dGrass, _dGrassM * 0.54);
+           _dLow = mix(_dLow, _dMaquis, _dMaqM * 0.56);
+           vec3 _dKarst = mix(vec3(0.31, 0.31, 0.29), vec3(0.44, 0.42, 0.38), _dStrata * 0.62 + _dMid * 0.38);
            float _dRidgeBand = smoothstep(0.62, 0.90, _dStrata) * smoothstep(0.05, 0.20, _dSlope) * smoothstep(6.0, 22.0, _dElev);
            float _dRockM = clamp(max(max(smoothstep(0.045, 0.20, _dSlope + (_dMid - 0.5) * 0.16) * smoothstep(2.0, 6.0, _dElev), _dRidgeBand * 0.65), smoothstep(24.0, 58.0, _dElev) * 0.52), 0.0, 1.0);
            float _dWet = 1.0 - smoothstep(-0.15, 0.95, _dElev);

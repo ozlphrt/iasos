@@ -32,7 +32,7 @@ export const EXCLUSION_ZONES: RectZone[] = [
   { id: 'excl-south-agora', minX: -24, maxX: 44, minZ: 38, maxZ: 108 },
   { id: 'excl-theatre', minX: 164, maxX: 240, minZ: 114, maxZ: 186 },
   { id: 'excl-mosaics-house', minX: 186, maxX: 228, minZ: 496, maxZ: 552 },
-  { id: 'excl-demeter', minX: 145, maxX: 188, minZ: 556, maxZ: 596 },
+  { id: 'excl-demeter', minX: 154, maxX: 176, minZ: 566, maxZ: 586 },
   { id: 'excl-acropolis', minX: 70, maxX: 205, minZ: 235, maxZ: 350 },
   { id: 'excl-east-approach', minX: 28, maxX: 300, minZ: -4, maxZ: 46 },
   { id: 'excl-se-terrace-street', minX: 195, maxX: 255, minZ: 185, maxZ: 360 },
@@ -61,17 +61,17 @@ function signedDistBox2D(
  */
 export function signedDistanceToMonuments(wx: number, wz: number): number {
   const cl = worldToCivicLocal(wx, wz);
-  const dAgora = signedDistBox2D(cl.x, cl.z, -20.5, 56.8, -80.8, 28.5);
-  const dPropylon = signedDistBox2D(cl.x, cl.z, 8.0, 28.0, -88.0, -79.5);
-  const dNorthCauseway = signedDistBox2D(cl.x, cl.z, 13.0, 23.0, -113.0, -79.5);
-  const dTripartite = signedDistBox2D(cl.x, cl.z, 61.0, 77.0, 2.0, 28.0);
-  const dBoul = signedDistBox2D(cl.x, cl.z, -13.6, 13.6, 27.5, 48.0);
-  const dSouthAgora = signedDistBox2D(cl.x, cl.z, 15.5, 38.5, 38.5, 89.5);
-  const dTheatre = signedDistBox2D(wx, wz, 167, 237, 117, 183);
+  const dAgora = signedDistBox2D(cl.x, cl.z, -20.2, 56.4, -80.5, 28.0);
+  const dPropylon = signedDistBox2D(cl.x, cl.z, 11.5, 24.5, -86.5, -79.8);
+  const dNorthCauseway = signedDistBox2D(cl.x, cl.z, 13.6, 22.4, -112.0, -80.0);
+  const dTripartite = signedDistBox2D(cl.x, cl.z, 61.5, 76.0, 2.5, 27.5);
+  const dBoul = signedDistBox2D(cl.x, cl.z, -12.9, 12.9, 27.8, 46.6);
+  const dSouthAgora = signedDistBox2D(cl.x, cl.z, 16.0, 38.0, 39.0, 89.0);
+  const dTheatre = signedDistBox2D(wx, wz, 169, 233, 120, 180);
   const vl = invRotatePointAround(wx, wz, 207, 517, VILLA_ROT_Y);
   const dVilla = signedDistBox2D(vl.x - 207, vl.z - 517, -10.3, 8.8, -11.5, 15.6);
-  const dDemeter = signedDistBox2D(wx, wz, 147, 186, 557, 595);
-  const dMausoleum = signedDistBox2D(wx, wz, -133, -91, -286, -236);
+  const dDemeter = signedDistBox2D(wx, wz, 155.8, 174.2, 568.3, 583.7);
+  const dMausoleum = signedDistBox2D(wx, wz, -132.2, -91.8, -285.2, -236.8);
   return Math.min(dAgora, dPropylon, dNorthCauseway, dTripartite, dBoul, dSouthAgora, dTheatre, dVilla, dDemeter, dMausoleum);
 }
 
@@ -620,7 +620,7 @@ export interface TreePlacement {
   z: number;
   scale: number;
   rotY: number;
-  kind: 'olive' | 'cypress' | 'pine' | 'oak';
+  kind: 'olive' | 'cypress';
 }
 
 export function getSeededTreePlacements(
@@ -656,15 +656,15 @@ export function getSeededTreePlacements(
     if (rand() > 0.22 + grovePocket * 0.78) continue;
 
     const monDist = signedDistanceToMonuments(x, z);
-    if (monDist < 3.6) continue;
-    if (monDist < 22.0) {
-      const s = monSmoothstep(3.6, 22.0, monDist);
-      if (rand() >= 0.22 + 0.78 * s) continue;
+    if (monDist < 3.2) continue;
+    if (monDist < 8.0) {
+      const s = monSmoothstep(3.2, 8.0, monDist);
+      if (rand() >= 0.35 + 0.65 * s) continue;
     }
-    if (Math.abs(x + 112) < 36 && Math.abs(z + 261) < 40) continue;
-    if (minDistanceToCityWalls(x, z) < 5.0) continue;
-    if (minDistanceToRoutes(x, z) < 2.6) continue;
-    if (overlapsAnyHouse(x, z, 2.6, houses)) continue;
+    if (Math.abs(x + 112) < 24 && Math.abs(z + 261) < 28) continue;
+    if (minDistanceToCityWalls(x, z) < 3.2) continue;
+    if (minDistanceToRoutes(x, z) < 2.2) continue;
+    if (overlapsAnyHouse(x, z, 2.2, houses)) continue;
 
     // Natural Aegean hillside grove: 1–3 trees grouped loosely around pocket seed
     const clusterN = grovePocket > 0.56 ? 2 + Math.floor(rand() * 2) : 1;
@@ -675,16 +675,15 @@ export function getSeededTreePlacements(
       const tz = z + Math.sin(ang) * rad;
       const ty = sampleTerrainHeight(tx, tz);
       if (ty < SEA_LEVEL_Y + 6.5 || ty > 68) continue;
-      if (signedDistanceToMonuments(tx, tz) < 3.6) continue;
-      if (Math.abs(tx + 112) < 36 && Math.abs(tz + 261) < 40) continue;
-      if (minDistanceToCityWalls(tx, tz) < 5.0) continue;
-      if (minDistanceToRoutes(tx, tz) < 2.6) continue;
-      if (overlapsAnyHouse(tx, tz, 2.6, houses)) continue;
+      if (signedDistanceToMonuments(tx, tz) < 3.2) continue;
+      if (Math.abs(tx + 112) < 24 && Math.abs(tz + 261) < 28) continue;
+      if (minDistanceToCityWalls(tx, tz) < 3.2) continue;
+      if (minDistanceToRoutes(tx, tz) < 2.2) continue;
+      if (overlapsAnyHouse(tx, tz, 2.2, houses)) continue;
 
       const sp = rand();
-      // Authentic Carian hillside mix: ~52% olive, ~14% cypress, ~18% Turkish pine, ~16% kermes oak
-      const kind: TreePlacement['kind'] =
-        sp < 0.52 ? 'olive' : sp < 0.66 ? 'cypress' : sp < 0.84 ? 'pine' : 'oak';
+      // Natural Carian hillside mix using only organic fractal olive & cypress trees (~74% olive, ~26% cypress)
+      const kind: TreePlacement['kind'] = sp < 0.74 ? 'olive' : 'cypress';
       trees.push({
         x: tx,
         y: ty,
@@ -743,14 +742,14 @@ export function getSeededGroundClutter(
     const y = sampleTerrainHeight(x, z);
     if (y < SEA_LEVEL_Y + 2.5 || y > 68) continue;
     const monDist = signedDistanceToMonuments(x, z);
-    if (monDist < 1.6) continue;
-    if (monDist < 18.0) {
-      const s = monSmoothstep(1.6, 18.0, monDist);
-      if (rand() >= 0.28 + 0.72 * s) continue;
+    if (monDist < 0.65) continue;
+    if (monDist < 3.5) {
+      const s = monSmoothstep(0.65, 3.5, monDist);
+      if (rand() >= 0.45 + 0.55 * s) continue;
     }
-    if (minDistanceToCityWalls(x, z) < 3.5) continue;
-    if (minDistanceToRoutes(x, z) < 1.3) continue;
-    if (overlapsAnyHouse(x, z, 1.8, houses)) continue;
+    if (minDistanceToCityWalls(x, z) < 1.1) continue;
+    if (minDistanceToRoutes(x, z) < 0.7) continue;
+    if (overlapsAnyHouse(x, z, 0.75, houses)) continue;
 
     const thicketDensity = domainWarpedFbm2D(x * 0.015, z * 0.015, clutterSeed + 109, 3, 0.52, 0.22);
     if (rand() >= 0.52 + thicketDensity * 0.38) continue;
@@ -763,10 +762,10 @@ export function getSeededGroundClutter(
       const bz = z + Math.sin(ang) * rad;
       const by = sampleTerrainHeight(bx, bz);
       if (by < SEA_LEVEL_Y + 2.5 || by > 68) continue;
-      if (signedDistanceToMonuments(bx, bz) < 1.6) continue;
-      if (minDistanceToCityWalls(bx, bz) < 3.0) continue;
-      if (minDistanceToRoutes(bx, bz) < 1.2) continue;
-      if (overlapsAnyHouse(bx, bz, 1.6, houses)) continue;
+      if (signedDistanceToMonuments(bx, bz) < 0.65) continue;
+      if (minDistanceToCityWalls(bx, bz) < 1.1) continue;
+      if (minDistanceToRoutes(bx, bz) < 0.7) continue;
+      if (overlapsAnyHouse(bx, bz, 0.75, houses)) continue;
 
       const base = 0.68 + rand() * 1.38 * Math.min(1.2, 0.55 + v * 0.45);
       clutter.push({
@@ -791,19 +790,22 @@ export function getSeededGroundClutter(
       const x = onPeninsula ? -65 + boulderRand() * 460 : -390 + boulderRand() * 880;
       const z = onPeninsula ? -115 + boulderRand() * 770 : -340 + boulderRand() * 1080;
       const y = sampleTerrainHeight(x, z);
-      // Cluster scree/boulders on rocky hillsides rather than isolated lumps on flat coastal dirt
-      if (y < SEA_LEVEL_Y + 9.0 || y > 68) continue;
+      // Cluster scree/boulders on rocky hillsides and smaller lowland limestone rubble near monument walls
+      if (y < SEA_LEVEL_Y + 3.2 || y > 68) continue;
       const monDist = signedDistanceToMonuments(x, z);
-      if (monDist < 1.8) continue;
-      if (monDist < 18.0) {
-        const s = monSmoothstep(1.8, 18.0, monDist);
-        if (boulderRand() >= 0.28 + 0.72 * s) continue;
+      if (monDist < 1.1) continue;
+      if (monDist < 4.5) {
+        const s = monSmoothstep(1.1, 4.5, monDist);
+        if (boulderRand() >= 0.45 + 0.55 * s) continue;
       }
-      if (minDistanceToCityWalls(x, z) < 3.5) continue;
-      if (minDistanceToRoutes(x, z) < 1.4) continue;
-      if (overlapsAnyHouse(x, z, 1.8, houses)) continue;
+      if (minDistanceToCityWalls(x, z) < 1.5) continue;
+      if (minDistanceToRoutes(x, z) < 1.0) continue;
+      if (overlapsAnyHouse(x, z, 1.1, houses)) continue;
 
-      const base = 1.15 + (boulderRand() - 0.5) * 1.25 * Math.min(1.25, v);
+      const isLowland = y < SEA_LEVEL_Y + 9.0;
+      const base = isLowland
+        ? 0.55 + boulderRand() * 0.40 * Math.min(1.15, v)
+        : 1.15 + (boulderRand() - 0.5) * 1.25 * Math.min(1.25, v);
       clutter.push({
         x,
         y,
