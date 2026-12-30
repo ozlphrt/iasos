@@ -40,8 +40,10 @@ type WpGlideState =
   | {
       mode: 'spline';
       flight: SmoothDroneFlight;
-      uStart: number;
-      uEnd: number;
+      ucStart: number;
+      ucEnd: number;
+      startPosOffset: THREE.Vector3;
+      startTgtOffset: THREE.Vector3;
       elapsed: number;
       durationSec: number;
       destWp: DroneFlightWaypoint;
@@ -640,6 +642,24 @@ export function PlayerController({
     };
   }, [gl]);
 
+  const syncFlightElapsedToWp = (
+    activeFlightNow: SmoothDroneFlight | null,
+    index: number,
+    wpCount: number
+  ) => {
+    if (!activeFlightNow || wpCount <= 1) {
+      flightElapsedRef.current = 0;
+      return;
+    }
+    const denom = Math.max(1, wpCount - 1);
+    const uc = THREE.MathUtils.clamp(index / denom, 0, 1);
+    const divs = 200;
+    const lengths = activeFlightNow.positionCurve.getLengths(divs);
+    const totalLen = lengths[divs] || activeFlightNow.totalLength || 1;
+    const arcNorm = THREE.MathUtils.clamp(lengths[Math.round(uc * divs)] / totalLen, 0, 1);
+    flightElapsedRef.current = arcNorm * activeFlightNow.durationSec;
+  };
+
   const startWpGlide = (
     wp: DroneFlightWaypoint,
     index: number,
@@ -663,21 +683,31 @@ export function PlayerController({
     const idxDelta = Math.abs(index - fromIndex);
     if (activeFlightNow && wpCount > 1 && idxDelta >= 1 && idxDelta <= 10) {
       const denom = Math.max(1, wpCount - 1);
-      const uStart = THREE.MathUtils.clamp(fromIndex / denom, 0, 1);
-      const uEnd = THREE.MathUtils.clamp(index / denom, 0, 1);
-      const startSample = activeFlightNow.sample(uStart);
-      const startSamplePos = new THREE.Vector3(
-        startSample.position.x,
-        startSample.position.y,
-        startSample.position.z
-      );
-      if (startPos.distanceTo(startSamplePos) <= 3.0) {
-        const arcDist = Math.abs(uEnd - uStart) * activeFlightNow.totalLength;
+      const ucStart = THREE.MathUtils.clamp(fromIndex / denom, 0, 1);
+      const ucEnd = THREE.MathUtils.clamp(index / denom, 0, 1);
+      const curveStartPos = activeFlightNow.positionCurve.getPoint(ucStart);
+      const curveStartTgt = activeFlightNow.targetCurve.getPoint(ucStart);
+      if (startPos.distanceTo(curveStartPos) <= 3.5) {
+        const startPosOffset = startPos.clone().sub(curveStartPos);
+        const tgtDist = THREE.MathUtils.clamp(curveStartPos.distanceTo(curveStartTgt), 15, 90);
+        const startTgt = startPos.clone().addScaledVector(scratchDir, tgtDist);
+        const startTgtOffset = startTgt.sub(curveStartTgt);
+        let arcDist = 0;
+        let prevPt = activeFlightNow.positionCurve.getPoint(ucStart);
+        for (let i = 1; i <= 8; i++) {
+          const curPt = activeFlightNow.positionCurve.getPoint(
+            THREE.MathUtils.lerp(ucStart, ucEnd, i / 8)
+          );
+          arcDist += prevPt.distanceTo(curPt);
+          prevPt = curPt;
+        }
         wpGlideRef.current = {
           mode: 'spline',
           flight: activeFlightNow,
-          uStart,
-          uEnd,
+          ucStart,
+          ucEnd,
+          startPosOffset,
+          startTgtOffset,
           elapsed: 0,
           durationSec: THREE.MathUtils.clamp(arcDist / 16, 1.2, 4.2),
           destWp: wp,
@@ -715,9 +745,10 @@ export function PlayerController({
     const curPos = new THREE.Vector3();
     const curTgt = new THREE.Vector3();
     if (g.mode === 'spline') {
-      const s = g.flight.sample(THREE.MathUtils.lerp(g.uStart, g.uEnd, eased));
-      curPos.set(s.position.x, s.position.y, s.position.z);
-      curTgt.set(s.target.x, s.target.y, s.target.z);
+      const uc = THREE.MathUtils.lerp(g.ucStart, g.ucEnd, eased);
+      const decay = 1 - eased;
+      curPos.copy(g.flight.positionCurve.getPoint(uc)).addScaledVector(g.startPosOffset, decay);
+      curTgt.copy(g.flight.targetCurve.getPoint(uc)).addScaledVector(g.startTgtOffset, decay);
     } else {
       curPos.copy(g.posCurve.getPoint(eased));
       curTgt.copy(g.tgtCurve.getPoint(eased));
@@ -786,12 +817,7 @@ export function PlayerController({
           st.historianTourActive && timedHistorianFlight !== null
             ? timedHistorianFlight
             : smoothFlight;
-        if (activeFlightNow && st.droneWaypoints.length > 1) {
-          flightElapsedRef.current =
-            (jumpReq.index / Math.max(1, st.droneWaypoints.length - 1)) * activeFlightNow.durationSec;
-        } else {
-          flightElapsedRef.current = 0;
-        }
+        syncFlightElapsedToWp(activeFlightNow, jumpReq.index, st.droneWaypoints.length);
         flightSmoothPosRef.current = null;
         flightSmoothTargetRef.current = null;
         droneVelRef.current = { x: 0, y: 0, z: 0 };
@@ -1002,7 +1028,8 @@ export function PlayerController({
           curTgt.z - curPos.z
         );
         camera.position.copy(curPos);
-        camera.lookAt(curTgt);
+        euler.set(droneLookRef.current.pitchDeg * DEG2RAD, -droneLookRef.current.yawDeg * DEG2RAD, 0, 'YXZ');
+        camera.quaternion.setFromEuler(euler);
         camera.updateMatrixWorld();
         lastSyncRef.current += rawDelta;
         if (lastSyncRef.current >= 0.065 || rawT >= 1) {
@@ -1016,7 +1043,6 @@ export function PlayerController({
           });
         }
         if (rawT >= 1) {
-          droneLookRef.current = { yawDeg: g.destWp.yawDeg, pitchDeg: g.destWp.pitchDeg };
           wpGlideRef.current = null;
         }
         return;
@@ -1082,12 +1108,7 @@ export function PlayerController({
           st.historianTourActive && timedHistorianFlight !== null
             ? timedHistorianFlight
             : smoothFlight;
-        if (activeFlightNow && st.droneWaypoints.length > 1) {
-          flightElapsedRef.current =
-            (jumpReq.index / Math.max(1, st.droneWaypoints.length - 1)) * activeFlightNow.durationSec;
-        } else {
-          flightElapsedRef.current = 0;
-        }
+        syncFlightElapsedToWp(activeFlightNow, jumpReq.index, st.droneWaypoints.length);
         orbitHoldSecRef.current = 0;
 
         const gliding = startWpGlide(
