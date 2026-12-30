@@ -672,10 +672,10 @@ function buildOliveMidVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.22, 0.18, 0.14];
   const trunkColT: [number, number, number] = [0.34, 0.29, 0.23];
-  // Lighter silvery-olive foliage (reads as living grove canopy rather than near-black umbrellas at medium range)
-  const colBot: [number, number, number] = [0.30, 0.35, 0.24];
-  const colMid: [number, number, number] = [0.50, 0.56, 0.40];
-  const colTop: [number, number, number] = [0.69, 0.73, 0.56];
+  // Deep authentic Mediterranean olive-sage crown (eliminates washed-out snowball tops at distance)
+  const colBot: [number, number, number] = [0.16, 0.20, 0.13];
+  const colMid: [number, number, number] = [0.28, 0.33, 0.22];
+  const colTop: [number, number, number] = [0.42, 0.47, 0.33];
 
   const leanX = (rand() - 0.5) * 0.30;
   const leanZ = (rand() - 0.5) * 0.30;
@@ -723,9 +723,9 @@ function buildOliveFarVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.22, 0.18, 0.14];
   const trunkColT: [number, number, number] = [0.32, 0.27, 0.21];
-  const colBot: [number, number, number] = [0.31, 0.36, 0.25];
-  const colMid: [number, number, number] = [0.51, 0.57, 0.41];
-  const colTop: [number, number, number] = [0.70, 0.74, 0.57];
+  const colBot: [number, number, number] = [0.16, 0.20, 0.13];
+  const colMid: [number, number, number] = [0.28, 0.33, 0.22];
+  const colTop: [number, number, number] = [0.42, 0.47, 0.33];
 
   pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.55, 0), 0.28, 0.17, 3, trunkColB, trunkColT);
   const baseAz = rand() * Math.PI * 2;

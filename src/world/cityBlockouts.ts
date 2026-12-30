@@ -620,7 +620,7 @@ export interface TreePlacement {
   z: number;
   scale: number;
   rotY: number;
-  kind: 'olive' | 'cypress';
+  kind: 'olive' | 'cypress' | 'pine' | 'oak';
 }
 
 export function getSeededTreePlacements(
@@ -637,39 +637,63 @@ export function getSeededTreePlacements(
   cacheStats.treeRebuilds += 1;
   const rand = createSeededRandom(treeSeed);
   const houses = getSeededHousePlacements(houseRules);
-  const maxTrees = Math.max(250, Math.round(950 * rules.vegetationDensity));
-  const maxAttempts = Math.round(2000 * Math.max(1, rules.vegetationDensity));
+  const maxTrees = Math.max(280, Math.round(1150 * rules.vegetationDensity));
+  const maxAttempts = Math.round(4200 * Math.max(1, rules.vegetationDensity));
   const v = rules.variation;
   const trees: TreePlacement[] = [];
 
-  for (let i = 0; i < maxAttempts; i++) {
-    // 70% focused directly on the Iasos peninsula so hillsides hold rich olive & cypress groves
-    const onPeninsula = rand() < 0.70;
-    const x = onPeninsula ? -65 + rand() * 460 : -390 + rand() * 880;
-    const z = onPeninsula ? -115 + rand() * 770 : -340 + rand() * 1080;
+  for (let i = 0; i < maxAttempts && trees.length < maxTrees; i++) {
+    // 68% focused directly on the Iasos peninsula Acropolis/flank slopes, 32% mainland hills
+    const onPeninsula = rand() < 0.68;
+    const x = onPeninsula ? -55 + rand() * 450 : -390 + rand() * 880;
+    const z = onPeninsula ? -95 + rand() * 760 : -340 + rand() * 1080;
     const y = sampleTerrainHeight(x, z);
-    if (y < SEA_LEVEL_Y + 2.0 || y > 66) continue;
+    // Keep coastal flats & sandy beaches completely free of lone umbrella trees!
+    if (y < SEA_LEVEL_Y + 6.5 || y > 68) continue;
+
+    // Organic domain-warped Aegean hillside grove clustering
+    const grovePocket = domainWarpedFbm2D(x * 0.011, z * 0.011, treeSeed + 211, 3, 0.55, 0.25);
+    if (rand() > 0.22 + grovePocket * 0.78) continue;
 
     const monDist = signedDistanceToMonuments(x, z);
-    if (monDist < 3.2) continue;
+    if (monDist < 3.6) continue;
     if (monDist < 22.0) {
-      const s = monSmoothstep(3.2, 22.0, monDist);
+      const s = monSmoothstep(3.6, 22.0, monDist);
       if (rand() >= 0.22 + 0.78 * s) continue;
     }
-    if (Math.abs(x + 112) < 34 && Math.abs(z + 261) < 38) continue;
+    if (Math.abs(x + 112) < 36 && Math.abs(z + 261) < 40) continue;
     if (minDistanceToCityWalls(x, z) < 5.0) continue;
-    if (minDistanceToRoutes(x, z) < 2.2) continue;
-    if (overlapsAnyHouse(x, z, 2.4, houses)) continue;
+    if (minDistanceToRoutes(x, z) < 2.6) continue;
+    if (overlapsAnyHouse(x, z, 2.6, houses)) continue;
 
-    trees.push({
-      x,
-      y,
-      z,
-      scale: 1.375 + (rand() - 0.5) * 1.05 * Math.min(1.25, v),
-      rotY: rand() * Math.PI * 2,
-      kind: rand() > 0.90 ? 'cypress' : 'olive', // olive is the dominant tree of Iasos
-    });
-    if (trees.length >= maxTrees) break;
+    // Natural Aegean hillside grove: 1–3 trees grouped loosely around pocket seed
+    const clusterN = grovePocket > 0.56 ? 2 + Math.floor(rand() * 2) : 1;
+    for (let c = 0; c < clusterN && trees.length < maxTrees; c++) {
+      const ang = rand() * Math.PI * 2;
+      const rad = c === 0 ? 0 : 4.2 + rand() * 6.5;
+      const tx = x + Math.cos(ang) * rad;
+      const tz = z + Math.sin(ang) * rad;
+      const ty = sampleTerrainHeight(tx, tz);
+      if (ty < SEA_LEVEL_Y + 6.5 || ty > 68) continue;
+      if (signedDistanceToMonuments(tx, tz) < 3.6) continue;
+      if (Math.abs(tx + 112) < 36 && Math.abs(tz + 261) < 40) continue;
+      if (minDistanceToCityWalls(tx, tz) < 5.0) continue;
+      if (minDistanceToRoutes(tx, tz) < 2.6) continue;
+      if (overlapsAnyHouse(tx, tz, 2.6, houses)) continue;
+
+      const sp = rand();
+      // Authentic Carian hillside mix: ~52% olive, ~14% cypress, ~18% Turkish pine, ~16% kermes oak
+      const kind: TreePlacement['kind'] =
+        sp < 0.52 ? 'olive' : sp < 0.66 ? 'cypress' : sp < 0.84 ? 'pine' : 'oak';
+      trees.push({
+        x: tx,
+        y: ty,
+        z: tz,
+        scale: 1.28 + (rand() - 0.5) * 0.92 * Math.min(1.25, v),
+        rotY: rand() * Math.PI * 2,
+        kind,
+      });
+    }
   }
 
   treeCache.set(key, trees);
@@ -702,8 +726,8 @@ export function getSeededGroundClutter(
   const rand = createSeededRandom(clutterSeed);
   const boulderRand = createSeededRandom(clutterSeed + 7919);
   const houses = getSeededHousePlacements(houseRules);
-  const maxScrubs = Math.max(800, Math.round(4500 * rules.vegetationDensity));
-  const scrubAttempts = Math.round(6200 * Math.max(1, rules.vegetationDensity));
+  const maxScrubs = Math.max(600, Math.round(2800 * rules.vegetationDensity));
+  const scrubAttempts = Math.round(5200 * Math.max(1, rules.vegetationDensity));
   const maxBoulders = Math.round(900 * rules.rockDensity);
   const boulderAttempts = Math.round(2800 * Math.max(0.5, rules.rockDensity));
   const v = Math.max(0.2, Math.min(1.3, rules.variation));
@@ -717,7 +741,7 @@ export function getSeededGroundClutter(
     const x = onPeninsula ? -65 + rand() * 460 : -390 + rand() * 880;
     const z = onPeninsula ? -115 + rand() * 770 : -340 + rand() * 1080;
     const y = sampleTerrainHeight(x, z);
-    if (y < SEA_LEVEL_Y + 0.8 || y > 68) continue;
+    if (y < SEA_LEVEL_Y + 2.5 || y > 68) continue;
     const monDist = signedDistanceToMonuments(x, z);
     if (monDist < 1.6) continue;
     if (monDist < 18.0) {
@@ -767,7 +791,7 @@ export function getSeededGroundClutter(
       const x = onPeninsula ? -65 + boulderRand() * 460 : -390 + boulderRand() * 880;
       const z = onPeninsula ? -115 + boulderRand() * 770 : -340 + boulderRand() * 1080;
       const y = sampleTerrainHeight(x, z);
-      if (y < SEA_LEVEL_Y + 0.8 || y > 68) continue;
+      if (y < SEA_LEVEL_Y + 2.5 || y > 68) continue;
       const monDist = signedDistanceToMonuments(x, z);
       if (monDist < 1.8) continue;
       if (monDist < 18.0) {

@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import type { ClutterPlacement, TreePlacement } from './cityBlockouts.ts';
 import {
   createCypressLodGeometries,
+  createOakLodGeometries,
   createOliveLodGeometries,
+  createPineLodGeometries,
   createScrubLodGeometry,
   type FractalTreeGeometries,
 } from './fractalTrees.ts';
@@ -26,6 +28,8 @@ export interface GrassTuftPlacement {
 interface TiledVegetationProps {
   olives: TreePlacement[];
   cypresses: TreePlacement[];
+  pines?: TreePlacement[];
+  oaks?: TreePlacement[];
   scrubs: ClutterPlacement[];
   grassTufts: GrassTuftPlacement[];
   fractalOlive: FractalTreeGeometries;
@@ -37,41 +41,30 @@ interface TiledVegetationProps {
   noiseSeed: number;
 }
 
-const GRASS_CULL_DIST_SQ = 95 * 95;
-// Shadow-casting range: only tiles whose centre is within this distance render into the shadow map.
-const TREE_SHADOW_DIST_SQ = 120 * 120;
-const SCRUB_SHADOW_DIST_SQ = 45 * 45;
-// Projected pixel-height LOD thresholds (with ±15% hysteresis to prevent popping)
-const TREE_LOD0_PX = 135;
-const TREE_LOD1_PX = 16; // Keep rich organic multi-lobe LOD1 silhouettes across all nearby hills!
-const SCRUB_LOD0_PX = 34;
-const SCRUB_CULL_PX = 6;
-// Far hillside understory: keeps a sparse, larger-clump maquis layer on hills beyond the 6 px scrub cull so
-// medium/long-distance slopes keep believable green ground cover (no dynamic shadows, 1 draw call per tile).
-const SCRUB_FAR_MIN_ELEV = 8;
-const SCRUB_FAR_KEEP = 0.42;
-const SCRUB_FAR_SCALE = 1.75;
-const SCRUB_FAR_CULL_DIST_SQ = 560 * 560;
-
-function hash01(x: number, z: number): number {
-  const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
-  return h - Math.floor(h);
-}
+const GRASS_CULL_DIST_SQ = 75 * 75;
+// Shadow-casting range strictly capped to near viewer (~45 m, max ~2 active tiles on balanced)
+const TREE_SHADOW_DIST_SQ = 45 * 45;
+const SCRUB_SHADOW_DIST_SQ = 32 * 32;
+// 4-tier screen-space projected pixel-height LOD thresholds (±15% hysteresis prevents popping)
+const TREE_LOD0_PX = 180;
+const TREE_LOD1_PX = 40;
+const SCRUB_LOD0_PX = 38;
+const SCRUB_CULL_PX = 10;
 
 const SCRUB_PALETTE: ReadonlyArray<[number, number, number]> = [
-  [0.92, 0.96, 0.84], // silvery olive-sage
-  [0.86, 0.92, 0.84], // dusty rosemary grey-green
-  [0.80, 0.88, 0.74], // Mediterranean kermes oak
-  [0.96, 0.94, 0.80], // warm sunlit phrygana
-  [0.90, 0.86, 0.72], // tawny dry thyme
-  [0.84, 0.90, 0.78], // lentisk sage
+  [0.78, 0.84, 0.70], // silvery olive-sage
+  [0.72, 0.78, 0.68], // dusty rosemary grey-green
+  [0.66, 0.74, 0.60], // Mediterranean kermes oak
+  [0.82, 0.80, 0.66], // warm sunlit phrygana
+  [0.76, 0.72, 0.58], // tawny dry thyme
+  [0.70, 0.76, 0.64], // lentisk sage
 ];
 
 const OLIVE_PALETTE: ReadonlyArray<[number, number, number]> = [
-  [0.98, 1.02, 0.94], // cool silvery olive leaf
-  [0.92, 0.96, 0.90], // weathered ash-sage canopy
-  [1.04, 1.04, 0.96], // sunlit dusty silver-green
-  [0.94, 0.98, 0.92], // Mediterranean grey-green
+  [0.86, 0.90, 0.82], // cool silvery olive leaf
+  [0.80, 0.84, 0.76], // weathered ash-sage canopy
+  [0.92, 0.94, 0.84], // sunlit dusty silver-green
+  [0.82, 0.86, 0.78], // Mediterranean grey-green
 ];
 
 interface SingleTileGroupProps<T extends { x: number; y: number; z: number }> {
@@ -174,6 +167,8 @@ function TileInstancedLayer<T extends { x: number; y: number; z: number }>({
 export function TiledVegetation({
   olives,
   cypresses,
+  pines = [],
+  oaks = [],
   scrubs,
   grassTufts,
   fractalOlive,
@@ -186,16 +181,19 @@ export function TiledVegetation({
 }: TiledVegetationProps) {
   const castTreeShadows = qualityPreset !== 'low';
 
-  // Cached organic multi-lobe LOD1 (nearby hills, opaque Lambert) & LOD2 (distant hills, opaque Lambert)
-  // Two distinct asymmetric variants per species prevent repetitive patterns across neighboring tiles.
+  // Cached organic multi-lobe LOD1 (nearby hills, opaque Lambert) & LOD2/3 (distant hills, opaque Lambert)
   const oliveLod = useMemo(() => createOliveLodGeometries(101), []);
   const cypressLod = useMemo(() => createCypressLodGeometries(202), []);
+  const pineLod = useMemo(() => createPineLodGeometries(404), []);
+  const oakLod = useMemo(() => createOakLodGeometries(505), []);
   const scrubLodGeo = useMemo(() => createScrubLodGeometry(303), []);
   useEffect(() => () => {
     oliveLod.dispose();
     cypressLod.dispose();
+    pineLod.dispose();
+    oakLod.dispose();
     scrubLodGeo.dispose();
-  }, [oliveLod, cypressLod, scrubLodGeo]);
+  }, [oliveLod, cypressLod, pineLod, oakLod, scrubLodGeo]);
 
   const oliveTiles = useMemo(
     () => groupInstancesIntoSpatialTiles(olives, VEG_TILE_SIZE, 10, 12),
@@ -205,6 +203,14 @@ export function TiledVegetation({
     () => groupInstancesIntoSpatialTiles(cypresses, VEG_TILE_SIZE, 10, 14),
     [cypresses]
   );
+  const pineTiles = useMemo(
+    () => groupInstancesIntoSpatialTiles(pines, VEG_TILE_SIZE, 10, 14),
+    [pines]
+  );
+  const oakTiles = useMemo(
+    () => groupInstancesIntoSpatialTiles(oaks, VEG_TILE_SIZE, 10, 12),
+    [oaks]
+  );
   const scrubTiles = useMemo(
     () => groupInstancesIntoSpatialTiles(scrubs, VEG_TILE_SIZE, 8, 6),
     [scrubs]
@@ -212,15 +218,6 @@ export function TiledVegetation({
   const grassTiles = useMemo(
     () => groupInstancesIntoSpatialTiles(grassTufts, VEG_TILE_SIZE, 6, 4),
     [grassTufts]
-  );
-  // Hillside-only far understory subset (deterministic hash thinning; never touches beaches / plains)
-  const farScrubs = useMemo(
-    () => scrubs.filter((s) => s.y >= SCRUB_FAR_MIN_ELEV && hash01(s.x, s.z) < SCRUB_FAR_KEEP),
-    [scrubs]
-  );
-  const farScrubTiles = useMemo(
-    () => groupInstancesIntoSpatialTiles(farScrubs, VEG_TILE_SIZE, 8, 6),
-    [farScrubs]
   );
 
   // Track refs for zero-allocation frustum culling & projected-size LOD in useFrame
@@ -355,6 +352,10 @@ export function TiledVegetation({
           const t1 = prev === 1 ? TREE_LOD1_PX * 0.85 : TREE_LOD1_PX * 1.15;
           desired = projPx > t0 ? 0 : projPx > t1 ? 1 : 2;
         }
+        // Pines ('p') & oaks ('k') share sculpted multi-lobe LOD1 for close views (never vanish at >180 px!)
+        if (desired === 0 && (key.startsWith('pm') || key.startsWith('pf') || key.startsWith('km') || key.startsWith('kf'))) {
+          desired = 1;
+        }
         tileLodMap.set(baseKey, desired);
 
         // Preserve 100% of original hillside vegetation density (no horizon tile thinning!)
@@ -417,20 +418,6 @@ export function TiledVegetation({
       d.position.set(c.x, c.y - 0.05, c.z);
       d.rotation.set(lean, c.rotY, -lean * 0.6);
       d.scale.set(c.scaleX * 0.8, c.scaleY * 0.8 + 0.2, c.scaleZ * 0.8);
-    },
-    [noiseSeed]
-  );
-
-  const configScrubFar = useMemo(
-    () => (d: THREE.Object3D, c: ClutterPlacement) => {
-      const lean = (twoScaleNoise2D(c.x, c.z, noiseSeed + 47, 0.09, 0.35, 0.5) - 0.5) * 0.08;
-      d.position.set(c.x, c.y - 0.08, c.z);
-      d.rotation.set(lean, c.rotY, -lean * 0.6);
-      d.scale.set(
-        c.scaleX * SCRUB_FAR_SCALE * 0.8,
-        (c.scaleY * 0.8 + 0.2) * SCRUB_FAR_SCALE * 0.9,
-        c.scaleZ * SCRUB_FAR_SCALE * 0.8
-      );
     },
     [noiseSeed]
   );
@@ -617,24 +604,75 @@ export function TiledVegetation({
         </group>
       ))}
 
-      {farScrubTiles.map((tile) => (
-        <TileInstancedLayer
-          key={`scrub-far-tile-${tile.key}`}
-          items={tile.items}
-          bounds={tile.bounds}
-          center={tile.center}
-          geometry={scrubLodGeo}
-          material={kit.foliageHillCrown}
-          castShadow={false}
-          receiveShadow={false}
-          noiseSeed={noiseSeed + 29}
-          tintBase={baseTint}
-          tintSpread={0.14}
-          palette={SCRUB_PALETTE}
-          configure={configScrubFar}
-          register={makeRegister(`sc2-${tile.key}`, tile.bounds, tile.center, SCRUB_FAR_CULL_DIST_SQ, 0, true, 2, 1.35)}
-        />
-      ))}
+      {pineTiles.map((tile) => {
+        const th = Math.abs(tile.tileX + tile.tileZ);
+        const vi = th & 1;
+        return (
+          <group key={`pine-tile-${tile.key}`}>
+            <TileInstancedLayer
+              items={tile.items}
+              bounds={tile.bounds}
+              center={tile.center}
+              geometry={pineLod.midGeos[vi]}
+              material={kit.foliageHillCrown}
+              castShadow={false}
+              noiseSeed={noiseSeed + 53}
+              tintBase={baseTint}
+              tintSpread={0.10}
+              configure={configCypress}
+              register={makeRegister(`pm1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 7.2, th)}
+            />
+            <TileInstancedLayer
+              items={tile.items}
+              bounds={tile.bounds}
+              center={tile.center}
+              geometry={pineLod.farGeos[vi]}
+              material={kit.foliageDistantCrown}
+              castShadow={false}
+              noiseSeed={noiseSeed + 53}
+              tintBase={baseTint}
+              tintSpread={0.10}
+              configure={configCypress}
+              register={makeRegister(`pf2-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 2, 7.2, th)}
+            />
+          </group>
+        );
+      })}
+
+      {oakTiles.map((tile) => {
+        const th = Math.abs(tile.tileX + tile.tileZ);
+        const vi = th & 1;
+        return (
+          <group key={`oak-tile-${tile.key}`}>
+            <TileInstancedLayer
+              items={tile.items}
+              bounds={tile.bounds}
+              center={tile.center}
+              geometry={oakLod.midGeos[vi]}
+              material={kit.foliageHillCrown}
+              castShadow={false}
+              noiseSeed={noiseSeed + 61}
+              tintBase={baseTint}
+              tintSpread={0.12}
+              configure={configOlive}
+              register={makeRegister(`km1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 5.2, th)}
+            />
+            <TileInstancedLayer
+              items={tile.items}
+              bounds={tile.bounds}
+              center={tile.center}
+              geometry={oakLod.farGeos[vi]}
+              material={kit.foliageDistantCrown}
+              castShadow={false}
+              noiseSeed={noiseSeed + 61}
+              tintBase={baseTint}
+              tintSpread={0.12}
+              configure={configOlive}
+              register={makeRegister(`kf2-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 2, 5.2, th)}
+            />
+          </group>
+        );
+      })}
 
       {grassTiles.map((tile) => (
         <TileInstancedLayer

@@ -327,6 +327,8 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   const allTrees = useMemo(() => getSeededTreePlacements(proceduralRules), [proceduralRules]);
   const olivesAll = useMemo(() => allTrees.filter((t) => t.kind === 'olive'), [allTrees]);
   const cypressesAll = useMemo(() => allTrees.filter((t) => t.kind === 'cypress'), [allTrees]);
+  const pinesAll = useMemo(() => allTrees.filter((t) => t.kind === 'pine'), [allTrees]);
+  const oaksAll = useMemo(() => allTrees.filter((t) => t.kind === 'oak'), [allTrees]);
   const olives = useMemo(
     () => (qualityPreset === 'low' ? olivesAll.slice(0, Math.floor(olivesAll.length * 0.45)) : olivesAll),
     [olivesAll, qualityPreset]
@@ -334,6 +336,14 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   const cypresses = useMemo(
     () => (qualityPreset === 'low' ? cypressesAll.slice(0, Math.floor(cypressesAll.length * 0.45)) : cypressesAll),
     [cypressesAll, qualityPreset]
+  );
+  const pines = useMemo(
+    () => (qualityPreset === 'low' ? pinesAll.slice(0, Math.floor(pinesAll.length * 0.45)) : pinesAll),
+    [pinesAll, qualityPreset]
+  );
+  const oaks = useMemo(
+    () => (qualityPreset === 'low' ? oaksAll.slice(0, Math.floor(oaksAll.length * 0.45)) : oaksAll),
+    [oaksAll, qualityPreset]
   );
 
   const [structures, setStructures] = useState<StaticCollider[]>([]);
@@ -349,9 +359,9 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   }, [worldReady, historicalLayer, isStrict, procGeometry]);
   const colliders = useMemo(() => [
     ...buildSceneColliders(historicalLayer), ...ledges.colliders,
-    ...landscapeColliders(showVegetation ? [...olives, ...cypresses] : [], showD ? houses : [], showD),
+    ...landscapeColliders(showVegetation ? [...olives, ...cypresses, ...pines, ...oaks] : [], showD ? houses : [], showD),
     ...structures,
-  ],[historicalLayer,ledges,olives,cypresses,houses,showD,structures,showVegetation]);
+  ],[historicalLayer,ledges,olives,cypresses,pines,oaks,houses,showD,structures,showVegetation]);
   const clearance = useMemo(() => new CameraClearance(surface,colliders),[surface,colliders]);
 
   // Ground clutter: weathered displaced triplanar limestone boulders & low scrub bushes
@@ -901,6 +911,8 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
           <TiledVegetation
             olives={olives}
             cypresses={cypresses}
+            pines={pines}
+            oaks={oaks}
             scrubs={scrubs}
             grassTufts={grassTufts}
             fractalOlive={fractalOlive}
