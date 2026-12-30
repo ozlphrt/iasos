@@ -42,11 +42,28 @@ export function App() {
   const setWorldReady = useIasosStore((s) => s.setWorldReady);
   const [sunMesh, setSunMesh] = useState<THREE.Mesh | null>(null);
   const [mountWorld, setMountWorld] = useState(false);
+  const [perfMonitorArmed, setPerfMonitorArmed] = useState(false);
   const [startupProgress, setStartupProgress] = useState<StartupProgressState>(() =>
     createInitialStartupProgress()
   );
   const startupStartedAtRef = useRef(0);
   const lastPerfChangeRef = useRef(0);
+
+  // Only arm adaptive PerformanceMonitor after worldReady + warm-up grace so cold shader compilation never drops perfLevel to Q-1
+  useEffect(() => {
+    if (!worldReady) {
+      setPerfMonitorArmed(false);
+      return;
+    }
+    setPerfLevel(0);
+    lastPerfChangeRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const timer = window.setTimeout(() => {
+      setPerfMonitorArmed(true);
+    }, 4500);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [worldReady, setPerfLevel]);
 
   // Progressively build heavy procedural terrain, PBR textures & geometry caches before mounting WebGL scene
   useEffect(() => {
@@ -182,24 +199,27 @@ export function App() {
           <BenchmarkRunner />
 
           {/* Adaptive quality: step down when sustained fps < 26, step back up when stable > 56 (4s cooldown prevents mid-pan oscillation) */}
-          <PerformanceMonitor
-            ms={500}
-            iterations={6}
-            flipflops={2}
-            bounds={() => [26, 56]}
-            onDecline={() => {
-              const now = performance.now();
-              if (now - lastPerfChangeRef.current < 4000) return;
-              lastPerfChangeRef.current = now;
-              setPerfLevel(useIasosStore.getState().perfLevel + 1);
-            }}
-            onIncline={() => {
-              const now = performance.now();
-              if (now - lastPerfChangeRef.current < 4000) return;
-              lastPerfChangeRef.current = now;
-              setPerfLevel(useIasosStore.getState().perfLevel - 1);
-            }}
-          />
+          {perfMonitorArmed && (
+            <PerformanceMonitor
+              ms={500}
+              iterations={6}
+              flipflops={2}
+              bounds={() => [26, 56]}
+              onDecline={() => {
+                if (!useIasosStore.getState().worldReady) return;
+                const now = performance.now();
+                if (now - lastPerfChangeRef.current < 4000) return;
+                lastPerfChangeRef.current = now;
+                setPerfLevel(useIasosStore.getState().perfLevel + 1);
+              }}
+              onIncline={() => {
+                const now = performance.now();
+                if (now - lastPerfChangeRef.current < 4000) return;
+                lastPerfChangeRef.current = now;
+                setPerfLevel(useIasosStore.getState().perfLevel - 1);
+              }}
+            />
+          )}
 
           {useComposer && (
             <EffectComposer
