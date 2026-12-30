@@ -88,7 +88,7 @@ const C_DRESSED: V3 = [1.0, 0.97, 0.9];
 const C_TIMBER: V3 = [0.84, 0.74, 0.64];
 const C_TIMBER_DARK: V3 = [0.55, 0.47, 0.4];
 const C_PLASTER: V3 = [1, 0.985, 0.95];
-const C_DARK: V3 = [0.07, 0.06, 0.055];
+const C_DARK: V3 = [0.16, 0.125, 0.095];
 
 interface Opening {
   lx0: number;
@@ -561,6 +561,12 @@ function addOpeningFurniture(B: Builders, ctx: HouseCtx, f: FaceFrame, o: Openin
       B.timber.setColor(...tint(C_TIMBER, rng, 0.08));
       frameBox(B.timber, f, o.lx0 + (w * i) / bars, yc, -0.14, 0.016, h / 2, 0.016, rng, 0.002);
     }
+    // Recessed horizontal timber cross-rail & warm cedar inner shutters (softens dark window voids)
+    B.timber.setColor(...tint(C_TIMBER_DARK, rng, 0.08));
+    frameBox(B.timber, f, xc, yc, -0.16, w / 2 - 0.02, 0.022, 0.022, rng, 0.002);
+    B.timber.setColor(...tint(C_TIMBER, rng, 0.10));
+    frameBox(B.timber, f, o.lx0 + w * 0.22, yc, -0.22, w * 0.18, h * 0.46, 0.024, rng, 0.003);
+    frameBox(B.timber, f, o.lx1 - w * 0.22, yc, -0.22, w * 0.18, h * 0.46, 0.024, rng, 0.003);
   }
 }
 

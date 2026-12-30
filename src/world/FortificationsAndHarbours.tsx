@@ -2026,25 +2026,38 @@ export function FortificationsAndHarbours({
   const mausTalusItems = useMemo(() => {
     const rng = rngFrom(64123);
     const out: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number; ry: number; rz: number; tone: number }> = [];
-    for (let i = 0; i < 36; i++) {
-      const side = i % 4;
-      const along = (rng() - 0.5) * 38;
-      const x = side === 0 ? -20.5 - rng() * 1.2 : side === 1 ? 20.5 + rng() * 1.2 : along;
-      const z = side === 2 ? -24.5 - rng() * 1.2 : side === 3 ? 24.5 + rng() * 1.2 : along * 1.15;
-      if (side === 1 && Math.abs(z) < 4.5) continue;
-      const sc = 0.30 + rng() * 0.54;
-      out.push({
-        x,
-        y: 0.04 + sc * 0.18 + rng() * 0.08,
-        z,
-        sx: sc * (0.88 + rng() * 0.48),
-        sy: sc * (0.44 + rng() * 0.32),
-        sz: sc * (0.82 + rng() * 0.44),
-        rx: (rng() - 0.5) * 0.45,
-        ry: rng() * Math.PI * 2,
-        rz: (rng() - 0.5) * 0.45,
-        tone: 0.64 + rng() * 0.28,
-      });
+    // Naturally clustered angular pale Carian limestone footing stones tucked tight against walls & corners
+    const clusters: Array<{ side: number; center: number; count: number }> = [
+      { side: 0, center: -21.5, count: 5 },
+      { side: 0, center: 6.5, count: 4 },
+      { side: 0, center: 20.5, count: 5 },
+      { side: 2, center: -18.5, count: 5 },
+      { side: 2, center: 14.0, count: 4 },
+      { side: 3, center: -14.5, count: 4 },
+      { side: 3, center: 16.5, count: 5 },
+      { side: 1, center: -16.5, count: 4 },
+    ];
+    for (const cl of clusters) {
+      for (let j = 0; j < cl.count; j++) {
+        const along = cl.center + (rng() - 0.5) * 3.8;
+        const inset = 0.16 + rng() * 0.42;
+        const x = cl.side === 0 ? -20.05 - inset : cl.side === 1 ? 20.05 + inset : along;
+        const z = cl.side === 2 ? -24.05 - inset : cl.side === 3 ? 24.05 + inset : along;
+        if (cl.side === 1 && Math.abs(z) < 5.0) continue;
+        const sc = 0.24 + rng() * 0.34;
+        out.push({
+          x,
+          y: -0.02 + sc * 0.10,
+          z,
+          sx: sc * (1.05 + rng() * 0.55),
+          sy: sc * (0.30 + rng() * 0.20),
+          sz: sc * (0.85 + rng() * 0.50),
+          rx: (rng() - 0.5) * 0.18,
+          ry: rng() * Math.PI * 2,
+          rz: (rng() - 0.5) * 0.18,
+          tone: 0.86 + rng() * 0.16,
+        });
+      }
     }
     return out;
   }, []);
@@ -2730,12 +2743,12 @@ export function FortificationsAndHarbours({
           {/* Merged chipped ancient masonry (plinths, abaci, coffered ceiling, entablature, podium slabs, curbs, stairs, quoins) */}
           <mesh geometry={mausStoneworkGeo} castShadow receiveShadow material={mat(kit.masonryLimestone, 'C')} />
 
-          {/* Instanced weathered limestone talus fragments grounding outer walls */}
+          {/* Instanced weathered pale Carian limestone footing stones clustered tightly along walls & corners */}
           <instancedMesh
             ref={mausTalusRef}
             args={[mausTalusGeo, undefined, mausTalusItems.length]}
             receiveShadow
-            material={kit.boulderRock}
+            material={mat(kit.limestoneWall, 'C')}
           />
 
           {/* Instanced 4-sided inner courtyard arches (35 bays, 1 draw call) */}
