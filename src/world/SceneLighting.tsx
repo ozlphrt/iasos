@@ -257,8 +257,8 @@ const SKY_FRAG = /* glsl */ `
       col = applyCirrusLayer(col, dir, sunDir, sunAmt);
       vec2 wind = vec2(uTime * 9.5, -uTime * 4.8);
 
-      if (uQuality < 0.5) {
-        // Low preset: 4-octave domain-warped stratified Mediterranean cumulus with silver-lining rims
+      if (uQuality < 1.5) {
+        // Low & Balanced presets: smooth 4-octave domain-warped stratified Mediterranean cumulus with silver-lining rims
         float tB = raySphereDist(H_BASE + 220.0, dir.y);
         if (tB > 0.0) {
           vec2 uvC = (dir.xz * tB + wind) * 0.00046;
@@ -638,7 +638,8 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       const sunChanged = sunDir.distanceToSquared(lastRaySunRef.current) > 1e-4;
       rayAgeRef.current += delta;
 
-      if (fade > 0.08 && godRaysCfg.screenSpaceEnabled) {
+      const composerActive = qualityPreset === 'high' || (qualityPreset === 'balanced' && dofEnabled);
+      if (fade > 0.08 && godRaysCfg.screenSpaceEnabled && composerActive) {
         // Throttle building raycasts (0.45 s) & use single center ray on Balanced to cut CPU stalls
         if ((rayAgeRef.current >= 0.45 && (movedSinceRaySq > 2.25 || sunChanged)) || rayAgeRef.current > 1.25) {
           lastRayCamRef.current.copy(camera.position);

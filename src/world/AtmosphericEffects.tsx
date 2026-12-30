@@ -93,8 +93,8 @@ export function AtmosphericEffects({ lightingPreset, qualityPreset }: Atmospheri
 
   return (
     <group name="atmospheric-effects">
-      {/* #25 Localized soft coastal mist (Balanced & High; disabled on Low fallback) */}
-      {qualityPreset !== 'low' &&
+      {/* #25 Localized soft coastal mist (High only; Balanced already uses AtmosphericMist.tsx) */}
+      {qualityPreset === 'high' &&
         mistLayers.map(([x, y, z, w, d], i) => (
           <mesh
             key={`mist-${i}`}
