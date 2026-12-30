@@ -321,6 +321,15 @@ interface ArchitecturalEnhanceOpts {
     normalMap?: THREE.Texture;
     normalFadeRange?: [number, number];
     minRoughness?: number;
+    maxRoughness?: number;
+    wearRoughnessDelta?: number;
+    cornerRadiusCap?: number;
+    cornerRadiusMax?: number;
+    cornerRadiusVar?: number;
+    jointWidth?: number;
+    jointWidthVar?: number;
+    bevelWidth?: number;
+    bevelNormalStrength?: number;
   };
   proceduralPolychrome?: {
     slabW?: number;
@@ -1030,8 +1039,8 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
           vec2 pLoc = vec2((fx - 0.5 * (xLo + xHi)) * slabW, (fy - 0.5 * (rMin + rMax)) * rowH);
           slabLocalP = pLoc;
           float cornerR = min(
-            min(halfSz.x, halfSz.y) * 0.42,
-            0.095 + 0.055 * wbHash(cellId * 2.71 + step(vec2(0.0), pLoc) * 9.13 + seed * 0.17)
+            min(halfSz.x, halfSz.y) * ${(pFlag.cornerRadiusCap ?? 0.42).toFixed(4)},
+            ${(pFlag.cornerRadiusMax ?? 0.095).toFixed(4)} + ${(pFlag.cornerRadiusVar ?? 0.055).toFixed(4)} * wbHash(cellId * 2.71 + step(vec2(0.0), pLoc) * 9.13 + seed * 0.17)
           );
           float edgeJitter = (wbNoise(rawM * 4.8 + seed * 0.31) - 0.5) * 0.022${fastShader ? '' : '\n                           + (wbNoise(rawM * 14.0 + seed * 0.77) - 0.5) * 0.008'};
           vec2 q = abs(pLoc) - (halfSz - vec2(cornerR));
@@ -1043,12 +1052,12 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
             ? normalize(q) * sgn
             : ((q.x > q.y) ? vec2(sgn.x, 0.0) : vec2(0.0, sgn.y));
 
-          // Anti-aliased recessed joint + wide 11.5 cm soft pillowed worn bevel shoulder
-          float jointW = 0.014 + wbNoise(rawM * 7.5 + seed * 0.23) * 0.012;
+          // Anti-aliased recessed joint + worn bevel shoulder
+          float jointW = ${(pFlag.jointWidth ?? 0.014).toFixed(4)} + wbNoise(rawM * 7.5 + seed * 0.23) * ${(pFlag.jointWidthVar ?? 0.012).toFixed(4)};
           float pxW = max(length(fwidth(m)), 0.0015);
           isJoint = 1.0 - smoothstep(jointW - pxW * 0.5, jointW + pxW * 0.5, dEdge);
-          float resolved = 1.0 - smoothstep(0.28, 1.55, pxW / 0.115);
-          bev = mix(1.0, smoothstep(jointW, jointW + 0.115, dEdge), resolved);
+          float resolved = 1.0 - smoothstep(0.28, 1.55, pxW / ${(pFlag.bevelWidth ?? 0.115).toFixed(4)});
+          bev = mix(1.0, smoothstep(jointW, jointW + ${(pFlag.bevelWidth ?? 0.115).toFixed(4)}, dEdge), resolved);
         }
       `;
       shader.fragmentShader = shader.fragmentShader
@@ -1166,13 +1175,13 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              #ifdef USE_ROUGHNESSMAP
                vec2 _frGuv = wbBlockGrainUv(_fM, _fCid, uNoiseSeed + 404.0, 0.42);
                float _frTex = texture2D(roughnessMap, _frGuv).g;
-               roughnessFactor = mix(uMinRoughness, 0.78, _frTex);
+               roughnessFactor = mix(uMinRoughness, ${(pFlag.maxRoughness ?? 0.78).toFixed(4)}, _frTex);
              #endif
-             roughnessFactor -= _frWear * 0.12;
+             roughnessFactor -= _frWear * ${(pFlag.wearRoughnessDelta ?? 0.12).toFixed(4)};
              roughnessFactor += _fEtch * 0.16 + _fDustPock * 0.12;
              roughnessFactor = mix(roughnessFactor, 0.84, (1.0 - _fBev) * 0.72);
              roughnessFactor = mix(roughnessFactor, 0.95, max(_fJ, _fSlabCrack * 0.85));
-             roughnessFactor = clamp(roughnessFactor, min(0.42, uMinRoughness), 0.97);
+             roughnessFactor = clamp(roughnessFactor, max(0.42, uMinRoughness - 0.06), 0.97);
            }`
         );
       if (normalMap) {
@@ -1195,7 +1204,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
                _fnT.xy = wbClampNxy(_fnT.xy * (uWorldNormalStrength * _fnDet * _fnInt * (1.0 - _fJ * 0.7)), 0.85);
                // Subtle per-slab settlement tilt + soft pillowed rounded bevel shoulder (no clay dimples!)
                _fnT.xy += (_fnRnd - 0.5) * 0.045 * (1.0 - _fJ);
-               _fnT.xy = wbClampNxy(_fnT.xy + _fG * (1.0 - _fBev) * (1.0 - _fJ) * 0.38 * _fnInt, 0.88);
+               _fnT.xy = wbClampNxy(_fnT.xy + _fG * (1.0 - _fBev) * (1.0 - _fJ) * ${(pFlag.bevelNormalStrength ?? 0.38).toFixed(4)} * _fnInt, 0.88);
                _fnT = normalize(_fnT);
                ${dNorm ? `
                float _fnDF = nmDetailDistanceFade(_fnDist) * _fnDBl * _fnInt * (1.0 - _fJ * 0.75);
@@ -3338,18 +3347,27 @@ export function createMaterialKit(
       giVolume: true,
     })),
     agoraMarblePaving: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, color: '#e8e0d0', roughnessMap: travertine.roughnessMap,
-      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.52,
+      map: travertine.map, color: '#e2dacb', roughnessMap: travertine.roughnessMap,
+      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.28,
     }), {
-      key: 'marble-paving-proc-v1',
+      key: 'marble-paving-proc-v2',
       proceduralFlagstone: {
         rowHeightM: 1.05,
         slabMinW: 1.55,
         slabMaxW: 2.45,
-        stoneNormalStrength: 0.62,
+        stoneNormalStrength: 0.58,
         normalMap: travertine.normalMap,
         normalFadeRange,
-        minRoughness: 0.42,
+        minRoughness: 0.68,
+        maxRoughness: 0.88,
+        wearRoughnessDelta: 0.08,
+        cornerRadiusCap: 0.16,
+        cornerRadiusMax: 0.028,
+        cornerRadiusVar: 0.024,
+        jointWidth: 0.010,
+        jointWidthVar: 0.008,
+        bevelWidth: 0.036,
+        bevelNormalStrength: 0.16,
       },
       detailNormal: { map: detailNormals.marbleMicro, tileMeters: 1.1, strength: 0.45 },
       giVolume: true,
