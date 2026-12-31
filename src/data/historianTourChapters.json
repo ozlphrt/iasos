@@ -81,7 +81,7 @@
     "endSec": 235.56,
     "narrationText": "Gliding in over the terraced houses straight above the monumental Hillside Theatre carved into the eastern slope of the acropolis, we look directly inside its semicircular bowl. First laid out in the Hellenistic era and remodeled under Rome, its stage building features a raised stone pulpitum and three classic doorways opening toward the broad orchestra where choruses, festivals, and civic assemblies gathered. Above rise twenty-five finely dressed Carian limestone seating tiers, split cleanly into six wedges by radial stairways and bisected by a wide paved diazoma walkway overlooking the water below. Though much of its finest marble revetment was stripped in eighteen eighty-seven to construct quays in Istanbul, the surviving stone cavea and retaining walls remain breathtaking. Turning northeast past the stage building, we descend toward the fortified East Gate.",
     "waypointStart": 20,
-    "waypointEnd": 24
+    "waypointEnd": 25
   },
   {
     "id": "ch06-east-gate",
@@ -98,8 +98,8 @@
     "startSec": 236.11,
     "endSec": 258.65,
     "narrationText": "Approaching the fortified East Gate between its twin square towers, we pass the sacred precinct of Zeus Megistos and the fourth-century BCE peninsula curtain walls. Built in fitted ashlar and polygonal courses along the coastal ridges, these defences were repeatedly repaired in Late Antique and Byzantine times before opening directly onto the harbor front.",
-    "waypointStart": 24,
-    "waypointEnd": 25
+    "waypointStart": 25,
+    "waypointEnd": 26
   },
   {
     "id": "ch07-east-harbour",
@@ -114,8 +114,8 @@
     "startSec": 259.2,
     "endSec": 281.78,
     "narrationText": "Beyond the East Gate stretches the Eastern Harbour—a broad natural commercial anchorage where merchant vessels loaded famed Carian red-veined marble, olive oil, and salted fish for voyages across the Roman and Byzantine Mediterranean. Sweeping south across the bay, we climb back inland over the terraced residential slopes toward the fortified acropolis summit.",
-    "waypointStart": 25,
-    "waypointEnd": 26
+    "waypointStart": 26,
+    "waypointEnd": 27
   },
   {
     "id": "ch08-acropolis-housing",
@@ -132,8 +132,8 @@
     "startSec": 282.33,
     "endSec": 303.69,
     "narrationText": "Rising high above the rocky Acropolis summit, we look across medieval Byzantine fortifications—the Kastron—crowned along this commanding ridge to guard both bays and the surrounding gulf. Descending south, olive-clad contours support terraced Hellenistic and Roman courtyard houses stepping gracefully toward the lower hillside villa quarter.",
-    "waypointStart": 26,
-    "waypointEnd": 27
+    "waypointStart": 27,
+    "waypointEnd": 28
   },
   {
     "id": "ch09-mosaics-house",
@@ -148,8 +148,8 @@
     "startSec": 304.24,
     "endSec": 328.74,
     "narrationText": "Gliding low right over Villa One, known as the House of the Mosaics, we look straight into its open three-sided columned peristyle courtyard and row of northern living rooms. First built in the late first century BCE with rainwater cisterns and tiled roofs, this prosperous townhouse was richly renovated in the late second and third centuries with geometric and figured mosaic floors.",
-    "waypointStart": 27,
-    "waypointEnd": 28
+    "waypointStart": 28,
+    "waypointEnd": 29
   },
   {
     "id": "ch10-demeter",
@@ -164,8 +164,8 @@
     "startSec": 329.29,
     "endSec": 357.68,
     "narrationText": "Just south on the windswept tip of the peninsula opens the Sanctuary of Demeter and Kore, dedicated to the harvest goddess and her daughter Persephone. Look inside its stepped limestone temenos enclosure framing the open-front votive shrine and carved altar, where generations dedicated thousands of terracotta figurines and lamps from the Classical era through Imperial Rome. Leaving the headland, we glide west toward the twin harbour moles.",
-    "waypointStart": 28,
-    "waypointEnd": 29
+    "waypointStart": 29,
+    "waypointEnd": 30
   },
   {
     "id": "ch11-west-harbour",
@@ -181,8 +181,8 @@
     "startSec": 358.23,
     "endSec": 390.03,
     "narrationText": "Sweeping across the sheltered Western Harbour, we pass the boulder-armoured twin stone breakwaters framing a fifty-four-meter sea entrance, guarded by the formidable buttressed Byzantine tower that once secured the harbour chain. Inside lies a five-hundred-seventy-five-meter calm anchorage lined with stone quays and storage warehouses. Passing north along the quiet bay and across the mainland necropolis hills, our culminating landmark rises ahead on the northern ridge—the monumental Bakdakhin Tomb.",
-    "waypointStart": 29,
-    "waypointEnd": 31
+    "waypointStart": 30,
+    "waypointEnd": 32
   },
   {
     "id": "ch12-bakdakhin",
@@ -197,8 +197,8 @@
     "startSec": 390.58,
     "endSec": 435.48,
     "narrationText": "Here on the rocky northern slopes stands our grand finale: the monumental Bakdakhin Tomb, locally nicknamed Saat Kulesi—the Clock Tower—though it never held a clock or bell. Built in the second or third century CE, this nine-meter two-storey Roman funerary monument pairs a vaulted lower burial chamber entered through a framed south doorway with three interior arched niches beneath an open upper pavilion. Look closely at its three tall red-brick-and-stone arches, slender front columns, thin-coursed schist masonry, and raised elliptical sail vault glowing warmly in the late-afternoon light—originally finished with dressed limestone on the south facade and smooth marble-imitating lime plaster across its sides.",
-    "waypointStart": 31,
-    "waypointEnd": 32
+    "waypointStart": 32,
+    "waypointEnd": 33
   },
   {
     "id": "ch13-finale",
@@ -211,7 +211,7 @@
     "startSec": 436.03,
     "endSec": 452.73,
     "narrationText": "As we return smoothly along the northern coast toward Balik Pazari across four millennia of history at Iasos, the peninsula is now yours to explore. Now get into Drone mode, fly over to the monuments and artifacts, walk inside the buildings, and listen to their stories.",
-    "waypointStart": 32,
-    "waypointEnd": 33
+    "waypointStart": 33,
+    "waypointEnd": 34
   }
 ]

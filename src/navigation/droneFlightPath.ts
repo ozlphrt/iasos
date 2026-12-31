@@ -192,7 +192,7 @@ const cw = (lx: number, lz: number, y: number): { x: number; y: number; z: numbe
 };
 
 /**
- * Finalized 34-waypoint Iasos Grand Tour flight path extracted from the user-directed
+ * Finalized 35-waypoint Iasos Grand Tour flight path extracted from the user-directed
  * spline (Balık Pazarı aqueduct curve & interior portico, Isthmus, Roman Agora,
  * South Agora, Bouleuterion, East Gate, Eastern Harbour, Theatre, Acropolis, Villa I,
  * Demeter & Kore, Western Harbour, and peninsula finale).
@@ -222,25 +222,26 @@ export const IASOS_GRAND_TOUR_FLIGHT: DroneFlightWaypoint[] = [
   createTargetedWaypoint(17, 'Bouleuterion Tiers Crane-Up', { x: -7.28, y: 12.02, z: 43.54 }, { x: -2.22, y: 4.65, z: 16.5 }),
   createTargetedWaypoint(18, 'Bouleuterion Orchestra Entry', { x: -5.88, y: 5.77, z: 26.14 }, { x: 5.3, y: 4.39, z: 3.82 }),
 
-  // Ch 3–4: Agora exit -> East Gate -> Eastern Harbour -> Theatre (indices 18..23)
+  // Ch 3–4: Agora exit -> East Gate -> Eastern Harbour -> Theatre (indices 18..24)
   createTargetedWaypoint(19, 'Agora South Exit', { x: 11.88, y: 6.01, z: -0.22 }, { x: 96.61, y: 8.44, z: 6.12 }),
   createTargetedWaypoint(20, 'Civic East Avenue', { x: 72.68, y: 6.62, z: 7.45 }, { x: 157.41, y: 9.05, z: 13.79 }),
   createTargetedWaypoint(21, 'East Gate & Zeus Approach', { x: 148.06, y: 16.21, z: 19.82 }, { x: 232.79, y: 18.64, z: 26.16 }),
-  createTargetedWaypoint(22, 'Eastern Harbour Overflight', { x: 417.66, y: 31.15, z: -74.79 }, { x: 290.39, y: 0.0, z: 2.9 }),
-  createTargetedWaypoint(23, 'Theatre North Rim', { x: 178.73, y: 42.54, z: 121.0 }, { x: 187.26, y: 33.29, z: 142.6 }),
-  createTargetedWaypoint(24, 'Theatre Cavea Panorama', { x: 162.08, y: 42.54, z: 162.0 }, { x: 185.0, y: 35.33, z: 168.9 }),
+  createTargetedWaypoint(22, 'Eastern Harbour Overflight', { x: 416.5, y: 20.65, z: -80.53 }, { x: 332.13, y: 0.0, z: -29.03 }),
+  createTargetedWaypoint(23, 'Eastern Harbour Bay Turn', { x: 432.04, y: 20.43, z: -71.04 }, { x: 332.54, y: 0.0, z: 9.91 }),
+  createTargetedWaypoint(24, 'Theatre North Rim', { x: 178.73, y: 42.54, z: 121.0 }, { x: 187.26, y: 33.29, z: 142.6 }),
+  createTargetedWaypoint(25, 'Theatre Cavea Panorama', { x: 162.08, y: 42.54, z: 162.0 }, { x: 185.0, y: 35.33, z: 168.9 }),
 
-  // Ch 5–12: Acropolis -> Mosaics -> Demeter -> Western Harbour -> Finale (indices 24..33)
-  createTargetedWaypoint(25, 'Theatre South Ascent', { x: 220.56, y: 51.68, z: 187.98 }, { x: 226.69, y: 39.2, z: 219.49 }),
-  createTargetedWaypoint(26, 'Acropolis & SE Slopes', { x: 226.0, y: 51.68, z: 294.47 }, { x: 225.54, y: 45.33, z: 321.08 }),
-  createTargetedWaypoint(27, 'Villa I Approach', { x: 221.21, y: 48.91, z: 410.11 }, { x: 204.58, y: 39.98, z: 445.28 }),
-  createTargetedWaypoint(28, 'House of the Mosaics', { x: 233.01, y: 33.42, z: 508.03 }, { x: 169.49, y: 21.35, z: 515.74 }),
-  createTargetedWaypoint(29, 'Sanctuary of Demeter & Kore', { x: 165.63, y: 25.03, z: 609.22 }, { x: 189.58, y: 8.06, z: 533.9 }),
-  createTargetedWaypoint(30, 'Western Harbour Entrance', { x: 11.84, y: 12.44, z: 629.15 }, { x: 78.17, y: 0.0, z: 535.81 }),
-  createTargetedWaypoint(31, 'Byzantine Tower Channel', { x: -17.13, y: 12.44, z: 400.49 }, { x: -19.77, y: 0.0, z: 344.16 }),
-  createTargetedWaypoint(32, 'Western Harbour Basin', { x: -77.69, y: 12.44, z: 235.46 }, { x: -47.86, y: 0.0, z: 157.11 }),
-  createTargetedWaypoint(33, 'Western Quay & Waterfront', { x: -78.91, y: 12.44, z: 41.28 }, { x: -24.11, y: 0.0, z: 37.41 }),
-  createTargetedWaypoint(34, 'Iasos Peninsula Finale', { x: -74.94, y: 31.58, z: -122.38 }, { x: 18.54, y: 1.76, z: -3.59 }),
+  // Ch 5–12: Acropolis -> Mosaics -> Demeter -> Western Harbour -> Finale (indices 25..34)
+  createTargetedWaypoint(26, 'Theatre South Ascent', { x: 220.56, y: 51.68, z: 187.98 }, { x: 226.69, y: 39.2, z: 219.49 }),
+  createTargetedWaypoint(27, 'Acropolis & SE Slopes', { x: 229.13, y: 51.68, z: 294.52 }, { x: 228.62, y: 44.62, z: 324.11 }),
+  createTargetedWaypoint(28, 'Villa I Approach', { x: 222.17, y: 48.91, z: 410.56 }, { x: 205.27, y: 39.83, z: 446.29 }),
+  createTargetedWaypoint(29, 'House of the Mosaics', { x: 233.01, y: 33.42, z: 508.03 }, { x: 169.49, y: 21.35, z: 515.74 }),
+  createTargetedWaypoint(30, 'Sanctuary of Demeter & Kore', { x: 165.63, y: 25.03, z: 609.22 }, { x: 189.58, y: 8.06, z: 533.9 }),
+  createTargetedWaypoint(31, 'Western Harbour Entrance', { x: 11.84, y: 12.44, z: 629.15 }, { x: 78.17, y: 0.0, z: 535.81 }),
+  createTargetedWaypoint(32, 'Byzantine Tower Channel', { x: -17.13, y: 12.44, z: 400.49 }, { x: -19.77, y: 0.0, z: 344.16 }),
+  createTargetedWaypoint(33, 'Western Harbour Basin', { x: -77.69, y: 12.44, z: 235.46 }, { x: -47.86, y: 0.0, z: 157.11 }),
+  createTargetedWaypoint(34, 'Western Quay & Waterfront', { x: -78.91, y: 12.44, z: 41.28 }, { x: -24.11, y: 0.0, z: 37.41 }),
+  createTargetedWaypoint(35, 'Iasos Peninsula Finale', { x: -74.94, y: 31.58, z: -122.38 }, { x: 17.0, y: 2.25, z: -5.55 }),
 ];
 
 export interface BuildingFlyoverTarget {
