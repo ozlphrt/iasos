@@ -223,13 +223,23 @@ export function evalTerrainDistributionAt(
   const meso = fbmNoise2D(wx * 0.048 + macro * 1.9, wz * 0.048 - macro * 1.4, seed + 601, 2, 0.55);
   const ridge = ridgedMultifractal2D(wx * 0.026 + 3.7, wz * 0.026 - 5.1, seed + 811, 2);
 
-  const elevOk = smoothstep(1.5, 4.5, elev);
+  // Unlock coastal plains (1.0–4.0 m) while keeping narrow beaches (< 0.75 m) cleanly clear
+  const elevOkScrub = smoothstep(0.75, 2.0, elev) * (1 - 0.28 * smoothstep(48, 82, elev));
+  const elevOkScree = smoothstep(1.1, 2.8, elev);
   const slopeOkScrub = 1 - smoothstep(0.28, 0.46, slope);
 
-  // Scrub: natural irregular phrygana/maquis patches avoiding bedrock ribs, steep cliffs & cleared sites
+  // Irregular organic fallow/cultivated clearings on flat coastal plains (prevents uniform green carpets)
+  const clearingNoise = domainWarpedFbm2D(wx * 0.0085, wz * 0.0085, seed + 1217, 2, 0.5, 0.22);
+  const clearing =
+    smoothstep(0.62, 0.84, clearingNoise) *
+    (1 - smoothstep(0.05, 0.14, slope)) *
+    smoothstep(1.2, 3.0, elev) *
+    (1 - smoothstep(10.0, 20.0, elev));
+
+  // Scrub: natural irregular phrygana/maquis patches avoiding bedrock ribs, steep cliffs, clearings & cleared sites
   const gullyBonus = smoothstep(0.49, 0.62, erosion) * 0.14;
   const scrubRaw = macro * 0.48 + meso * 0.36 + gullyBonus + wallFoot * 0.16 - (ridge - 0.5) * 0.20;
-  const scrub = clamp01(smoothstep(0.40, 0.64, scrubRaw) * elevOk * slopeOkScrub * siteClear);
+  const scrub = clamp01(smoothstep(0.40, 0.64, scrubRaw) * elevOkScrub * slopeOkScrub * siteClear * (1 - clearing * 0.75));
 
   // Scree: limestone cobble & talus accumulation on slopes, ridges, gullies, lowland rubble patches & wall footings
   const slopeScree = smoothstep(0.032, 0.20, slope) * 0.72;
@@ -243,14 +253,14 @@ export function evalTerrainDistributionAt(
       pathShoulder * (0.55 + 0.45 * meso),
       wallFoot * 0.42
     ) *
-      elevOk *
+      elevOkScree *
       (0.28 + 0.72 * siteClear)
   );
 
   // Exposed dusty calcareous earth & 2–5 cm fine gravel vs dry grass
   const gravelEarth = clamp01(
     smoothstep(0.30, 0.72, (1 - macro) * 0.45 + meso * 0.35 + (1 - scrub) * 0.30 + pathShoulder * 0.35 + wallFoot * 0.42) *
-      elevOk
+      elevOkScree
   );
 
   return { scrub, scree, gravelEarth, siteClear, erosion, pathShoulder };

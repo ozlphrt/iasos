@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CELL, groundCell, type Scatter } from './groundDetail.ts';
 import { createScreeStoneGeometry } from './proceduralRock.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
+import { sampleTerrainHeight } from './terrain.ts';
 import { useIasosStore } from '../state/useIasosStore.ts';
 
 interface Props {
@@ -34,13 +35,21 @@ export function GroundScatter({
   const stoneGeo = useMemo(() => createScreeStoneGeometry(seed + 701), [seed]);
   useEffect(() => () => stoneGeo.dispose(), [stoneGeo]);
 
+  const evalSurface = useMemo(
+    () => (x: number, z: number) => {
+      const h = surface(x, z);
+      return Number.isFinite(h) ? h : sampleTerrainHeight(x, z);
+    },
+    [surface]
+  );
+
   const cache = useMemo(() => ({
     cells:new Map<string,Scatter[]>(),
     lastPos:new THREE.Vector3(Infinity, Infinity, Infinity),
     dummy:new THREE.Object3D(),
     color:new THREE.Color(),
-    build:(i:number,j:number)=>groundCell(i,j,seed,density,surface,rockDensity),
-  }),[seed,density,rockDensity,surface,showVegetation,showTerrainRocks]);
+    build:(i:number,j:number)=>groundCell(i,j,seed,density,evalSurface,rockDensity),
+  }),[seed,density,rockDensity,evalSurface,showVegetation,showTerrainRocks]);
 
   useFrame(({camera}) => {
     const rock=stones.current, bush=shrubs.current;
@@ -48,7 +57,7 @@ export function GroundScatter({
     const {x,y,z}=camera.position;
     const i=Math.floor(x/CELL), j=Math.floor(z/CELL);
     const st=useIasosStore.getState();
-    const agl = y - Math.max(0, surface(x, z));
+    const agl = y - Math.max(0, evalSurface(x, z));
     const altFade = st.perfLevel >= 2 ? 0 : Math.max(0, Math.min(1, 1 - (agl - 24) / 18));
     const baseVis = altFade > 0.02;
     rock.visible=showTerrainRocks&&baseVis;
@@ -87,7 +96,7 @@ export function GroundScatter({
         );
         dummy.updateMatrix();
         mesh.setMatrixAt(mesh.count,dummy.matrix);
-        if (p.bush) color.setRGB(0.68+t*0.24,0.74+t*0.24,0.50+t*0.22);
+        if (p.bush) color.setRGB(0.68+t*0.20,0.74+t*0.18,0.56+t*0.18);
         // Pale weathered silver-grey Carian limestone chips matching ledgeRock & scree atlas
         else color.setRGB(0.76 + t * 0.20, 0.75 + t * 0.19, 0.70 + t * 0.18);
         mesh.setColorAt(mesh.count++,color);

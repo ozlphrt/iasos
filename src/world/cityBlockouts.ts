@@ -72,7 +72,25 @@ export function signedDistanceToMonuments(wx: number, wz: number): number {
   const dVilla = signedDistBox2D(vl.x - 207, vl.z - 517, -10.3, 8.8, -11.5, 15.6);
   const dDemeter = signedDistBox2D(wx, wz, 155.8, 174.2, 568.3, 583.7);
   const dMausoleum = signedDistBox2D(wx, wz, -132.2, -91.8, -285.2, -236.8);
-  return Math.min(dAgora, dPropylon, dNorthCauseway, dTripartite, dBoul, dSouthAgora, dTheatre, dVilla, dDemeter, dMausoleum);
+  const il = invRotatePointAround(wx, wz, 18, -142, -Math.PI * 0.22);
+  const dIsthmusGate = signedDistBox2D(il.x - 18, il.z + 142, -13.8, 13.8, -13.8, 13.8);
+  const dBakdakhin = signedDistBox2D(wx, wz, 302.5, 312.1, -830.0, -814.0);
+  const dZeus = signedDistBox2D(wx, wz, 266.0, 286.0, 10.8, 25.2);
+  return Math.min(
+    dAgora,
+    dPropylon,
+    dNorthCauseway,
+    dTripartite,
+    dBoul,
+    dSouthAgora,
+    dTheatre,
+    dVilla,
+    dDemeter,
+    dMausoleum,
+    dIsthmusGate,
+    dBakdakhin,
+    dZeus
+  );
 }
 
 /**
@@ -727,8 +745,8 @@ export function getSeededGroundClutter(
   const rand = createSeededRandom(clutterSeed);
   const boulderRand = createSeededRandom(clutterSeed + 7919);
   const houses = getSeededHousePlacements(houseRules);
-  const maxScrubs = Math.max(600, Math.round(2800 * rules.vegetationDensity));
-  const scrubAttempts = Math.round(5200 * Math.max(1, rules.vegetationDensity));
+  const maxScrubs = Math.max(600, Math.round(3350 * rules.vegetationDensity));
+  const scrubAttempts = Math.round(7200 * Math.max(1, rules.vegetationDensity));
   const maxBoulders = Math.round(900 * rules.rockDensity);
   const boulderAttempts = Math.round(2800 * Math.max(0.5, rules.rockDensity));
   const v = Math.max(0.2, Math.min(1.3, rules.variation));
@@ -737,12 +755,15 @@ export function getSeededGroundClutter(
   // Pass 1: organic Mediterranean maquis scrub clusters driven by vegetationDensity
   let scrubCount = 0;
   for (let i = 0; i < scrubAttempts && scrubCount < maxScrubs; i++) {
-    // 70% of candidates directly on the Iasos peninsula (so Acropolis & flanks stay lush), 30% mainland hills
+    // 70% of candidates directly on the Iasos peninsula (so Acropolis & flanks stay lush),
+    // 30% across the wider mainland hills & coastal plains (including north past z = -360 & Bakdakhin Tomb)
     const onPeninsula = rand() < 0.7;
-    const x = onPeninsula ? -65 + rand() * 460 : -390 + rand() * 880;
-    const z = onPeninsula ? -115 + rand() * 770 : -340 + rand() * 1080;
+    const x = onPeninsula ? -65 + rand() * 460 : -620 + rand() * 1340;
+    const z = onPeninsula ? -115 + rand() * 770 : -920 + rand() * 1660;
     const y = sampleTerrainHeight(x, z);
-    if (y < SEA_LEVEL_Y + 2.5 || y > 68) continue;
+    // Keep narrow beaches (< 1.05 m) clear; smooth coastal elevation ramp across 1.05..2.3 m
+    if (y < SEA_LEVEL_Y + 1.05 || y > 72) continue;
+    if (y < SEA_LEVEL_Y + 2.3 && rand() >= monSmoothstep(SEA_LEVEL_Y + 1.05, SEA_LEVEL_Y + 2.3, y)) continue;
     const monDist = signedDistanceToMonuments(x, z);
     if (monDist < 0.65) continue;
     if (monDist < 3.5) {
@@ -753,8 +774,12 @@ export function getSeededGroundClutter(
     if (minDistanceToRoutes(x, z) < 0.7) continue;
     if (overlapsAnyHouse(x, z, 0.75, houses)) continue;
 
+    // Match natural fallow/dry-grass clearings on flat coastal plains
+    const clearingNoise = domainWarpedFbm2D(x * 0.0085, z * 0.0085, clutterSeed + 1217, 2, 0.5, 0.22);
+    if (!onPeninsula && y < SEA_LEVEL_Y + 12 && clearingNoise > 0.66 && rand() < 0.72) continue;
+
     const thicketDensity = domainWarpedFbm2D(x * 0.015, z * 0.015, clutterSeed + 109, 3, 0.52, 0.22);
-    if (rand() >= 0.52 + thicketDensity * 0.38) continue;
+    if (rand() >= 0.46 + thicketDensity * 0.44) continue;
 
     const clusterSize = thicketDensity > 0.48 ? 3 + Math.floor(rand() * 4) : 1 + Math.floor(rand() * 3);
     for (let c = 0; c < clusterSize && scrubCount < maxScrubs; c++) {
@@ -763,7 +788,7 @@ export function getSeededGroundClutter(
       const bx = x + Math.cos(ang) * rad;
       const bz = z + Math.sin(ang) * rad;
       const by = sampleTerrainHeight(bx, bz);
-      if (by < SEA_LEVEL_Y + 2.5 || by > 68) continue;
+      if (by < SEA_LEVEL_Y + 1.0 || by > 72) continue;
       if (signedDistanceToMonuments(bx, bz) < 0.65) continue;
       if (minDistanceToCityWalls(bx, bz) < 1.1) continue;
       if (minDistanceToRoutes(bx, bz) < 0.7) continue;

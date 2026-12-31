@@ -66,10 +66,15 @@ void main() {
   float ridge = lnRidged(wpW * 0.025 + vec2(-4.2, 8.1), uSeed + 811.0, 2, 0.5);
   float finePatch = lnFbm(wp * 0.13 + vec2(11.7, -9.3), uSeed + 997.0, 2, 0.5);
 
+  // Irregular organic fallow/cultivated clearings on gentle coastal flats so terrain never reads uniformly green
+  float clearNoise = lnFbm(lnDomainWarp(wp * 0.0085, uSeed + 1217.0, 0.22), uSeed + 1217.0, 2, 0.5);
+  float flatPlain = 1.0 - smoothstep(0.05, 0.14, slope);
+  float clearing = smoothstep(0.62, 0.84, clearNoise) * flatPlain;
+
   // Gully bonus encourages scrub along sheltered concave moisture draws; convex bedrock ribs shed scrub
   float gullyBonus = smoothstep(0.49, 0.64, erosion) * 0.14;
   float ribPenalty = (1.0 - smoothstep(0.36, 0.49, erosion)) * 0.14;
-  float scrubBase = clamp(mbRaw + gullyBonus - ribPenalty, 0.0, 1.0) * smoothstep(0.02, 0.25, siteClear);
+  float scrubBase = clamp(mbRaw + gullyBonus - ribPenalty - clearing * 0.22, 0.0, 1.0) * smoothstep(0.02, 0.25, siteClear);
 
   // Irregular limestone scree accumulation: slopes + convex ribs + concave talus washes + lowland rubble + wall footings/shoulders
   float slopeScree = smoothstep(0.025, 0.16, slope) * 0.88;

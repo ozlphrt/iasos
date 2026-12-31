@@ -105,7 +105,7 @@ export function evalMaquisThicketField(
   seed = 1500
 ): MediterraneanBushFieldSample {
   const excl = bushExclusionFactor(wx, wz);
-  const elevOk = smoothstep(1.6, 4.2, elev) * (1 - 0.35 * smoothstep(46, 68, elev));
+  const elevOk = smoothstep(0.75, 2.0, elev) * (1 - 0.28 * smoothstep(48, 82, elev));
   const slopeOk = 1 - smoothstep(0.34, 0.52, slope);
   const siteMask = (1 - excl) * elevOk * slopeOk;
 
@@ -244,7 +244,7 @@ vec4 mbEvaluateField(
   float bakedBaseShadow
 ) {
   float excl = mbExclusionMask(wp);
-  float elevOk = smoothstep(1.6, 4.2, elev) * (1.0 - 0.35 * smoothstep(46.0, 68.0, elev));
+  float elevOk = smoothstep(0.75, 2.0, elev) * (1.0 - 0.28 * smoothstep(48.0, 82.0, elev));
   float slopeOk = 1.0 - smoothstep(0.34, 0.52, slope);
   float siteMask = (1.0 - excl) * elevOk * slopeOk;
   relief = vec2(0.0);

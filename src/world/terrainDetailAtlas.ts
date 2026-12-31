@@ -384,3 +384,316 @@ export function disposeAllTerrainScreeAtlases(): void {
   }
   atlasCache.clear();
 }
+
+/**
+ * Single-init seamless toroidal PBR atlas encoding natural Aegean Mediterranean maquis & phrygana:
+ *   - Winding irregular multi-lobed thickets (2.5–7.5 m across, 4–7 overlapping warped lobes each)
+ *     plus solitary phrygana tufts, leaving ~45–55% open winding dry-grass & dusty-soil channels
+ *     (ZERO polka-dot repetition, ZERO bright neon green!).
+ *   - Palette matched to `mbFolCol` & `SCRUB_PALETTE` (silvery olive-sage, dusty rosemary,
+ *     kermes oak olive, warm tawny dry thyme).
+ *
+ * Physical tile span = 28.0 m × 28.0 m at 512×512 (~5.47 cm/texel).
+ * Outputs two RGBA8 mipmapped textures:
+ *   - albedoCov   (SRGB):   RGB = foliage / dry-grass underlay, A = shrub clump coverage mask (0..1)
+ *   - normalRough (Linear): RG = domed shrub cluster normal, B = roughness (0.81–0.96), A = AO/contact skirt
+ */
+export interface TerrainMaquisAtlas {
+  albedoCov: THREE.DataTexture;
+  normalRough: THREE.DataTexture;
+  tileSizeMeters: number;
+  dispose: () => void;
+}
+
+const MAQUIS_ATLAS_SIZE = 512;
+const MAQUIS_TILE_METERS = 28.0;
+
+const MAQUIS_SRGB_PALETTE: ReadonlyArray<[number, number, number]> = [
+  [0.45, 0.47, 0.41], // silvery olive-sage (matches mbFolCol edgeSage)
+  [0.41, 0.45, 0.38], // dusty rosemary grey-green
+  [0.37, 0.42, 0.34], // Mediterranean kermes oak
+  [0.47, 0.46, 0.37], // warm sunlit phrygana
+  [0.46, 0.43, 0.34], // tawny dry thyme
+  [0.40, 0.44, 0.37], // lentisk sage
+];
+
+function stampMaquisLobe(
+  cx: number,
+  cy: number,
+  majorR: number,
+  aspect: number,
+  rot: number,
+  speciesRGB: [number, number, number],
+  lobeSeed: number,
+  height: Float32Array,
+  cov: Float32Array,
+  ao: Float32Array,
+  rough: Float32Array,
+  colR: Float32Array,
+  colG: Float32Array,
+  colB: Float32Array
+) {
+  const N = MAQUIS_ATLAS_SIZE;
+  const minorR = majorR / aspect;
+  const cosR = Math.cos(rot);
+  const sinR = Math.sin(rot);
+  const pad = Math.ceil(majorR * 1.48);
+
+  const phA = (lobeSeed % 97) * 0.064;
+  const phB = ((lobeSeed * 3) % 89) * 0.071;
+
+  for (let dy = -pad; dy <= pad; dy++) {
+    const py = ((Math.round(cy) + dy) % N + N) % N;
+    const v = py / N;
+    for (let dx = -pad; dx <= pad; dx++) {
+      const px = ((Math.round(cx) + dx) % N + N) % N;
+      const u = px / N;
+      const lx = (dx * cosR + dy * sinR) / majorR;
+      const ly = (-dx * sinR + dy * cosR) / minorR;
+      const ang = Math.atan2(ly, lx);
+      // Irregular organic scalloped outline (never circular polka dots!)
+      const edgeNoise =
+        (tileValueNoise(u, v, 32, lobeSeed) - 0.5) * 0.42 +
+        (tileValueNoise(u + 0.31, v + 0.57, 64, lobeSeed + 17) - 0.5) * 0.24 +
+        Math.sin(ang * 3 + phA) * 0.08 +
+        Math.cos(ang * 5 + phB) * 0.05;
+      const rNorm = Math.hypot(lx, ly) + edgeNoise;
+      const idx = py * N + px;
+
+      if (rNorm < 1.0) {
+        const edgeT = clamp01((1.0 - rNorm) / 0.36);
+        const soft = edgeT * edgeT * (3 - 2 * edgeT);
+        // Leafy domed canopy profile with fine sub-clump ruffle
+        const leafN = tileValueNoise(u, v, 128, lobeSeed + 41);
+        const fineN = tileValueNoise(u + 0.17, v + 0.73, 256, lobeSeed + 79);
+        const ruffle = (leafN - 0.5) * 0.26 + (fineN - 0.5) * 0.14;
+        const hVal = clamp01(0.22 + soft * (0.60 + 0.18 * leafN) + ruffle * 0.55 * soft);
+
+        const covAdd = clamp01(soft * (0.86 + 0.24 * leafN));
+        if (covAdd > cov[idx]) cov[idx] = covAdd;
+        if (hVal > height[idx]) {
+          height[idx] = hVal;
+          // Sunlit sage margin, dark crevice shading strictly inside deep leafy folds
+          const interior = clamp01((1.0 - rNorm) / 0.52);
+          const crev = clamp01((leafN * 0.65 + fineN * 0.35 - 0.20) / 0.58);
+          const shade = 1.0 - interior * (1.0 - crev) * 0.34;
+          const rimLift = (1.0 - interior) * 0.06;
+          const colTone = shade + rimLift + (fineN - 0.5) * 0.08;
+          colR[idx] = clamp01(speciesRGB[0] * colTone);
+          colG[idx] = clamp01(speciesRGB[1] * colTone);
+          colB[idx] = clamp01(speciesRGB[2] * colTone);
+          // Waxy Mediterranean olive/lentisk crowns slightly less matte (0.81–0.86) than dry soil (0.93–0.96)
+          rough[idx] = clamp01(0.815 + (1.0 - crev) * 0.05 + (1.0 - soft) * 0.06);
+          const lobeAO = clamp01(0.76 + 0.24 * crev + 0.10 * (1.0 - interior));
+          ao[idx] = Math.min(ao[idx], Math.max(0.68, lobeAO));
+        }
+      } else if (rNorm < 1.38) {
+        // Gentle grounded contact-shadow skirt hugging thicket perimeters (0.82 -> 1.0, zero dark puddle rings!)
+        const sk = clamp01(1.0 - (rNorm - 1.0) / 0.38);
+        const skirtAO = 1.0 - sk * sk * 0.16;
+        if (skirtAO < ao[idx]) ao[idx] = Math.max(0.82, skirtAO);
+      }
+    }
+  }
+}
+
+function generateMaquisAtlasData(seed: number): {
+  albedoData: Uint8Array;
+  nrData: Uint8Array;
+} {
+  const N = MAQUIS_ATLAS_SIZE;
+  const total = N * N;
+  const pxPerM = N / MAQUIS_TILE_METERS;
+  const height = new Float32Array(total);
+  const cov = new Float32Array(total);
+  const ao = new Float32Array(total);
+  const rough = new Float32Array(total);
+  const colR = new Float32Array(total);
+  const colG = new Float32Array(total);
+  const colB = new Float32Array(total);
+
+  // Base underlay: warm dry Mediterranean grass & calcareous earth channels
+  for (let y = 0; y < N; y++) {
+    const v = y / N;
+    for (let x = 0; x < N; x++) {
+      const u = x / N;
+      const idx = y * N + x;
+      const nMacro = tileValueNoise(u, v, 12, seed + 513);
+      const nMid = tileValueNoise(u + 0.37, v + 0.19, 36, seed + 617);
+      const nFine = tileValueNoise(u + 0.71, v + 0.43, 128, seed + 727);
+      const grassMix = clamp01((nMacro * 0.55 + nMid * 0.45 - 0.25) / 0.55);
+
+      height[idx] = (nMacro * 0.35 + nMid * 0.40 + nFine * 0.25) * 0.16;
+      cov[idx] = 0;
+      ao[idx] = 0.90 + 0.10 * nMid;
+      rough[idx] = clamp01(0.925 + (nFine - 0.5) * 0.045);
+
+      // Blend dusty calcareous earth (#827866) with dry golden-olive straw (#6d7057)
+      const tR = 0.52 * (1 - grassMix) + 0.45 * grassMix;
+      const tG = 0.48 * (1 - grassMix) + 0.47 * grassMix;
+      const tB = 0.40 * (1 - grassMix) + 0.36 * grassMix;
+      const vTone = 0.90 + (nFine - 0.5) * 0.14;
+      colR[idx] = clamp01(tR * vTone);
+      colG[idx] = clamp01(tG * vTone);
+      colB[idx] = clamp01(tB * vTone);
+    }
+  }
+
+  const rng = createSeededRandom((Math.imul(seed | 0, 2246822519) ^ 0x9e3779b9) >>> 0);
+
+  // ~22 winding irregular multi-lobed thickets (4–7 overlapping warped lobes each, 2.5–7.5 m across)
+  const thicketCount = 22;
+  for (let t = 0; t < thicketCount; t++) {
+    const anchorX = rng() * N;
+    const anchorY = rng() * N;
+    const driftAng = rng() * Math.PI * 2;
+    const driftCos = Math.cos(driftAng);
+    const driftSin = Math.sin(driftAng);
+    const baseSpec = MAQUIS_SRGB_PALETTE[Math.floor(rng() * MAQUIS_SRGB_PALETTE.length)];
+    const lobeCount = 4 + Math.floor(rng() * 4);
+    for (let l = 0; l < lobeCount; l++) {
+      const along = (l - (lobeCount - 1) * 0.5) * (0.9 + rng() * 0.65) * pxPerM;
+      const perp = (rng() - 0.5) * 1.45 * pxPerM;
+      const cx = anchorX + driftCos * along - driftSin * perp;
+      const cy = anchorY + driftSin * along + driftCos * perp;
+      const radM = 0.72 + rng() * 1.55; // 0.72–2.27 m lobe radius -> organic connected 2.5–7.5 m thickets
+      const majorR = radM * pxPerM;
+      const aspect = 1.08 + rng() * 0.58;
+      const rot = driftAng + (rng() - 0.5) * 1.4;
+      const specPick = rng() < 0.72 ? baseSpec : MAQUIS_SRGB_PALETTE[Math.floor(rng() * MAQUIS_SRGB_PALETTE.length)];
+      const shadeJit = 0.92 + rng() * 0.16;
+      const specRGB: [number, number, number] = [
+        specPick[0] * shadeJit,
+        specPick[1] * shadeJit,
+        specPick[2] * shadeJit,
+      ];
+      stampMaquisLobe(
+        cx,
+        cy,
+        majorR,
+        aspect,
+        rot,
+        specRGB,
+        seed + t * 97 + l * 31,
+        height,
+        cov,
+        ao,
+        rough,
+        colR,
+        colG,
+        colB
+      );
+    }
+  }
+
+  // ~18 smaller solitary phrygana tufts (0.6–1.4 m diameter) scattered in open dry-grass gaps
+  for (let s = 0; s < 18; s++) {
+    const cx = rng() * N;
+    const cy = rng() * N;
+    const radM = 0.34 + rng() * 0.44;
+    const specPick = MAQUIS_SRGB_PALETTE[Math.floor(rng() * MAQUIS_SRGB_PALETTE.length)];
+    const shadeJit = 0.94 + rng() * 0.14;
+    stampMaquisLobe(
+      cx,
+      cy,
+      radM * pxPerM,
+      1.12 + rng() * 0.48,
+      rng() * Math.PI * 2,
+      [specPick[0] * shadeJit, specPick[1] * shadeJit, specPick[2] * shadeJit],
+      seed + 3001 + s * 47,
+      height,
+      cov,
+      ao,
+      rough,
+      colR,
+      colG,
+      colB
+    );
+  }
+
+  const albedoData = new Uint8Array(total * 4);
+  const nrData = new Uint8Array(total * 4);
+  const nStrength = 3.6;
+
+  for (let y = 0; y < N; y++) {
+    const ym = (y - 1 + N) % N;
+    const yp = (y + 1) % N;
+    for (let x = 0; x < N; x++) {
+      const xm = (x - 1 + N) % N;
+      const xp = (x + 1) % N;
+      const idx = y * N + x;
+
+      const hL = height[y * N + xm];
+      const hR = height[y * N + xp];
+      const hD = height[ym * N + x];
+      const hU = height[yp * N + x];
+      const nx = (hL - hR) * nStrength;
+      const ny = (hD - hU) * nStrength;
+      const len = Math.sqrt(nx * nx + ny * ny + 1);
+      const nnx = nx / len;
+      const nny = ny / len;
+
+      const o = idx * 4;
+      albedoData[o] = Math.round(clamp01(colR[idx]) * 255);
+      albedoData[o + 1] = Math.round(clamp01(colG[idx]) * 255);
+      albedoData[o + 2] = Math.round(clamp01(colB[idx]) * 255);
+      albedoData[o + 3] = Math.round(clamp01(cov[idx]) * 255);
+
+      nrData[o] = Math.round(clamp01(nnx * 0.5 + 0.5) * 255);
+      nrData[o + 1] = Math.round(clamp01(nny * 0.5 + 0.5) * 255);
+      nrData[o + 2] = Math.round(clamp01(rough[idx]) * 255);
+      nrData[o + 3] = Math.round(clamp01(ao[idx]) * 255);
+    }
+  }
+
+  return { albedoData, nrData };
+}
+
+const maquisAtlasCache = new Map<string, TerrainMaquisAtlas>();
+
+export function getTerrainMaquisAtlas(seed = 1500, anisotropy = 4): TerrainMaquisAtlas {
+  const key = `${Math.round(seed)}:${anisotropy}`;
+  const hit = maquisAtlasCache.get(key);
+  if (hit) return hit;
+
+  const { albedoData, nrData } = generateMaquisAtlasData(Math.round(seed));
+
+  const albedoCov = new THREE.DataTexture(albedoData, MAQUIS_ATLAS_SIZE, MAQUIS_ATLAS_SIZE, THREE.RGBAFormat);
+  albedoCov.colorSpace = THREE.SRGBColorSpace;
+  albedoCov.wrapS = THREE.RepeatWrapping;
+  albedoCov.wrapT = THREE.RepeatWrapping;
+  albedoCov.generateMipmaps = true;
+  albedoCov.minFilter = THREE.LinearMipmapLinearFilter;
+  albedoCov.magFilter = THREE.LinearFilter;
+  albedoCov.anisotropy = anisotropy;
+  albedoCov.needsUpdate = true;
+
+  const normalRough = new THREE.DataTexture(nrData, MAQUIS_ATLAS_SIZE, MAQUIS_ATLAS_SIZE, THREE.RGBAFormat);
+  normalRough.colorSpace = THREE.NoColorSpace;
+  normalRough.wrapS = THREE.RepeatWrapping;
+  normalRough.wrapT = THREE.RepeatWrapping;
+  normalRough.generateMipmaps = true;
+  normalRough.minFilter = THREE.LinearMipmapLinearFilter;
+  normalRough.magFilter = THREE.LinearFilter;
+  normalRough.anisotropy = anisotropy;
+  normalRough.needsUpdate = true;
+
+  const entry: TerrainMaquisAtlas = {
+    albedoCov,
+    normalRough,
+    tileSizeMeters: MAQUIS_TILE_METERS,
+    dispose() {
+      // Cached globally across terrain material swaps; call disposeAllTerrainMaquisAtlases() on full teardown
+    },
+  };
+  maquisAtlasCache.set(key, entry);
+  return entry;
+}
+
+export function disposeAllTerrainMaquisAtlases(): void {
+  for (const entry of maquisAtlasCache.values()) {
+    entry.albedoCov.dispose();
+    entry.normalRough.dispose();
+  }
+  maquisAtlasCache.clear();
+}

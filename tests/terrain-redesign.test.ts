@@ -4,7 +4,18 @@ import {
   evalTerrainDistributionAt,
   isTerrainCleared,
 } from '../src/world/terrainDistribution.ts';
-import { getTerrainScreeAtlas, disposeAllTerrainScreeAtlases } from '../src/world/terrainDetailAtlas.ts';
+import {
+  disposeAllTerrainMaquisAtlases,
+  disposeAllTerrainScreeAtlases,
+  getTerrainMaquisAtlas,
+  getTerrainScreeAtlas,
+} from '../src/world/terrainDetailAtlas.ts';
+import {
+  DEFAULT_PROCEDURAL_RULES,
+  getSeededGroundClutter,
+  getSeededTreePlacements,
+  signedDistanceToMonuments,
+} from '../src/world/cityBlockouts.ts';
 import { createScreeStoneGeometry } from '../src/world/proceduralRock.ts';
 import { civicLocalToWorld } from '../src/world/civicTransform.ts';
 
@@ -75,5 +86,69 @@ describe('Multiscale baked Mediterranean terrain redesign', () => {
     expect(g.attributes.color).toBeDefined();
     expect(g.attributes.normal).toBeDefined();
     g.dispose();
+  });
+
+  it('generates a cached 512x512 mipmapped Mediterranean maquis atlas with matte organic clusters', () => {
+    const a = getTerrainMaquisAtlas(1500, 4);
+    const b = getTerrainMaquisAtlas(1500, 4);
+    expect(a).toBe(b);
+    expect(a.albedoCov.image.width).toBe(512);
+    expect(a.albedoCov.image.height).toBe(512);
+    expect(a.albedoCov.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(a.normalRough.colorSpace).toBe(THREE.NoColorSpace);
+    expect(a.albedoCov.generateMipmaps).toBe(true);
+    expect(a.normalRough.generateMipmaps).toBe(true);
+
+    const ac = a.albedoCov.image.data as Uint8Array;
+    const nr = a.normalRough.image.data as Uint8Array;
+    const count = 512 * 512;
+    let roughSum = 0;
+    let openGround = 0;
+    let shrubCrown = 0;
+    for (let i = 0; i < count; i++) {
+      const cov = ac[i * 4 + 3] / 255;
+      if (cov < 0.15) openGround++;
+      if (cov > 0.65) shrubCrown++;
+      roughSum += nr[i * 4 + 2] / 255;
+    }
+    expect(roughSum / count).toBeGreaterThanOrEqual(0.83);
+    expect(openGround).toBeGreaterThan(count * 0.25);
+    expect(shrubCrown).toBeGreaterThan(count * 0.20);
+    disposeAllTerrainMaquisAtlases();
+  });
+
+  it('clears mainland monuments, unlocks coastal plains, and keeps narrow beaches bare', () => {
+    // Newly registered mainland & eastern clearances
+    expect(isTerrainCleared(18, -142)).toBe(0); // Isthmus Gate ruins
+    expect(isTerrainCleared(307.3, -825.1)).toBe(0); // Bakdakhin Tomb
+    expect(isTerrainCleared(276, 18)).toBe(0); // Zeus Megistos Precinct
+
+    // Narrow beaches stay bare (elev = 0.35 m -> scrub === 0)
+    expect(evalTerrainDistributionAt(-180, -210, 0.35, 0.02, 1500).scrub).toBe(0);
+
+    // Coastal plains (elev = 1.8 m, gentle slope) receive organic non-zero scrub coverage
+    let plainScrubHits = 0;
+    for (let iz = 0; iz < 8; iz++) {
+      for (let ix = 0; ix < 8; ix++) {
+        const s = evalTerrainDistributionAt(-280 + ix * 19.5, -290 + iz * 17.3, 1.8, 0.03, 1500);
+        if (s.scrub > 0.12) plainScrubHits++;
+      }
+    }
+    expect(plainScrubHits).toBeGreaterThan(10);
+  });
+
+  it('extends mainland scrub placement past z=-360 and into coastal plains without invading monuments', () => {
+    const clutter = getSeededGroundClutter(DEFAULT_PROCEDURAL_RULES);
+    const scrubs = clutter.filter((c) => c.kind === 'scrub');
+    const northMainland = scrubs.filter((c) => c.z < -360);
+    const coastalPlain = scrubs.filter((c) => c.z < -120 && c.y >= 1.0 && c.y <= 2.6);
+    expect(northMainland.length).toBeGreaterThan(40);
+    expect(coastalPlain.length).toBeGreaterThan(10);
+    for (const s of scrubs) {
+      expect(signedDistanceToMonuments(s.x, s.z)).toBeGreaterThanOrEqual(0.64);
+    }
+    // Existing tree placement remains intact and deterministic
+    const trees = getSeededTreePlacements(DEFAULT_PROCEDURAL_RULES);
+    expect(trees.length).toBeGreaterThan(1000);
   });
 });

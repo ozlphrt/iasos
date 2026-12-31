@@ -224,7 +224,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   }, [showVegetation, showTerrainRocks]);
 
   const triplanarMat = useTriplanarTerrainMaterial(qualityPreset, showVegetation);
-  const distantTerrainMat = useDistantTerrainMaterial(qualityPreset);
+  const distantTerrainMat = useDistantTerrainMaterial(qualityPreset, showVegetation);
   const prebuiltProps = useMemo(() => getPrebuiltPropGeometries(), []);
   const houseKit1 = useMemo(() => prebuiltProps?.houseKit1 ?? createGenericRomanHouseKit(1), [prebuiltProps]);
   const houseKit2 = useMemo(() => prebuiltProps?.houseKit2 ?? createGenericRomanHouseKit(2), [prebuiltProps]);
@@ -378,10 +378,10 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
     const attempts = Math.round(2400 * Math.max(1, proceduralRules.vegetationDensity));
     const out: Array<{ x: number; y: number; z: number; s: number; rot: number }> = [];
     for (let i = 0; i < attempts; i++) {
-      const x = -280 + rand() * 680;
-      const z = -220 + rand() * 880;
+      const x = -360 + rand() * 820;
+      const z = -320 + rand() * 1000;
       const y = sampleTerrainHeight(x, z);
-      if (y < SEA_LEVEL_Y + 1.2 || y > 52) continue;
+      if (y < SEA_LEVEL_Y + 0.95 || y > 52) continue;
       const monDist = signedDistanceToMonuments(x, z);
       if (monDist < 1.4) continue;
       if (monDist < 16.0) {

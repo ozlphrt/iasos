@@ -104,7 +104,7 @@ export function groundCell(
   for (let i=0; i<bushTries; i++) {
     const cx=(ix+rand())*CELL, cz=(iz+rand())*CELL;
     const y=surface(cx,cz);
-    if (y<1.8 || !openGround(cx,cz,0.45)) continue;
+    if (y<0.95 || !openGround(cx,cz,0.45)) continue;
     const nrm = sampleTerrainNormal(cx, cz);
     const slope = 1 - Math.max(0, nrm.y);
     const dist = evalTerrainDistributionAt(cx, cz, y, slope, seed);
@@ -120,7 +120,7 @@ export function groundCell(
       const a=rand()*Math.PI*2, radius=k===0?0:0.4+rand()*1.45;
       const x=cx+Math.cos(a)*radius, z=cz+Math.sin(a)*radius;
       const h=surface(x,z);
-      if (h<1.4 || Math.abs(h-y)>1.1 || !openGround(x,z,0.35)) continue;
+      if (h<0.85 || Math.abs(h-y)>1.1 || !openGround(x,z,0.35)) continue;
       items.push({x,y:h,z,size:scale*(k===0?1:0.40+rand()*0.52),angle:rand()*6.283,tint:rand(),bush:true});
     }
   }
