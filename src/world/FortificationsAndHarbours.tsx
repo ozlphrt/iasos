@@ -1779,9 +1779,311 @@ export function FortificationsAndHarbours({
   const fishingHullGeo = useMemo(() => createRomanFishingBoatGeometry(), []);
   const sailGeo = useMemo(() => createBillowingSailGeometry(5.4, 3.5), []);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
-  const harbourCrateGeo = useMemo(() => createBeveledBoxGeometry(1.15, 0.96, 1.15, 0.035, 1), []);
-  const harbourBollardGeo = useMemo(() => new THREE.CylinderGeometry(0.25, 0.31, 0.72, 16), []);
-  const harbourRopeGeo = useMemo(() => new THREE.TorusGeometry(0.42, 0.08, 10, 22), []);
+  const harbourCrateGeo = useMemo(() => {
+    const mb = new MeshBuilder();
+    const rng = rngFrom(53107);
+    const AX: V3 = [1, 0, 0];
+    const AY: V3 = [0, 1, 0];
+    const AZ: V3 = [0, 0, 1];
+    // Core recessed plank box (1.06 × 0.88 × 1.06, bottom flush at y=-0.48)
+    mb.color = [0.74, 0.62, 0.48];
+    mb.chippedObox([0, 0, 0], AX, AY, AZ, 0.52, 0.44, 0.52, { bevel: 0.015, chip: 0.008, rng });
+    // Horizontal plank seams & raised outer frame stiles (authentic slatted Roman shipping crate)
+    mb.color = [0.92, 0.82, 0.66];
+    for (const sx of [-0.52, 0.52]) {
+      for (const sz of [-0.52, 0.52]) {
+        mb.chippedObox([sx, 0, sz], AX, AY, AZ, 0.055, 0.48, 0.055, { bevel: 0.012, chip: 0.006, rng });
+      }
+    }
+    for (const sy of [-0.42, 0.0, 0.42]) {
+      mb.color = sy === 0 ? [0.82, 0.72, 0.56] : [0.90, 0.80, 0.64];
+      for (const sz of [-0.545, 0.545]) {
+        mb.chippedObox([0, sy, sz], AX, AY, AZ, 0.56, 0.055, 0.032, { bevel: 0.010, chip: 0.005, rng });
+      }
+      for (const sx of [-0.545, 0.545]) {
+        mb.chippedObox([sx, sy, 0], AX, AY, AZ, 0.032, 0.055, 0.56, { bevel: 0.010, chip: 0.005, rng });
+      }
+    }
+    // Top lid slats & cross-battens
+    mb.color = [0.84, 0.73, 0.58];
+    for (let i = -2; i <= 2; i++) {
+      mb.chippedObox([0, 0.455, i * 0.205], AX, AY, AZ, 0.53, 0.025, 0.09, { bevel: 0.008, chip: 0.004, rng });
+    }
+    mb.color = [0.96, 0.86, 0.70];
+    for (const sx of [-0.36, 0.36]) {
+      mb.chippedObox([sx, 0.47, 0], AX, AY, AZ, 0.055, 0.022, 0.54, { bevel: 0.007, chip: 0.004, rng });
+    }
+    return mb.build();
+  }, []);
+  const harbourBollardGeo = useMemo(() => {
+    // Authentic carved Roman limestone mooring stone (orthostate / hitching block, base flush at y=-0.36)
+    const mb = new MeshBuilder();
+    const rng = rngFrom(53197);
+    const AX: V3 = [1, 0, 0];
+    const AY: V3 = [0, 1, 0];
+    const AZ: V3 = [0, 0, 1];
+    // Wide rough-dressed bedding plinth
+    mb.color = [0.84, 0.80, 0.74];
+    mb.chippedObox([0, -0.28, 0], AX, AY, AZ, 0.31, 0.08, 0.31, { bevel: 0.028, chip: 0.014, rng });
+    // Tapered square-chamfered limestone shaft
+    mb.color = [0.94, 0.90, 0.83];
+    mb.chippedObox([0, -0.02, 0], AX, AY, AZ, 0.23, 0.20, 0.23, { bevel: 0.065, chip: 0.016, rng });
+    // Neck groove / rope-worn collar
+    mb.color = [0.76, 0.71, 0.63];
+    mb.chippedObox([0, 0.19, 0], AX, AY, AZ, 0.195, 0.055, 0.195, { bevel: 0.055, chip: 0.012, rng });
+    // Thick weathered rounded cap stone & horizontal mooring lug
+    mb.color = [0.98, 0.94, 0.86];
+    mb.chippedObox([0, 0.295, 0], AX, AY, AZ, 0.245, 0.075, 0.245, { bevel: 0.05, chip: 0.015, rng });
+    mb.color = [0.88, 0.83, 0.76];
+    mb.chippedObox([0.22, 0.04, 0], AX, AY, AZ, 0.09, 0.11, 0.11, { bevel: 0.035, chip: 0.01, rng });
+    return mb.build();
+  }, []);
+  const harbourRopeGeo = useMemo(() => {
+    // Rugged 2-turn stacked tarred-hemp mooring coil (bottom flush at y=-0.08)
+    const mb = new MeshBuilder();
+    const rng = rngFrom(53269);
+    const AY: V3 = [0, 1, 0];
+    const addTurn = (radius: number, cy: number, tube: number, segs: number, phase: number, shade: number) => {
+      for (let i = 0; i < segs; i++) {
+        const a0 = phase + (i / segs) * Math.PI * 2;
+        const a1 = phase + ((i + 1) / segs) * Math.PI * 2;
+        const am = (a0 + a1) * 0.5;
+        const r = radius + (rng() - 0.5) * 0.02;
+        const cx = Math.cos(am) * r;
+        const cz = Math.sin(am) * r;
+        const segLen = radius * ((Math.PI * 2) / segs) * 0.56;
+        const uDir: V3 = [-Math.sin(am), 0, Math.cos(am)];
+        const wDir: V3 = [Math.cos(am), 0, Math.sin(am)];
+        mb.color = [shade * 0.96, shade * 0.82, shade * 0.62];
+        mb.chippedObox([cx, cy + (rng() - 0.5) * 0.008, cz], uDir, AY, wDir, segLen, tube, tube * 1.15, {
+          bevel: tube * 0.45,
+          chip: 0.004,
+          rng,
+        });
+      }
+    };
+    addTurn(0.39, -0.02, 0.058, 14, 0, 0.72);
+    addTurn(0.36, 0.07, 0.052, 13, 0.28, 0.82);
+    return mb.build();
+  }, []);
+  // Authentic 150 CE Roman ashlar quay masonry, waterline tidal footing, landing steps, riprap & oak fender pilings
+  const { harbourQuayAshlarGeo, harbourQuayDarkGeo, harbourQuayTimberGeo } = useMemo(() => {
+    const ashlar = new MeshBuilder();
+    const dark = new MeshBuilder();
+    const timber = new MeshBuilder();
+    const rng = rngFrom(54121);
+    const AX: V3 = [1, 0, 0];
+    const AY: V3 = [0, 1, 0];
+    const AZ: V3 = [0, 0, 1];
+
+    const addStoneEdge = (
+      mb: MeshBuilder,
+      x0: number,
+      z0: number,
+      x1: number,
+      z1: number,
+      yTop: number,
+      yBot: number,
+      depth: number,
+      outX: number,
+      outZ: number,
+      minLen: number,
+      maxLen: number,
+      toneBase: number
+    ) => {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const total = Math.hypot(dx, dz);
+      const u: V3 = [dx / total, 0, dz / total];
+      const w: V3 = [outX, 0, outZ];
+      const h = (yTop - yBot) * 0.5;
+      const cy = (yTop + yBot) * 0.5;
+      let s = 0;
+      while (s < total - 0.15) {
+        const len = Math.min(total - s, minLen + rng() * (maxLen - minLen));
+        const sm = s + len * 0.5;
+        const proj = (rng() - 0.5) * 0.10;
+        const yJit = (rng() - 0.5) * 0.05;
+        const t = toneBase + (rng() - 0.5) * 0.18;
+        mb.color = [t * 1.01, t * 0.96, t * 0.88];
+        const px = x0 + u[0] * sm + outX * proj;
+        const pz = z0 + u[2] * sm + outZ * proj;
+        mb.chippedObox([px, cy + yJit, pz], u, AY, w, len * 0.492, h + (rng() - 0.5) * 0.025, depth * 0.5, {
+          bevel: 0.06,
+          chip: 0.026,
+          rng,
+        });
+        s += len + 0.02;
+      }
+    };
+
+    const addQuay = (cx: number, cz: number, sx: number, sz: number, seaDir: -1 | 1, withWestSteps: boolean) => {
+      const xMin = cx - sx * 0.5;
+      const xMax = cx + sx * 0.5;
+      const zMin = cz - sz * 0.5;
+      const zMax = cz + sz * 0.5;
+      const seaX = seaDir < 0 ? xMin : xMax;
+      const landX = seaDir < 0 ? xMax : xMin;
+
+      // Upper coping course (irregular chipped limestone headers framing the stone quay deck at y = 1.38)
+      addStoneEdge(ashlar, seaX - seaDir * 0.38, zMin, seaX - seaDir * 0.38, zMax, 1.44, 0.98, 0.86, seaDir, 0, 1.5, 2.5, 0.95);
+      addStoneEdge(ashlar, xMin, zMin + 0.38, xMax, zMin + 0.38, 1.43, 0.96, 0.84, 0, -1, 1.6, 2.6, 0.92);
+      addStoneEdge(ashlar, xMin, zMax - 0.38, xMax, zMax - 0.38, 1.43, 0.96, 0.84, 0, 1, 1.6, 2.6, 0.92);
+      addStoneEdge(ashlar, landX + seaDir * 0.35, zMin, landX + seaDir * 0.35, zMax, 1.41, 0.98, 0.78, -seaDir, 0, 1.8, 2.8, 0.90);
+
+      // Middle ashlar wall courses visible from boat & shoreline (y = 0.48..1.00)
+      addStoneEdge(ashlar, seaX - seaDir * 0.28, zMin, seaX - seaDir * 0.28, zMax, 1.00, 0.48, 0.82, seaDir, 0, 1.4, 2.4, 0.82);
+      addStoneEdge(ashlar, xMin, zMin + 0.28, xMax, zMin + 0.28, 0.98, 0.46, 0.82, 0, -1, 1.5, 2.5, 0.80);
+      addStoneEdge(ashlar, xMin, zMax - 0.28, xMax, zMax - 0.28, 0.98, 0.46, 0.82, 0, 1, 1.5, 2.5, 0.80);
+
+      // Stepped tidal waterline footing course (dark algae/spray-worn limestone y = -0.42..0.52)
+      addStoneEdge(dark, seaX + seaDir * 0.14, zMin - 0.3, seaX + seaDir * 0.14, zMax + 0.3, 0.50, -0.42, 0.98, seaDir, 0, 1.3, 2.3, 0.70);
+      addStoneEdge(dark, xMin - 0.2, zMin - 0.08, xMax + 0.2, zMin - 0.08, 0.48, -0.42, 0.94, 0, -1, 1.4, 2.4, 0.68);
+      addStoneEdge(dark, xMin - 0.2, zMax + 0.08, xMax + 0.2, zMax + 0.08, 0.48, -0.42, 0.94, 0, 1, 1.4, 2.4, 0.68);
+
+      // Irregular weathered limestone riprap boulders softening north/south corners into beach sand
+      const cornerSpots: Array<[number, number]> = [
+        [seaX + seaDir * 0.85, zMin - 0.65],
+        [seaX + seaDir * 0.85, zMax + 0.65],
+        [cx - 2.5, zMin - 0.75],
+        [cx + 1.8, zMin - 0.85],
+        [cx - 2.2, zMax + 0.75],
+        [cx + 2.1, zMax + 0.80],
+      ];
+      for (const [bx, bz] of cornerSpots) {
+        const cluster = 3 + Math.floor(rng() * 3);
+        for (let k = 0; k < cluster; k++) {
+          const rx = bx + (rng() - 0.5) * 3.4;
+          const rz = bz + (rng() - 0.5) * 2.2;
+          const sxR = 0.42 + rng() * 0.52;
+          const syR = 0.28 + rng() * 0.36;
+          const szR = 0.38 + rng() * 0.48;
+          const yaw = rng() * Math.PI;
+          const uDir: V3 = [Math.cos(yaw), 0, Math.sin(yaw)];
+          const wDir: V3 = [-Math.sin(yaw), 0, Math.cos(yaw)];
+          const t = 0.62 + rng() * 0.24;
+          dark.color = [t * 1.02, t * 0.96, t * 0.86];
+          dark.chippedObox([rx, 0.05 + rng() * 0.28, rz], uDir, AY, wDir, sxR, syR, szR, {
+            bevel: 0.14,
+            chip: 0.06,
+            rng,
+          });
+        }
+      }
+
+      // Carved ashlar boat-landing steps (replaces floating precast slabs)
+      if (withWestSteps) {
+        for (let st = 0; st < 3; st++) {
+          const sxPos = seaX + seaDir * (0.48 + st * 0.62);
+          const yTop = 0.96 - st * 0.38;
+          const yBot = st === 2 ? -0.45 : yTop - 0.46;
+          addStoneEdge(ashlar, sxPos, 95.3, sxPos, 100.7, yTop, yBot, 0.72, seaDir, 0, 1.0, 1.5, 0.90 - st * 0.06);
+        }
+      }
+
+      // Hand-hewn aged oak/cedar sea-fender pilings & horizontal waling timbers along sea berth
+      const pileX = seaX + seaDir * 0.44;
+      let pz = zMin + 2.4;
+      let prevPileZ = -999;
+      while (pz < zMax - 1.8) {
+        const inSteps = withWestSteps && pz > 94.6 && pz < 101.4;
+        const inSpur = withWestSteps && pz > 117.6 && pz < 122.4;
+        if (!inSteps && !inSpur) {
+          const topY = 1.58 + rng() * 0.48;
+          const botY = -3.2;
+          const r = 0.13 + rng() * 0.045;
+          const leanX = (rng() - 0.5) * 0.06;
+          const leanZ = (rng() - 0.5) * 0.06;
+          const t = 0.62 + rng() * 0.26;
+          timber.color = [t * 0.98, t * 0.84, t * 0.68];
+          const uDir: V3 = [1, leanX, 0];
+          const vDir: V3 = [-leanX, 1, -leanZ];
+          const wDir: V3 = [0, leanZ, 1];
+          timber.chippedObox(
+            [pileX + (rng() - 0.5) * 0.08, (topY + botY) * 0.5, pz],
+            uDir, vDir, wDir, r, (topY - botY) * 0.5, r,
+            { bevel: r * 0.28, chip: 0.015, rng }
+          );
+          // Cross-tie stub anchoring piling back into quay coping
+          timber.color = [t * 0.86, t * 0.72, t * 0.58];
+          timber.chippedObox(
+            [pileX - seaDir * 0.26, 1.16 + (rng() - 0.5) * 0.04, pz],
+            AX, AY, AZ, 0.26, 0.08, 0.09, { bevel: 0.02, chip: 0.01, rng }
+          );
+          // Continuous horizontal waling timber spanning between adjacent pilings
+          if (prevPileZ > -900 && pz - prevPileZ < 7.2) {
+            const wz = (pz + prevPileZ) * 0.5;
+            const wh = (pz - prevPileZ) * 0.52;
+            for (const wy of [0.58, 1.12]) {
+              const wt = 0.56 + rng() * 0.22;
+              timber.color = [wt * 0.96, wt * 0.82, wt * 0.66];
+              timber.chippedObox(
+                [pileX + seaDir * 0.09, wy + (rng() - 0.5) * 0.03, wz],
+                AX, AY, AZ, 0.065, 0.09, wh, { bevel: 0.018, chip: 0.01, rng }
+              );
+            }
+          }
+          prevPileZ = pz;
+        } else {
+          prevPileZ = -999;
+        }
+        pz += 4.6 + rng() * 1.4;
+      }
+
+      // Rustic hand-hewn Roman timber unloading spur projecting slightly into Western Harbour (z=118.2..121.8)
+      if (withWestSteps) {
+        const z0 = 118.3;
+        const z1 = 121.7;
+        const deckY = 1.16;
+        const xCols = [seaX - 0.6, seaX - 2.9, seaX - 5.1];
+        for (const px of xCols) {
+          for (const pyz of [z0 + 0.35, z1 - 0.35]) {
+            const topY = deckY + 0.42 + rng() * 0.35;
+            const r = 0.135 + rng() * 0.03;
+            const t = 0.60 + rng() * 0.24;
+            timber.color = [t * 0.96, t * 0.82, t * 0.66];
+            timber.chippedObox([px, (topY - 3.2) * 0.5, pyz], AX, AY, AZ, r, (topY + 3.2) * 0.5, r, {
+              bevel: r * 0.25, chip: 0.014, rng,
+            });
+          }
+          // Cross-cap beam
+          timber.color = [0.64, 0.54, 0.42];
+          timber.chippedObox([px, deckY - 0.12, (z0 + z1) * 0.5], AX, AY, AZ, 0.11, 0.11, 1.82, {
+            bevel: 0.02, chip: 0.01, rng,
+          });
+        }
+        // Longitudinal stringers
+        for (const szPos of [z0 + 0.55, (z0 + z1) * 0.5, z1 - 0.55]) {
+          timber.color = [0.58, 0.48, 0.36];
+          timber.chippedObox([seaX - 2.65, deckY - 0.02, szPos], AX, AY, AZ, 2.75, 0.08, 0.10, {
+            bevel: 0.016, chip: 0.01, rng,
+          });
+        }
+        // Hand-hewn irregular timber deck planks (slight gap, jitter, varied warmth)
+        let plX = seaX - 0.05;
+        while (plX > seaX - 5.45) {
+          const pw = 0.26 + rng() * 0.12;
+          const pt = 0.66 + rng() * 0.28;
+          timber.color = [pt * 1.00, pt * 0.85, pt * 0.66];
+          timber.chippedObox(
+            [plX - pw * 0.5, deckY + 0.065 + (rng() - 0.5) * 0.018, (z0 + z1) * 0.5 + (rng() - 0.5) * 0.12],
+            AX, AY, AZ, pw * 0.47, 0.042, 1.72 + (rng() - 0.5) * 0.16,
+            { bevel: 0.012, chip: 0.008, rng }
+          );
+          plX -= pw + 0.025;
+        }
+      }
+    };
+
+    addQuay(-71, 110, 14, 68, -1, true);
+    addQuay(385, 25, 14, 56, 1, false);
+
+    return {
+      harbourQuayAshlarGeo: ashlar.build(),
+      harbourQuayDarkGeo: dark.build(),
+      harbourQuayTimberGeo: timber.build(),
+    };
+  }, []);
   const harbourAmphoraRef = useRef<THREE.InstancedMesh>(null);
   const harbourCrateRef = useRef<THREE.InstancedMesh>(null);
   const harbourBollardRef = useRef<THREE.InstancedMesh>(null);
@@ -2479,7 +2781,7 @@ export function FortificationsAndHarbours({
     if (harbourRopeRef.current) {
       harbourRopeItems.forEach(([x, y, z], i) => {
         dummy.position.set(x, y, z);
-        dummy.rotation.set(Math.PI / 2, 0, i * 0.9);
+        dummy.rotation.set(0, i * 0.9, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         harbourRopeRef.current!.setMatrixAt(i, dummy.matrix);
@@ -2550,6 +2852,9 @@ export function FortificationsAndHarbours({
       harbourCrateGeo.dispose();
       harbourBollardGeo.dispose();
       harbourRopeGeo.dispose();
+      harbourQuayAshlarGeo.dispose();
+      harbourQuayDarkGeo.dispose();
+      harbourQuayTimberGeo.dispose();
       brazierGeo.dispose();
       coalBedGeo.dispose();
       mausRoofGeo.dispose();
@@ -2584,6 +2889,9 @@ export function FortificationsAndHarbours({
     harbourCrateGeo,
     harbourBollardGeo,
     harbourRopeGeo,
+    harbourQuayAshlarGeo,
+    harbourQuayDarkGeo,
+    harbourQuayTimberGeo,
     brazierGeo,
     coalBedGeo,
     mausRoofGeo,
@@ -2847,30 +3155,25 @@ export function FortificationsAndHarbours({
           );
         })()}
 
-        {/* Waterfront quay seated on exact OSM 0.0 m shoreline (x=-67 -> quay spans [-78, -64], top +1.35 m) */}
+        {/* Authentic 150 CE Roman ashlar waterfront quay seated on exact OSM 0.0 m shoreline (x=-67 -> quay spans [-78, -64], top +1.35 m) */}
         <mesh position={[-71, -0.925, 110]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
-          <BeveledBox args={[14, 4.55, 68]} />
+          <BeveledBox args={[12.8, 4.52, 66.8]} bevel={0.08} />
         </mesh>
-        <mesh position={[-77.8, 1.46, 110]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-          <BeveledBox args={[0.7, 0.22, 68.2]} />
-        </mesh>
-        {[0, 1, 2].map((s) => (
-          <mesh key={`wstep-${s}`} position={[-78.5 - s * 0.65, 0.85 - s * 0.42, 98]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[0.75, 0.36, 5.2]} />
-          </mesh>
-        ))}
+        <mesh geometry={harbourQuayAshlarGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+        <mesh geometry={harbourQuayDarkGeo} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')} />
+        <mesh geometry={harbourQuayTimberGeo} castShadow receiveShadow material={mat(kit.houseTimber, 'D')} />
 
         {isRoman && (
-          <instancedMesh ref={harbourBollardRef} args={[harbourBollardGeo, undefined, harbourBollardItems.length]} castShadow receiveShadow material={kit.limestoneDark} />
+          <instancedMesh ref={harbourBollardRef} args={[harbourBollardGeo, undefined, harbourBollardItems.length]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
         )}
         {/* Molehead navigation braziers now crown the twin ancient towers (or east tip in Strict Mode) */}
 
-        {/* #30 World Dressing: instanced amphora shipping clusters, timber cargo crates & coiled ropes across W. & E. Harbour quays */}
+        {/* #30 World Dressing: instanced amphora shipping clusters, slatted Roman cargo crates & tarred hemp ropes across W. & E. Harbour quays */}
         {showD && (
           <group name="west-harbour-dressing">
             <instancedMesh ref={harbourAmphoraRef} args={[amphoraGeo, undefined, harbourAmphoraItems.length]} castShadow receiveShadow material={kit.terracottaRoof} />
-            <instancedMesh ref={harbourCrateRef} args={[harbourCrateGeo, undefined, harbourCrateItems.length]} castShadow receiveShadow material={kit.timberDark} />
-            <instancedMesh ref={harbourRopeRef} args={[harbourRopeGeo, undefined, harbourRopeItems.length]} receiveShadow material={kit.linenCanopy} />
+            <instancedMesh ref={harbourCrateRef} args={[harbourCrateGeo, undefined, harbourCrateItems.length]} castShadow receiveShadow material={kit.houseTimber} />
+            <instancedMesh ref={harbourRopeRef} args={[harbourRopeGeo, undefined, harbourRopeItems.length]} receiveShadow material={kit.houseTimber} />
             {/* Relocated inland/south clear of wp-harbour-west (-52, 110) with stepped stone plinth & recessed planked doors */}
             <group position={[-50, 1.18, 136]}>
               {/* Stepped weathered dark-stone foundation plinth seated firmly into beach sand */}
@@ -2936,14 +3239,10 @@ export function FortificationsAndHarbours({
         )}
       </group>
 
-      {/* Eastern Harbour: waterline quay seated at x=+385, z=25 (zero z-fighting; no breakwaters per E11).
-          Eastern quay bollards, amphora clusters, crates & ropes are batched inside the W. Harbour InstancedMeshes above. */}
+      {/* Eastern Harbour: recessed stone core framed by batched Roman ashlar masonry, riprap & timber fenders in W. Harbour meshes above */}
       <group name="feature-harbour-east" onClick={select('harbour-east')}>
         <mesh position={[385, -0.925, 25]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
-          <BeveledBox args={[14, 4.55, 56]} />
-        </mesh>
-        <mesh position={[391.8, 1.46, 25]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-          <BeveledBox args={[0.7, 0.22, 56.2]} />
+          <BeveledBox args={[12.8, 4.52, 54.8]} bevel={0.08} />
         </mesh>
       </group>
 
