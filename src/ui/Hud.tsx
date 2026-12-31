@@ -41,28 +41,29 @@ function isValidWaypoint(w: unknown): w is DroneFlightWaypoint {
 
 function loadSavedDroneFlights(): SavedDroneFlight[] {
   if (typeof window === 'undefined') return [];
+  const parseList = (raw: string | null): SavedDroneFlight[] | null => {
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return parsed
+      .filter(
+        (item): item is SavedDroneFlight =>
+          !!item &&
+          typeof item === 'object' &&
+          typeof item.id === 'string' &&
+          typeof item.name === 'string' &&
+          Array.isArray(item.waypoints) &&
+          item.waypoints.length >= 2 &&
+          item.waypoints.every(isValidWaypoint)
+      )
+      .map((item) => ({
+        ...item,
+        waypoints: relabelDroneWaypoints(item.waypoints),
+      }));
+  };
   try {
-    const rawV2 = window.localStorage.getItem(SAVED_FLIGHTS_KEY);
-    if (rawV2) {
-      const parsed = JSON.parse(rawV2);
-      if (Array.isArray(parsed)) {
-        return parsed
-          .filter(
-            (item): item is SavedDroneFlight =>
-              !!item &&
-              typeof item === 'object' &&
-              typeof item.id === 'string' &&
-              typeof item.name === 'string' &&
-              Array.isArray(item.waypoints) &&
-              item.waypoints.length >= 2 &&
-              item.waypoints.every(isValidWaypoint)
-          )
-          .map((item) => ({
-            ...item,
-            waypoints: relabelDroneWaypoints(item.waypoints),
-          }));
-      }
-    }
+    const localList = parseList(window.localStorage.getItem(SAVED_FLIGHTS_KEY));
+    if (localList) return localList;
     // Migrate legacy single saved path (v1) cleanly on first load
     const rawV1 = window.localStorage.getItem(LEGACY_SAVED_FLIGHT_KEY);
     if (rawV1) {
@@ -76,22 +77,62 @@ function loadSavedDroneFlights(): SavedDroneFlight[] {
             savedAt: Date.now(),
           },
         ];
-        window.localStorage.setItem(SAVED_FLIGHTS_KEY, JSON.stringify(migrated));
+        try {
+          window.localStorage.setItem(SAVED_FLIGHTS_KEY, JSON.stringify(migrated));
+          window.localStorage.removeItem(LEGACY_SAVED_FLIGHT_KEY);
+        } catch {
+          // ignore migration write failure
+        }
         return migrated;
       }
     }
-    return [];
   } catch {
-    return [];
+    // fall through to sessionStorage fallback
   }
+  try {
+    const sessionList = parseList(window.sessionStorage.getItem(SAVED_FLIGHTS_KEY));
+    if (sessionList) return sessionList;
+  } catch {
+    // ignore storage access errors
+  }
+  return [];
 }
 
-function persistSavedDroneFlights(list: SavedDroneFlight[]): boolean {
+function formatStorageError(err: unknown): string {
+  const name = err instanceof Error ? err.name : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  if (name === 'QuotaExceededError' || /quota/i.test(msg)) return 'storage quota full';
+  if (name === 'SecurityError' || /denied|disabled/i.test(msg)) return 'storage blocked';
+  return name || 'storage error';
+}
+
+function persistSavedDroneFlights(list: SavedDroneFlight[]): {
+  storage: 'local' | 'session' | 'memory';
+  reason?: string;
+} {
+  const payload = JSON.stringify(list);
+  let lastErr: unknown = null;
   try {
-    window.localStorage.setItem(SAVED_FLIGHTS_KEY, JSON.stringify(list));
-    return true;
+    window.localStorage.removeItem(LEGACY_SAVED_FLIGHT_KEY);
+    window.localStorage.setItem(SAVED_FLIGHTS_KEY, payload);
+    return { storage: 'local' };
+  } catch (err) {
+    lastErr = err;
+    console.warn('[Iasos] localStorage save failed:', err);
+    try {
+      window.localStorage.removeItem(LEGACY_SAVED_FLIGHT_KEY);
+      window.localStorage.setItem(SAVED_FLIGHTS_KEY, payload);
+      return { storage: 'local' };
+    } catch (retryErr) {
+      lastErr = retryErr;
+    }
+  }
+  const reason = formatStorageError(lastErr);
+  try {
+    window.sessionStorage.setItem(SAVED_FLIGHTS_KEY, payload);
+    return { storage: 'session', reason };
   } catch {
-    return false;
+    return { storage: 'memory', reason };
   }
 }
 
@@ -1136,14 +1177,15 @@ export function Hud() {
                       ? { ...existing, name, waypoints: droneWaypoints, savedAt: Date.now() }
                       : { id: `path-${Date.now()}`, name, waypoints: droneWaypoints, savedAt: Date.now() };
                     const nextList = [entry, ...savedFlights.filter((p) => p.id !== entry.id)];
-                    if (persistSavedDroneFlights(nextList)) {
-                      setSavedFlights(nextList);
-                      setActiveSavedId(entry.id);
-                      setPathNameInput('');
-                      setFlightNotice(`Saved "${name}"`);
-                    } else {
-                      setFlightNotice('Could not save path.');
-                    }
+                    const res = persistSavedDroneFlights(nextList);
+                    setSavedFlights(nextList);
+                    setActiveSavedId(entry.id);
+                    setPathNameInput('');
+                    setFlightNotice(
+                      res.storage === 'local'
+                        ? `Saved "${name}"`
+                        : `Saved "${name}" (session only: ${res.reason})`
+                    );
                   }}
                 >
                   Save

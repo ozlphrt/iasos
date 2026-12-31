@@ -93,7 +93,7 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
     expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(15);
     const first = IASOS_GRAND_TOUR_FLIGHT[0];
     const last = IASOS_GRAND_TOUR_FLIGHT[IASOS_GRAND_TOUR_FLIGHT.length - 1];
-    expect(first.label).toBe('Balik Pazari South Portico');
+    expect(first.label).toBe('Balik Pazari Aqueduct Approach');
     expect(last.label).toBe('Iasos Peninsula Finale');
 
     // Verify genuine undulating climbs and descents (>= 40 m vertical range)
