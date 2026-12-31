@@ -785,6 +785,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
 
             let blocked = isTerrainBlockingSun(camera.position, scratchRayDir);
             if (!blocked && occluders.length > 0) {
+              raycasterRef.current.camera = camera;
               raycasterRef.current.set(camera.position, scratchRayDir);
               const hits = raycasterRef.current.intersectObjects(occluders, true);
               for (let i = 0; i < hits.length; i++) {

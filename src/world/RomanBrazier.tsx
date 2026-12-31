@@ -219,7 +219,7 @@ export function RomanBrazier({
         </mesh>
       ))}
       {/* Soft radial optical bloom halo wrapped tightly around flame */}
-      <sprite position={[0, 1.08, 0]} scale={[0.76, 0.76, 1]} material={glowMat} renderOrder={3} userData={{ noSmallCull: true }} />
+      <sprite position={[0, 1.08, 0]} scale={[0.76, 0.76, 1]} material={glowMat} renderOrder={3} raycast={() => {}} userData={{ noSmallCull: true }} />
       {withLight && (
         <pointLight
           ref={lightRef}
