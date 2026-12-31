@@ -316,9 +316,8 @@ export function BouleuterionComplex({
           <RomanBrazier
             key={`boul-br-${bi}`}
             position={[bx, by, bz]}
+            variant="civic"
             kit={kit}
-            brazierGeo={brazierGeo}
-            coalBedGeo={coalBedGeo}
             withLight={false}
             lightIntensity={2.6}
             lightDistance={9}

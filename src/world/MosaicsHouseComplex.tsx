@@ -357,9 +357,8 @@ export function MosaicsHouseComplex({
         <group>
           <RomanBrazier
             position={[0, 0.18, 3.0]}
+            variant="domestic"
             kit={kit}
-            brazierGeo={brazierGeo}
-            coalBedGeo={coalBedGeo}
             withLight={false}
             lightIntensity={2.4}
             lightDistance={8}

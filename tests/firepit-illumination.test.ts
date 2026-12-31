@@ -5,6 +5,12 @@ import {
   selectNearestBraziers,
 } from '../src/world/brazierRegistry.ts';
 import {
+  disposeBrazierDesignGeometries,
+  getBrazierDesignGeometries,
+  getBrazierDesignMeta,
+  type BrazierVariant,
+} from '../src/world/brazierDesigns.ts';
+import {
   getLightingPresetConfig,
   LIGHTING_PRESET_ORDER,
   normalizeLightingPreset,
@@ -62,5 +68,54 @@ describe('Firepit illumination registry, coherent flicker & lighting presets', (
     expect(edge.length).toBe(1);
     expect(edge[0].fade).toBeGreaterThan(0);
     expect(edge[0].fade).toBeLessThan(1);
+  });
+
+  it('builds 4 cached shared-geometry brazier designs and keeps symmetrical pairs identical', () => {
+    const variants: BrazierVariant[] = ['ceremonial', 'civic', 'domestic', 'harbour'];
+    try {
+      for (const v of variants) {
+        const a = getBrazierDesignGeometries(v);
+        const b = getBrazierDesignGeometries(v);
+        expect(a, `${v} should be cached`).toBe(b);
+        expect(a.metalGeo.getAttribute('position').count, `${v} metal verts`).toBeGreaterThan(30);
+        expect(a.coalBedGeo.getAttribute('position').count, `${v} coal verts`).toBeGreaterThan(30);
+        for (const geo of [a.metalGeo, a.coalBedGeo, a.stoneGeo]) {
+          if (!geo) continue;
+          const arr = geo.getAttribute('position').array as Float32Array;
+          for (let i = 0; i < arr.length; i++) {
+            expect(Number.isFinite(arr[i]), `${v} non-finite vertex`).toBe(true);
+          }
+        }
+      }
+      expect(getBrazierDesignGeometries('civic').stoneGeo).not.toBeNull();
+      expect(getBrazierDesignGeometries('harbour').stoneGeo).not.toBeNull();
+      expect(getBrazierDesignGeometries('ceremonial').stoneGeo).toBeNull();
+      expect(getBrazierDesignGeometries('domestic').stoneGeo).toBeNull();
+
+      // Symmetrical pairs must share exact variant and scale
+      const byId = new Map(ALL_WORLD_BRAZIERS.map((s) => [s.id, s]));
+      const pairs: Array<[string, string]> = [
+        ['agora-n-w', 'agora-n-e'],
+        ['agora-nk-w', 'agora-nk-e'],
+        ['agora-s-w', 'agora-s-e'],
+        ['boul-nw', 'boul-ne'],
+        ['boul-sw', 'boul-se'],
+        ['mole-east-tower', 'mole-west-tower'],
+      ];
+      for (const [idA, idB] of pairs) {
+        const pA = byId.get(idA)!;
+        const pB = byId.get(idB)!;
+        expect(pA.variant, `${idA}/${idB} variant`).toBe(pB.variant);
+        expect(pA.scale, `${idA}/${idB} scale`).toBe(pB.scale);
+      }
+
+      // Every brazier's flameY matches its variant's flameOffsetY * scale
+      for (const s of ALL_WORLD_BRAZIERS) {
+        const meta = getBrazierDesignMeta(s.variant);
+        expect(s.flameY).toBeCloseTo(s.y + meta.flameOffsetY * s.scale, 5);
+      }
+    } finally {
+      disposeBrazierDesignGeometries();
+    }
   });
 });

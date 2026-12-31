@@ -240,8 +240,8 @@ function AncientHarbourMoleTower({
   rotationY = 0,
   mat,
   kit,
-  brazierGeo,
-  coalBedGeo,
+  brazierGeo: _brazierGeo,
+  coalBedGeo: _coalBedGeo,
   withLight,
   reducedMotion,
 }: {
@@ -568,9 +568,8 @@ function AncientHarbourMoleTower({
       <RomanBrazier
         position={[-0.6, 8.28, 0.6]}
         scale={1.45}
+        variant="harbour"
         kit={kit}
-        brazierGeo={brazierGeo}
-        coalBedGeo={coalBedGeo}
         withLight={false}
         reducedMotion={reducedMotion}
       />
@@ -3209,9 +3208,8 @@ export function FortificationsAndHarbours({
                 <RomanBrazier
                   position={[31.5, moleTopY, HARBOUR_MOLE_METRICS.moleZ]}
                   scale={1.45}
+                  variant="harbour"
                   kit={kit}
-                  brazierGeo={brazierGeo}
-                  coalBedGeo={coalBedGeo}
                   withLight={false}
                   lightIntensity={4.5}
                   lightDistance={14}
