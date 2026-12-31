@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   ALL_WORLD_BRAZIERS,
+  DOCKSIDE_BRAZIERS,
   THEATRE_LOCAL_BRAZIERS,
   THEATRE_WORLD_ORIGIN,
   computeBrazierFlicker,
   selectNearestBraziers,
   theatreLocalToWorld,
 } from '../src/world/brazierRegistry.ts';
+import { MOORED_SHIPS } from '../src/world/FortificationsAndHarbours.tsx';
 import {
   disposeBrazierDesignGeometries,
   getBrazierDesignGeometries,
@@ -56,8 +58,8 @@ describe('Firepit illumination registry, coherent flicker & lighting presets', (
     }
   });
 
-  it('registers all 19 braziers and pools nearest active ones with smooth outer fade', () => {
-    expect(ALL_WORLD_BRAZIERS.length).toBe(19);
+  it('registers all 24 braziers and pools nearest active ones with smooth outer fade', () => {
+    expect(ALL_WORLD_BRAZIERS.length).toBe(24);
     const agora0 = ALL_WORLD_BRAZIERS[0];
     const pool = selectNearestBraziers(agora0.x, agora0.flameY, agora0.z, ALL_WORLD_BRAZIERS, 2, 36);
     expect(pool.length).toBe(2);
@@ -108,6 +110,7 @@ describe('Firepit illumination registry, coherent flicker & lighting presets', (
         ['theatre-parodos-w', 'theatre-parodos-e'],
         ['theatre-diazoma-w', 'theatre-diazoma-e'],
         ['theatre-rear-w', 'theatre-rear-e'],
+        ['dock-east-n', 'dock-east-s'],
       ];
       for (const [idA, idB] of pairs) {
         const pA = byId.get(idA)!;
@@ -157,5 +160,43 @@ describe('Firepit illumination registry, coherent flicker & lighting presets', (
     // Clear of orchestra rim (r = 8.48 m) and rear doorway (|x| < 2.615 m)
     expect(Math.hypot(byId.get('theatre-parodos-w')!.lx, byId.get('theatre-parodos-w')!.lz)).toBeGreaterThan(8.48);
     expect(Math.abs(byId.get('theatre-rear-w')!.lx)).toBeGreaterThan(2.615);
+  });
+
+  it('places 5 dockside harbour braziers on solid quay stone safely clear of cargo crates and moored ships', () => {
+    expect(DOCKSIDE_BRAZIERS.length).toBe(5);
+    // Known crate cluster centers from FortificationsAndHarbours.tsx harbourCrateItems
+    const crates: Array<[number, number]> = [
+      [-71.5, 88.0], [-72.8, 89.1], [-71.9, 88.4],
+      [-71.2, 130.0], [-72.5, 131.2], [-70.8, 117.5],
+      [382.0, 18.0], [383.2, 19.1],
+    ];
+    for (const b of DOCKSIDE_BRAZIERS) {
+      expect(b.variant).toBe('harbour');
+      expect(b.y).toBeCloseTo(1.35, 3);
+      if (b.id.startsWith('dock-west-')) {
+        expect(b.x).toBeGreaterThanOrEqual(-77.4);
+        expect(b.x).toBeLessThanOrEqual(-64.6);
+        expect(b.z).toBeGreaterThanOrEqual(76.6);
+        expect(b.z).toBeLessThanOrEqual(143.4);
+        // Clear of landing steps z in [95, 102]
+        expect(b.z < 95 || b.z > 102, `${b.id} clears landing steps`).toBe(true);
+      } else {
+        expect(b.x).toBeGreaterThanOrEqual(378.6);
+        expect(b.x).toBeLessThanOrEqual(391.4);
+        expect(b.z).toBeGreaterThanOrEqual(-2.4);
+        expect(b.z).toBeLessThanOrEqual(52.4);
+      }
+      for (const [cx, cz] of crates) {
+        expect(Math.hypot(b.x - cx, b.z - cz), `${b.id} crate clearance`).toBeGreaterThanOrEqual(4.0);
+      }
+      for (const s of MOORED_SHIPS) {
+        expect(Math.hypot(b.x - s.x, b.z - s.z), `${b.id} ship ${s.id} clearance`).toBeGreaterThanOrEqual(12.0);
+      }
+    }
+    // Eastern Quay north/south symmetry around quay center z = 25.5
+    const eastN = DOCKSIDE_BRAZIERS.find((b) => b.id === 'dock-east-n')!;
+    const eastS = DOCKSIDE_BRAZIERS.find((b) => b.id === 'dock-east-s')!;
+    expect(eastN.x).toBe(eastS.x);
+    expect(eastN.z + eastS.z).toBeCloseTo(51.0, 2);
   });
 });

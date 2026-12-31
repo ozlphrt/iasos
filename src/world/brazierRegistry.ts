@@ -178,6 +178,16 @@ function makeTheatreBrazier(b: LocalBrazierSpec): WorldBrazierSpec {
   };
 }
 
+export const DOCKSIDE_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
+  // Western Quay (3 utilitarian harbour fire-baskets along landward edge x = -66.2, safe from steps/cargo/vessels)
+  { id: 'dock-west-n', variant: 'harbour', x: -66.2, y: 1.35, z: 79.5, scale: 1.05, flameY: 1.35 + HARBOUR_META.flameOffsetY * 1.05, radius: 13.0, weight: 1.15, phase: -66.2 * 0.37 + 79.5 * 0.53 },
+  { id: 'dock-west-mid', variant: 'harbour', x: -66.2, y: 1.35, z: 105.5, scale: 1.05, flameY: 1.35 + HARBOUR_META.flameOffsetY * 1.05, radius: 13.0, weight: 1.15, phase: -66.2 * 0.37 + 105.5 * 0.53 },
+  { id: 'dock-west-s', variant: 'harbour', x: -66.2, y: 1.35, z: 140.5, scale: 1.05, flameY: 1.35 + HARBOUR_META.flameOffsetY * 1.05, radius: 13.0, weight: 1.15, phase: -66.2 * 0.37 + 140.5 * 0.53 },
+  // Eastern Quay (2 symmetrical utilitarian harbour fire-baskets along landward edge x = 380.2)
+  { id: 'dock-east-n', variant: 'harbour', x: 380.2, y: 1.35, z: 2.5, scale: 1.05, flameY: 1.35 + HARBOUR_META.flameOffsetY * 1.05, radius: 13.0, weight: 1.15, phase: 380.2 * 0.37 + 2.5 * 0.53 },
+  { id: 'dock-east-s', variant: 'harbour', x: 380.2, y: 1.35, z: 48.5, scale: 1.05, flameY: 1.35 + HARBOUR_META.flameOffsetY * 1.05, radius: 13.0, weight: 1.15, phase: 380.2 * 0.37 + 48.5 * 0.53 },
+];
+
 /** Canonical world coordinates of all Roman fire braziers across Iasos. */
 export const ALL_WORLD_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
   // Roman Agora (6 ceremonial bronze tripod braziers, scale 1.38)
@@ -234,6 +244,8 @@ export const ALL_WORLD_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
   },
   // Theatre (6 symmetrically paired ceremonial & civic braziers)
   ...THEATRE_LOCAL_BRAZIERS.map(makeTheatreBrazier),
+  // Dockside quay fire-baskets (3 Western Quay + 2 symmetrical Eastern Quay)
+  ...DOCKSIDE_BRAZIERS,
 ];
 
 export interface SelectedBrazier {

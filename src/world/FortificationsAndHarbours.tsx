@@ -33,6 +33,7 @@ import {
 } from './romanVessels.ts';
 import { VesselWakeRibbon } from './boatWake.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
+import { DOCKSIDE_BRAZIERS } from './brazierRegistry.ts';
 import { BeveledBox, mergeBeveledBoxes } from './BeveledBox.tsx';
 import { PENINSULA_WALL_SEGMENTS, distancePointToSegment } from './cityBlockouts.ts';
 import { MeshBuilder, rngFrom, tint, type V3 } from './proceduralKit.ts';
@@ -3230,6 +3231,22 @@ export function FortificationsAndHarbours({
 
         {isRoman && (
           <instancedMesh ref={harbourBollardRef} args={[harbourBollardGeo, undefined, harbourBollardItems.length]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+        )}
+        {/* Utilitarian dockside harbour fire-basket braziers (0 dynamic point lights on Balanced) */}
+        {isRoman && (
+          <group name="dockside-braziers">
+            {DOCKSIDE_BRAZIERS.map((b) => (
+              <RomanBrazier
+                key={b.id}
+                position={[b.x, b.y, b.z]}
+                scale={b.scale}
+                variant="harbour"
+                kit={kit}
+                withLight={false}
+                reducedMotion={reducedMotion}
+              />
+            ))}
+          </group>
         )}
         {/* Molehead navigation braziers now crown the twin ancient towers (or east tip in Strict Mode) */}
 
