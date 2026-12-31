@@ -37,7 +37,7 @@ interface TiledVegetationProps {
   noiseSeed: number;
 }
 
-const GRASS_CULL_DIST_SQ = 75 * 75;
+const GRASS_CULL_DIST_SQ = 115 * 115;
 // Shadow-casting range strictly capped to near viewer (~45 m, max ~2 active tiles on balanced)
 const TREE_SHADOW_DIST_SQ = 45 * 45;
 const SCRUB_SHADOW_DIST_SQ = 32 * 32;

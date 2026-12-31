@@ -59,24 +59,24 @@ const FLAME_FRAG = /* glsl */ `
     float xW = x + sway;
 
     // Taper from rounded base into wispy flickering tongue; fade completely before quad edges
-    float halfW = mix(0.68, 0.04, pow(y, 0.78)) * (0.78 + n2 * 0.42);
-    float body = 1.0 - smoothstep(halfW * 0.32, halfW, abs(xW));
-    float baseFade = smoothstep(0.0, 0.14, y);
-    float tipFade = 1.0 - smoothstep(0.50, 0.96, y - (n1 - 0.5) * 0.18);
-    float edgeFadeX = 1.0 - smoothstep(0.70, 0.98, abs(x));
+    float halfW = mix(0.84, 0.08, pow(y, 0.72)) * (0.78 + n2 * 0.42);
+    float body = 1.0 - smoothstep(halfW * 0.30, halfW, abs(xW));
+    float baseFade = smoothstep(0.0, 0.12, y);
+    float tipFade = 1.0 - smoothstep(0.56, 0.97, y - (n1 - 0.5) * 0.18);
+    float edgeFadeX = 1.0 - smoothstep(0.74, 0.98, abs(x));
     float shape = clamp(body * baseFade * tipFade * edgeFadeX, 0.0, 1.0);
 
     if (shape < 0.02) discard;
 
-    // HDR warm-white core -> glowing golden orange -> deep amber outer tip (drives EffectComposer Bloom)
-    float core = smoothstep(0.42, 0.94, shape) * (1.0 - y * 0.78);
-    vec3 outerCol = vec3(1.9, 0.36, 0.04);
-    vec3 midCol = vec3(3.2, 1.22, 0.15);
-    vec3 coreCol = vec3(5.0, 3.25, 1.30);
-    vec3 col = mix(outerCol, midCol, smoothstep(0.12, 0.56, shape));
+    // High-HDR warm-white core -> glowing golden orange -> deep amber outer tip (drives EffectComposer Bloom)
+    float core = smoothstep(0.38, 0.92, shape) * (1.0 - y * 0.72);
+    vec3 outerCol = vec3(2.4, 0.48, 0.05);
+    vec3 midCol = vec3(4.4, 1.65, 0.22);
+    vec3 coreCol = vec3(7.2, 4.80, 2.00);
+    vec3 col = mix(outerCol, midCol, smoothstep(0.10, 0.52, shape));
     col = mix(col, coreCol, core);
 
-    float alpha = shape * (0.86 + 0.14 * n2);
+    float alpha = shape * (0.90 + 0.10 * n2);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -89,11 +89,12 @@ function getGlowHaloTexture(): THREE.CanvasTexture {
   c.width = 128;
   c.height = 128;
   const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
-  g.addColorStop(0.0, 'rgba(255, 212, 128, 0.92)');
-  g.addColorStop(0.24, 'rgba(255, 128, 32, 0.58)');
-  g.addColorStop(0.55, 'rgba(255, 76, 12, 0.22)');
-  g.addColorStop(1.0, 'rgba(255, 48, 0, 0.0)');
+  const g = ctx.createRadialGradient(64, 64, 1, 64, 64, 64);
+  g.addColorStop(0.0, 'rgba(255, 228, 160, 1.0)');
+  g.addColorStop(0.16, 'rgba(255, 174, 72, 0.80)');
+  g.addColorStop(0.36, 'rgba(255, 112, 24, 0.40)');
+  g.addColorStop(0.64, 'rgba(255, 68, 10, 0.14)');
+  g.addColorStop(1.0, 'rgba(255, 42, 0, 0.0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(c);
@@ -143,13 +144,28 @@ export function RomanBrazier({
     [phase]
   );
 
-  const glowMat = useMemo(
+  const glowCoreMat = useMemo(
     () =>
       new THREE.SpriteMaterial({
         map: getGlowHaloTexture(),
-        color: new THREE.Color(2.2, 0.88, 0.20),
+        color: new THREE.Color(3.4, 1.55, 0.36),
         transparent: true,
-        opacity: 0.44,
+        opacity: 0.68,
+        depthTest: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      }),
+    []
+  );
+
+  const glowCoronaMat = useMemo(
+    () =>
+      new THREE.SpriteMaterial({
+        map: getGlowHaloTexture(),
+        color: new THREE.Color(2.4, 0.78, 0.14),
+        transparent: true,
+        opacity: 0.34,
         depthTest: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
@@ -161,9 +177,9 @@ export function RomanBrazier({
   const emberDiscMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        color: new THREE.Color(3.6, 1.05, 0.14),
+        color: new THREE.Color(5.5, 1.65, 0.22),
         transparent: true,
-        opacity: 0.52,
+        opacity: 0.74,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         toneMapped: false,
@@ -176,23 +192,27 @@ export function RomanBrazier({
   useEffect(() => {
     return () => {
       flameMat.dispose();
-      glowMat.dispose();
+      glowCoreMat.dispose();
+      glowCoronaMat.dispose();
       emberDiscMat.dispose();
     };
-  }, [flameMat, glowMat, emberDiscMat]);
+  }, [flameMat, glowCoreMat, glowCoronaMat, emberDiscMat]);
 
   useFrame((_state, delta) => {
     if (reducedMotion) {
       if (lightRef.current) lightRef.current.intensity = lightIntensity;
-      glowMat.opacity = 0.44;
+      glowCoreMat.opacity = 0.68;
+      glowCoronaMat.opacity = 0.34;
+      emberDiscMat.opacity = 0.74;
       return;
     }
     const dt = Math.min(delta, 0.05);
     flameMat.uniforms.uTime.value += dt;
     const t = flameMat.uniforms.uTime.value + phase;
-    const flicker = 1.0 + Math.sin(t * 7.3) * 0.055 + Math.sin(t * 13.7) * 0.045;
-    glowMat.opacity = 0.40 + (flicker - 0.90) * 0.60;
-    emberDiscMat.opacity = 0.44 + (flicker - 0.90) * 0.55;
+    const flicker = 1.0 + Math.sin(t * 7.3) * 0.06 + Math.sin(t * 13.7) * 0.05;
+    glowCoreMat.opacity = 0.64 + (flicker - 0.90) * 0.65;
+    glowCoronaMat.opacity = 0.30 + (flicker - 0.90) * 0.45;
+    emberDiscMat.opacity = 0.68 + (flicker - 0.90) * 0.58;
     if (lightRef.current) {
       lightRef.current.intensity = lightIntensity * flicker;
     }
@@ -201,29 +221,30 @@ export function RomanBrazier({
   return (
     <group position={position} scale={[scale, scale, scale]}>
       <mesh geometry={brazierGeo} castShadow material={kit.bronzeHardware} userData={{ noSmallCull: true }} />
-      <mesh position={[0, 0.87, 0]} geometry={coalBedGeo} material={kit.brazierEmber} userData={{ noSmallCull: true }} />
+      <mesh position={[0, 0.89, 0]} scale={[1.22, 1.35, 1.22]} geometry={coalBedGeo} material={kit.brazierEmber} userData={{ noSmallCull: true }} />
       {/* Glowing ember-bed thermal cushion */}
-      <mesh position={[0, 0.905, 0]} rotation={[-Math.PI / 2, 0, 0]} material={emberDiscMat} renderOrder={2} userData={{ noSmallCull: true }}>
-        <circleGeometry args={[0.21, 14]} />
+      <mesh position={[0, 0.92, 0]} rotation={[-Math.PI / 2, 0, 0]} material={emberDiscMat} renderOrder={2} userData={{ noSmallCull: true }}>
+        <circleGeometry args={[0.29, 16]} />
       </mesh>
       {FLAME_ANGLES.map((rotY, idx) => (
         <mesh
           key={idx}
-          position={[0, 1.15, 0]}
+          position={[0, 1.30, 0]}
           rotation={[0, rotY, 0]}
           material={flameMat}
           renderOrder={2}
           userData={{ noSmallCull: true }}
         >
-          <planeGeometry args={[0.36, 0.44]} />
+          <planeGeometry args={[0.62, 0.84]} />
         </mesh>
       ))}
-      {/* Soft radial optical bloom halo wrapped tightly around flame */}
-      <sprite position={[0, 1.08, 0]} scale={[0.76, 0.76, 1]} material={glowMat} renderOrder={3} raycast={() => {}} userData={{ noSmallCull: true }} />
+      {/* 2-layer concentric additive optical bloom stack (works identically in Balanced & High!) */}
+      <sprite position={[0, 1.20, 0]} scale={[1.25, 1.48, 1]} material={glowCoreMat} renderOrder={3} raycast={() => {}} userData={{ noSmallCull: true }} />
+      <sprite position={[0, 1.26, 0]} scale={[2.65, 2.85, 1]} material={glowCoronaMat} renderOrder={3} raycast={() => {}} userData={{ noSmallCull: true }} />
       {withLight && (
         <pointLight
           ref={lightRef}
-          position={[0, 1.38, 0]}
+          position={[0, 1.48, 0]}
           color="#ff8e36"
           intensity={lightIntensity}
           distance={lightDistance}

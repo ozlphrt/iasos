@@ -953,12 +953,13 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                 <RomanBrazier
                   key={`ag-brazier-${bi}`}
                   position={[bx, by, bz]}
+                  scale={1.38}
                   kit={kit}
                   brazierGeo={brazierGeo}
                   coalBedGeo={coalBedGeo}
                   withLight={lightingPreset === 'late_afternoon' && qualityPreset === 'high' && bi < 4}
-                  lightIntensity={2.8}
-                  lightDistance={8}
+                  lightIntensity={4.5}
+                  lightDistance={12}
                   reducedMotion={reducedMotion}
                 />
               ))}

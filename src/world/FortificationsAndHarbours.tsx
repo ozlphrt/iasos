@@ -562,12 +562,12 @@ function AncientHarbourMoleTower({
       {/* Roman navigation brazier crowning the watch deck */}
       <RomanBrazier
         position={[-0.6, 8.28, 0.6]}
-        scale={1.35}
+        scale={1.45}
         kit={kit}
         brazierGeo={brazierGeo}
         coalBedGeo={coalBedGeo}
         withLight={withLight}
-        lightIntensity={3.8}
+        lightIntensity={4.5}
         lightDistance={14}
         reducedMotion={reducedMotion}
       />
@@ -1723,9 +1723,29 @@ export function FortificationsAndHarbours({
 
   // Terrain-conforming ashlar fortification wall ribbons: 2.0 m wide (WAL-01) separating
   // flat-topped 2.80 m measured lower courses (B) from upper parapet courses stacked cleanly ABOVE 2.76 m (D).
+  // Connected segments share exact mitered corner rings so walls meet seamlessly with zero V-notch gaps.
+  const wallJoins = useMemo(() => {
+    const n = PENINSULA_WALL_SEGMENTS.length;
+    return PENINSULA_WALL_SEGMENTS.map((seg, idx) => {
+      const prev = PENINSULA_WALL_SEGMENTS[(idx - 1 + n) % n];
+      const next = PENINSULA_WALL_SEGMENTS[(idx + 1) % n];
+      const startConnected = Math.hypot(prev.x2 - seg.x1, prev.z2 - seg.z1) < 0.05;
+      const endConnected = Math.hypot(next.x1 - seg.x2, next.z1 - seg.z2) < 0.05;
+      return {
+        startJoinDir: startConnected
+          ? ([prev.x2 - prev.x1, prev.z2 - prev.z1] as [number, number])
+          : undefined,
+        endJoinDir: endConnected
+          ? ([next.x2 - next.x1, next.z2 - next.z1] as [number, number])
+          : undefined,
+        startHeight: startConnected ? (prev.height + seg.height) * 0.5 : seg.height,
+        endHeight: endConnected ? (seg.height + next.height) * 0.5 : seg.height,
+      };
+    });
+  }, []);
   const wallLowerGeos = useMemo(
     () =>
-      PENINSULA_WALL_SEGMENTS.map((seg) => ({
+      PENINSULA_WALL_SEGMENTS.map((seg, idx) => ({
         id: `${seg.id}-low`,
         geo: createTerrainConformingWallGeometry(
           seg.x1,
@@ -1736,14 +1756,19 @@ export function FortificationsAndHarbours({
           FORTIFICATION_METRICS.curtainThickness,
           sampleTerrainHeight,
           6,
-          { hasParapet: false, outwardSign: -1 }
+          {
+            hasParapet: false,
+            outwardSign: -1,
+            startJoinDir: wallJoins[idx].startJoinDir,
+            endJoinDir: wallJoins[idx].endJoinDir,
+          }
         ),
       })),
-    []
+    [wallJoins]
   );
   const wallUpperGeos = useMemo(
     () =>
-      PENINSULA_WALL_SEGMENTS.map((seg) => ({
+      PENINSULA_WALL_SEGMENTS.map((seg, idx) => ({
         id: `${seg.id}-up`,
         geo: createTerrainConformingWallGeometry(
           seg.x1,
@@ -1754,10 +1779,18 @@ export function FortificationsAndHarbours({
           FORTIFICATION_METRICS.curtainThickness - 0.08,
           sampleTerrainHeight,
           6,
-          { baseOffsetY: FORTIFICATION_METRICS.curtainSurvivingH - 0.04, hasParapet: true, outwardSign: -1 }
+          {
+            baseOffsetY: FORTIFICATION_METRICS.curtainSurvivingH - 0.04,
+            hasParapet: true,
+            outwardSign: -1,
+            startJoinDir: wallJoins[idx].startJoinDir,
+            endJoinDir: wallJoins[idx].endJoinDir,
+            startHeight: wallJoins[idx].startHeight,
+            endHeight: wallJoins[idx].endHeight,
+          }
         ),
       })),
-    []
+    [wallJoins]
   );
   // Batched ribbon meshes collapse 70 draw calls -> 2 draw calls on balanced/low
   const mergedWallLowerGeo = useMemo(
@@ -3141,13 +3174,13 @@ export function FortificationsAndHarbours({
               {isRoman && isStrict && (
                 <RomanBrazier
                   position={[31.5, moleTopY, HARBOUR_MOLE_METRICS.moleZ]}
-                  scale={1.25}
+                  scale={1.45}
                   kit={kit}
                   brazierGeo={brazierGeo}
                   coalBedGeo={coalBedGeo}
                   withLight={towerLight}
-                  lightIntensity={2.8}
-                  lightDistance={9}
+                  lightIntensity={4.5}
+                  lightDistance={14}
                   reducedMotion={reducedMotion}
                 />
               )}

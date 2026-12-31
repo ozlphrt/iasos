@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { ROUTES } from '../data/siteData.ts';
 import {
   BUILDABLE_ZONES,
+  DEFAULT_PROCEDURAL_RULES,
   distancePointToSegment,
+  getSeededHousePlacements,
   PENINSULA_WALL_SEGMENTS,
   signedDistanceToMonuments,
 } from './cityBlockouts.ts';
@@ -130,7 +132,7 @@ export function isTerrainCleared(wx: number, wz: number): number {
 
   // Aqueduct north fragment & harbour quay aprons/warehouses
   const dAq = rectSignedDist(wx, wz, -84, -72, -317, -279);
-  const dWH = rectSignedDist(wx, wz, -82, -42, 72, 152);
+  const dWH = rectSignedDist(wx, wz, -82, -47, 72, 152);
   const dEH = rectSignedDist(wx, wz, 374, 396, -6, 56);
   const cInfra = smoothstep(0.0, 1.2, Math.min(dAq, dWH, dEH));
   if (cInfra <= 0.001) return 0;
@@ -149,9 +151,9 @@ export function isTerrainCleared(wx: number, wz: number): number {
   const cRoute = smoothstep(0.0, 0.8, dRoute);
   if (cRoute <= 0.001) return 0;
 
-  // City fortification walls corridor (bbox-rejected)
+  // City fortification walls core only — allow undisturbed grass/scrub right up to both wall faces
   const dWall = wallDistFast(wx, wz);
-  const cWall = 0.45 + 0.55 * smoothstep(0.3, 1.6, dWall);
+  const cWall = smoothstep(0.65, 1.15, dWall);
 
   return Math.min(cMon, cInfra, cBuild, cRoute, cWall);
 }
@@ -161,10 +163,11 @@ export function isTerrainCleared(wx: number, wz: number): number {
  */
 export function wallFootFactor(wx: number, wz: number): number {
   const dMon = signedDistanceToMonuments(wx, wz);
-  const dWall = wallDistFast(wx, wz);
-  const d = Math.min(dMon, dWall);
-  if (d < -0.1 || d > 5.5) return 0;
-  return smoothstep(0.05, 0.65, d) * (1 - smoothstep(1.6, 5.2, d));
+  const dWall = wallDistFast(wx, wz) - 0.95;
+  const dWhs = rectSignedDist(wx, wz, -54.5, -45.5, 125.2, 146.8);
+  const d = Math.min(dMon, dWall, dWhs);
+  if (d < -0.25 || d > 4.2) return 0;
+  return smoothstep(-0.25, 0.25, d) * (1 - smoothstep(0.9, 3.8, d));
 }
 
 /**
@@ -268,6 +271,8 @@ export function evalTerrainDistributionAt(
 
 let cachedTopoTex: THREE.DataTexture | null = null;
 let cachedTopoSize = 0;
+let cachedWallFootTex: THREE.DataTexture | null = null;
+let cachedWallFootSize = 0;
 
 /**
  * Cached single-init DataTexture encoding static topography & archaeological clearance over the near terrain:
@@ -276,7 +281,7 @@ let cachedTopoSize = 0;
  *   B = erosionCurvature (0..1, <0.5 convex bedrock ridge, >0.5 concave scree wash)
  *   A = pathShoulder (0..1 rocky margins along paths)
  */
-export function buildTerrainTopoClearanceTexture(size = 384): THREE.DataTexture {
+export function buildTerrainTopoClearanceTexture(size = 512): THREE.DataTexture {
   if (cachedTopoTex && cachedTopoSize === size) return cachedTopoTex;
 
   const total = size * size;
@@ -346,10 +351,98 @@ export function buildTerrainTopoClearanceTexture(size = 384): THREE.DataTexture 
   return tex;
 }
 
+/**
+ * Cached single-init RGBA DataTexture (R channel used) encoding undisturbed wall/building-base
+ * verge intensity [0..1] within ~0..3.8 m outside ALL city walls, ALL monuments, harbour
+ * warehouse, and ALL seeded terrace houses — strictly zeroed on paved road decks.
+ */
+export function buildWallFootMaskTexture(size = 512): THREE.DataTexture {
+  if (cachedWallFootTex && cachedWallFootSize === size) return cachedWallFootTex;
+
+  const total = size * size;
+  const data = new Uint8Array(total * 4);
+  const spanX = TERRAIN_MAX_X - TERRAIN_MIN_X;
+  const spanZ = TERRAIN_MAX_Z - TERRAIN_MIN_Z;
+  const houses = getSeededHousePlacements(DEFAULT_PROCEDURAL_RULES);
+  const houseBoxes = houses.map((h) => {
+    const hw = h.sizeX * 0.5;
+    const hd = h.sizeZ * 0.5;
+    return {
+      cx: h.x,
+      cz: h.z,
+      hw,
+      hd,
+      cos: Math.cos(-h.rotationY),
+      sin: Math.sin(-h.rotationY),
+      minX: h.x - hw - 4.2,
+      maxX: h.x + hw + 4.2,
+      minZ: h.z - hd - 4.2,
+      maxZ: h.z + hd + 4.2,
+    };
+  });
+
+  for (let iy = 0; iy < size; iy++) {
+    const wz = TERRAIN_MIN_Z + ((iy + 0.5) / size) * spanZ;
+    const row = iy * size;
+    for (let ix = 0; ix < size; ix++) {
+      const wx = TERRAIN_MIN_X + ((ix + 0.5) / size) * spanX;
+      let wf = wallFootFactor(wx, wz);
+
+      // Include all seeded residential house exteriors
+      if (wf < 0.99) {
+        for (let hi = 0; hi < houseBoxes.length; hi++) {
+          const b = houseBoxes[hi];
+          if (wx < b.minX || wx > b.maxX || wz < b.minZ || wz > b.maxZ) continue;
+          const dx = wx - b.cx;
+          const dz = wz - b.cz;
+          const lx = dx * b.cos - dz * b.sin;
+          const lz = dx * b.sin + dz * b.cos;
+          const d = rectSignedDist(lx, lz, -b.hw, b.hw, -b.hd, b.hd);
+          if (d >= -0.25 && d <= 3.6) {
+            const hf = smoothstep(-0.25, 0.25, d) * (1 - smoothstep(0.7, 3.3, d));
+            if (hf > wf) wf = hf;
+          }
+        }
+      }
+
+      if (wf > 0.005) {
+        const dRoute = routeSignedDistanceFast(wx, wz);
+        wf *= smoothstep(-0.1, 0.55, dRoute);
+      }
+
+      const v = Math.round(clamp01(wf) * 255);
+      const idx = (row + ix) * 4;
+      data[idx] = v;
+      data[idx + 1] = 0;
+      data[idx + 2] = 0;
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+
+  cachedWallFootTex = tex;
+  cachedWallFootSize = size;
+  return tex;
+}
+
 export function disposeTerrainTopoClearanceTexture(): void {
   if (cachedTopoTex) {
     cachedTopoTex.dispose();
     cachedTopoTex = null;
     cachedTopoSize = 0;
+  }
+  if (cachedWallFootTex) {
+    cachedWallFootTex.dispose();
+    cachedWallFootTex = null;
+    cachedWallFootSize = 0;
   }
 }

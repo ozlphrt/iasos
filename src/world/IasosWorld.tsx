@@ -79,6 +79,7 @@ import {
   getSeededTreePlacements,
   minDistanceToCityWalls,
   minDistanceToRoutes,
+  PENINSULA_WALL_SEGMENTS,
   signedDistanceToMonuments,
 } from './cityBlockouts.ts';
 import type { Confidence } from '../data/schemas.ts';
@@ -372,33 +373,91 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
     d.scale.set(c.scaleX, c.scaleY, c.scaleZ);
   });
 
-  // Instanced Mediterranean dry-grass & phrygana tufts (rebuilt only when proceduralRules change)
+  // Instanced Mediterranean dry-grass & phrygana tufts (wall/monument/house-base fringe prioritized first)
   const grassTuftsAll = useMemo(() => {
     const rand = createSeededRandom(proceduralRules.seed + 2544);
-    const maxGrass = Math.max(180, Math.round(1400 * proceduralRules.vegetationDensity));
-    const attempts = Math.round(2400 * Math.max(1, proceduralRules.vegetationDensity));
     const out: Array<{ x: number; y: number; z: number; s: number; rot: number }> = [];
+    const pushIfValid = (x: number, z: number, minScale: number, maxScale: number, allowCloseWall = false) => {
+      const y = sampleTerrainHeight(x, z);
+      if (y < SEA_LEVEL_Y + 0.70 || y > 56) return;
+      if (minDistanceToRoutes(x, z) < 0.75) return;
+      if (!allowCloseWall && minDistanceToCityWalls(x, z) < 1.05) return;
+      out.push({ x, y, z, s: minScale + rand() * (maxScale - minScale), rot: rand() * Math.PI * 2 });
+    };
+
+    // 1. Deterministic undisturbed clumps hugging both sides of every city wall segment
+    for (const seg of PENINSULA_WALL_SEGMENTS) {
+      const dx = seg.x2 - seg.x1;
+      const dz = seg.z2 - seg.z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 1) continue;
+      const nx = -dz / len;
+      const nz = dx / len;
+      const steps = Math.max(2, Math.floor(len / 5.2));
+      for (let i = 0; i <= steps; i++) {
+        const t = (i + rand() * 0.65 - 0.15) / steps;
+        if (t < 0.03 || t > 0.97) continue;
+        const bx = seg.x1 + dx * t;
+        const bz = seg.z1 + dz * t;
+        for (const side of [-1, 1]) {
+          if (rand() < 0.28) continue;
+          const off = 1.08 + rand() * 1.15;
+          pushIfValid(bx + nx * side * off, bz + nz * side * off, 0.72, 1.55, true);
+        }
+      }
+    }
+
+    // 2. Deterministic clumps hugging exterior bases of major monuments (world-space boxes/rings)
+    const monBoxes: Array<[number, number, number, number]> = [
+      [-134, -90, -286, -236], // Balik Pazari
+      [-84, -72, -315, -281],  // Roman Aqueduct Fragment
+      [-55, -45, 124, 148],    // Harbour Warehouse
+      [158, 172, 569, 583],    // Demeter & Kore
+    ];
+    for (const [x0, x1, z0, z1] of monBoxes) {
+      for (let x = x0; x <= x1; x += 6.5) {
+        if (rand() < 0.65) pushIfValid(x + (rand() - 0.5) * 2.2, z0 - 0.5 - rand() * 1.1, 0.68, 1.4, true);
+        if (rand() < 0.65) pushIfValid(x + (rand() - 0.5) * 2.2, z1 + 0.5 + rand() * 1.1, 0.68, 1.4, true);
+      }
+      for (let z = z0; z <= z1; z += 6.5) {
+        if (rand() < 0.65) pushIfValid(x0 - 0.5 - rand() * 1.1, z + (rand() - 0.5) * 2.2, 0.68, 1.4, true);
+        if (rand() < 0.65) pushIfValid(x1 + 0.5 + rand() * 1.1, z + (rand() - 0.5) * 2.2, 0.68, 1.4, true);
+      }
+    }
+
+    // 3. Exterior walls of seeded residential terrace houses
+    for (let hi = 0; hi < houses.length; hi++) {
+      if (rand() < 0.25) continue;
+      const h = houses[hi];
+      const ang = rand() * Math.PI * 2;
+      const r = Math.hypot(h.sizeX, h.sizeZ) * 0.48 + 0.55;
+      pushIfValid(h.x + Math.cos(ang) * r, h.z + Math.sin(ang) * r, 0.62, 1.25, true);
+    }
+
+    // 4. Open meadow & hillside tufts filling out the remaining budget
+    const maxGrass = Math.max(420, Math.round(1800 * proceduralRules.vegetationDensity));
+    const attempts = Math.round(2400 * Math.max(1, proceduralRules.vegetationDensity));
     for (let i = 0; i < attempts; i++) {
       const x = -360 + rand() * 820;
       const z = -320 + rand() * 1000;
       const y = sampleTerrainHeight(x, z);
-      if (y < SEA_LEVEL_Y + 0.95 || y > 52) continue;
+      if (y < SEA_LEVEL_Y + 0.75 || y > 52) continue;
       const monDist = signedDistanceToMonuments(x, z);
-      if (monDist < 1.4) continue;
-      if (monDist < 16.0) {
-        const t = (monDist - 1.4) / (16.0 - 1.4);
+      if (monDist < 0.35) continue;
+      if (monDist < 14.0) {
+        const t = (monDist - 0.35) / (14.0 - 0.35);
         const s = t * t * (3 - 2 * t);
-        if (rand() >= 0.25 + 0.75 * s) continue;
+        if (rand() >= 0.42 + 0.58 * s) continue;
       }
-      if (minDistanceToCityWalls(x, z) < 3.0) continue;
+      if (minDistanceToCityWalls(x, z) < 1.05) continue;
       if (minDistanceToRoutes(x, z) < 0.8) continue;
-      out.push({ x, y, z, s: 0.9 + rand() * 1.15, rot: rand() * Math.PI * 2 });
+      out.push({ x, y, z, s: 0.85 + rand() * 1.15, rot: rand() * Math.PI * 2 });
       if (out.length >= maxGrass) break;
     }
     return out;
-  }, [proceduralRules]);
+  }, [proceduralRules, houses]);
   const grassTufts = useMemo(() => {
-    const cap = qualityPreset === 'low' ? 120 : qualityPreset === 'balanced' ? 320 : 600;
+    const cap = qualityPreset === 'low' ? 260 : qualityPreset === 'balanced' ? 900 : 1600;
     return grassTuftsAll.slice(0, cap);
   }, [grassTuftsAll, qualityPreset]);
 

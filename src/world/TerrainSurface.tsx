@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLSL_LAYERED_NOISE, GLSL_SEEDED_TWO_SCALE_NOISE } from './seededNoise.ts';
 import { GLSL_MEDITERRANEAN_BUSH } from './mediterraneanBushTexture.ts';
 import { createMaquisFieldBaker } from './maquisFieldBake.ts';
+import { buildWallFootMaskTexture } from './terrainDistribution.ts';
 import { getTerrainMaquisAtlas, getTerrainScreeAtlas } from './terrainDetailAtlas.ts';
 import { GLSL_RNM_NORMAL_BLENDING } from './normalMapping.ts';
 import {
@@ -193,6 +194,7 @@ export function useTriplanarTerrainMaterial(
     const bakeSize = qualityPreset === 'low' ? 512 : qualityPreset === 'high' ? 2048 : 1024;
     const baker = createMaquisFieldBaker(gl, bakeSize);
     baker.bake(enhNoiseSeed.value);
+    const wallFootTex = buildWallFootMaskTexture(512);
     const mbFieldU = { value: baker.texture };
     const mbRectU = { value: baker.rect };
     const mbOnU = { value: showVegetation ? 1 : 0 };
@@ -242,6 +244,7 @@ export function useTriplanarTerrainMaterial(
       shader.uniforms.uMaquisNormalRough = { value: maquisAtlas.normalRough };
       shader.uniforms.uProtoOnly = protoOnlyU;
       shader.uniforms.uMbField = mbFieldU;
+      shader.uniforms.uWallFootTex = { value: wallFootTex };
       shader.uniforms.uMbRect = mbRectU;
       shader.uniforms.uMbOn = mbOnU;
 
@@ -267,6 +270,7 @@ export function useTriplanarTerrainMaterial(
            uniform float uCausticTime;
            uniform vec3 uEnhSunDir;
            uniform sampler2D uMbField;
+           uniform sampler2D uWallFootTex;
            uniform vec4 uMbRect;
            uniform float uMbOn;
            uniform float uPatternScale;
@@ -726,6 +730,17 @@ export function useTriplanarTerrainMaterial(
            // Apply waterline darkening
            _tFinalCol *= mix(1.0, 0.56, _tWetBand);
 
+           // Undisturbed green grass/moss verge & contact darkening hugging walls, monuments & houses
+           float _wfRaw = texture2D(uWallFootTex, clamp(_mbUv, 0.004, 0.996)).r * _mbInRect;
+           float _wfElevOk = smoothstep(0.55, 1.15, _tElev) * (1.0 - _tWetBand);
+           float _wfClump = smoothstep(0.14, 0.84, tNoise(_tP * 0.44 + vec2(2.3, -4.1)) * 0.55 + tNoise(_tP * 1.25 + vec2(4.7, -3.1)) * 0.45);
+           float _wfAmt = clamp(_wfRaw * (0.48 + 0.72 * _wfClump), 0.0, 1.0) * _wfElevOk * (uMbOn > 0.5 ? 1.0 : 0.35);
+           if (_wfRaw > 0.005) {
+             vec3 _wfGrassCol = mix(vec3(0.105, 0.165, 0.072), vec3(0.165, 0.205, 0.095), _wfClump);
+             _tFinalCol *= mix(1.0, 0.64, _wfRaw * _wfRaw * 0.82 * _wfElevOk);
+             _tFinalCol = mix(_tFinalCol, _wfGrassCol, _wfAmt * 0.78);
+           }
+
            // Animated seabed caustics
            if (_tElev < 0.08 && _tElev > -4.6) {
              float _tCA = tFbmLow(_tWp.xz * 0.32 + vec2(uCausticTime * 0.22, -uCausticTime * 0.16));
@@ -853,6 +868,15 @@ export function useTriplanarTerrainMaterial(
                vec3 _wmPert = normalize(_wmT * _wmTanN.x + _wmB * _wmTanN.y + _tWn * _wmTanN.z);
                normal = normalize(mix(normal, normalize(mat3(viewMatrix) * _wmPert), _wmNFade * 0.82));
              }
+             // Subtle patchy micro-bump relief along wall-foot grass/earth verge so low sunlight reads irregularities
+             float _wfNFade = _wfRaw * (1.0 - smoothstep(28.0, 95.0, _nCamDist)) * _wfElevOk;
+             if (_wfNFade > 0.02) {
+               float _wfH0 = tNoise(_tP * 0.85 + vec2(3.1, -2.7));
+               float _wfDx = tNoise((_tP + vec2(0.18, 0.0)) * 0.85 + vec2(3.1, -2.7)) - _wfH0;
+               float _wfDz = tNoise((_tP + vec2(0.0, 0.18)) * 0.85 + vec2(3.1, -2.7)) - _wfH0;
+               vec3 _wfPert = normalize(_tWn + vec3(_wfDx, 0.0, _wfDz) * (1.65 * _wfNFade));
+               normal = normalize(mix(normal, normalize(mat3(viewMatrix) * _wfPert), 0.55 * _wfNFade));
+             }
            }`
         )
         .replace(
@@ -886,7 +910,7 @@ export function useTriplanarTerrainMaterial(
         .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vTerrainWorldPos'));
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v33-mainland-maquis-fast-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v34-mainland-maquis-fast-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap,
       soil.map, soil.normalMap,

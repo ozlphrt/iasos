@@ -2238,12 +2238,17 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
              float _agl = vBoxWPos.y - _gH;
              float _vMask = 1.0 - smoothstep(0.45, 0.82, abs(normalize(vBoxWNorm).y));
              float _nG = ${fastShader ? '(wbNoise(vBoxWPos.xz * 0.95 + vec2(vBoxWPos.y * 0.4, 0.0)) - 0.5) * 0.36' : '(wbFbm(vBoxWPos.xz * 0.85 + vec2(vBoxWPos.y * 0.4, 0.0)) - 0.5) * 0.34 + (wbNoise(vBoxWPos.xz * 3.2) - 0.5) * 0.14'};
-             float _aoMask = (1.0 - smoothstep(-0.08, 0.42, _agl + _nG * 0.45)) * _vMask;
-             diffuseColor.rgb *= mix(1.0, 0.58, _aoMask * clamp(uDampStrength * 2.2, 0.35, 0.88));
-             float _soilMask = (1.0 - smoothstep(-0.05, 0.92, _agl + _nG)) * _vMask;
-             vec3 _soilCol = mix(vec3(0.48, 0.43, 0.35), vec3(0.38, 0.36, 0.28), smoothstep(1.8, 7.5, _gH));
-             diffuseColor.rgb = mix(diffuseColor.rgb, _soilCol, _soilMask * clamp(uDampStrength * 2.4, 0.38, 0.72));
-             roughnessFactor = mix(roughnessFactor, 0.97, clamp(_soilMask * 0.85, 0.0, 0.85));
+             float _aoMask = (1.0 - smoothstep(-0.08, 0.46, _agl + _nG * 0.45)) * _vMask;
+             diffuseColor.rgb *= mix(1.0, 0.48, _aoMask * clamp(uDampStrength * 2.4, 0.42, 0.92));
+             float _soilMask = (1.0 - smoothstep(-0.05, 0.58, _agl + _nG * 0.85)) * _vMask;
+             vec3 _soilCol = mix(vec3(0.26, 0.22, 0.17), vec3(0.22, 0.20, 0.15), smoothstep(1.8, 7.5, _gH));
+             diffuseColor.rgb = mix(diffuseColor.rgb, _soilCol, _soilMask * clamp(uDampStrength * 2.4, 0.36, 0.68));
+             // Patchy olive-green moss & weed creep climbing undisturbed wall bases out of the grass verge
+             float _mossNoise = wbNoise(vBoxWPos.xz * 0.95 + vec2(vBoxWPos.y * 1.4, -vBoxWPos.y * 0.9)) * 0.60
+                              + wbNoise(vBoxWPos.xz * 2.85 + vec2(-5.2, 3.7)) * 0.40;
+             float _mossMask = (1.0 - smoothstep(-0.05, 0.78, _agl + (_mossNoise - 0.5) * 0.62)) * smoothstep(0.32, 0.74, _mossNoise) * _vMask;
+             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.19, 0.095), clamp(_mossMask * 0.68, 0.0, 0.64));
+             roughnessFactor = mix(roughnessFactor, 0.97, clamp(max(_soilMask * 0.85, _mossMask * 0.9), 0.0, 0.9));
            }
          }`
       );
@@ -4168,7 +4173,7 @@ export function createMaterialKit(
       roughnessMap: oliveBark.roughnessMap, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.58,
     }))),
     grassTuft: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: grassTex, color: '#e4d6a2', alphaTest: 0.42, alphaToCoverage: false, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.44,
+      map: grassTex, color: '#b8c47a', alphaTest: 0.42, alphaToCoverage: false, side: THREE.DoubleSide, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.44,
     }), {
       key: 'grass-sss-v5',
       sss: { color: [0.85, 0.84, 0.42], strength: 0.45 },
@@ -4294,8 +4299,8 @@ export function createMaterialKit(
       normalScale: new THREE.Vector2(0.95, 0.95),
       emissiveMap: brazierCoals.emissiveMap,
       color: '#ffffff',
-      emissive: new THREE.Color('#ff4d0e'),
-      emissiveIntensity: 4.2,
+      emissive: new THREE.Color('#ff5e12'),
+      emissiveIntensity: 6.2,
       roughness: 0.94,
       metalness: 0.0,
       toneMapped: false,

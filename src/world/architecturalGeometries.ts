@@ -359,6 +359,10 @@ export interface WallRibbonOptions {
   baseOffsetY?: number;
   hasParapet?: boolean;
   outwardSign?: 1 | -1;
+  startJoinDir?: [number, number];
+  endJoinDir?: [number, number];
+  startHeight?: number;
+  endHeight?: number;
 }
 
 function smoothBevelNormals(geo: THREE.BufferGeometry, cosThreshold = 0.52): void {
@@ -414,6 +418,10 @@ export function createTerrainConformingWallGeometry(
   const baseOffsetY = options?.baseOffsetY;
   const hasParapet = options?.hasParapet ?? true;
   const outwardSign = options?.outwardSign ?? 1;
+  const startJoinDir = options?.startJoinDir;
+  const endJoinDir = options?.endJoinDir;
+  const startH = options?.startHeight ?? wallHeight;
+  const endH = options?.endHeight ?? wallHeight;
   const dx = x2 - x1;
   const dz = z2 - z1;
   const totalLen = Math.hypot(dx, dz);
@@ -423,6 +431,24 @@ export function createTerrainConformingWallGeometry(
   // Perpendicular normal oriented outward when outwardSign = -1 on clockwise loops
   const nx = -dirZ * outwardSign;
   const nz = dirX * outwardSign;
+  const computeMiter = (connDir?: [number, number]): [number, number] => {
+    if (!connDir) return [nx, nz];
+    const cl = Math.hypot(connDir[0], connDir[1]) || 1;
+    const cdx = connDir[0] / cl;
+    const cdz = connDir[1] / cl;
+    const cnx = -cdz * outwardSign;
+    const cnz = cdx * outwardSign;
+    const bx = nx + cnx;
+    const bz = nz + cnz;
+    const bl = Math.hypot(bx, bz);
+    if (bl < 1e-4) return [nx, nz];
+    const mx = bx / bl;
+    const mz = bz / bl;
+    const cosHalf = Math.max(0.55, mx * nx + mz * nz);
+    return [mx / cosHalf, mz / cosHalf];
+  };
+  const startMiter = computeMiter(startJoinDir);
+  const endMiter = computeMiter(endJoinDir);
   const ht = thickness * 0.5;
   const parapetT = 0.55;
   const parapetH = hasParapet ? 0.65 : 0.0;
@@ -537,41 +563,48 @@ export function createTerrainConformingWallGeometry(
   const pOff = ht - parapetT;
   const endInsetN = Math.min(ec, parapetT * 0.25);
 
-  const ringPt = (px: number, py: number, pz: number, nOff: number): [number, number, number] => [
-    px + nx * nOff,
+  const ringPt = (
+    px: number,
+    py: number,
+    pz: number,
+    nOff: number,
+    ox = nx,
+    oz = nz
+  ): [number, number, number] => [
+    px + ox * nOff,
     py,
-    pz + nz * nOff,
+    pz + oz * nOff,
   ];
 
   // Uniform N=8 cross-section ring for flat lower wall courses (ordered outer-bottom -> top -> inner-bottom)
   const makeFlatRing = (
-    px: number, pz: number, bot: number, mid: number, walk: number, insetN: number, insetY: number
+    px: number, pz: number, bot: number, mid: number, walk: number, insetN: number, insetY: number, ox = nx, oz = nz
   ): Array<[number, number, number]> => [
-    ringPt(px, bot, pz, ht - insetN),
-    ringPt(px, mid, pz, ht - insetN),
-    ringPt(px, walk - chFlat - insetY * 0.3, pz, ht - insetN),
-    ringPt(px, walk - insetY, pz, ht - chFlat - insetN * 0.5),
-    ringPt(px, walk - insetY, pz, -(ht - chFlat - insetN * 0.5)),
-    ringPt(px, walk - chFlat - insetY * 0.3, pz, -(ht - insetN)),
-    ringPt(px, mid, pz, -(ht - insetN)),
-    ringPt(px, bot, pz, -(ht - insetN)),
+    ringPt(px, bot, pz, ht - insetN, ox, oz),
+    ringPt(px, mid, pz, ht - insetN, ox, oz),
+    ringPt(px, walk - chFlat - insetY * 0.3, pz, ht - insetN, ox, oz),
+    ringPt(px, walk - insetY, pz, ht - chFlat - insetN * 0.5, ox, oz),
+    ringPt(px, walk - insetY, pz, -(ht - chFlat - insetN * 0.5), ox, oz),
+    ringPt(px, walk - chFlat - insetY * 0.3, pz, -(ht - insetN), ox, oz),
+    ringPt(px, mid, pz, -(ht - insetN), ox, oz),
+    ringPt(px, bot, pz, -(ht - insetN), ox, oz),
   ];
 
   // Uniform N=11 cross-section ring for parapet upper wall courses (ordered outer-bottom -> parapet -> walk -> inner-bottom)
   const makeParapetRing = (
-    px: number, pz: number, bot: number, mid: number, walk: number, par: number, insetN: number, insetY: number
+    px: number, pz: number, bot: number, mid: number, walk: number, par: number, insetN: number, insetY: number, ox = nx, oz = nz
   ): Array<[number, number, number]> => [
-    ringPt(px, bot, pz, ht - insetN),
-    ringPt(px, mid, pz, ht - insetN),
-    ringPt(px, par - bPar - insetY * 0.3, pz, ht - insetN),
-    ringPt(px, par - insetY, pz, ht - bPar - insetN * 0.5),
-    ringPt(px, par - insetY, pz, pOff + bPar + insetN * 0.35),
-    ringPt(px, par - bPar - insetY * 0.3, pz, pOff + insetN * 0.35),
-    ringPt(px, walk - insetY * 0.35, pz, pOff + insetN * 0.35),
-    ringPt(px, walk - insetY * 0.6, pz, -(ht - wbWalk - insetN * 0.5)),
-    ringPt(px, walk - wbWalk - insetY * 0.3, pz, -(ht - insetN)),
-    ringPt(px, mid, pz, -(ht - insetN)),
-    ringPt(px, bot, pz, -(ht - insetN)),
+    ringPt(px, bot, pz, ht - insetN, ox, oz),
+    ringPt(px, mid, pz, ht - insetN, ox, oz),
+    ringPt(px, par - bPar - insetY * 0.3, pz, ht - insetN, ox, oz),
+    ringPt(px, par - insetY, pz, ht - bPar - insetN * 0.5, ox, oz),
+    ringPt(px, par - insetY, pz, pOff + bPar + insetN * 0.35, ox, oz),
+    ringPt(px, par - bPar - insetY * 0.3, pz, pOff + insetN * 0.35, ox, oz),
+    ringPt(px, walk - insetY * 0.35, pz, pOff + insetN * 0.35, ox, oz),
+    ringPt(px, walk - insetY * 0.6, pz, -(ht - wbWalk - insetN * 0.5), ox, oz),
+    ringPt(px, walk - wbWalk - insetY * 0.3, pz, -(ht - insetN), ox, oz),
+    ringPt(px, mid, pz, -(ht - insetN), ox, oz),
+    ringPt(px, bot, pz, -(ht - insetN), ox, oz),
   ];
 
   const flatNormals: Array<[number, number, number]> = [
@@ -632,6 +665,18 @@ export function createTerrainConformingWallGeometry(
     }
   };
 
+  const heightAt = (t: number): number => {
+    if (t <= 0.15) {
+      const k = t / 0.15;
+      return startH + (wallHeight - startH) * k;
+    }
+    if (t >= 0.85) {
+      const k = (t - 0.85) / 0.15;
+      return wallHeight + (endH - wallHeight) * k;
+    }
+    return wallHeight;
+  };
+
   for (let i = 0; i < segs; i++) {
     const t0 = i / segs;
     const t1 = (i + 1) / segs;
@@ -639,54 +684,61 @@ export function createTerrainConformingWallGeometry(
     const rawAz = z1 + dz * t0;
     const rawBx = x1 + dx * t1;
     const rawBz = z1 + dz * t1;
-    const ax = i === 0 ? rawAx + dirX * ec : rawAx;
-    const az = i === 0 ? rawAz + dirZ * ec : rawAz;
-    const bx = i === segs - 1 ? rawBx - dirX * ec : rawBx;
-    const bz = i === segs - 1 ? rawBz - dirZ * ec : rawBz;
+    const isStartJoined = i === 0 && Boolean(startJoinDir);
+    const isEndJoined = i === segs - 1 && Boolean(endJoinDir);
+    const ax = i === 0 && !isStartJoined ? rawAx + dirX * ec : rawAx;
+    const az = i === 0 && !isStartJoined ? rawAz + dirZ * ec : rawAz;
+    const bx = i === segs - 1 && !isEndJoined ? rawBx - dirX * ec : rawBx;
+    const bz = i === segs - 1 && !isEndJoined ? rawBz - dirZ * ec : rawBz;
     const ya = sampleHeight(rawAx, rawAz);
     const yb = sampleHeight(rawBx, rawBz);
+    const hA = heightAt(t0);
+    const hB = heightAt(t1);
     const u0 = (t0 * totalLen) / 6;
     const u1 = (t1 * totalLen) / 6;
 
     const aBot = baseOffsetY !== undefined ? ya + baseOffsetY : ya - 4.5;
     const bBot = baseOffsetY !== undefined ? yb + baseOffsetY : yb - 4.5;
-    const aMid = (aBot + ya + wallHeight) * 0.5;
-    const bMid = (bBot + yb + wallHeight) * 0.5;
-    const aWalk = ya + wallHeight;
-    const bWalk = yb + wallHeight;
+    const aMid = (aBot + ya + hA) * 0.5;
+    const bMid = (bBot + yb + hB) * 0.5;
+    const aWalk = ya + hA;
+    const bWalk = yb + hB;
     const aPar = aWalk + parapetH;
     const bPar = bWalk + parapetH;
 
+    const [aOx, aOz] = isStartJoined ? startMiter : [nx, nz];
+    const [bOx, bOz] = isEndJoined ? endMiter : [nx, nz];
+
     const ringA = hasParapet
-      ? makeParapetRing(ax, az, aBot, aMid, aWalk, aPar, 0, 0)
-      : makeFlatRing(ax, az, aBot, aMid, aWalk, 0, 0);
+      ? makeParapetRing(ax, az, aBot, aMid, aWalk, aPar, 0, 0, aOx, aOz)
+      : makeFlatRing(ax, az, aBot, aMid, aWalk, 0, 0, aOx, aOz);
     const ringB = hasParapet
-      ? makeParapetRing(bx, bz, bBot, bMid, bWalk, bPar, 0, 0)
-      : makeFlatRing(bx, bz, bBot, bMid, bWalk, 0, 0);
+      ? makeParapetRing(bx, bz, bBot, bMid, bWalk, bPar, 0, 0, bOx, bOz)
+      : makeFlatRing(bx, bz, bBot, bMid, bWalk, 0, 0, bOx, bOz);
 
     bridgeRings(ringA, ringB, u0, u1);
 
-    // 3-axis beveled weathered merlons
-    if (hasParapet && i % 2 === 0) {
+    // 3-axis beveled weathered merlons (keep clear of mitered corner joints)
+    if (hasParapet && i % 2 === 0 && !(isStartJoined && t0 < 0.01) && !(isEndJoined && t1 > 0.99)) {
       const mH = 0.68 + 0.08 * Math.sin(i * 2.1 + x1 * 0.13);
       const tA = t0 + (t1 - t0) * 0.14;
       const tB = t0 + (t1 - t0) * 0.78;
       const mx1 = x1 + dx * tA, mz1 = z1 + dz * tA;
       const mx2 = x1 + dx * tB, mz2 = z1 + dz * tB;
-      const ym1 = sampleHeight(mx1, mz1) + wallHeight + parapetH;
-      const ym2 = sampleHeight(mx2, mz2) + wallHeight + parapetH;
+      const ym1 = sampleHeight(mx1, mz1) + heightAt(tA) + parapetH;
+      const ym2 = sampleHeight(mx2, mz2) + heightAt(tB) + parapetH;
       pushBeveledMerlon(mx1, mz1, mx2, mz2, ym1, ym2, mH, pOff, u0, u1);
     }
 
-    // Watertight beveled end caps matching exact ring vertex counts & mid-height splits
-    if (i === 0) {
+    // Watertight beveled end caps matching exact ring vertex counts & mid-height splits (open gate ends only)
+    if (i === 0 && !startJoinDir) {
       const capA = hasParapet
         ? makeParapetRing(rawAx, rawAz, aBot, aMid, aWalk, aPar, endInsetN, ec * 0.35)
         : makeFlatRing(rawAx, rawAz, aBot, aMid, aWalk, endInsetN, ec * 0.35);
       bridgeRings(capA, ringA, u0 - 0.05, u0, -dirX, -dirZ);
       capRing(capA, -dirX, -dirZ);
     }
-    if (i === segs - 1) {
+    if (i === segs - 1 && !endJoinDir) {
       const capB = hasParapet
         ? makeParapetRing(rawBx, rawBz, bBot, bMid, bWalk, bPar, endInsetN, ec * 0.35)
         : makeFlatRing(rawBx, rawBz, bBot, bMid, bWalk, endInsetN, ec * 0.35);
@@ -699,12 +751,8 @@ export function createTerrainConformingWallGeometry(
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
-  const weatheredGeo = weatherGeometryVertices(
-    geo,
-    0.024,
-    0.018,
-    Math.round(Math.abs(x1 * 3.1 + z1 * 1.7 + x2 * 0.9))
-  );
+  // Fixed world-position seed ensures identical corner vertices displace identically across mitered segments
+  const weatheredGeo = weatherGeometryVertices(geo, 0.024, 0.018, 701);
   smoothBevelNormals(weatheredGeo, 0.52);
   return weatheredGeo;
 }
