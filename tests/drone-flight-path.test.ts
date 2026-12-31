@@ -9,9 +9,11 @@ import {
   directCinematicDroneWaypoints,
   forwardFromYawPitch,
   IASOS_GRAND_TOUR_FLIGHT,
+  relabelDroneWaypoints,
 } from '../src/navigation/droneFlightPath.ts';
 import type { BoxCollider } from '../src/navigation/collisionEngine.ts';
 import { useIasosStore } from '../src/state/useIasosStore.ts';
+import { buildKnotExactTubeGeometry } from '../src/world/DroneSplineEditor3D.tsx';
 
 describe('Drone flight path recorder & smooth spline autopilot', () => {
   it('captures exact position, elevation, AGL, yaw/pitch, and sightline camera target', () => {
@@ -91,7 +93,7 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
     expect(IASOS_GRAND_TOUR_FLIGHT.length).toBeGreaterThanOrEqual(15);
     const first = IASOS_GRAND_TOUR_FLIGHT[0];
     const last = IASOS_GRAND_TOUR_FLIGHT[IASOS_GRAND_TOUR_FLIGHT.length - 1];
-    expect(first.label).toBe('Balik Pazari South Portico');
+    expect(first.label).toBe('Balik Pazari Aqueduct Approach');
     expect(last.label).toBe('Iasos Peninsula Finale');
 
     // Verify genuine undulating climbs and descents (>= 40 m vertical range)
@@ -243,8 +245,8 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       store.commitDroneWaypoint(s3, 'finish');
       expect(useIasosStore.getState().droneWaypoints.map((w) => w.label)).toEqual([
         'Start',
-        'WP 1',
         'WP 2',
+        'WP 3',
         'Finish',
       ]);
 
@@ -268,14 +270,14 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       const updatedPos = createDroneWaypoint({ x: 25, y: 28, z: -22 }, 50, -10, 4, 'waypoint', 1);
       useIasosStore.getState().commitDroneWaypoint(updatedPos, 'update', 1);
       const afterUpdate = useIasosStore.getState().droneWaypoints[1];
-      expect(afterUpdate.label).toBe('WP 1');
+      expect(afterUpdate.label).toBe('WP 2');
       expect(afterUpdate.position).toEqual(updatedPos.position);
 
       // Delete middle waypoint relabels remaining entries cleanly
       useIasosStore.getState().deleteDroneWaypoint(1);
       expect(useIasosStore.getState().droneWaypoints.map((w) => w.label)).toEqual([
         'Start',
-        'WP 1',
+        'WP 2',
         'Finish',
       ]);
       expect(useIasosStore.getState().droneWaypoints[1].position).toEqual(s2.position);
@@ -455,5 +457,170 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
         expect(s.position.y).toBeLessThanOrEqual(5.25);
       }
     }
+  });
+
+  it('reorders waypoints up/down, preserves custom labels, relabels generic WPs, and tracks active index', () => {
+    const store = useIasosStore.getState();
+    try {
+      store.clearDroneFlight();
+      const s0 = createDroneWaypoint({ x: 0, y: 20, z: 0 }, 0, -10, 4, 'start', 0);
+      const s1 = { ...createDroneWaypoint({ x: 10, y: 22, z: -10 }, 20, -10, 4, 'waypoint', 1), label: 'Agora Gate' };
+      const s2 = createDroneWaypoint({ x: 20, y: 24, z: -20 }, 40, -10, 4, 'waypoint', 2);
+      const s3 = createDroneWaypoint({ x: 30, y: 26, z: -30 }, 60, -10, 4, 'finish', 3);
+
+      store.commitDroneWaypoint(s0, 'start');
+      store.commitDroneWaypoint(s1, 'waypoint');
+      store.commitDroneWaypoint(s2, 'waypoint');
+      store.commitDroneWaypoint(s3, 'finish');
+      // active starts at 0, status is 'playing'
+
+      // Moving active waypoint down (0 -> 2) pauses playback, clears historianTourActive, follows item
+      useIasosStore.setState({ historianTourActive: true });
+      useIasosStore.getState().reorderDroneWaypoint(0, 2);
+      let st = useIasosStore.getState();
+      expect(st.droneFlightStatus).toBe('paused');
+      expect(st.historianTourActive).toBe(false);
+      expect(st.activeDroneWaypointIndex).toBe(2);
+      expect(st.droneFlightProgress).toBeCloseTo(2 / 3, 5);
+      expect(st.droneWaypoints.map((w) => w.position.x)).toEqual([10, 20, 0, 30]);
+      // Custom label preserved while generic labels relabel cleanly
+      expect(st.droneWaypoints[0].label).toBe('Agora Gate');
+      expect(st.droneWaypoints[1].label).toBe('WP 2');
+      expect(st.droneWaypoints[2].label).toBe('WP 3');
+      expect(st.droneWaypoints[3].label).toBe('Finish');
+      expect(st.droneWaypoints.map((w) => w.id)).toEqual([1, 2, 3, 4]);
+
+      // Moving a row from before active to at/after active (0 -> 2) shifts active left (2 -> 1)
+      useIasosStore.getState().reorderDroneWaypoint(0, 2);
+      st = useIasosStore.getState();
+      expect(st.activeDroneWaypointIndex).toBe(1);
+      expect(st.droneWaypoints.map((w) => w.position.x)).toEqual([20, 0, 10, 30]);
+
+      // Moving a row from after active to at/before active (3 -> 0) shifts active right (1 -> 2)
+      useIasosStore.getState().reorderDroneWaypoint(3, 0);
+      st = useIasosStore.getState();
+      expect(st.activeDroneWaypointIndex).toBe(2);
+      expect(st.droneWaypoints.map((w) => w.position.x)).toEqual([30, 20, 0, 10]);
+
+      // Moving active waypoint up (2 -> 0) follows item cleanly
+      useIasosStore.getState().reorderDroneWaypoint(2, 0);
+      st = useIasosStore.getState();
+      expect(st.activeDroneWaypointIndex).toBe(0);
+      expect(st.droneFlightProgress).toBe(0);
+      expect(st.droneWaypoints.map((w) => w.position.x)).toEqual([0, 30, 20, 10]);
+
+      // Bounds and no-op safety
+      const snapshot = st.droneWaypoints;
+      useIasosStore.getState().reorderDroneWaypoint(1, 1);
+      useIasosStore.getState().reorderDroneWaypoint(-1, 2);
+      useIasosStore.getState().reorderDroneWaypoint(0, 99);
+      expect(useIasosStore.getState().droneWaypoints).toBe(snapshot);
+    } finally {
+      useIasosStore.getState().clearDroneFlight();
+    }
+  });
+
+  it('supports 3D spline waypoint editing: move position/target, smooth interior nodes, and undo', () => {
+    const store = useIasosStore.getState();
+    try {
+      store.clearDroneFlight();
+      const s0 = createDroneWaypoint({ x: 0, y: 20, z: 0 }, 0, 0, 4, 'start', 0);
+      const s1 = createDroneWaypoint({ x: 10, y: 40, z: -10 }, 0, 0, 4, 'waypoint', 1); // sharp vertical spike
+      const s2 = createDroneWaypoint({ x: 20, y: 20, z: -20 }, 0, 0, 4, 'finish', 2);
+
+      store.commitDroneWaypoint(s0, 'start');
+      store.commitDroneWaypoint(s1, 'waypoint');
+      store.commitDroneWaypoint(s2, 'finish');
+
+      // 1. Move position shifts target by the same delta (preserving framing) and records undo
+      const oldDx = s1.target.x - s1.position.x;
+      const oldDy = s1.target.y - s1.position.y;
+      const oldDz = s1.target.z - s1.position.z;
+      useIasosStore.getState().moveDroneWaypointPosition(1, { x: 12, y: 42, z: -12 }, true);
+      let wp1 = useIasosStore.getState().droneWaypoints[1];
+      expect(wp1.position).toEqual({ x: 12, y: 42, z: -12 });
+      expect(wp1.target.x - wp1.position.x).toBeCloseTo(oldDx, 1);
+      expect(wp1.target.y - wp1.position.y).toBeCloseTo(oldDy, 1);
+      expect(wp1.target.z - wp1.position.z).toBeCloseTo(oldDz, 1);
+      expect(useIasosStore.getState().droneFlightStatus).toBe('paused');
+
+      // 2. Move target recomputes yaw/pitch cleanly
+      useIasosStore.getState().moveDroneWaypointTarget(1, { x: 32, y: 42, z: -12 }, true);
+      wp1 = useIasosStore.getState().droneWaypoints[1];
+      expect(wp1.yawDeg).toBeCloseTo(90, 0);
+      expect(wp1.pitchDeg).toBeCloseTo(0, 0);
+
+      // 3. Smooth pulls interior spike toward neighbor midpoint while pinning Start & Finish
+      const beforeSmoothY = wp1.position.y;
+      useIasosStore.getState().smoothDroneWaypoints(0.5, 1);
+      const afterSmooth = useIasosStore.getState().droneWaypoints;
+      expect(afterSmooth[0].position).toEqual(s0.position);
+      expect(afterSmooth[2].position).toEqual(s2.position);
+      expect(afterSmooth[1].position.y).toBeLessThan(beforeSmoothY - 5);
+      expect(afterSmooth[1].position.y).toBeGreaterThan(20);
+
+      // 4. Undo restores previous target/position snapshots in LIFO order
+      useIasosStore.getState().undoDroneWaypoints();
+      expect(useIasosStore.getState().droneWaypoints[1].position.y).toBeCloseTo(beforeSmoothY, 2);
+      useIasosStore.getState().undoDroneWaypoints();
+      expect(useIasosStore.getState().droneWaypoints[1].yawDeg).toBeCloseTo(0, 0);
+      useIasosStore.getState().undoDroneWaypoints();
+      expect(useIasosStore.getState().droneWaypoints[1].position).toEqual(s1.position);
+      expect(useIasosStore.getState().droneWaypointUndoStack.length).toBe(0);
+    } finally {
+      useIasosStore.getState().clearDroneFlight();
+    }
+  });
+
+  it('passes the 3D spline tube through the dead center of every waypoint knot', () => {
+    const flight = buildSmoothDroneFlight(IASOS_GRAND_TOUR_FLIGHT);
+    expect(flight).not.toBeNull();
+    const radialSegments = 8;
+    const subStepsPerSeg = 16;
+    const tube = buildKnotExactTubeGeometry(flight!.positionCurve, 0.14, radialSegments, subStepsPerSeg);
+    const pos = tube.attributes.position;
+
+    for (let k = 0; k < IASOS_GRAND_TOUR_FLIGHT.length; k++) {
+      const wp = IASOS_GRAND_TOUR_FLIGHT[k].position;
+      const ringStart = k * subStepsPerSeg * radialSegments;
+      let cx = 0;
+      let cy = 0;
+      let cz = 0;
+      for (let j = 0; j < radialSegments; j++) {
+        cx += pos.getX(ringStart + j);
+        cy += pos.getY(ringStart + j);
+        cz += pos.getZ(ringStart + j);
+      }
+      cx /= radialSegments;
+      cy /= radialSegments;
+      cz /= radialSegments;
+      const dist = Math.hypot(cx - wp.x, cy - wp.y, cz - wp.z);
+      expect(dist, `WP #${k + 1} off spline center by ${dist.toFixed(4)} m`).toBeLessThan(0.001);
+    }
+    tube.dispose();
+  });
+
+  it('migrates legacy 0-offset generic waypoint labels to 1-based numbering matching id', () => {
+    const legacy = ['Start', 'WP 1', 'WP 2', 'WP 3', 'WP 4', 'WP 5'].map((label, idx) => ({
+      ...createDroneWaypoint({ x: idx * 10, y: 20, z: 0 }, 0, 0, 4, idx === 0 ? 'start' : 'waypoint', idx),
+      label,
+    }));
+    const migrated = relabelDroneWaypoints(legacy);
+    expect(migrated.map((w) => w.label)).toEqual(['Start', 'WP 2', 'WP 3', 'WP 4', 'WP 5', 'WP 6']);
+    expect(migrated[5].id).toBe(6);
+    expect(migrated[5].label).toBe('WP 6');
+
+    const withCustom = [
+      ...legacy.slice(0, 2),
+      { ...legacy[2], label: 'Hero Gate' },
+      ...legacy.slice(3, 5),
+    ];
+    expect(relabelDroneWaypoints(withCustom).map((w) => w.label)).toEqual([
+      'Start',
+      'WP 2',
+      'Hero Gate',
+      'WP 4',
+      'WP 5',
+    ]);
   });
 });

@@ -4,7 +4,142 @@ import * as THREE from 'three';
 import { useIasosStore } from '../state/useIasosStore.ts';
 import { HISTORIAN_TOUR_CHAPTERS } from '../navigation/droneFlightPath.ts';
 import { FEATURE_BY_ID } from '../data/siteData.ts';
+import { createBeveledBoxGeometry } from './architecturalGeometries.ts';
+import { markShadowMapDirty } from './SceneLighting.tsx';
 import { sampleTerrainHeight } from './terrain.ts';
+import { ArchitecturalLandmarkDecals } from './ArchitecturalLandmarkDecals.tsx';
+
+export interface OccluderEntry {
+  obj: THREE.Mesh;
+  box: THREE.Box3;
+}
+
+export const OCCLUSION_ANCHOR_CLEARANCE_M = 1.2;
+
+const _occHitPt = new THREE.Vector3();
+const _occDir = new THREE.Vector3();
+const OCCLUDER_SKIP_NAMES = new Set([
+  'foliage-instanced',
+  'sky-dome',
+  'godrays-sun-emitter',
+  'terrain-peninsula-glo30',
+  'terrain-distant-glo30',
+  'aegean-sea',
+  'feature-phase-late',
+]);
+
+/**
+ * Samples terrain height along `origin -> target` to detect hills/ridges blocking line of sight
+ * without raycasting the dense peninsula terrain mesh.
+ */
+export function isRayBlockedByTerrain(
+  origin: THREE.Vector3,
+  target: THREE.Vector3,
+  sampleHeight: (x: number, z: number) => number,
+  steps = 12
+): boolean {
+  const n = Math.max(2, steps);
+  for (let i = 0; i < n; i++) {
+    const t = 0.08 + (i / (n - 1)) * 0.84;
+    const px = origin.x + (target.x - origin.x) * t;
+    const py = origin.y + (target.y - origin.y) * t;
+    const pz = origin.z + (target.z - origin.z) * t;
+    if (sampleHeight(px, pz) > py + 0.35) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Broadphase world-Box3 + narrowphase mesh raycast check returning `true` when any solid
+ * architecture or terrain lies strictly between `origin` and `target` (minus anchor clearance).
+ */
+export function isRayBlockedByOccluders(
+  raycaster: THREE.Raycaster,
+  origin: THREE.Vector3,
+  target: THREE.Vector3,
+  occluders: readonly OccluderEntry[],
+  sampleHeight?: (x: number, z: number) => number
+): boolean {
+  _occDir.copy(target).sub(origin);
+  const dist = _occDir.length();
+  if (dist <= OCCLUSION_ANCHOR_CLEARANCE_M + 0.25) return false;
+  if (sampleHeight && isRayBlockedByTerrain(origin, target, sampleHeight)) return true;
+
+  _occDir.multiplyScalar(1 / dist);
+  raycaster.set(origin, _occDir);
+  raycaster.near = 0.15;
+  raycaster.far = dist - OCCLUSION_ANCHOR_CLEARANCE_M;
+  const maxDistSq = raycaster.far * raycaster.far;
+
+  for (let i = 0; i < occluders.length; i++) {
+    const entry = occluders[i];
+    if (!entry.obj.visible) continue;
+    if (!entry.box.containsPoint(origin)) {
+      if (!raycaster.ray.intersectBox(entry.box, _occHitPt)) continue;
+      if (_occHitPt.distanceToSquared(origin) > maxDistSq) continue;
+    }
+    const hits = raycaster.intersectObject(entry.obj, false);
+    if (hits.length > 0 && hits[0].distance >= raycaster.near && hits[0].distance <= raycaster.far) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isMaterialOpaqueOccluder(mat: THREE.Material | undefined): boolean {
+  if (!mat) return false;
+  if ('wireframe' in mat && (mat as THREE.MeshStandardMaterial).wireframe) return false;
+  if (mat.depthWrite === false) return false;
+  if (mat.transparent && mat.opacity < 0.85) return false;
+  return true;
+}
+
+/**
+ * Collects opaque architectural meshes (walls, pillars, arches, roofs, houses) with world-space
+ * bounding boxes for fast landmark-label occlusion tests.
+ */
+export function collectOccluderEntries(root: THREE.Object3D): OccluderEntry[] {
+  const out: OccluderEntry[] = [];
+  const walk = (node: THREE.Object3D) => {
+    if (!node.visible || OCCLUDER_SKIP_NAMES.has(node.name)) return;
+    const mesh = node as THREE.Mesh & { isInstancedMesh?: boolean; boundingBox?: THREE.Box3 | null };
+    if (mesh.isMesh && mesh.geometry) {
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      if (mats.some(isMaterialOpaqueOccluder)) {
+        mesh.updateWorldMatrix(true, false);
+        let localBox: THREE.Box3 | null = null;
+        if (mesh.isInstancedMesh) {
+          const im = mesh as THREE.InstancedMesh;
+          if (!im.boundingBox) im.computeBoundingBox();
+          localBox = im.boundingBox;
+        } else {
+          if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+          localBox = mesh.geometry.boundingBox;
+        }
+        if (localBox && !localBox.isEmpty()) {
+          const box = localBox.clone().applyMatrix4(mesh.matrixWorld);
+          if (
+            Number.isFinite(box.min.x) &&
+            Number.isFinite(box.min.y) &&
+            Number.isFinite(box.min.z) &&
+            Number.isFinite(box.max.x) &&
+            Number.isFinite(box.max.y) &&
+            Number.isFinite(box.max.z)
+          ) {
+            out.push({ obj: mesh, box });
+          }
+        }
+      }
+    }
+    for (let i = 0; i < node.children.length; i++) {
+      walk(node.children[i]);
+    }
+  };
+  walk(root);
+  return out;
+}
 
 export interface ActiveLandmarkSignData {
   key: string;
@@ -23,23 +158,6 @@ interface ChapterAnchor {
   subtitle: string;
 }
 
-interface LandmarkOverlayFrame {
-  visible: boolean;
-  key: string;
-  title: string;
-  era: string;
-  labelX: number;
-  labelY: number;
-  opacity: number;
-  scale: number;
-  connVisible: boolean;
-  connOpacity: number;
-  anchorX: number;
-  anchorY: number;
-  edgeX: number;
-  edgeY: number;
-}
-
 export const LABEL_MIN_DIST_M = 6;
 export const LABEL_READABLE_FADE_START_M = 145;
 export const LABEL_READABLE_MAX_DIST_M = 195;
@@ -49,27 +167,58 @@ export const VIEWPORT_SAFE_X = 0.94;
 export const VIEWPORT_SAFE_TOP = 0.82;
 export const VIEWPORT_SAFE_BOTTOM = -0.84;
 
-let overlayListener: ((frame: LandmarkOverlayFrame) => void) | null = null;
-let overlayMeasure: (() => { width: number; height: number }) | null = null;
-let overlayTextSetter: ((title: string, era: string) => void) | null = null;
+function createPlaqueFaceTexture(title: string, era: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
 
-function emitHidden() {
-  overlayListener?.({
-    visible: false,
-    key: '',
-    title: '',
-    era: '',
-    labelX: 0,
-    labelY: 0,
-    opacity: 0,
-    scale: 1,
-    connVisible: false,
-    connOpacity: 0,
-    anchorX: 0,
-    anchorY: 0,
-    edgeX: 0,
-    edgeY: 0,
-  });
+  // Matte obsidian-basalt face seamlessly matched to the 3D monolith slab
+  const bg = ctx.createLinearGradient(0, 0, 0, 512);
+  bg.addColorStop(0, '#141923');
+  bg.addColorStop(1, '#10151e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 2048, 512);
+
+  // Bold geometric sans-serif monument title in uppercase
+  const upperTitle = title.toUpperCase();
+  const maxTextW = 1800;
+  let titlePx = 176;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  while (titlePx > 72) {
+    ctx.font = `700 ${titlePx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    if (ctx.measureText(upperTitle).width <= maxTextW) break;
+    titlePx -= 4;
+  }
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(upperTitle, 1024, 220);
+
+  // Clean warm anodized-gold era subtitle
+  let eraPx = 76;
+  while (eraPx > 42) {
+    ctx.font = `600 ${eraPx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    if (ctx.measureText(era).width <= maxTextW) break;
+    eraPx -= 2;
+  }
+  ctx.fillStyle = '#e2be76';
+  ctx.fillText(era, 1024, 374);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function wrapAngleRad(a: number): number {
+  let d = a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
 }
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -298,28 +447,72 @@ export function resolveActiveLandmarkSign(
 }
 
 /**
- * Headless R3F tracker projecting the active monument's world anchor into CSS pixel space
- * and pushing zero-rerender updates to <ActiveLandmarkOverlay /> outside <Canvas>, keeping
- * labels razor-sharp and completely unaffected by Depth of Field, Bloom, Grain, or Vignette.
+ * Physical 3D floating architectural plaque rendered inside the WebGL scene graph:
+ * reflects sunlight & sky environment on its beveled bronze frame, casts real shadows
+ * onto monuments below, and is automatically occluded per-pixel by walls, pillars,
+ * arches, roofs, and terrain via the hardware depth buffer.
+ */
+/**
+ * Production landmark labels use the approved semi-transparent architectural surface decals
+ * (`ArchitecturalLandmarkDecals`). The legacy Floating Obsidian Monolith is retained strictly
+ * for `?labelMockup=ref` visual comparison captures.
  */
 export function ActiveLandmarkSign3D() {
+  const isLegacyRefMode = useMemo(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('labelMockup') === 'ref',
+    []
+  );
+  if (isLegacyRefMode) return <LegacyFloatingPlaque3D />;
+  return <ArchitecturalLandmarkDecals />;
+}
+
+function LegacyFloatingPlaque3D() {
   const historianTourActive = useIasosStore((s) => s.historianTourActive);
   const historianChapterIndex = useIasosStore((s) => s.historianChapterIndex);
   const historianFeatureAudioId = useIasosStore((s) => s.historianFeatureAudioId);
   const droneFlightStatus = useIasosStore((s) => s.droneFlightStatus);
+  const showMap = useIasosStore((s) => s.showMap);
+  const showSettings = useIasosStore((s) => s.showSettings);
+  const selectedFeatureId = useIasosStore((s) => s.selectedFeatureId);
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
 
-  const signData = useMemo(
-    () =>
-      resolveActiveLandmarkSign(
-        historianTourActive,
-        historianChapterIndex,
-        historianFeatureAudioId
-      ),
-    [historianTourActive, historianChapterIndex, historianFeatureAudioId]
-  );
+  // Isolated URL-gated mockup hook: 100% no-op unless `?labelMockup=` or `?flightMockup=1` is present
+  const [mockupOverride, setMockupOverride] = useState<{ mode: string | null; landmarkId: string }>(() => {
+    if (typeof window === 'undefined') return { mode: null, landmarkId: '' };
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get('flightMockup') === '1' ? 'flight' : params.get('labelMockup');
+    return { mode, landmarkId: params.get('mockupLandmark') || 'ch01-mausoleum' };
+  });
+  useEffect(() => {
+    if (!mockupOverride.mode) return;
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ mode: string | null; landmarkId: string }>).detail;
+      if (!detail) return;
+      setMockupOverride({ mode: detail.mode, landmarkId: detail.landmarkId });
+    };
+    window.addEventListener('iasos:mockup-state', handler);
+    return () => window.removeEventListener('iasos:mockup-state', handler);
+  }, [mockupOverride.mode !== null]);
+
+  const suppressed = showMap || showSettings || selectedFeatureId !== null;
+  const suppressedRef = useRef(suppressed);
+  suppressedRef.current = suppressed;
+
+  const signData = useMemo(() => {
+    if (mockupOverride.mode && mockupOverride.mode !== 'ref') return null;
+    if (mockupOverride.mode === 'ref') {
+      const chIdx = HISTORIAN_TOUR_CHAPTERS.findIndex((c) => c.id === mockupOverride.landmarkId);
+      if (chIdx >= 0) return resolveActiveLandmarkSign(true, chIdx, null);
+    }
+    return resolveActiveLandmarkSign(
+      historianTourActive,
+      historianChapterIndex,
+      historianFeatureAudioId
+    );
+  }, [historianTourActive, historianChapterIndex, historianFeatureAudioId, mockupOverride]);
 
   const [displayedSign, setDisplayedSign] = useState<ActiveLandmarkSignData | null>(signData);
+  const groupRef = useRef<THREE.Group>(null);
   const targetSignRef = useRef<ActiveLandmarkSignData | null>(signData);
   const displayedSignRef = useRef<ActiveLandmarkSignData | null>(displayedSign);
   const animAlphaRef = useRef(0);
@@ -327,9 +520,64 @@ export function ActiveLandmarkSign3D() {
   const visibleSecRef = useRef(0);
   const visibleKeyRef = useRef<string | null>(null);
   const prevProgressRef = useRef(0);
+  const yawInitializedRef = useRef(false);
+  const prevVisibleRef = useRef(false);
+  const lastShadowScaleRef = useRef(1);
+  const lastTransparentRef = useRef(false);
 
   targetSignRef.current = signData;
   displayedSignRef.current = displayedSign;
+
+  const geos = useMemo(
+    () => ({
+      slabGeo: createBeveledBoxGeometry(15.2, 4.1, 0.56, 0.12, 3),
+      faceGeo: new THREE.PlaneGeometry(14.5, 3.68),
+      goldBarGeo: new THREE.BoxGeometry(13.5, 0.12, 0.08),
+      pinGeo: new THREE.CylinderGeometry(0.065, 0.065, 2.2, 12),
+      tipGeo: new THREE.OctahedronGeometry(0.24, 0),
+    }),
+    []
+  );
+
+  const mats = useMemo(
+    () => ({
+      obsidianMat: new THREE.MeshStandardMaterial({
+        color: '#141923',
+        metalness: 0.16,
+        roughness: 0.58,
+        envMapIntensity: 0.78,
+      }),
+      goldMat: new THREE.MeshStandardMaterial({
+        color: '#d6a95c',
+        metalness: 0.85,
+        roughness: 0.28,
+        envMapIntensity: 1.15,
+      }),
+      faceMat: new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.60,
+        metalness: 0.06,
+        envMapIntensity: 0.60,
+        emissive: '#ffffff',
+        emissiveIntensity: 0.44,
+      }),
+    }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      geos.slabGeo.dispose();
+      geos.faceGeo.dispose();
+      geos.goldBarGeo.dispose();
+      geos.pinGeo.dispose();
+      geos.tipGeo.dispose();
+      mats.obsidianMat.dispose();
+      mats.goldMat.dispose();
+      if (mats.faceMat.map) mats.faceMat.map.dispose();
+      mats.faceMat.dispose();
+    };
+  }, [geos, mats]);
 
   useEffect(() => {
     if (displayedSign === null && signData !== null) {
@@ -337,23 +585,27 @@ export function ActiveLandmarkSign3D() {
       pendingSwapKeyRef.current = null;
       visibleSecRef.current = 0;
       visibleKeyRef.current = null;
+      yawInitializedRef.current = false;
       setDisplayedSign(signData);
     }
   }, [displayedSign, signData]);
 
   useEffect(() => {
+    const oldTex = mats.faceMat.map;
     if (displayedSign) {
-      overlayTextSetter?.(displayedSign.title, displayedSign.era);
+      const nextTex = createPlaqueFaceTexture(displayedSign.title, displayedSign.era);
+      mats.faceMat.map = nextTex;
+      mats.faceMat.emissiveMap = nextTex;
+      mats.faceMat.needsUpdate = true;
+      yawInitializedRef.current = false;
+      markShadowMapDirty();
     } else {
-      emitHidden();
+      mats.faceMat.map = null;
+      mats.faceMat.emissiveMap = null;
+      mats.faceMat.needsUpdate = true;
     }
-  }, [displayedSign]);
-
-  useEffect(() => {
-    return () => {
-      emitHidden();
-    };
-  }, []);
+    if (oldTex) oldTex.dispose();
+  }, [displayedSign, mats]);
 
   const scratch = useMemo(
     () => ({
@@ -365,12 +617,17 @@ export function ActiveLandmarkSign3D() {
     []
   );
 
-  useFrame(({ camera, size, clock }, delta) => {
+  useFrame(({ camera, clock }, delta) => {
+    const group = groupRef.current;
     const displayed = displayedSignRef.current;
-    if (!displayed || size.width <= 0 || size.height <= 0) {
+    if (!group || !displayed) {
+      if (group && group.visible) {
+        group.visible = false;
+        markShadowMapDirty();
+      }
+      prevVisibleRef.current = false;
       visibleSecRef.current = 0;
       visibleKeyRef.current = null;
-      emitHidden();
       return;
     }
 
@@ -396,7 +653,6 @@ export function ActiveLandmarkSign3D() {
     }
 
     const { vAnchor, vToAnchor, vCamFwd, vNdc } = scratch;
-
     vAnchor.set(displayed.x, displayed.roofY + 0.15, displayed.z);
     camera.getWorldDirection(vCamFwd).normalize();
     vToAnchor.copy(vAnchor).sub(camera.position);
@@ -406,23 +662,27 @@ export function ActiveLandmarkSign3D() {
     vNdc.copy(vAnchor).project(camera);
     const baseReadability = isSwitchingOut
       ? 0
-      : computeLabelReadability(dist, forwardDist, vNdc.x, vNdc.y, vNdc.z);
+      : mockupOverride.mode === 'ref'
+        ? 1
+        : computeLabelReadability(dist, forwardDist, vNdc.x, vNdc.y, vNdc.z);
 
     const isPaused =
       !historianFeatureAudioId && historianTourActive && droneFlightStatus === 'paused';
-    if (!isSwitchingOut && !isPaused && (baseReadability > 0.05 || visibleSecRef.current > 0)) {
+    if (!isSwitchingOut && !isPaused && !suppressedRef.current && (baseReadability > 0.05 || visibleSecRef.current > 0)) {
       visibleSecRef.current = Math.min(LABEL_MAX_DISPLAY_SEC + 1, visibleSecRef.current + dt);
     }
 
-    const durationFactor = computeLabelDurationFactor(visibleSecRef.current);
-    const readability = baseReadability * durationFactor;
+    const durationFactor = mockupOverride.mode === 'ref' ? 1 : computeLabelDurationFactor(visibleSecRef.current);
+    const readability = suppressedRef.current ? 0 : baseReadability * durationFactor;
 
-    if (readability > animAlphaRef.current) {
-      animAlphaRef.current = Math.min(readability, animAlphaRef.current + dt / 0.48);
+    if (mockupOverride.mode === 'ref' && !isSwitchingOut) {
+      animAlphaRef.current = readability;
+    } else if (readability > animAlphaRef.current) {
+      animAlphaRef.current = Math.min(readability, animAlphaRef.current + dt / 0.35);
     } else {
       animAlphaRef.current = Math.max(
         readability,
-        animAlphaRef.current - dt / (isSwitchingOut ? 0.34 : 0.40)
+        animAlphaRef.current - dt / (isSwitchingOut ? 0.30 : 0.36)
       );
     }
 
@@ -437,9 +697,14 @@ export function ActiveLandmarkSign3D() {
         animAlphaRef.current = 0;
         visibleSecRef.current = 0;
         visibleKeyRef.current = null;
+        yawInitializedRef.current = false;
         setDisplayedSign(target);
       }
-      emitHidden();
+      if (group.visible) {
+        group.visible = false;
+        markShadowMapDirty();
+      }
+      prevVisibleRef.current = false;
       return;
     }
 
@@ -449,257 +714,131 @@ export function ActiveLandmarkSign3D() {
 
     const a = animAlphaRef.current;
     const ease = a * a * (3 - 2 * a);
+    const isVisible = ease > 0.01 && !suppressedRef.current && forwardDist > 2.5;
 
-    if (ease <= 0.002 || forwardDist <= 2.5) {
-      emitHidden();
-      return;
+    if (group.visible !== isVisible) {
+      group.visible = isVisible;
+      markShadowMapDirty();
+    }
+    prevVisibleRef.current = isVisible;
+    if (!isVisible) return;
+
+    // Large minimalist scale from medium/far distance while keeping close arch framing crisp
+    const worldScale = THREE.MathUtils.clamp(dist / 36, 0.72, 3.8);
+    if (Math.abs(worldScale - lastShadowScaleRef.current) > 0.15) {
+      lastShadowScaleRef.current = worldScale;
+      markShadowMapDirty();
     }
 
-    const measured = overlayMeasure?.() ?? { width: 320, height: 58 };
-    const pillW = Math.max(120, measured.width);
-    const pillH = Math.max(40, measured.height);
-    const ndcHalfW = Math.min(0.45, pillW / size.width);
-    const ndcHalfH = Math.min(0.25, pillH / size.height);
-    const scaleAnim = reducedMotion ? 1 : 0.94 + 0.06 * ease;
-    const effHalfW = ndcHalfW * scaleAnim;
-    const effHalfH = ndcHalfH * scaleAnim;
+    const hoverY = reducedMotion ? 0 : Math.sin(t * 1.4) * 0.12;
+    const riseY = reducedMotion ? 0 : (1 - ease) * -0.45;
+    group.position.set(displayed.x, displayed.roofY + 3.4 * worldScale + hoverY + riseY, displayed.z);
 
-    const clamped = computeViewportClampedLabelNdc(vNdc.x, vNdc.y, effHalfW, effHalfH);
-    const settleY = reducedMotion ? 0 : (1 - ease) * -0.022;
-    const hoverY = reducedMotion ? 0 : Math.sin(t * 1.4) * 0.0035 * ease;
-    const finalNdcX = clamped.x;
-    const finalNdcY = THREE.MathUtils.clamp(
-      clamped.y + settleY + hoverY,
-      VIEWPORT_SAFE_BOTTOM + effHalfH,
-      VIEWPORT_SAFE_TOP - effHalfH
-    );
-
-    const anchorX = (vNdc.x * 0.5 + 0.5) * size.width;
-    const anchorY = (-vNdc.y * 0.5 + 0.5) * size.height;
-    const labelX = (finalNdcX * 0.5 + 0.5) * size.width;
-    const labelY = (-finalNdcY * 0.5 + 0.5) * size.height;
-
-    // Short exterior connector anchored strictly to the outside border of the DOM pill
-    const relX = anchorX - labelX;
-    const relY = anchorY - labelY;
-    const halfW = pillW * 0.5 * scaleAnim;
-    const halfH = pillH * 0.5 * scaleAnim;
-    const tx = Math.abs(relX) > 0.5 ? halfW / Math.abs(relX) : Infinity;
-    const ty = Math.abs(relY) > 0.5 ? halfH / Math.abs(relY) : Infinity;
-    const tEdge = Math.min(tx, ty);
-
-    let connVisible = false;
-    let connOpacity = 0;
-    let edgeX = labelX;
-    let edgeY = labelY;
-    if (tEdge < 1.0) {
-      edgeX = labelX + relX * tEdge;
-      edgeY = labelY + relY * tEdge;
-      const segPx = Math.hypot(edgeX - anchorX, edgeY - anchorY);
-      const maxShortPx = Math.max(48, size.height * 0.065);
-      connOpacity = ease * computeConnectorOpacityFactor(segPx, maxShortPx);
-      connVisible = connOpacity > 0.01 && segPx > 3;
+    // Upright architectural sign facing the camera horizontally (never tilted like a billboard sprite)
+    const targetYaw = Math.atan2(camera.position.x - displayed.x, camera.position.z - displayed.z);
+    if (!yawInitializedRef.current) {
+      group.rotation.set(0, targetYaw, 0);
+      yawInitializedRef.current = true;
+    } else {
+      const diff = wrapAngleRad(targetYaw - group.rotation.y);
+      group.rotation.set(0, group.rotation.y + diff * Math.min(1, dt * 6), 0);
     }
 
-    overlayListener?.({
-      visible: true,
-      key: displayed.key,
-      title: displayed.title,
-      era: displayed.era,
-      labelX,
-      labelY,
-      opacity: ease,
-      scale: scaleAnim,
-      connVisible,
-      connOpacity,
-      anchorX,
-      anchorY,
-      edgeX,
-      edgeY,
-    });
+    const s = worldScale * (0.86 + 0.14 * ease);
+    group.scale.setScalar(s);
+
+    // Flip material transparency only on threshold transition to avoid per-frame shader recompiles
+    const needTransparent = ease < 0.98;
+    if (needTransparent !== lastTransparentRef.current) {
+      lastTransparentRef.current = needTransparent;
+      mats.obsidianMat.transparent = needTransparent;
+      mats.goldMat.transparent = needTransparent;
+      mats.faceMat.transparent = needTransparent;
+      mats.obsidianMat.needsUpdate = true;
+      mats.goldMat.needsUpdate = true;
+      mats.faceMat.needsUpdate = true;
+    }
+    const op = needTransparent ? ease : 1;
+    mats.obsidianMat.opacity = op;
+    mats.goldMat.opacity = op;
+    mats.faceMat.opacity = op;
+    const dw = ease > 0.5;
+    mats.obsidianMat.depthWrite = dw;
+    mats.goldMat.depthWrite = dw;
+    mats.faceMat.depthWrite = dw;
   });
 
-  return null;
+  return (
+    <group
+      ref={groupRef}
+      name="active-landmark-plaque-3d"
+      visible={false}
+      frustumCulled={false}
+      userData={{ noSmallCull: true }}
+    >
+      {/* Floating Obsidian Monolith (#1): thick beveled dark-basalt slab */}
+      <mesh
+        geometry={geos.slabGeo}
+        material={mats.obsidianMat}
+        castShadow
+        receiveShadow
+        userData={{ noSmallCull: true }}
+      />
+      {/* Recessed brushed-gold top edge inlay bars (front & back) */}
+      <mesh
+        position={[0, 1.46, 0.28]}
+        geometry={geos.goldBarGeo}
+        material={mats.goldMat}
+        castShadow
+        receiveShadow
+        userData={{ noSmallCull: true }}
+      />
+      <mesh
+        position={[0, 1.46, -0.28]}
+        geometry={geos.goldBarGeo}
+        material={mats.goldMat}
+        castShadow
+        receiveShadow
+        userData={{ noSmallCull: true }}
+      />
+      {/* Front & back matte obsidian text faces */}
+      <mesh
+        position={[0, 0, 0.286]}
+        geometry={geos.faceGeo}
+        material={mats.faceMat}
+        receiveShadow
+        userData={{ noSmallCull: true }}
+      />
+      <mesh
+        position={[0, 0, -0.286]}
+        rotation={[0, Math.PI, 0]}
+        geometry={geos.faceGeo}
+        material={mats.faceMat}
+        receiveShadow
+        userData={{ noSmallCull: true }}
+      />
+      {/* Delicate vertical brass anchor pin & diamond octahedron tip */}
+      <mesh
+        position={[0, -3.15, 0]}
+        geometry={geos.pinGeo}
+        material={mats.goldMat}
+        castShadow
+        receiveShadow
+        userData={{ noSmallCull: true }}
+      />
+      <mesh
+        position={[0, -4.28, 0]}
+        geometry={geos.tipGeo}
+        material={mats.goldMat}
+        castShadow
+        receiveShadow
+        userData={{ noSmallCull: true }}
+      />
+    </group>
+  );
 }
 
-/**
- * Razor-sharp screen-space DOM/SVG overlay rendered outside <Canvas> so landmark labels
- * are never blurred or degraded by Depth of Field, Bloom, Film Grain, or Vignette.
- */
+/** No-op: landmark labels are now true physical 3D plaques inside <Canvas>. */
 export function ActiveLandmarkOverlay() {
-  const showMap = useIasosStore((s) => s.showMap);
-  const showSettings = useIasosStore((s) => s.showSettings);
-  const selectedFeatureId = useIasosStore((s) => s.selectedFeatureId);
-  const suppressedRef = useRef(false);
-  suppressedRef.current = showMap || showSettings || selectedFeatureId !== null;
-
-  const rootRef = useRef<HTMLDivElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
-  const titleRef = useRef<HTMLDivElement>(null);
-  const eraRef = useRef<HTMLDivElement>(null);
-  const lineRef = useRef<SVGLineElement>(null);
-  const dotRef = useRef<SVGCircleElement>(null);
-  const sizeCacheRef = useRef({ width: 320, height: 58, key: '' });
-
-  useEffect(() => {
-    overlayTextSetter = (title: string, era: string) => {
-      if (titleRef.current) titleRef.current.textContent = title;
-      if (eraRef.current) eraRef.current.textContent = era;
-      if (cardRef.current) {
-        const w = cardRef.current.offsetWidth;
-        const h = cardRef.current.offsetHeight;
-        if (w > 0 && h > 0) {
-          sizeCacheRef.current = { width: w, height: h, key: `${title}|${era}` };
-        }
-      }
-    };
-
-    overlayMeasure = () => {
-      if (cardRef.current) {
-        const w = cardRef.current.offsetWidth;
-        const h = cardRef.current.offsetHeight;
-        if (w > 0 && h > 0) {
-          sizeCacheRef.current.width = w;
-          sizeCacheRef.current.height = h;
-        }
-      }
-      return { width: sizeCacheRef.current.width, height: sizeCacheRef.current.height };
-    };
-
-    overlayListener = (frame: LandmarkOverlayFrame) => {
-      const root = rootRef.current;
-      const card = cardRef.current;
-      const line = lineRef.current;
-      const dot = dotRef.current;
-      if (!root || !card || !line || !dot) return;
-
-      if (!frame.visible || suppressedRef.current) {
-        root.style.display = 'none';
-        return;
-      }
-
-      root.style.display = 'block';
-      const tk = `${frame.title}|${frame.era}`;
-      if (sizeCacheRef.current.key !== tk) {
-        if (titleRef.current) titleRef.current.textContent = frame.title;
-        if (eraRef.current) eraRef.current.textContent = frame.era;
-        sizeCacheRef.current.key = tk;
-        const w = card.offsetWidth;
-        const h = card.offsetHeight;
-        if (w > 0 && h > 0) {
-          sizeCacheRef.current.width = w;
-          sizeCacheRef.current.height = h;
-        }
-      }
-
-      card.style.opacity = frame.opacity.toFixed(3);
-      card.style.transform = `translate3d(${frame.labelX.toFixed(1)}px, ${frame.labelY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${frame.scale.toFixed(4)})`;
-
-      if (frame.connVisible) {
-        const cop = frame.connOpacity.toFixed(3);
-        line.setAttribute('x1', frame.anchorX.toFixed(1));
-        line.setAttribute('y1', frame.anchorY.toFixed(1));
-        line.setAttribute('x2', frame.edgeX.toFixed(1));
-        line.setAttribute('y2', frame.edgeY.toFixed(1));
-        line.style.opacity = cop;
-        line.style.display = 'inline';
-
-        dot.setAttribute('cx', frame.anchorX.toFixed(1));
-        dot.setAttribute('cy', frame.anchorY.toFixed(1));
-        dot.style.opacity = cop;
-        dot.style.display = 'inline';
-      } else {
-        line.style.display = 'none';
-        dot.style.display = 'none';
-      }
-    };
-
-    return () => {
-      overlayListener = null;
-      overlayMeasure = null;
-      overlayTextSetter = null;
-    };
-  }, []);
-
-  return (
-    <div
-      ref={rootRef}
-      aria-hidden="true"
-      style={{
-        display: 'none',
-        position: 'fixed',
-        inset: 0,
-        pointerEvents: 'none',
-        zIndex: 12,
-        overflow: 'hidden',
-      }}
-    >
-      <svg
-        width="100%"
-        height="100%"
-        style={{ position: 'absolute', inset: 0, overflow: 'visible' }}
-      >
-        <line
-          ref={lineRef}
-          stroke="#e8d7b0"
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          style={{ display: 'none' }}
-        />
-        <circle
-          ref={dotRef}
-          r={3.5}
-          fill="#e8bf70"
-          style={{ display: 'none' }}
-        />
-      </svg>
-
-      <div
-        ref={cardRef}
-        style={{
-          position: 'absolute',
-          left: 0,
-          top: 0,
-          background: 'rgba(14, 19, 27, 0.88)',
-          border: '1px solid rgba(232, 194, 122, 0.72)',
-          borderRadius: 10,
-          padding: '8px 18px',
-          backdropFilter: 'blur(6px)',
-          boxShadow: '0 6px 20px rgba(0, 0, 0, 0.35)',
-          textAlign: 'center',
-          whiteSpace: 'nowrap',
-          maxWidth: 'min(88vw, 560px)',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          fontFamily: 'system-ui, -apple-system, Segoe UI, sans-serif',
-          willChange: 'transform, opacity',
-        }}
-      >
-        <div
-          ref={titleRef}
-          style={{
-            color: '#faf7f0',
-            fontSize: 16,
-            fontWeight: 700,
-            lineHeight: 1.2,
-            letterSpacing: '0.01em',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}
-        />
-        <div
-          ref={eraRef}
-          style={{
-            color: '#e8bf70',
-            fontSize: 11.5,
-            fontWeight: 600,
-            lineHeight: 1.25,
-            marginTop: 2,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}
-        />
-      </div>
-    </div>
-  );
+  return null;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useLayoutEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildRockLedges } from './rockLedges.ts';
 import {
   buildKitCacheKey,
@@ -54,15 +54,18 @@ import {
 } from './architecturalGeometries.ts';
 import { BeveledBox } from './BeveledBox.tsx';
 import { createFractalCypressGeometry, createFractalOliveTreeGeometries, createMaquisBushGeometry } from './fractalTrees.ts';
-import { useTriplanarTerrainMaterial } from './TerrainSurface.tsx';
+import { useDistantTerrainMaterial, useTriplanarTerrainMaterial } from './TerrainSurface.tsx';
 import { HouseInstances } from './HouseInstances.tsx';
 import { ProceduralHouses, ProceduralRocks } from './ProceduralGeometry.tsx';
 import { TiledVegetation } from './TiledVegetation.tsx';
 import { SmallFeatureCuller } from './SmallFeatureCuller.tsx';
-import { SceneLighting } from './SceneLighting.tsx';
+import { SceneLighting, markShadowMapDirty } from './SceneLighting.tsx';
 import { AtmosphericEffects } from './AtmosphericEffects.tsx';
 import { AtmosphericParticles } from './AtmosphericParticles.tsx';
 import { ActiveLandmarkSign3D } from './ActiveLandmarkSign3D.tsx';
+import { FirelightManager } from './FirelightManager.tsx';
+import { LabelDecalMockupPreview } from './LabelDecalMockupPreview.tsx';
+import { DroneSplineEditor3D } from './DroneSplineEditor3D.tsx';
 import { AgoraComplex } from './AgoraComplex.tsx';
 import { BakdakhinTombComplex } from './BakdakhinTombComplex.tsx';
 import { BouleuterionComplex } from './BouleuterionComplex.tsx';
@@ -78,6 +81,7 @@ import {
   getSeededTreePlacements,
   minDistanceToCityWalls,
   minDistanceToRoutes,
+  PENINSULA_WALL_SEGMENTS,
   signedDistanceToMonuments,
 } from './cityBlockouts.ts';
 import type { Confidence } from '../data/schemas.ts';
@@ -105,16 +109,20 @@ function useInstancedLayout(
 interface IasosWorldProps {
   onSunMeshReady?: (mesh: THREE.Mesh | null) => void;
   onFirstFrameReady?: () => void;
+  onShaderProgress?: (percent: number, detail?: string) => void;
 }
 
-export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProps) {
+export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress }: IasosWorldProps) {
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
   const lightingPreset = useIasosStore((s) => s.lightingPreset);
   const shorelineMode = useIasosStore((s) => s.shorelineMode);
   const showDevOverlay = useIasosStore((s) => s.showDevOverlay);
+  const showVegetation = useIasosStore((s) => s.showVegetation);
+  const showTerrainRocks = useIasosStore((s) => s.showTerrainRocks);
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
+  const worldReady = useIasosStore((s) => s.worldReady);
   const proceduralRules = useIasosStore((s) => s.proceduralRules);
   const textureParams = useIasosStore((s) => s.textureParams);
   const geoParams = useIasosStore((s) => s.geoParams);
@@ -124,7 +132,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
   const normalParams = useIasosStore((s) => s.normalParams);
   const noiseParams = useIasosStore((s) => s.noiseParams);
   const setPerfStats = useIasosStore((s) => s.setPerfStats);
-  const { gl } = useThree();
+  const { gl, scene, camera } = useThree();
   const ptrRef = useRef({ downX: 0, downY: 0, upX: 0, upY: 0, dragDist: 0 });
 
   useEffect(() => {
@@ -215,7 +223,12 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
     kit.setNormalIntensity(normalParams.normalIntensity);
   }, [kit, normalParams.normalIntensity, normalParams.detailScale, normalParams.detailBlend]);
 
-  const triplanarMat = useTriplanarTerrainMaterial(qualityPreset);
+  useEffect(() => {
+    markShadowMapDirty();
+  }, [showVegetation, showTerrainRocks]);
+
+  const triplanarMat = useTriplanarTerrainMaterial(qualityPreset, showVegetation);
+  const distantTerrainMat = useDistantTerrainMaterial(qualityPreset, showVegetation);
   const prebuiltProps = useMemo(() => getPrebuiltPropGeometries(), []);
   const houseKit1 = useMemo(() => prebuiltProps?.houseKit1 ?? createGenericRomanHouseKit(1), [prebuiltProps]);
   const houseKit2 = useMemo(() => prebuiltProps?.houseKit2 ?? createGenericRomanHouseKit(2), [prebuiltProps]);
@@ -327,15 +340,22 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
     [cypressesAll, qualityPreset]
   );
 
-  const [structures,setStructures] = useState<StaticCollider[]>([]);
-  useLayoutEffect(() => {
-    if (worldRootRef.current) setStructures(architecturalSolids(worldRootRef.current));
-  },[historicalLayer, isStrict, procGeometry]);
+  const [structures, setStructures] = useState<StaticCollider[]>([]);
+  const [precompileDone, setPrecompileDone] = useState(false);
+  useEffect(() => {
+    if (!worldReady || !worldRootRef.current) return;
+    const timer = window.setTimeout(() => {
+      if (worldRootRef.current) {
+        setStructures(architecturalSolids(worldRootRef.current));
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [worldReady, historicalLayer, isStrict, procGeometry]);
   const colliders = useMemo(() => [
     ...buildSceneColliders(historicalLayer), ...ledges.colliders,
-    ...landscapeColliders([...olives,...cypresses],showD ? houses : [],showD),
+    ...landscapeColliders(showVegetation ? [...olives, ...cypresses] : [], showD ? houses : [], showD),
     ...structures,
-  ],[historicalLayer,ledges,olives,cypresses,houses,showD,structures]);
+  ],[historicalLayer,ledges,olives,cypresses,houses,showD,structures,showVegetation]);
   const clearance = useMemo(() => new CameraClearance(surface,colliders),[surface,colliders]);
 
   // Ground clutter: weathered displaced triplanar limestone boulders & low scrub bushes
@@ -348,47 +368,281 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
     [scrubsAll, qualityPreset]
   );
 
-  const boulderRef = useInstancedLayout(boulderCount, (d, i) => {
+  const boulderRef = useInstancedLayout(showTerrainRocks ? boulderCount : 0, (d, i) => {
     const c = boulders[i];
     d.position.set(c.x, c.y + c.scaleY * 0.25, c.z);
     d.rotation.set(c.rotY * 0.2, c.rotY, 0);
     d.scale.set(c.scaleX, c.scaleY, c.scaleZ);
   });
 
-  // Instanced Mediterranean dry-grass & phrygana tufts (rebuilt only when proceduralRules change)
+  // Instanced Mediterranean dry-grass & phrygana tufts (wall/monument/house-base fringe prioritized first)
   const grassTuftsAll = useMemo(() => {
     const rand = createSeededRandom(proceduralRules.seed + 2544);
-    const maxGrass = Math.max(180, Math.round(1400 * proceduralRules.vegetationDensity));
-    const attempts = Math.round(2400 * Math.max(1, proceduralRules.vegetationDensity));
     const out: Array<{ x: number; y: number; z: number; s: number; rot: number }> = [];
-    for (let i = 0; i < attempts; i++) {
-      const x = -280 + rand() * 680;
-      const z = -220 + rand() * 880;
+    const pushIfValid = (x: number, z: number, minScale: number, maxScale: number, allowCloseWall = false) => {
       const y = sampleTerrainHeight(x, z);
-      if (y < SEA_LEVEL_Y + 1.2 || y > 52) continue;
-      const monDist = signedDistanceToMonuments(x, z);
-      if (monDist < 1.4) continue;
-      if (monDist < 16.0) {
-        const t = (monDist - 1.4) / (16.0 - 1.4);
-        const s = t * t * (3 - 2 * t);
-        if (rand() >= 0.25 + 0.75 * s) continue;
+      if (y < SEA_LEVEL_Y + 0.70 || y > 56) return;
+      if (minDistanceToRoutes(x, z) < 0.75) return;
+      if (!allowCloseWall && minDistanceToCityWalls(x, z) < 1.05) return;
+      out.push({ x, y, z, s: minScale + rand() * (maxScale - minScale), rot: rand() * Math.PI * 2 });
+    };
+
+    // 1. Deterministic undisturbed clumps hugging both sides of every city wall segment
+    for (const seg of PENINSULA_WALL_SEGMENTS) {
+      const dx = seg.x2 - seg.x1;
+      const dz = seg.z2 - seg.z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 1) continue;
+      const nx = -dz / len;
+      const nz = dx / len;
+      const steps = Math.max(2, Math.floor(len / 5.2));
+      for (let i = 0; i <= steps; i++) {
+        const t = (i + rand() * 0.65 - 0.15) / steps;
+        if (t < 0.03 || t > 0.97) continue;
+        const bx = seg.x1 + dx * t;
+        const bz = seg.z1 + dz * t;
+        for (const side of [-1, 1]) {
+          if (rand() < 0.28) continue;
+          const off = 1.08 + rand() * 1.15;
+          pushIfValid(bx + nx * side * off, bz + nz * side * off, 0.72, 1.55, true);
+        }
       }
-      if (minDistanceToCityWalls(x, z) < 3.0) continue;
+    }
+
+    // 2. Deterministic clumps hugging exterior bases of major monuments (world-space boxes/rings)
+    const monBoxes: Array<[number, number, number, number]> = [
+      [-134, -90, -286, -236], // Balik Pazari
+      [-84, -72, -315, -281],  // Roman Aqueduct Fragment
+      [-55, -45, 124, 148],    // Harbour Warehouse
+      [158, 172, 569, 583],    // Demeter & Kore
+    ];
+    for (const [x0, x1, z0, z1] of monBoxes) {
+      for (let x = x0; x <= x1; x += 6.5) {
+        if (rand() < 0.65) pushIfValid(x + (rand() - 0.5) * 2.2, z0 - 0.5 - rand() * 1.1, 0.68, 1.4, true);
+        if (rand() < 0.65) pushIfValid(x + (rand() - 0.5) * 2.2, z1 + 0.5 + rand() * 1.1, 0.68, 1.4, true);
+      }
+      for (let z = z0; z <= z1; z += 6.5) {
+        if (rand() < 0.65) pushIfValid(x0 - 0.5 - rand() * 1.1, z + (rand() - 0.5) * 2.2, 0.68, 1.4, true);
+        if (rand() < 0.65) pushIfValid(x1 + 0.5 + rand() * 1.1, z + (rand() - 0.5) * 2.2, 0.68, 1.4, true);
+      }
+    }
+
+    // 3. Exterior walls of seeded residential terrace houses
+    for (let hi = 0; hi < houses.length; hi++) {
+      if (rand() < 0.25) continue;
+      const h = houses[hi];
+      const ang = rand() * Math.PI * 2;
+      const r = Math.hypot(h.sizeX, h.sizeZ) * 0.48 + 0.55;
+      pushIfValid(h.x + Math.cos(ang) * r, h.z + Math.sin(ang) * r, 0.62, 1.25, true);
+    }
+
+    // 4. Open meadow & hillside tufts filling out the remaining budget
+    const maxGrass = Math.max(420, Math.round(1800 * proceduralRules.vegetationDensity));
+    const attempts = Math.round(2400 * Math.max(1, proceduralRules.vegetationDensity));
+    for (let i = 0; i < attempts; i++) {
+      const x = -360 + rand() * 820;
+      const z = -320 + rand() * 1000;
+      const y = sampleTerrainHeight(x, z);
+      if (y < SEA_LEVEL_Y + 0.75 || y > 52) continue;
+      const monDist = signedDistanceToMonuments(x, z);
+      if (monDist < 0.35) continue;
+      if (monDist < 14.0) {
+        const t = (monDist - 0.35) / (14.0 - 0.35);
+        const s = t * t * (3 - 2 * t);
+        if (rand() >= 0.42 + 0.58 * s) continue;
+      }
+      if (minDistanceToCityWalls(x, z) < 1.05) continue;
       if (minDistanceToRoutes(x, z) < 0.8) continue;
-      out.push({ x, y, z, s: 0.9 + rand() * 1.15, rot: rand() * Math.PI * 2 });
+      out.push({ x, y, z, s: 0.85 + rand() * 1.15, rot: rand() * Math.PI * 2 });
       if (out.length >= maxGrass) break;
     }
     return out;
-  }, [proceduralRules]);
+  }, [proceduralRules, houses]);
   const grassTufts = useMemo(() => {
-    const cap = qualityPreset === 'low' ? 120 : qualityPreset === 'balanced' ? 320 : 600;
+    const cap = qualityPreset === 'low' ? 260 : qualityPreset === 'balanced' ? 900 : 1600;
     return grassTuftsAll.slice(0, cap);
   }, [grassTuftsAll, qualityPreset]);
 
   const perfAccumRef = useRef({ frames: 0, time: 0 });
+  const precompiledRef = useRef(false);
   const firstFrameCountRef = useRef(0);
   const firstFrameFiredRef = useRef(false);
   const worldRootRef = useRef<THREE.Group>(null);
+  // Hide world on Frame 1 so R3F never triggers synchronous serialized GetProgramiv stalls,
+  // then compile unique active shader programs in small sliced KHR_parallel_shader_compile batches
+  // so the progress bar ticks cleanly from 54% -> 98% with zero main-thread freeze.
+  useEffect(() => {
+    let cancelled = false;
+    firstFrameFiredRef.current = false;
+    firstFrameCountRef.current = 0;
+    const waitRaf = () => new Promise<void>((r) => window.requestAnimationFrame(() => r()));
+
+    const run = async () => {
+      await waitRaf();
+      if (cancelled) return;
+      const world = worldRootRef.current;
+      if (!world) {
+        precompiledRef.current = true;
+        setPrecompileDone(true);
+        return;
+      }
+
+      const origVis = new Map<THREE.Object3D, boolean>();
+      world.traverse((obj) => {
+        if (obj.name !== 'godrays-sun-emitter') {
+          origVis.set(obj, obj.visible);
+        }
+      });
+      const restoreAll = () => {
+        origVis.forEach((v, obj) => {
+          obj.visible = v;
+        });
+      };
+
+      const isEffectivelyVisible = (obj: THREE.Object3D, stopAt: THREE.Object3D): boolean => {
+        let cur: THREE.Object3D | null = obj;
+        while (cur && cur !== stopAt) {
+          if (cur.name === 'godrays-sun-emitter' || origVis.get(cur) === false) {
+            return false;
+          }
+          cur = cur.parent;
+        }
+        return true;
+      };
+
+      const seenKeys = new Set<string>();
+      const heavyMeshes: THREE.Object3D[] = [];
+      const standardMeshes: THREE.Object3D[] = [];
+
+      const collectMesh = (obj: THREE.Object3D, stopAt: THREE.Object3D) => {
+        if (!isEffectivelyVisible(obj, stopAt)) return;
+        const mesh = obj as THREE.Mesh & { isInstancedMesh?: boolean };
+        if (!mesh.isMesh) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const hasVertColor = Boolean(mesh.geometry?.attributes?.color);
+        const meshFlags = `${mesh.isInstancedMesh ? 'I' : 'M'}|${mesh.castShadow ? 'S' : 'N'}|${mesh.receiveShadow ? 'R' : 'N'}|${hasVertColor ? 'C' : 'N'}`;
+        let added = false;
+        let isHeavy =
+          obj.name === 'terrain-peninsula-glo30' ||
+          obj.name === 'peninsula-rock-ledges' ||
+          obj.name === 'terrain-distant-glo30' ||
+          obj.name === 'sky-dome';
+        for (const mat of mats) {
+          if (!mat) continue;
+          const std = mat as THREE.MeshStandardMaterial;
+          const cacheKey =
+            typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey() : '';
+          if (
+            mat.type === 'ShaderMaterial' ||
+            /terrain|triplanar|sea|water|mist|shaft/i.test(cacheKey)
+          ) {
+            isHeavy = true;
+          }
+          const sig = `${mat.type}|${cacheKey}|${std.map ? 1 : 0}|${std.normalMap ? 1 : 0}|${std.roughnessMap ? 1 : 0}|${std.bumpMap ? 1 : 0}|${std.aoMap ? 1 : 0}|${std.emissiveMap ? 1 : 0}|${mat.side}|${std.flatShading ? 1 : 0}|${std.fog ? 1 : 0}|${std.vertexColors ? 1 : 0}|${mat.transparent ? 1 : 0}|${mat.alphaTest > 0 ? 1 : 0}|${meshFlags}`;
+          if (!seenKeys.has(sig)) {
+            seenKeys.add(sig);
+            added = true;
+          }
+        }
+        if (added) {
+          if (isHeavy) heavyMeshes.push(mesh);
+          else standardMeshes.push(mesh);
+        }
+      };
+
+      // Prioritize heavy custom shaders first so longest compiles (e.g. terrain-peninsula-glo30) start at t=0
+      world.traverse((obj) => collectMesh(obj, world));
+      scene.traverse((obj) => {
+        if (obj === world) return;
+        let cur: THREE.Object3D | null = obj.parent;
+        while (cur) {
+          if (cur === world) return;
+          cur = cur.parent;
+        }
+        collectMesh(obj, scene);
+      });
+      // Put terrain-peninsula-glo30 at the very front
+      heavyMeshes.sort((a, b) => {
+        const rank = (o: THREE.Object3D) =>
+          o.name === 'terrain-peninsula-glo30' ? 0 : o.name === 'peninsula-rock-ledges' ? 1 : o.name === 'sky-dome' ? 2 : 3;
+        return rank(a) - rank(b);
+      });
+      const uniqueMeshes = [...heavyMeshes, ...standardMeshes];
+      const total = uniqueMeshes.length;
+
+      const rendererAny = gl as THREE.WebGLRenderer & {
+        compileAsync?: (o: THREE.Object3D, c: THREE.Camera, targetScene?: THREE.Scene) => Promise<void>;
+      };
+
+      try {
+        // Ensure shadowMap.type matches Three.js r187 runtime value so compileAsync programs are 100% reused on Frame 1
+        gl.shadowMap.type = THREE.PCFShadowMap;
+        onShaderProgress?.(54, `Compiling GPU shaders (0/${total})...`);
+        await waitRaf();
+
+        const WAVE_SIZE = 4;
+        const allPromises: Promise<void>[] = [];
+        let completed = 0;
+
+        for (let i = 0; i < total; i += WAVE_SIZE) {
+          if (cancelled) break;
+          const wave = uniqueMeshes.slice(i, i + WAVE_SIZE);
+          // Temporarily make world visible ONLY during synchronous compileAsync dispatch so
+          // targetScene.traverseVisible gathers all active lights inside <SceneLighting />.
+          world.visible = true;
+          for (const mesh of wave) {
+            const p = (
+              typeof rendererAny.compileAsync === 'function'
+                ? rendererAny.compileAsync(mesh, camera, scene)
+                : Promise.resolve(gl.compile(mesh, camera, scene))
+            ).then(
+              () => {
+                if (cancelled) return;
+                completed += 1;
+                const pct = Math.round(54 + (completed / Math.max(1, total)) * 43);
+                onShaderProgress?.(pct, `Compiling GPU shaders (${completed}/${total})...`);
+              },
+              () => {
+                if (cancelled) return;
+                completed += 1;
+              }
+            );
+            allPromises.push(p);
+          }
+          // Re-hide world immediately before awaiting rAF so R3F never renders half-compiled frames
+          world.visible = false;
+          await waitRaf();
+        }
+
+        await Promise.all(allPromises);
+      } catch {
+        // Keep startup resilient if a driver rejects compileAsync
+      } finally {
+        restoreAll();
+        if (!cancelled) {
+          onShaderProgress?.(98, 'Presenting the opening view...');
+          world.visible = true;
+          precompiledRef.current = true;
+          setPrecompileDone(true);
+        }
+      }
+    };
+
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [gl, scene, camera, onShaderProgress]);
+  useEffect(() => {
+    if (!precompileDone || worldReady) return;
+    const timer = window.setTimeout(() => {
+      if (!firstFrameFiredRef.current) {
+        firstFrameFiredRef.current = true;
+        onFirstFrameReady?.();
+      }
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [precompileDone, worldReady, onFirstFrameReady]);
   // Post-processing renders several passes per frame; accumulate render info across them
   // so the HUD reports real draw calls / triangles instead of just the final composite pass.
   useEffect(() => {
@@ -398,9 +652,9 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
     };
   }, [gl]);
   useFrame((_state, delta) => {
-    if (!firstFrameFiredRef.current) {
+    if (!firstFrameFiredRef.current && precompiledRef.current) {
       firstFrameCountRef.current += 1;
-      if (firstFrameCountRef.current >= 2) {
+      if (firstFrameCountRef.current >= 1) {
         firstFrameFiredRef.current = true;
         onFirstFrameReady?.();
       }
@@ -427,19 +681,27 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
   });
 
   return (
-    <group name="iasos-world" ref={worldRootRef}>
+    <group name="iasos-world" ref={worldRootRef} visible={precompileDone}>
       <PlayerController colliders={colliders} surface={surface} />
       <CameraRig clearance={clearance} />
-      <SmallFeatureCuller root={worldRootRef} />
+      {worldReady && <SmallFeatureCuller root={worldRootRef} />}
       <SceneLighting
         lightingPreset={lightingPreset}
         qualityPreset={qualityPreset}
         onSunMeshReady={onSunMeshReady}
       />
+      <FirelightManager
+        lightingPreset={lightingPreset}
+        qualityPreset={qualityPreset}
+        isRoman={isRoman}
+        isStrict={isStrict}
+      />
 
       <AtmosphericEffects lightingPreset={lightingPreset} qualityPreset={qualityPreset} />
       <AtmosphericParticles qualityPreset={qualityPreset} reducedMotion={reducedMotion} />
       <ActiveLandmarkSign3D />
+      <LabelDecalMockupPreview />
+      <DroneSplineEditor3D colliders={colliders} surface={surface} />
 
       <mesh
         geometry={nearTerrainGeo}
@@ -447,9 +709,10 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
         material={triplanarMat}
         onClick={clickFeature('acropolis-ridge')}
         name="terrain-peninsula-glo30"
+        renderOrder={50}
       />
-      <mesh geometry={distantTerrainGeo} receiveShadow material={triplanarMat} name="terrain-distant-glo30" />
-      <mesh geometry={ledges.geometry} material={kit.ledgeRock} name="peninsula-rock-ledges" receiveShadow castShadow />
+      <mesh geometry={distantTerrainGeo} receiveShadow material={distantTerrainMat} name="terrain-distant-glo30" renderOrder={50} />
+      <mesh geometry={ledges.geometry} material={kit.ledgeRock} name="peninsula-rock-ledges" receiveShadow castShadow renderOrder={50} />
 
       <AegeanSea
         qualityPreset={qualityPreset}
@@ -544,6 +807,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
               houses={houses}
               seed={proceduralRules.seed}
               geo={geoParams}
+              qualityPreset={qualityPreset}
             />
           ) : (
             <>
@@ -691,32 +955,46 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady }: IasosWorldProp
 
       {/* #29/#31 Spatially tiled, frustum-culled fractal trees & foliage + displaced triplanar boulders */}
       <group name="foliage-instanced">
-        <GroundScatter surface={surface} seed={proceduralRules.seed} kit={kit} scrub={maquisGeo}
-          density={proceduralRules.vegetationDensity * (qualityPreset === 'low' ? 0.42 : 1)}
-          rockDensity={proceduralRules.rockDensity * (qualityPreset === 'low' ? 0.42 : 1)} />
-        <TiledVegetation
-          olives={olives}
-          cypresses={cypresses}
-          scrubs={scrubs}
-          grassTufts={grassTufts}
-          fractalOlive={fractalOlive}
-          fractalCypress={fractalCypress}
-          maquisGeo={maquisGeo}
-          grassTuftGeo={grassTuftGeo}
-          kit={kit}
-          qualityPreset={qualityPreset}
-          noiseSeed={proceduralRules.seed}
-        />
-        {procGeometry ? (
-          <ProceduralRocks
-            kit={kit}
-            boulders={boulders.slice(0, boulderCount)}
+        {(showVegetation || showTerrainRocks) && (
+          <GroundScatter
+            surface={surface}
             seed={proceduralRules.seed}
-            geo={geoParams}
-            castShadow={qualityPreset === 'high'}
+            kit={kit}
+            scrub={maquisGeo}
+            showVegetation={showVegetation}
+            showTerrainRocks={showTerrainRocks}
+            density={proceduralRules.vegetationDensity * (qualityPreset === 'low' ? 0.42 : 1)}
+            rockDensity={proceduralRules.rockDensity * (qualityPreset === 'low' ? 0.42 : 1)}
           />
-        ) : (
-          <instancedMesh ref={boulderRef} args={[displacedBoulderGeo, undefined, boulderCount]} castShadow={qualityPreset === 'high'} receiveShadow material={kit.boulderRock} />
+        )}
+        {showVegetation && (
+          <TiledVegetation
+            olives={olives}
+            cypresses={cypresses}
+            scrubs={scrubs}
+            grassTufts={grassTufts}
+            fractalOlive={fractalOlive}
+            fractalCypress={fractalCypress}
+            maquisGeo={maquisGeo}
+            grassTuftGeo={grassTuftGeo}
+            kit={kit}
+            qualityPreset={qualityPreset}
+            noiseSeed={proceduralRules.seed}
+          />
+        )}
+        {showTerrainRocks && (
+          procGeometry ? (
+            <ProceduralRocks
+              kit={kit}
+              boulders={boulders.slice(0, boulderCount)}
+              seed={proceduralRules.seed}
+              geo={geoParams}
+              castShadow={qualityPreset === 'high'}
+              qualityPreset={qualityPreset}
+            />
+          ) : (
+            <instancedMesh ref={boulderRef} args={[displacedBoulderGeo, undefined, boulderCount]} castShadow={qualityPreset === 'high'} receiveShadow material={kit.boulderRock} />
+          )
         )}
       </group>
     </group>

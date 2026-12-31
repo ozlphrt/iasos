@@ -1137,8 +1137,9 @@ export function bakeFlutedMarbleColumn(opts: MultilayerBakeOpts): MultilayerPbrM
       const u = x / size;
       const fIdx = Math.min(flutes - 1, Math.floor(u * flutes));
       const fPhase = (u * flutes) % 1;
-      const arris = Math.abs(fPhase - 0.5) * 2;
-      const fluteH = Math.pow(arris, 1.42) * fluteDepthJitter[fIdx];
+      // C1-smooth cosine flute profile: zero derivative discontinuity across arrises (no 1px specular aliasing)
+      const cosWave = 0.5 + 0.5 * Math.cos(fPhase * Math.PI * 2);
+      const fluteH = Math.pow(cosWave, 0.72) * fluteDepthJitter[fIdx];
 
       const macro = fastFbm2(u, v, 4, seed + 17);
       const veinRaw = fastRidged2(u * 1.4 + macro * 0.25, v * 1.1, 4, seed + 73);
@@ -1160,13 +1161,13 @@ export function bakeFlutedMarbleColumn(opts: MultilayerBakeOpts): MultilayerPbrM
       imgA.data[idx + 2] = clampByte((210 * shade) * (1 - troughDust) + 188 * troughDust);
       imgA.data[idx + 3] = 255;
 
-      // Concave flute channels trap dusty matte patina (0.76-0.90); arrises stay satin (0.42-0.56)
+      // Weathered matte-satin marble roughness (0.66–0.96) eliminating broken glossy specular lines
       const rv =
-        214 -
-        fluteH * 94 * Math.max(0.5, contrast) +
-        (0.5 - macro) * 24 +
-        (1 - fluteH) * 18 * weathering;
-      imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = clampByte(clamp(rv, 102, 240));
+        224 -
+        fluteH * 46 * Math.min(1.6, Math.max(0.5, contrast)) +
+        (0.5 - macro) * 20 +
+        (1 - fluteH) * 16 * weathering;
+      imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = clampByte(clamp(rv, 168, 244));
       imgR.data[idx + 3] = 255;
 
       const hv = 44 + fluteH * 194 + (crystal - 0.5) * 10 * surfaceDetail - vein * 4;
@@ -1178,7 +1179,7 @@ export function bakeFlutedMarbleColumn(opts: MultilayerBakeOpts): MultilayerPbrM
   ctxA.putImageData(imgA, 0, 0);
   ctxR.putImageData(imgR, 0, 0);
   ctxH.putImageData(imgH, 0, 0);
-  return finalizePbrSet(cAlb, cRough, cH, 3.4 * surfaceDetail, aniso);
+  return finalizePbrSet(cAlb, cRough, cH, 2.0 * Math.min(1.5, surfaceDetail), aniso);
 }
 
 /**

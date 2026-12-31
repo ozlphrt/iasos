@@ -360,7 +360,7 @@ export function MosaicsHouseComplex({
             kit={kit}
             brazierGeo={brazierGeo}
             coalBedGeo={coalBedGeo}
-            withLight={lightingPreset === 'late_afternoon' && qualityPreset !== 'low'}
+            withLight={false}
             lightIntensity={2.4}
             lightDistance={8}
             reducedMotion={reducedMotion}
@@ -368,6 +368,18 @@ export function MosaicsHouseComplex({
           <mesh position={[0, 3.3, 3.04]} material={qualityPreset === 'high' ? kit.romanGlassTransmissive : kit.romanGlass}>
             <planeGeometry args={[4.4, 0.68]} />
           </mesh>
+          {/* Warm oil-lamp glow visible inside northern Rooms 2-5 at dawn, dusk & full moon (0 dynamic lights) */}
+          {lightingPreset !== 'daylight' &&
+            [-7.1, -2.7, 1.1, 5.6].map((rx, ri) => (
+              <group key={`vi-lamp-${ri}`} position={[rx, 0.18, -3.1]}>
+                <mesh position={[0, 1.22, 0.10]} material={kit.houseLitRecess}>
+                  <planeGeometry args={[1.12, 2.02]} />
+                </mesh>
+                <mesh position={[0, 0.035, 1.35]} rotation={[-Math.PI / 2, 0, Math.PI]} material={kit.houseLightSpill}>
+                  <planeGeometry args={[2.35, 2.65]} />
+                </mesh>
+              </group>
+            ))}
         </group>
       )}
       {showD && (

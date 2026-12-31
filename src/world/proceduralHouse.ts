@@ -82,13 +82,19 @@ export function pickHouseVariant(h: {
   return r < 0.4 ? 0 : r < 0.75 ? 1 : 4;
 }
 
+/** Deterministic ~45% domestic occupancy for dusk/night oil-lamp & candlelight interior glow. */
+export function isHouseOccupied(h: { id: string }): boolean {
+  const r = (hashString(`${h.id}:oil`) % 10007) / 10007;
+  return r < 0.46;
+}
+
 // Linear-space tint multipliers (materials carry the base hue/texture)
 const C_RUBBLE: V3 = [0.62, 0.57, 0.5];
 const C_DRESSED: V3 = [1.0, 0.97, 0.9];
 const C_TIMBER: V3 = [0.84, 0.74, 0.64];
 const C_TIMBER_DARK: V3 = [0.55, 0.47, 0.4];
 const C_PLASTER: V3 = [1, 0.985, 0.95];
-const C_DARK: V3 = [0.07, 0.06, 0.055];
+const C_DARK: V3 = [0.16, 0.125, 0.095];
 
 interface Opening {
   lx0: number;
@@ -143,8 +149,9 @@ export interface HouseVariantGeometry {
     timber: THREE.BufferGeometry;
     recess: THREE.BufferGeometry;
     roof: THREE.BufferGeometry;
+    spill: THREE.BufferGeometry;
   };
-  far: { body: THREE.BufferGeometry; roof: THREE.BufferGeometry };
+  far: { body: THREE.BufferGeometry; roof: THREE.BufferGeometry; litWindows: THREE.BufferGeometry };
   stats: { nearTris: number; farTris: number };
 }
 
@@ -561,6 +568,12 @@ function addOpeningFurniture(B: Builders, ctx: HouseCtx, f: FaceFrame, o: Openin
       B.timber.setColor(...tint(C_TIMBER, rng, 0.08));
       frameBox(B.timber, f, o.lx0 + (w * i) / bars, yc, -0.14, 0.016, h / 2, 0.016, rng, 0.002);
     }
+    // Recessed horizontal timber cross-rail & warm cedar inner shutters (softens dark window voids)
+    B.timber.setColor(...tint(C_TIMBER_DARK, rng, 0.08));
+    frameBox(B.timber, f, xc, yc, -0.16, w / 2 - 0.02, 0.022, 0.022, rng, 0.002);
+    B.timber.setColor(...tint(C_TIMBER, rng, 0.10));
+    frameBox(B.timber, f, o.lx0 + w * 0.22, yc, -0.22, w * 0.18, h * 0.46, 0.024, rng, 0.003);
+    frameBox(B.timber, f, o.lx1 - w * 0.22, yc, -0.22, w * 0.18, h * 0.46, 0.024, rng, 0.003);
   }
 }
 
@@ -999,16 +1012,63 @@ function buildFar(ctx: HouseCtx, seed: number): { body: THREE.BufferGeometry; ro
   return { body, roof: rbld.build() };
 }
 
+function buildThresholdSpillGeometry(ctx: HouseCtx): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  const idx: number[] = [];
+  const front = ctx.faces[0];
+  let base = 0;
+  for (const o of front.openings) {
+    if (!o.door && o.y0 > 2.2) continue; // ground doorway + low courtyard windows only
+    const xc = -W / 2 + T + (o.lx0 + o.lx1) / 2;
+    const hw = o.door ? (o.lx1 - o.lx0) * 0.95 : (o.lx1 - o.lx0) * 1.15;
+    const len = o.door ? 2.15 : 1.35;
+    const y = 0.045;
+    const z0 = Z_FRONT + 0.04;
+    const z1 = z0 + len;
+    pos.push(
+      xc - hw * 0.75, y, z0,
+      xc + hw * 0.75, y, z0,
+      xc + hw * 1.35, y, z1,
+      xc - hw * 1.35, y, z1
+    );
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    base += 4;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildFarLitWindowsGeometry(ctx: HouseCtx): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  b.setColor(1, 1, 1);
+  // Subtle warm slit quads on front openings of occupied distant hillside houses
+  for (const o of ctx.faces[0].openings) {
+    const cx = -W / 2 + T + (o.lx0 + o.lx1) / 2;
+    const w = Math.max(0.28, (o.lx1 - o.lx0) * (o.door ? 0.55 : 0.85));
+    const h = Math.max(0.32, (o.y1 - o.y0) * (o.door ? 0.65 : 0.88));
+    b.box(cx, (o.y0 + o.y1) / 2, Z_FRONT + 0.045, w, h, 0.02, 0, { skip: '-y' });
+  }
+  return b.build();
+}
+
 export function buildHouseVariantGeometry(specIndex: number, params: GeoParams, seed: number): HouseVariantGeometry {
   const spec = HOUSE_VARIANTS[specIndex];
   const { ctx, B } = buildNearBuilders(spec, params, seed);
-  const far = buildFar(ctx, seed);
+  const farBase = buildFar(ctx, seed);
+  const far = { ...farBase, litWindows: buildFarLitWindowsGeometry(ctx) };
   const near = {
     stone: B.stone.build(),
     plaster: B.plaster.build(),
     timber: B.timber.build(),
     recess: B.recess.build(),
     roof: B.roof.build(),
+    spill: buildThresholdSpillGeometry(ctx),
   };
   const nearTris = Object.values(near).reduce((a, g) => a + geometryStats(g).triangles, 0);
   const farTris = geometryStats(far.body).triangles + geometryStats(far.roof).triangles;
@@ -1022,6 +1082,8 @@ function disposeHouseSet(set: HouseVariantGeometry[]): void {
   for (const v of set) {
     Object.values(v.near).forEach((g) => g.dispose());
     v.far.body.dispose();
+    v.far.roof.dispose();
+    v.far.litWindows.dispose();
     v.far.roof.dispose();
   }
 }

@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react';
-import { getUncopiedSettingsMarks, useIasosStore, type CameraMode } from '../state/useIasosStore.ts';
+import { useEffect, useRef, useState } from 'react';
+import {
+  getUncopiedSettingsMarks,
+  useIasosStore,
+  type CameraMode,
+  type LightingPreset,
+} from '../state/useIasosStore.ts';
 import {
   BUILDING_FLYOVER_TARGETS,
   buildBuildingFlyoverPath,
   directCinematicDroneWaypoints,
   HISTORIAN_TOUR_FLIGHT,
+  relabelDroneWaypoints,
   type BuildingFlyoverTarget,
   type DroneFlightWaypoint,
 } from '../navigation/droneFlightPath.ts';
 import { buildSceneColliders } from '../navigation/collisionEngine.ts';
 import { sampleTerrainHeight } from '../world/terrain.ts';
 import { historianAudio } from '../audio/historianAudio.ts';
-import { compassCardinal } from '../world/coordinates.ts';
+import { getLightingPresetConfig, LIGHTING_PRESET_ORDER } from '../world/sunDirection.ts';
 
 const LEGACY_SAVED_FLIGHT_KEY = 'iasos150ce.savedDroneFlight.v1';
 const SAVED_FLIGHTS_KEY = 'iasos150ce.savedDroneFlights.v2';
@@ -40,47 +46,98 @@ function isValidWaypoint(w: unknown): w is DroneFlightWaypoint {
 
 function loadSavedDroneFlights(): SavedDroneFlight[] {
   if (typeof window === 'undefined') return [];
+  const parseList = (raw: string | null): SavedDroneFlight[] | null => {
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return parsed
+      .filter(
+        (item): item is SavedDroneFlight =>
+          !!item &&
+          typeof item === 'object' &&
+          typeof item.id === 'string' &&
+          typeof item.name === 'string' &&
+          Array.isArray(item.waypoints) &&
+          item.waypoints.length >= 2 &&
+          item.waypoints.every(isValidWaypoint)
+      )
+      .map((item) => ({
+        ...item,
+        waypoints: relabelDroneWaypoints(item.waypoints),
+      }));
+  };
   try {
-    const rawV2 = window.localStorage.getItem(SAVED_FLIGHTS_KEY);
-    if (rawV2) {
-      const parsed = JSON.parse(rawV2);
-      if (Array.isArray(parsed)) {
-        return parsed.filter(
-          (item): item is SavedDroneFlight =>
-            !!item &&
-            typeof item === 'object' &&
-            typeof item.id === 'string' &&
-            typeof item.name === 'string' &&
-            Array.isArray(item.waypoints) &&
-            item.waypoints.length >= 2 &&
-            item.waypoints.every(isValidWaypoint)
-        );
-      }
-    }
+    const localList = parseList(window.localStorage.getItem(SAVED_FLIGHTS_KEY));
+    if (localList) return localList;
     // Migrate legacy single saved path (v1) cleanly on first load
     const rawV1 = window.localStorage.getItem(LEGACY_SAVED_FLIGHT_KEY);
     if (rawV1) {
       const parsed = JSON.parse(rawV1);
       if (Array.isArray(parsed) && parsed.length >= 2 && parsed.every(isValidWaypoint)) {
         const migrated: SavedDroneFlight[] = [
-          { id: `path-${Date.now()}`, name: 'Saved Path 1', waypoints: parsed, savedAt: Date.now() },
+          {
+            id: `path-${Date.now()}`,
+            name: 'Saved Path 1',
+            waypoints: relabelDroneWaypoints(parsed),
+            savedAt: Date.now(),
+          },
         ];
-        window.localStorage.setItem(SAVED_FLIGHTS_KEY, JSON.stringify(migrated));
+        try {
+          window.localStorage.setItem(SAVED_FLIGHTS_KEY, JSON.stringify(migrated));
+          window.localStorage.removeItem(LEGACY_SAVED_FLIGHT_KEY);
+        } catch {
+          // ignore migration write failure
+        }
         return migrated;
       }
     }
-    return [];
   } catch {
-    return [];
+    // fall through to sessionStorage fallback
   }
+  try {
+    const sessionList = parseList(window.sessionStorage.getItem(SAVED_FLIGHTS_KEY));
+    if (sessionList) return sessionList;
+  } catch {
+    // ignore storage access errors
+  }
+  return [];
 }
 
-function persistSavedDroneFlights(list: SavedDroneFlight[]): boolean {
+function formatStorageError(err: unknown): string {
+  const name = err instanceof Error ? err.name : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  if (name === 'QuotaExceededError' || /quota/i.test(msg)) return 'storage quota full';
+  if (name === 'SecurityError' || /denied|disabled/i.test(msg)) return 'storage blocked';
+  return name || 'storage error';
+}
+
+function persistSavedDroneFlights(list: SavedDroneFlight[]): {
+  storage: 'local' | 'session' | 'memory';
+  reason?: string;
+} {
+  const payload = JSON.stringify(list);
+  let lastErr: unknown = null;
   try {
-    window.localStorage.setItem(SAVED_FLIGHTS_KEY, JSON.stringify(list));
-    return true;
+    window.localStorage.removeItem(LEGACY_SAVED_FLIGHT_KEY);
+    window.localStorage.setItem(SAVED_FLIGHTS_KEY, payload);
+    return { storage: 'local' };
+  } catch (err) {
+    lastErr = err;
+    console.warn('[Iasos] localStorage save failed:', err);
+    try {
+      window.localStorage.removeItem(LEGACY_SAVED_FLIGHT_KEY);
+      window.localStorage.setItem(SAVED_FLIGHTS_KEY, payload);
+      return { storage: 'local' };
+    } catch (retryErr) {
+      lastErr = retryErr;
+    }
+  }
+  const reason = formatStorageError(lastErr);
+  try {
+    window.sessionStorage.setItem(SAVED_FLIGHTS_KEY, payload);
+    return { storage: 'session', reason };
   } catch {
-    return false;
+    return { storage: 'memory', reason };
   }
 }
 
@@ -162,6 +219,99 @@ function FlyToIcon() {
   );
 }
 
+function LightingIcon({ preset }: { preset: LightingPreset }) {
+  if (preset === 'full_moon') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+      </svg>
+    );
+  }
+  if (preset === 'sunrise') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 2v4M4.93 10.93l2.83 2.83M19.07 10.93l-2.83 2.83M2 18h20M7 18a5 5 0 0 1 10 0" />
+      </svg>
+    );
+  }
+  if (preset === 'late_afternoon') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M17 18a5 5 0 0 0-10 0M2 18h20M12 9v2M4.93 10.93l1.41 1.41M19.07 10.93l-1.41 1.41M5 21h14" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+    </svg>
+  );
+}
+
+function AudioIcon({ muted }: { muted: boolean }) {
+  if (muted) {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+        <line x1="23" y1="9" x2="17" y2="15" />
+        <line x1="17" y1="9" x2="23" y2="15" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+    </svg>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+      <polygon points="6 4 20 12 6 20 6 4" />
+    </svg>
+  );
+}
+
+function PauseIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+      <rect x="6" y="4" width="4.5" height="16" rx="1" />
+      <rect x="13.5" y="4" width="4.5" height="16" rx="1" />
+    </svg>
+  );
+}
+
+function RestartIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <polyline points="3 3 3 8 8 8" />
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+      <rect x="5" y="5" width="14" height="14" rx="2" />
+    </svg>
+  );
+}
+
+function RouteIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="6" cy="18" r="2.5" />
+      <circle cx="18" cy="6" r="2.5" />
+      <path d="M8.5 18H13a3 3 0 0 0 3-3V9.5a2.5 2.5 0 0 0-2.5-2.5H11" />
+    </svg>
+  );
+}
+
 function CogIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -173,6 +323,8 @@ function CogIcon() {
 
 export function Hud() {
   const cameraMode = useIasosStore((s) => s.cameraMode);
+  const lightingPreset = useIasosStore((s) => s.lightingPreset);
+  const setLightingPreset = useIasosStore((s) => s.setLightingPreset);
   const perfLevel = useIasosStore((s) => s.perfLevel);
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
@@ -189,14 +341,27 @@ export function Hud() {
   const showSettings = useIasosStore((s) => s.showSettings);
   const hasUncopiedChanges = useIasosStore((s) => getUncopiedSettingsMarks(s).any);
   const droneRecorderOpen = useIasosStore((s) => s.droneRecorderOpen);
+  const droneSplineEditOpen = useIasosStore((s) => s.droneSplineEditOpen);
+  const droneSplineEditHandle = useIasosStore((s) => s.droneSplineEditHandle);
+  const droneWaypointUndoCount = useIasosStore((s) => s.droneWaypointUndoStack.length);
   const droneFlightStatus = useIasosStore((s) => s.droneFlightStatus);
   const droneWaypoints = useIasosStore((s) => s.droneWaypoints);
   const droneFlightProgress = useIasosStore((s) => s.droneFlightProgress);
+  const activeDroneWaypointIndex = useIasosStore((s) => s.activeDroneWaypointIndex);
   const historianTourActive = useIasosStore((s) => s.historianTourActive);
+  const historianMuted = useIasosStore((s) => s.historianMuted);
+  const historianAudioBlocked = useIasosStore((s) => s.historianAudioBlocked);
   const setDroneRecorderOpen = useIasosStore((s) => s.setDroneRecorderOpen);
+  const setDroneSplineEditOpen = useIasosStore((s) => s.setDroneSplineEditOpen);
+  const setDroneSplineEditHandle = useIasosStore((s) => s.setDroneSplineEditHandle);
+  const undoDroneWaypoints = useIasosStore((s) => s.undoDroneWaypoints);
+  const moveDroneWaypointPosition = useIasosStore((s) => s.moveDroneWaypointPosition);
+  const smoothDroneWaypoints = useIasosStore((s) => s.smoothDroneWaypoints);
   const requestDroneCapture = useIasosStore((s) => s.requestDroneCapture);
   const requestDroneUpdate = useIasosStore((s) => s.requestDroneUpdate);
+  const requestDroneInsert = useIasosStore((s) => s.requestDroneInsert);
   const deleteDroneWaypoint = useIasosStore((s) => s.deleteDroneWaypoint);
+  const reorderDroneWaypoint = useIasosStore((s) => s.reorderDroneWaypoint);
   const jumpToDroneWaypoint = useIasosStore((s) => s.jumpToDroneWaypoint);
   const setDroneFlightStatus = useIasosStore((s) => s.setDroneFlightStatus);
   const replayDroneFlight = useIasosStore((s) => s.replayDroneFlight);
@@ -210,6 +375,258 @@ export function Hud() {
   const [flightNotice, setFlightNotice] = useState('');
   const [buildingsOpen, setBuildingsOpen] = useState(false);
   const [activeFlyoverId, setActiveFlyoverId] = useState<string | null>(null);
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [lightingMenuOpen, setLightingMenuOpen] = useState(false);
+  const modeMenuRef = useRef<HTMLDivElement>(null);
+  const lightingMenuRef = useRef<HTMLDivElement>(null);
+  const wpListRef = useRef<HTMLDivElement>(null);
+  const [wpDrag, setWpDrag] = useState<{ startIdx: number; dropIdx: number } | null>(null);
+  const wpDragRef = useRef<{
+    startIdx: number;
+    dropIdx: number;
+    startY: number;
+    currentY: number;
+    active: boolean;
+    pointerId: number;
+    timer: number | null;
+    raf: number | null;
+  } | null>(null);
+  const suppressWpClickRef = useRef(false);
+
+  const computeWpDropIdx = (clientY: number, startIdx: number): number => {
+    const listEl = wpListRef.current;
+    if (!listEl) return startIdx;
+    const rows = listEl.querySelectorAll<HTMLElement>('.drone-wp-row');
+    if (rows.length === 0) return startIdx;
+    let rawSlot = rows.length;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i].getBoundingClientRect();
+      if (clientY < r.top + r.height * 0.5) {
+        rawSlot = i;
+        break;
+      }
+    }
+    const target = rawSlot > startIdx ? rawSlot - 1 : rawSlot;
+    return Math.max(0, Math.min(rows.length - 1, target));
+  };
+
+  const cleanupWpDragListenersRef = useRef<(() => void) | null>(null);
+
+  const endWpDrag = (commit: boolean) => {
+    const d = wpDragRef.current;
+    if (!d) return;
+    if (d.timer !== null) window.clearTimeout(d.timer);
+    if (d.raf !== null) window.cancelAnimationFrame(d.raf);
+    cleanupWpDragListenersRef.current?.();
+    cleanupWpDragListenersRef.current = null;
+    wpDragRef.current = null;
+    setWpDrag(null);
+
+    if (d.active) {
+      suppressWpClickRef.current = true;
+      window.setTimeout(() => {
+        suppressWpClickRef.current = false;
+      }, 50);
+      if (commit && d.dropIdx !== d.startIdx) {
+        const movedWp = useIasosStore.getState().droneWaypoints[d.startIdx];
+        reorderDroneWaypoint(d.startIdx, d.dropIdx);
+        if (movedWp) {
+          setFlightNotice(`Moved ${movedWp.label} → #${String(d.dropIdx + 1).padStart(2, '0')}`);
+        }
+      }
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      endWpDrag(false);
+    };
+  }, []);
+
+  const activateWpDrag = () => {
+    const d = wpDragRef.current;
+    if (!d || d.active) return;
+    d.active = true;
+    suppressWpClickRef.current = true;
+    d.dropIdx = computeWpDropIdx(d.currentY, d.startIdx);
+    setWpDrag({ startIdx: d.startIdx, dropIdx: d.dropIdx });
+
+    const stepAutoScroll = () => {
+      const cur = wpDragRef.current;
+      const listEl = wpListRef.current;
+      if (!cur || !cur.active || !listEl) return;
+      const rect = listEl.getBoundingClientRect();
+      const edge = 32;
+      let delta = 0;
+      if (cur.currentY < rect.top + edge) {
+        delta = -Math.ceil(((rect.top + edge - cur.currentY) / edge) * 9);
+      } else if (cur.currentY > rect.bottom - edge) {
+        delta = Math.ceil(((cur.currentY - (rect.bottom - edge)) / edge) * 9);
+      }
+      if (delta !== 0) {
+        listEl.scrollTop += delta;
+        const nextDrop = computeWpDropIdx(cur.currentY, cur.startIdx);
+        if (nextDrop !== cur.dropIdx) {
+          cur.dropIdx = nextDrop;
+          setWpDrag({ startIdx: cur.startIdx, dropIdx: nextDrop });
+        }
+      }
+      cur.raf = window.requestAnimationFrame(stepAutoScroll);
+    };
+    d.raf = window.requestAnimationFrame(stepAutoScroll);
+  };
+
+  const onWpRowPointerDown = (idx: number) => (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    if (droneFlightStatus === 'playing' || droneWaypoints.length < 2) return;
+    if ((e.target as HTMLElement).closest('.drone-wp-act')) return;
+    if (e.pointerType === 'mouse') {
+      e.preventDefault();
+    }
+    suppressWpClickRef.current = false;
+    endWpDrag(false);
+
+    const onGrip = Boolean((e.target as HTMLElement).closest('.drone-wp-drag'));
+    const timer = window.setTimeout(() => {
+      activateWpDrag();
+    }, 160);
+
+    const dragObj: {
+      startIdx: number;
+      dropIdx: number;
+      startY: number;
+      currentY: number;
+      active: boolean;
+      pointerId: number;
+      timer: number | null;
+      raf: number | null;
+    } = {
+      startIdx: idx,
+      dropIdx: idx,
+      startY: e.clientY,
+      currentY: e.clientY,
+      active: false,
+      pointerId: e.pointerId,
+      timer,
+      raf: null,
+    };
+    wpDragRef.current = dragObj;
+
+    const matchPointer = (ev: PointerEvent) =>
+      ev.pointerType === 'mouse' || ev.pointerId === dragObj.pointerId;
+
+    const onMove = (ev: PointerEvent) => {
+      const cur = wpDragRef.current;
+      if (!cur || !matchPointer(ev)) return;
+      cur.currentY = ev.clientY;
+      if (!cur.active && Math.abs(ev.clientY - cur.startY) >= 5) {
+        if (cur.timer !== null) {
+          window.clearTimeout(cur.timer);
+          cur.timer = null;
+        }
+        activateWpDrag();
+      }
+      if (cur.active) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const nextDrop = computeWpDropIdx(ev.clientY, cur.startIdx);
+        if (nextDrop !== cur.dropIdx) {
+          cur.dropIdx = nextDrop;
+          setWpDrag({ startIdx: cur.startIdx, dropIdx: nextDrop });
+        }
+      }
+    };
+    const onUp = (ev: PointerEvent) => {
+      const cur = wpDragRef.current;
+      if (!cur || !matchPointer(ev)) return;
+      if (cur.active) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      endWpDrag(true);
+    };
+    const onMouseUpFallback = (ev: MouseEvent) => {
+      const cur = wpDragRef.current;
+      if (!cur || ev.button !== 0) return;
+      if (cur.active) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      endWpDrag(true);
+    };
+    const onCancel = (ev: PointerEvent) => {
+      const cur = wpDragRef.current;
+      if (!cur || !matchPointer(ev)) return;
+      endWpDrag(false);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        endWpDrag(false);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: false, capture: true });
+    window.addEventListener('pointerup', onUp, { capture: true });
+    window.addEventListener('mouseup', onMouseUpFallback, { capture: true });
+    window.addEventListener('pointercancel', onCancel, { capture: true });
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    cleanupWpDragListenersRef.current = () => {
+      window.removeEventListener('pointermove', onMove, { capture: true });
+      window.removeEventListener('pointerup', onUp, { capture: true });
+      window.removeEventListener('mouseup', onMouseUpFallback, { capture: true });
+      window.removeEventListener('pointercancel', onCancel, { capture: true });
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+    };
+
+    if (onGrip) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (dragObj.timer !== null) {
+        window.clearTimeout(dragObj.timer);
+        dragObj.timer = null;
+      }
+      activateWpDrag();
+    }
+  };
+
+  useEffect(() => {
+    if (!modeMenuOpen && !lightingMenuOpen) return;
+    const onOutside = (e: MouseEvent | TouchEvent) => {
+      if (modeMenuOpen && modeMenuRef.current && !modeMenuRef.current.contains(e.target as Node)) {
+        setModeMenuOpen(false);
+      }
+      if (
+        lightingMenuOpen &&
+        lightingMenuRef.current &&
+        !lightingMenuRef.current.contains(e.target as Node)
+      ) {
+        setLightingMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModeMenuOpen(false);
+        setLightingMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('touchstart', onOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('touchstart', onOutside);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [modeMenuOpen, lightingMenuOpen]);
+
+  useEffect(() => {
+    if (!droneRecorderOpen || !wpListRef.current || wpDrag) return;
+    const activeEl = wpListRef.current.querySelector('.drone-wp-row.active');
+    if (activeEl instanceof HTMLElement) {
+      activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [activeDroneWaypointIndex, droneRecorderOpen, wpDrag]);
 
   useEffect(() => {
     if (droneFlightStatus !== 'playing' && activeFlyoverId !== null) {
@@ -303,7 +720,7 @@ export function Hud() {
       historianChapterIndex: 0,
       recoveryNotice: null,
     });
-    historianAudio.startTour(0);
+    historianAudio.startTour(0, true);
   };
 
   const launchGrandTour = () => {
@@ -327,7 +744,7 @@ export function Hud() {
         historianTourActive: true,
         recoveryNotice: null,
       });
-      historianAudio.resumeTour();
+      historianAudio.resumeTour(true);
       return;
     }
     restartGrandTour();
@@ -359,50 +776,140 @@ export function Hud() {
     });
   };
 
-  const cardinal = compassCardinal(playerPose.yawDeg);
-  const headingInt = Math.round(playerPose.yawDeg);
+  const currentLightingCfg = getLightingPresetConfig(lightingPreset);
 
   return (
     <>
       <header className="hud-top">
-        <div className="hud-pill hud-location">
-          <span className="hud-period">
-            {historicalLayer === 'roman_150ce' ? 'c. 150 CE' : 'Evidence Mode'}
-          </span>
-          <span className="hud-sep">|</span>
-          <strong>{playerPose.district}</strong>
-          <span className="hud-sep">|</span>
-          <span className="hud-compass" aria-label={`Heading ${headingInt} degrees ${cardinal}`}>
-            {cardinal} {String(headingInt).padStart(3, '0')}°
-          </span>
-        </div>
-
         <div className="hud-controls">
-          <div className="segmented" role="group" aria-label="Camera mode">
-            {(['walk', 'drone', 'orbit', 'boat'] as CameraMode[]).map((m) => {
-              const label =
-                m === 'walk'
-                  ? 'Walk mode'
-                  : m === 'drone'
-                    ? 'Drone mode'
-                    : m === 'orbit'
-                      ? 'Orbit mode'
-                      : 'Boat cruise';
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  className={`seg-btn seg-icon-btn ${cameraMode === m ? 'active' : ''}`}
-                  onClick={() => toggleMode(m)}
-                  title={label}
-                  aria-label={label}
-                  aria-pressed={cameraMode === m}
-                >
-                  {m === 'walk' ? <WalkIcon /> : m === 'drone' ? <DroneIcon /> : m === 'orbit' ? <OrbitIcon /> : <BoatIcon />}
-                </button>
-              );
-            })}
+          <div className="mode-dropdown" ref={lightingMenuRef}>
+            <button
+              type="button"
+              className={`hud-btn mode-dropdown-trigger${lightingMenuOpen ? ' active' : ''}`}
+              onClick={() => {
+                setLightingMenuOpen((v) => !v);
+                setModeMenuOpen(false);
+              }}
+              aria-haspopup="menu"
+              aria-expanded={lightingMenuOpen}
+              aria-label={`Lighting preset: ${currentLightingCfg.label}`}
+              title={`Lighting: ${currentLightingCfg.label}`}
+            >
+              <LightingIcon preset={lightingPreset} />
+              <span className={`mode-dropdown-caret${lightingMenuOpen ? ' open' : ''}`} aria-hidden="true">▾</span>
+            </button>
+            {lightingMenuOpen && (
+              <div className="mode-dropdown-menu" role="menu" aria-label="Lighting preset">
+                {LIGHTING_PRESET_ORDER.map((preset) => {
+                  const cfg = getLightingPresetConfig(preset);
+                  const isActive = lightingPreset === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isActive}
+                      className={`mode-dropdown-item${isActive ? ' active' : ''}`}
+                      onClick={() => {
+                        setLightingPreset(preset);
+                        setLightingMenuOpen(false);
+                      }}
+                    >
+                      <LightingIcon preset={preset} />
+                      <span>{cfg.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
+
+          <div className="mode-dropdown" ref={modeMenuRef}>
+            {(() => {
+              const modeMeta: Record<CameraMode, { short: string; label: string; hint?: string }> = {
+                walk: { short: 'Walk', label: 'Walk mode' },
+                drone: { short: 'Drone', label: 'Drone mode' },
+                orbit: { short: 'Orbit', label: 'Orbit mode', hint: 'Ctrl+O' },
+                boat: { short: 'Boat', label: 'Boat cruise' },
+              };
+              const renderIcon = (m: CameraMode) =>
+                m === 'walk' ? <WalkIcon /> : m === 'drone' ? <DroneIcon /> : m === 'orbit' ? <OrbitIcon /> : <BoatIcon />;
+              const current = modeMeta[cameraMode];
+              return (
+                <>
+                  <button
+                    type="button"
+                    className={`hud-btn mode-dropdown-trigger${modeMenuOpen ? ' active' : ''}`}
+                    onClick={() => {
+                      setModeMenuOpen((v) => !v);
+                      setLightingMenuOpen(false);
+                    }}
+                    aria-haspopup="menu"
+                    aria-expanded={modeMenuOpen}
+                    aria-label={`Camera mode: ${current.label}`}
+                    title={`Camera mode: ${current.label}`}
+                  >
+                    {renderIcon(cameraMode)}
+                    <span className={`mode-dropdown-caret${modeMenuOpen ? ' open' : ''}`} aria-hidden="true">▾</span>
+                  </button>
+                  {modeMenuOpen && (
+                    <div className="mode-dropdown-menu" role="menu" aria-label="Camera mode">
+                      {(['walk', 'drone', 'orbit', 'boat'] as CameraMode[]).map((m) => {
+                        const info = modeMeta[m];
+                        const isActive = cameraMode === m;
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={isActive}
+                            className={`mode-dropdown-item${isActive ? ' active' : ''}`}
+                            onClick={() => {
+                              toggleMode(m);
+                              setModeMenuOpen(false);
+                            }}
+                          >
+                            {renderIcon(m)}
+                            <span>{info.label}</span>
+                            {info.hint && <span className="mode-dropdown-hint">{info.hint}</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+
+          <button
+            type="button"
+            className={`hud-btn hud-audio-btn${historianMuted ? ' muted' : historianAudioBlocked && isTourPlaying ? ' needs-tap' : ' on'}`}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              historianAudio.toggleAudioFromButton();
+            }}
+            aria-pressed={!historianMuted}
+            aria-label={
+              historianMuted
+                ? 'Audio Off — tap to enable narration'
+                : historianAudioBlocked && isTourPlaying
+                  ? 'Tap to unlock tour audio'
+                  : 'Audio On — tap to mute narration'
+            }
+            title={
+              historianMuted
+                ? 'Turn Tour narration audio on (saved across sessions)'
+                : historianAudioBlocked && isTourPlaying
+                  ? 'Tap to enable browser audio playback for the Tour'
+                  : 'Mute Tour narration audio (saved across sessions)'
+            }
+          >
+            <AudioIcon muted={historianMuted} />
+            {!historianMuted && historianAudioBlocked && isTourPlaying && (
+              <span className="audio-tap-dot" aria-hidden="true" />
+            )}
+          </button>
 
           <button
             type="button"
@@ -411,6 +918,13 @@ export function Hud() {
               e.currentTarget.blur();
               launchGrandTour();
             }}
+            aria-label={
+              isTourPlaying
+                ? 'Pause Grand Tour'
+                : isTourPaused
+                  ? 'Resume Grand Tour'
+                  : 'Start Grand Tour'
+            }
             title={
               isTourPlaying
                 ? 'Pause narrated historian tour (Space)'
@@ -419,7 +933,7 @@ export function Hud() {
                   : 'Start narrated historian tour across ancient & Byzantine Iasos'
             }
           >
-            {isTourPlaying ? '⏸ Pause' : isTourPaused ? '▶ Resume' : '▶ Tour'}
+            {isTourPlaying ? <PauseIcon /> : <PlayIcon />}
           </button>
 
           {isTourPaused && (
@@ -430,22 +944,27 @@ export function Hud() {
               title="Restart tour from beginning"
               aria-label="Restart tour from beginning"
             >
-              ↺
+              <RestartIcon />
             </button>
           )}
 
           {savedFlightAvailable && (
             <button
               type="button"
-              className={`hud-btn hud-fly-btn ${isFlyingSaved ? 'active' : ''}`}
+              className={`hud-btn hud-icon-btn hud-saved-btn ${isFlyingSaved ? 'active' : ''}`}
               onClick={launchSavedFlight}
+              aria-label={
+                isFlyingSaved
+                  ? 'Stop flying saved drone path'
+                  : `Fly saved drone path (${savedFlightCount} points)`
+              }
               title={
                 isFlyingSaved
                   ? 'Stop flying saved drone path'
                   : `Fly saved drone path (${savedFlightCount} points)`
               }
             >
-              {isFlyingSaved ? '■ Stop' : '▶ My Path'}
+              {isFlyingSaved ? <StopIcon /> : <RouteIcon />}
             </button>
           )}
 
@@ -553,6 +1072,18 @@ export function Hud() {
             </button>
             <button
               type="button"
+              className="drone-rec-btn"
+              onClick={() => {
+                requestDroneInsert(activeDroneWaypointIndex);
+                setFlightNotice(`Inserted WP after #${String(activeDroneWaypointIndex + 1).padStart(2, '0')}`);
+              }}
+              disabled={droneWaypoints.length === 0 || droneFlightStatus === 'playing'}
+              title="Insert current camera view after the active waypoint"
+            >
+              Insert WP
+            </button>
+            <button
+              type="button"
               className="drone-rec-btn finish"
               onClick={() => requestDroneCapture('finish')}
               disabled={droneWaypoints.length === 0 || droneFlightStatus === 'playing'}
@@ -561,49 +1092,204 @@ export function Hud() {
             </button>
           </div>
 
-          {droneWaypoints.length > 0 && (
-            <div className="drone-wp-list" role="list">
-              {droneWaypoints.map((wp, idx) => (
-                <div key={`${wp.id}-${idx}`} className="drone-wp-row" role="listitem">
+          <div className="drone-rec-actions">
+            <button
+              type="button"
+              className={`drone-rec-btn spline${droneSplineEditOpen ? ' active' : ''}`}
+              aria-pressed={droneSplineEditOpen}
+              disabled={droneWaypoints.length < 2 || droneFlightStatus === 'playing'}
+              title="Show and edit 3D camera motion spline and waypoint handles"
+              onClick={() => {
+                const next = !droneSplineEditOpen;
+                setDroneSplineEditOpen(next);
+                setFlightNotice(next ? '3D spline editor active' : '3D spline editor hidden');
+              }}
+            >
+              {droneSplineEditOpen ? 'Hide Spline' : 'Edit Spline'}
+            </button>
+          </div>
+
+          {droneSplineEditOpen && droneWaypoints.length >= 2 && (() => {
+            const safeIdx = Math.max(0, Math.min(activeDroneWaypointIndex, droneWaypoints.length - 1));
+            const curWp = droneWaypoints[safeIdx];
+            return (
+              <div className="drone-spline-bar" aria-label="Camera motion spline editor">
+                <div className="drone-spline-row">
+                  <div className="drone-spline-seg" role="group" aria-label="Gizmo handle">
+                    <button
+                      type="button"
+                      className={`drone-spline-btn${droneSplineEditHandle === 'position' ? ' active' : ''}`}
+                      onClick={() => setDroneSplineEditHandle('position')}
+                      title="Drag camera position node"
+                    >
+                      Pos
+                    </button>
+                    <button
+                      type="button"
+                      className={`drone-spline-btn${droneSplineEditHandle === 'target' ? ' active' : ''}`}
+                      onClick={() => setDroneSplineEditHandle('target')}
+                      title="Drag camera aim target"
+                    >
+                      Aim
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    className="drone-wp-go"
+                    className="drone-spline-btn"
+                    disabled={droneWaypoints.length < 3}
                     onClick={() => {
-                      jumpToDroneWaypoint(idx);
-                      setFlightNotice(`Moved to ${wp.label}`);
+                      smoothDroneWaypoints(0.45, 1);
+                      setFlightNotice('Smoothed spline');
                     }}
-                    title={`Go to ${wp.label} (${wp.elevation.toFixed(1)} m)`}
+                    title="Smooth interior waypoints and camera targets (keeps Start & Finish pinned)"
                   >
-                    {wp.label}
+                    Smooth
                   </button>
                   <button
                     type="button"
-                    className="drone-wp-act"
+                    className="drone-spline-btn"
+                    disabled={droneWaypointUndoCount === 0}
                     onClick={() => {
-                      requestDroneUpdate(idx);
-                      setFlightNotice(`Updated ${wp.label}`);
+                      undoDroneWaypoints();
+                      setFlightNotice('Undid spline edit');
                     }}
-                    disabled={droneFlightStatus === 'playing'}
-                    title="Update to current camera view"
-                    aria-label={`Update ${wp.label} to current camera view`}
+                    title="Undo last spline edit"
                   >
-                    ↻
+                    Undo
                   </button>
                   <button
                     type="button"
-                    className="drone-wp-act danger"
+                    className="drone-spline-btn"
                     onClick={() => {
-                      deleteDroneWaypoint(idx);
-                      setFlightNotice(`Removed ${wp.label}`);
+                      if (!curWp) return;
+                      moveDroneWaypointPosition(safeIdx, {
+                        ...curWp.position,
+                        y: curWp.position.y - 1,
+                      }, true);
                     }}
-                    disabled={droneFlightStatus === 'playing'}
-                    title={`Delete ${wp.label}`}
-                    aria-label={`Delete ${wp.label}`}
+                    title="Lower active waypoint by 1 m"
                   >
-                    ×
+                    -1m
+                  </button>
+                  <button
+                    type="button"
+                    className="drone-spline-btn"
+                    onClick={() => {
+                      if (!curWp) return;
+                      moveDroneWaypointPosition(safeIdx, {
+                        ...curWp.position,
+                        y: curWp.position.y + 1,
+                      }, true);
+                    }}
+                    title="Raise active waypoint by 1 m"
+                  >
+                    +1m
                   </button>
                 </div>
-              ))}
+                {curWp && (
+                  <div className="drone-spline-readout">
+                    <span>
+                      #{String(safeIdx + 1).padStart(2, '0')} · {curWp.position.x.toFixed(1)}, {curWp.position.y.toFixed(1)}, {curWp.position.z.toFixed(1)}
+                    </span>
+                    <span className="drone-spline-hint">Click 3D node · Drag arrows</span>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {droneWaypoints.length > 0 && (
+            <div className={`drone-wp-list${wpDrag ? ' is-dragging' : ''}`} role="list" ref={wpListRef}>
+              {droneWaypoints.map((wp, idx) => {
+                const isActive = idx === activeDroneWaypointIndex;
+                const isDragging = wpDrag?.startIdx === idx;
+                const isDropBefore =
+                  wpDrag !== null && wpDrag.dropIdx < wpDrag.startIdx && idx === wpDrag.dropIdx;
+                const isDropAfter =
+                  wpDrag !== null && wpDrag.dropIdx > wpDrag.startIdx && idx === wpDrag.dropIdx;
+                const canDrag = droneFlightStatus !== 'playing' && droneWaypoints.length >= 2;
+                return (
+                  <div
+                    key={`${wp.id}-${idx}`}
+                    className={`drone-wp-row${isActive ? ' active' : ''}${isDragging ? ' dragging' : ''}${isDropBefore ? ' drop-before' : ''}${isDropAfter ? ' drop-after' : ''}`}
+                    role="listitem"
+                    draggable={false}
+                    onPointerDown={onWpRowPointerDown(idx)}
+                  >
+                    <span
+                      className={`drone-wp-drag${canDrag ? '' : ' disabled'}`}
+                      aria-hidden="true"
+                      title={canDrag ? 'Hold and drag to reorder' : undefined}
+                    >
+                      <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
+                        <circle cx="3" cy="2.5" r="1.25" />
+                        <circle cx="7" cy="2.5" r="1.25" />
+                        <circle cx="3" cy="7" r="1.25" />
+                        <circle cx="7" cy="7" r="1.25" />
+                        <circle cx="3" cy="11.5" r="1.25" />
+                        <circle cx="7" cy="11.5" r="1.25" />
+                      </svg>
+                    </span>
+                    <button
+                      type="button"
+                      className="drone-wp-go"
+                      draggable={false}
+                      aria-current={isActive ? 'step' : undefined}
+                      onClick={() => {
+                        if (suppressWpClickRef.current) {
+                          suppressWpClickRef.current = false;
+                          return;
+                        }
+                        jumpToDroneWaypoint(idx);
+                        setFlightNotice(`Flying to ${wp.label}`);
+                      }}
+                      title={`Fly to ${wp.label} (${wp.elevation.toFixed(1)} m) · Hold & drag to reorder`}
+                    >
+                      <span className="drone-wp-num">{String(idx + 1).padStart(2, '0')}</span>
+                      {wp.label}
+                    </button>
+                    <button
+                      type="button"
+                      className="drone-wp-act insert"
+                      onClick={() => {
+                        requestDroneInsert(idx);
+                        setFlightNotice(`Inserted WP after ${wp.label}`);
+                      }}
+                      disabled={droneFlightStatus === 'playing'}
+                      title={`Insert current camera view after ${wp.label}`}
+                      aria-label={`Insert waypoint after ${wp.label}`}
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      className="drone-wp-act"
+                      onClick={() => {
+                        requestDroneUpdate(idx);
+                        setFlightNotice(`Updated ${wp.label}`);
+                      }}
+                      disabled={droneFlightStatus === 'playing'}
+                      title="Update to current camera view"
+                      aria-label={`Update ${wp.label} to current camera view`}
+                    >
+                      ↻
+                    </button>
+                    <button
+                      type="button"
+                      className="drone-wp-act danger"
+                      onClick={() => {
+                        deleteDroneWaypoint(idx);
+                        setFlightNotice(`Removed ${wp.label}`);
+                      }}
+                      disabled={droneFlightStatus === 'playing'}
+                      title={`Delete ${wp.label}`}
+                      aria-label={`Delete ${wp.label}`}
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -677,14 +1363,15 @@ export function Hud() {
                       ? { ...existing, name, waypoints: droneWaypoints, savedAt: Date.now() }
                       : { id: `path-${Date.now()}`, name, waypoints: droneWaypoints, savedAt: Date.now() };
                     const nextList = [entry, ...savedFlights.filter((p) => p.id !== entry.id)];
-                    if (persistSavedDroneFlights(nextList)) {
-                      setSavedFlights(nextList);
-                      setActiveSavedId(entry.id);
-                      setPathNameInput('');
-                      setFlightNotice(`Saved "${name}"`);
-                    } else {
-                      setFlightNotice('Could not save path.');
-                    }
+                    const res = persistSavedDroneFlights(nextList);
+                    setSavedFlights(nextList);
+                    setActiveSavedId(entry.id);
+                    setPathNameInput('');
+                    setFlightNotice(
+                      res.storage === 'local'
+                        ? `Saved "${name}"`
+                        : `Saved "${name}" (session only: ${res.reason})`
+                    );
                   }}
                 >
                   Save

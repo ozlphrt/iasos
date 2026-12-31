@@ -1,4 +1,4 @@
-import { DAYLIGHT_SUN } from './sunDirection.ts';
+import { getLightingPresetConfig } from './sunDirection.ts';
 import * as THREE from 'three';
 import { AGORA_METRICS } from './agoraGeometry.ts';
 import { BOULEUTERION_METRICS } from './bouleuterionGeometry.ts';
@@ -154,7 +154,7 @@ export function buildCivicGiProxy(): ProxyBox[] {
   const boulSeat: [number, number, number] = [0.76, 0.72, 0.63];
   const orchestraRed: [number, number, number] = [0.60, 0.34, 0.28];
 
-  const roofBottomY = baseY + m.colHeight + 1.48; // ~10.12 (underside of stoa ceiling)
+  const roofBottomY = baseY + 4.55; // 9.05 m (matches actual stoa ceilingSoffitsGeo at baseY + 4.555)
   const roofCenterY = roofBottomY + 0.65;
   const wallH = m.wallHeight + 0.8;
 
@@ -557,7 +557,7 @@ function bakeSingleVolume(
         if (!solid[id]) continue;
         let aUR = 0, aUG = 0, aUB = 0;
         let aSR = 0, aSG = 0, aSB = 0;
-        let aSky = 0, aAo = 0, cnt = 0;
+        let aSky = 0, aAo = 0, minSky = 1, minAo = 1, cnt = 0;
         for (let d = 0; d < 6; d++) {
           const jx = ix + nDirs[d][0];
           const jy = iy + nDirs[d][1];
@@ -568,14 +568,17 @@ function bakeSingleVolume(
           aUR += upR[nid]; aUG += upG[nid]; aUB += upB[nid];
           aSR += sideR[nid]; aSG += sideG[nid]; aSB += sideB[nid];
           aSky += skyVisArr[nid]; aAo += aoArr[nid];
+          if (skyVisArr[nid] < minSky) minSky = skyVisArr[nid];
+          if (aoArr[nid] < minAo) minAo = aoArr[nid];
           cnt += 1;
         }
         if (cnt > 0) {
           const inv = 1 / cnt;
           upR[id] = aUR * inv; upG[id] = aUG * inv; upB[id] = aUB * inv;
           sideR[id] = aSR * inv; sideG[id] = aSG * inv; sideB[id] = aSB * inv;
-          skyVisArr[id] = aSky * inv;
-          aoArr[id] = aAo * inv;
+          // Bias solid-wall skyVis/AO toward adjacent sheltered air so exterior sky never bleeds onto interior stoa walls
+          skyVisArr[id] = minSky * 0.72 + aSky * inv * 0.28;
+          aoArr[id] = minAo * 0.60 + aAo * inv * 0.40;
         } else {
           upR[id] = groundFallback[0] * 0.28; upG[id] = groundFallback[1] * 0.28; upB[id] = groundFallback[2] * 0.28;
           sideR[id] = skyCol[0] * 0.22; sideG[id] = skyCol[1] * 0.22; sideB[id] = skyCol[2] * 0.22;
@@ -626,17 +629,25 @@ function bakeSingleVolume(
  * statues, market stalls, foliage) so they integrate consistently with bounced light.
  */
 export function computeDynamicLightProbeSH(lightingPreset: LightingPreset): THREE.SphericalHarmonics3 {
+  const cfg = getLightingPresetConfig(lightingPreset);
   const isAfternoon = lightingPreset === 'late_afternoon';
+  const isSunrise = lightingPreset === 'sunrise';
+  const isNight = lightingPreset === 'full_moon';
   const sh = new THREE.SphericalHarmonics3();
   const dirs = buildFibonacciSphereDirs(64);
-  const zenith = isAfternoon ? new THREE.Color('#2d4a7c') : new THREE.Color('#2d6cb5');
-  const horizon = isAfternoon ? new THREE.Color('#e8ab74') : new THREE.Color('#bfd8ee');
-  const groundBounce = isAfternoon ? new THREE.Color('#b48655') : new THREE.Color('#a89779');
-  const sunGlow = isAfternoon ? new THREE.Color('#ffbd72') : new THREE.Color('#fff2d6');
-  const sunDir = (isAfternoon
-    ? new THREE.Vector3(-190, 62, 120)
-    : new THREE.Vector3(...DAYLIGHT_SUN)
-  ).normalize();
+  const zenith = new THREE.Color(
+    isNight ? '#0a1932' : isSunrise ? '#304870' : isAfternoon ? '#2d4a7c' : '#2d6cb5'
+  );
+  const horizon = new THREE.Color(
+    isNight ? '#243c60' : isSunrise ? '#ebb086' : isAfternoon ? '#e8ab74' : '#bfd8ee'
+  );
+  const groundBounce = new THREE.Color(
+    isNight ? '#101a28' : isSunrise ? '#9c7258' : isAfternoon ? '#b48655' : '#a89779'
+  );
+  const sunGlow = new THREE.Color(
+    isNight ? '#8eb6ee' : isSunrise ? '#ffbd7c' : isAfternoon ? '#ffbd72' : '#fff2d6'
+  );
+  const sunDir = new THREE.Vector3(...cfg.sunPos).normalize();
 
   const tmpDir = new THREE.Vector3();
   const tmpCol = new THREE.Color();
@@ -683,21 +694,63 @@ export function bakeGiVolumes(
   qualityPreset: QualityPreset
 ): GiBakerResult {
   const tStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const cfg = getLightingPresetConfig(lightingPreset);
   const isAfternoon = lightingPreset === 'late_afternoon';
-  const sunWorldDir = (isAfternoon
-    ? new THREE.Vector3(-190, 62, 120)
-    : new THREE.Vector3(...DAYLIGHT_SUN)
-  ).normalize();
+  const isSunrise = lightingPreset === 'sunrise';
+  const isNight = lightingPreset === 'full_moon';
+  const sunWorldDir = new THREE.Vector3(...cfg.sunPos).normalize();
 
   // Linear sky/sun/ground energy balanced for physical 2-bounce radiosity (no double-counting!)
-  const sunCol: [number, number, number] = isAfternoon ? [2.15, 1.34, 0.72] : [2.15, 1.96, 1.62];
-  const skyCol: [number, number, number] = isAfternoon ? [0.44, 0.42, 0.46] : [0.40, 0.56, 0.78];
-  const groundFallback: [number, number, number] = isAfternoon ? [0.92, 0.62, 0.36] : [0.84, 0.76, 0.60];
+  const sunCol: [number, number, number] = isNight
+    ? [0.32, 0.44, 0.68]
+    : isSunrise
+      ? [1.95, 1.18, 0.72]
+      : isAfternoon
+        ? [2.15, 1.34, 0.72]
+        : [2.15, 1.96, 1.62];
+  const skyCol: [number, number, number] = isNight
+    ? [0.10, 0.16, 0.28]
+    : isSunrise
+      ? [0.46, 0.40, 0.50]
+      : isAfternoon
+        ? [0.44, 0.42, 0.46]
+        : [0.40, 0.56, 0.78];
+  const groundFallback: [number, number, number] = isNight
+    ? [0.06, 0.10, 0.18]
+    : isSunrise
+      ? [0.80, 0.56, 0.40]
+      : isAfternoon
+        ? [0.92, 0.62, 0.36]
+        : [0.84, 0.76, 0.60];
 
   const probeSh = computeDynamicLightProbeSH(lightingPreset);
-  const sunBounceColor = new THREE.Color(...(isAfternoon ? [0.94, 0.62, 0.36] : [0.88, 0.80, 0.64]));
-  const skyBounceColor = new THREE.Color(...(isAfternoon ? [0.48, 0.46, 0.54] : [0.44, 0.62, 0.86]));
-  const seaBounceColor = new THREE.Color(...(isAfternoon ? [0.22, 0.48, 0.52] : [0.18, 0.58, 0.66]));
+  const sunBounceColor = new THREE.Color(
+    ...(isNight
+      ? [0.18, 0.26, 0.42]
+      : isSunrise
+        ? [0.92, 0.62, 0.42]
+        : isAfternoon
+          ? [0.94, 0.62, 0.36]
+          : [0.88, 0.80, 0.64])
+  );
+  const skyBounceColor = new THREE.Color(
+    ...(isNight
+      ? [0.12, 0.19, 0.34]
+      : isSunrise
+        ? [0.54, 0.44, 0.58]
+        : isAfternoon
+          ? [0.48, 0.46, 0.54]
+          : [0.44, 0.62, 0.86])
+  );
+  const seaBounceColor = new THREE.Color(
+    ...(isNight
+      ? [0.08, 0.18, 0.30]
+      : isSunrise
+        ? [0.24, 0.42, 0.52]
+        : isAfternoon
+          ? [0.22, 0.48, 0.52]
+          : [0.18, 0.58, 0.66])
+  );
 
   if (qualityPreset === 'low') {
     return {

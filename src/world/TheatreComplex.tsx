@@ -4,7 +4,7 @@ import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
-import { createPitchedGableRoofGeometry } from './architecturalGeometries.ts';
+import { createPitchedGableRoofGeometry, createRadialArcTileCoursesGeometry } from './architecturalGeometries.ts';
 import { buildTheatreStoneMeshes, THEATRE_ARCH_CONSTANTS } from './theatreArchitecture.ts';
 import { BeveledBox } from './BeveledBox.tsx';
 import { THEATRE_ORCHESTRA_Y } from './terrain.ts';
@@ -116,12 +116,33 @@ export function TheatreComplex({
     [sm.skeneBuildingDepth]
   );
 
+  const orchArcGeo = useMemo(
+    () =>
+      createRadialArcTileCoursesGeometry({
+        centerDiscR: 1.25,
+        scaleZ: THEATRE_ARCH_CONSTANTS.ellipseRatioZ,
+        courses: [
+          { innerR: 1.27, outerR: 2.4, count: 14, angleOffset: 0 },
+          { innerR: 2.42, outerR: 3.55, count: 20, angleOffset: Math.PI / 20 },
+          { innerR: 3.57, outerR: 4.7, count: 26, angleOffset: 0 },
+          { innerR: 4.72, outerR: 5.85, count: 32, angleOffset: Math.PI / 32 },
+          { innerR: 5.87, outerR: 6.95, count: 38, angleOffset: 0 },
+          { innerR: 6.97, outerR: 8.04, count: 44, angleOffset: Math.PI / 44 },
+        ],
+        height: 0.032,
+        gap: 0.018,
+        arcSubdivs: 3,
+      }),
+    []
+  );
+
   useEffect(() => {
     return () => {
       stoneMeshes.dispose();
       stageRoofGeo.dispose();
+      orchArcGeo.dispose();
     };
-  }, [stoneMeshes, stageRoofGeo]);
+  }, [stoneMeshes, stageRoofGeo, orchArcGeo]);
 
   const dSpace = sm.skeneDoorwaySpacing; // 5.436 m (TH-11)
   const dW = sm.skeneDoorwayWidth; // 1.208 m (TH-10)
@@ -145,13 +166,39 @@ export function TheatreComplex({
         material={mat(kit.theatreSeatStone, 'B')}
       />
 
-      {/* Coursed ashlar bedding, podium courses, analemma retaining walls & TH-04 border ring */}
+      {/* Coursed ashlar bedding, podium courses & euripos gutter */}
       <mesh
         name="theatre-ashlar-structure"
         geometry={stoneMeshes.ashlarGeo}
         castShadow
         receiveShadow
         material={mat(kit.theatreAshlarStone, 'B')}
+      />
+
+      {/* Stepped analemma retaining walls using the same Demeter rock-tile wall texture as the skene */}
+      {stoneMeshes.analemmaGeo.getIndex() && stoneMeshes.analemmaGeo.getIndex()!.count > 0 && (
+        <mesh
+          name="theatre-analemma-walls"
+          geometry={stoneMeshes.analemmaGeo}
+          castShadow
+          receiveShadow
+          material={mat(kit.limestoneWall, 'B')}
+        />
+      )}
+
+      {/* Elliptical orchestra stage floor: recessed dark mortar base + concentric arc-cut marble courses */}
+      <mesh
+        name="theatre-orchestra-floor"
+        geometry={stoneMeshes.orchestraGeo}
+        receiveShadow
+        material={mat(kit.limestoneDark, 'B')}
+      />
+      <mesh
+        name="theatre-orchestra-arc-tiles"
+        position={[0, 0.195, 0]}
+        geometry={orchArcGeo}
+        receiveShadow
+        material={mat(kit.agoraArcMarble, 'B')}
       />
 
       {/* Curved outer peribolos retaining wall — seamless arc-length horizontal procedural ashlar */}
@@ -195,33 +242,34 @@ export function TheatreComplex({
             <BeveledBox args={[23.8, 3.58, sm.skeneWallThickness]} />
           </mesh>
 
-          {/* 3 recessed double-leaf coffered cedar doors (valvae regiae & hospitalia) with bronze ring pulls & thresholds */}
+          {/* 3 recessed double-leaf coffered cedar doors (valvae regiae & hospitalia) visible from both stage & rear */}
           {[-dSpace, 0, dSpace].map((dx) => (
             <group key={`tdoor-${dx}`} position={[dx, 3.12, -2.2]}>
-              {/* Thin center meeting-stile shadow gap behind leaves */}
-              <mesh position={[0, -0.02, -0.26]} material={kit.darkRecess}>
-                <boxGeometry args={[dW * 0.96, 3.50, 0.04]} />
-              </mesh>
-              {/* Left & right beveled cedar door leaves */}
+              {/* Left & right thick beveled cedar door leaves (visible from both stage and exterior hillside) */}
               {[-1, 1].map((side) => {
                 const leafW = dW * 0.485;
                 const leafX = side * (leafW * 0.5 + 0.008);
                 return (
                   <group key={`leaf-${side}`} position={[leafX, -0.02, -0.18]}>
                     <mesh castShadow receiveShadow material={mat(kit.timberDark, 'D')}>
-                      <BeveledBox args={[leafW, 3.50, 0.10]} bevel={0.014} />
+                      <BeveledBox args={[leafW, 3.50, 0.24]} bevel={0.016} />
                     </mesh>
-                    {/* Molded upper, middle & lower horizontal cedar rails */}
+                    {/* Molded upper, middle & lower horizontal cedar rails (front & rear faces) */}
                     {[1.25, -0.10, -1.32].map((ry, ri) => (
-                      <mesh key={`rail-${ri}`} position={[0, ry, 0.055]} castShadow receiveShadow material={mat(kit.timberDark, 'D')}>
-                        <BeveledBox args={[leafW * 0.92, 0.14, 0.04]} bevel={0.008} />
-                      </mesh>
+                      <group key={`rail-${ri}`}>
+                        <mesh position={[0, ry, 0.125]} castShadow receiveShadow material={mat(kit.timberDark, 'D')}>
+                          <BeveledBox args={[leafW * 0.92, 0.14, 0.04]} bevel={0.008} />
+                        </mesh>
+                        <mesh position={[0, ry, -0.125]} castShadow receiveShadow material={mat(kit.timberDark, 'D')}>
+                          <BeveledBox args={[leafW * 0.92, 0.14, 0.04]} bevel={0.008} />
+                        </mesh>
+                      </group>
                     ))}
                     {/* Bronze backplate & cast ring pull on stage-facing side */}
-                    <mesh position={[-side * leafW * 0.30, -0.35, 0.062]} rotation={[Math.PI / 2, 0, 0]} material={kit.bronzeHardware}>
+                    <mesh position={[-side * leafW * 0.30, -0.35, 0.132]} rotation={[Math.PI / 2, 0, 0]} material={kit.bronzeHardware}>
                       <cylinderGeometry args={[0.055, 0.055, 0.018, 16]} />
                     </mesh>
-                    <mesh position={[-side * leafW * 0.30, -0.39, 0.08]} material={kit.bronzeHardware}>
+                    <mesh position={[-side * leafW * 0.30, -0.39, 0.15]} material={kit.bronzeHardware}>
                       <torusGeometry args={[0.065, 0.014, 10, 24]} />
                     </mesh>
                   </group>

@@ -78,8 +78,17 @@ export function AtmosphericEffects({ lightingPreset, qualityPreset }: Atmospheri
   useFrame((_state, delta) => {
     if (mistMatRef.current) {
       mistMatRef.current.uniforms.uTime.value += delta;
-      mistMatRef.current.uniforms.uColor.value.set(isAfternoon ? '#f1cfb0' : '#dce8f1');
-      mistMatRef.current.uniforms.uOpacity.value = isAfternoon ? 0.21 : 0.16;
+      mistMatRef.current.uniforms.uColor.value.set(
+        lightingPreset === 'full_moon'
+          ? '#20385c'
+          : lightingPreset === 'sunrise'
+            ? '#ecc0a6'
+            : isAfternoon
+              ? '#f1cfb0'
+              : '#dce8f1'
+      );
+      mistMatRef.current.uniforms.uOpacity.value =
+        lightingPreset === 'full_moon' ? 0.14 : isAfternoon ? 0.21 : 0.16;
     }
   });
 
@@ -93,8 +102,8 @@ export function AtmosphericEffects({ lightingPreset, qualityPreset }: Atmospheri
 
   return (
     <group name="atmospheric-effects">
-      {/* #25 Localized soft coastal mist (Balanced & High; disabled on Low fallback) */}
-      {qualityPreset !== 'low' &&
+      {/* #25 Localized soft coastal mist (High only; Balanced already uses AtmosphericMist.tsx) */}
+      {qualityPreset === 'high' &&
         mistLayers.map(([x, y, z, w, d], i) => (
           <mesh
             key={`mist-${i}`}

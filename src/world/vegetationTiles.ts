@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const VEG_TILE_SIZE = 140;
+export const VEG_TILE_SIZE = 90;
 
 export interface SpatialTile<T> {
   key: string;

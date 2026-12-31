@@ -1,10 +1,12 @@
 import { useIasosStore } from '../state/useIasosStore.ts';
+import { historianAudio } from '../audio/historianAudio.ts';
 import { SPATIAL_REF } from '../data/siteData.ts';
 
 export function LandingOverlay() {
   const startCity = useIasosStore((s) => s.startCity);
   const openOverview = useIasosStore((s) => s.openOverview);
   const setShowSettings = useIasosStore((s) => s.setShowSettings);
+  const historianMuted = useIasosStore((s) => s.historianMuted);
 
   return (
     <div className="landing-backdrop" role="dialog" aria-labelledby="landing-title">
@@ -29,11 +31,24 @@ export function LandingOverlay() {
         </p>
 
         <div className="landing-actions">
-          <button className="btn btn-primary" onClick={openOverview}>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              openOverview();
+              historianAudio.startTour(0, true);
+            }}
+          >
             ▶ Begin Narrated Tour
           </button>
           <button className="btn btn-secondary" onClick={startCity}>
             Enter City (Walk)
+          </button>
+          <button
+            className={`btn btn-ghost${historianMuted ? '' : ' active'}`}
+            aria-pressed={!historianMuted}
+            onClick={() => historianAudio.setMuted(!historianMuted, true)}
+          >
+            {historianMuted ? '🔇 Audio Off' : '🔊 Audio On'}
           </button>
           <button className="btn btn-ghost" onClick={() => setShowSettings(true)}>
             Settings

@@ -40,34 +40,34 @@ export const STARTUP_STAGES: ReadonlyArray<StartupStageMeta> = [
     label: 'Peninsula terrain & limestone ridges',
     detail:
       'Sculpting Copernicus GLO-30 elevation mesh, coastal shoreline bathymetry, and karst rock ledges...',
-    targetPct: 22,
+    targetPct: 12,
   },
   {
     id: 'materials',
     label: 'Procedural stone, marble & foliage materials',
     detail:
       'Baking multilayer weathered limestone, marble paving, hand-laid terracotta roof tiles, and olive foliage PBR maps...',
-    targetPct: 54,
+    targetPct: 26,
   },
   {
     id: 'props',
     label: 'Houses, boulders & Mediterranean groves',
     detail:
       'Generating procedural Roman courtyard houses, fractured coastal boulders, fractal olive groves, and cypress canopies...',
-    targetPct: 74,
+    targetPct: 38,
   },
   {
     id: 'monuments',
     label: 'Monuments, Aegean sea & global illumination',
     detail:
       'Assembling the Roman Agora, Bouleuterion, Theatre, harbours, sea caustics, and multi-bounce light volumes...',
-    targetPct: 88,
+    targetPct: 50,
   },
   {
     id: 'shaders',
     label: 'Compiling GPU shaders & first frame',
     detail:
-      'Compiling atmospheric lighting, shadows, and optical shaders and presenting the opening view...',
+      'Assembling monuments and compiling GPU shaders...',
     targetPct: 100,
   },
 ];
@@ -265,7 +265,7 @@ export function markShadersStageActive(prev: StartupProgressState, elapsedMs: nu
   });
   const shaderMeta = STARTUP_STAGES[4];
   return {
-    percent: Math.max(prev.percent, 90),
+    percent: Math.max(prev.percent, 52),
     elapsedMs,
     activeStageId: shaderMeta.id,
     activeDetail: shaderMeta.detail,

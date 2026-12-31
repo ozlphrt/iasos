@@ -51,3 +51,56 @@ it('exports valid JSON settings snapshot with 3x upper slider ranges preserved',
   expect(parsed.normalParams.normalIntensity).toBeCloseTo(5.5, 2);
   expect(parsed.textureParams.weathering).toBeCloseTo(4.0, 2);
 });
+
+it('defaults vegetation and terrain rocks to on, persists toggles, and honors URL overrides', async () => {
+  const data = new Map<string, string>();
+  const location = { search: '' };
+  vi.stubGlobal('window', {
+    location,
+    localStorage: { getItem: data.get.bind(data), setItem: data.set.bind(data) },
+  });
+  const { useIasosStore, saveSettingsDefaults } = await import('../src/state/useIasosStore.ts');
+  const st = useIasosStore.getState();
+  expect(st.showVegetation).toBe(true);
+  expect(st.showTerrainRocks).toBe(true);
+
+  st.setShowVegetation(false);
+  st.setShowTerrainRocks(false);
+  expect(saveSettingsDefaults()).toBe(true);
+
+  vi.resetModules();
+  const restored = (await import('../src/state/useIasosStore.ts')).useIasosStore.getState();
+  expect(restored.showVegetation).toBe(false);
+  expect(restored.showTerrainRocks).toBe(false);
+
+  location.search = '?veg=on&rocks=on';
+  vi.resetModules();
+  const enabled = (await import('../src/state/useIasosStore.ts')).useIasosStore.getState();
+  expect(enabled.showVegetation).toBe(true);
+  expect(enabled.showTerrainRocks).toBe(true);
+
+  location.search = '?veg=off&rocks=off';
+  vi.resetModules();
+  const overridden = (await import('../src/state/useIasosStore.ts')).useIasosStore.getState();
+  expect(overridden.showVegetation).toBe(false);
+  expect(overridden.showTerrainRocks).toBe(false);
+});
+
+it('clears legacy saved defaults (v1-v4) so the new Dawn default takes effect automatically', async () => {
+  const data = new Map<string, string>([
+    ['iasos150ce.defaults.v4', JSON.stringify({ lightingPreset: 'late_afternoon' })],
+    ['iasos150ce.defaults.v1', JSON.stringify({ lightingPreset: 'daylight' })],
+  ]);
+  vi.stubGlobal('window', {
+    location: { search: '' },
+    localStorage: {
+      getItem: data.get.bind(data),
+      setItem: data.set.bind(data),
+      removeItem: data.delete.bind(data),
+    },
+  });
+  const { useIasosStore } = await import('../src/state/useIasosStore.ts');
+  expect(useIasosStore.getState().lightingPreset).toBe('sunrise');
+  expect(data.has('iasos150ce.defaults.v4')).toBe(false);
+  expect(data.has('iasos150ce.defaults.v1')).toBe(false);
+});

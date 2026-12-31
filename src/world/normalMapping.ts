@@ -19,9 +19,9 @@ export interface NormalMapParams {
 }
 
 export const DEFAULT_NORMAL_PARAMS: NormalMapParams = {
-  normalIntensity: 1.9,
-  detailScale: 6.4,
-  detailBlend: 3.1,
+  normalIntensity: 5.1,
+  detailScale: 3.05,
+  detailBlend: 2.15,
 };
 
 function clamp(v: number, lo: number, hi: number): number {

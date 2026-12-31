@@ -28,6 +28,7 @@ import {
 export function App() {
   const started = useIasosStore((s) => s.started);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
+  const cameraMode = useIasosStore((s) => s.cameraMode);
   const dofEnabled = useIasosStore((s) => s.dofEnabled);
   const setPerfLevel = useIasosStore((s) => s.setPerfLevel);
   const lightingPreset = useIasosStore((s) => s.lightingPreset);
@@ -42,11 +43,29 @@ export function App() {
   const setWorldReady = useIasosStore((s) => s.setWorldReady);
   const [sunMesh, setSunMesh] = useState<THREE.Mesh | null>(null);
   const [mountWorld, setMountWorld] = useState(false);
+  const [perfMonitorArmed, setPerfMonitorArmed] = useState(false);
   const [startupProgress, setStartupProgress] = useState<StartupProgressState>(() =>
     createInitialStartupProgress()
   );
   const startupStartedAtRef = useRef(0);
   const lastPerfChangeRef = useRef(0);
+
+  // Only arm adaptive PerformanceMonitor after worldReady + warm-up grace so cold shader compilation never drops perfLevel to Q-1
+  useEffect(() => {
+    if (!worldReady) {
+      setPerfMonitorArmed(false);
+      return;
+    }
+    setStartupProgress((prev) => (prev.done ? prev : markStartupComplete(prev, prev.elapsedMs)));
+    setPerfLevel(0);
+    lastPerfChangeRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const timer = window.setTimeout(() => {
+      setPerfMonitorArmed(true);
+    }, 4500);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [worldReady, setPerfLevel]);
 
   // Progressively build heavy procedural terrain, PBR textures & geometry caches before mounting WebGL scene
   useEffect(() => {
@@ -89,6 +108,22 @@ export function App() {
     };
   }, []);
 
+  const handleShaderProgress = useCallback((percent: number, detail?: string) => {
+    const elapsedMs =
+      (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
+      startupStartedAtRef.current;
+    setStartupProgress((prev) =>
+      prev.done
+        ? prev
+        : {
+            ...prev,
+            percent: Math.max(prev.percent, Math.min(99, percent)),
+            elapsedMs,
+            activeDetail: detail ?? prev.activeDetail,
+          }
+    );
+  }, []);
+
   const handleFirstFrameReady = useCallback(() => {
     const elapsedMs =
       (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
@@ -109,7 +144,9 @@ export function App() {
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('rawGeo') === '1';
   const useComposer =
-    (qualityPreset === 'high' || (qualityPreset === 'balanced' && dofEnabled)) && !rawGeo;
+    (qualityPreset === 'high' ||
+      (qualityPreset === 'balanced' && dofEnabled && cameraMode === 'drone')) &&
+    !rawGeo;
   const grCfg = computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset);
   // Keep native DPR (>= 1.0) locked to preset so EffectComposer/MSAA never drop out or stair-step mid-flight.
   const baseDpr: [number, number] =
@@ -117,7 +154,11 @@ export function App() {
   const maxDpr: [number, number] = baseDpr;
   // Decouple EffectComposer passes completely from perfLevel so adaptive culling never mutates WebGL FBO passes mid-flight.
   const aoOn = qualityPreset === 'high';
-  const dofOn = dofEnabled && (qualityPreset === 'high' || qualityPreset === 'balanced');
+  // Restrict Depth of Field strictly to optional cinematic Drone mode (never blurs Walk/Orbit!)
+  const dofOn =
+    dofEnabled &&
+    cameraMode === 'drone' &&
+    (qualityPreset === 'high' || qualityPreset === 'balanced');
   const hasGodRays = Boolean(sunMesh) && grCfg.screenSpaceEnabled;
   const composerKey = `${qualityPreset}-${dofOn ? 1 : 0}-${hasGodRays ? 1 : 0}`;
 
@@ -139,6 +180,10 @@ export function App() {
             powerPreference: 'high-performance',
           }}
           onCreated={({ gl }) => {
+            // Match Three.js r187 runtime coercion upfront so compileAsync never double-compiles shaders on Frame 1
+            gl.shadowMap.type = THREE.PCFShadowMap;
+            // Skip synchronous getProgramInfoLog/getShaderInfoLog validation in production (~930 ms stall saved)
+            gl.debug.checkShaderErrors = !import.meta.env.PROD;
             // Half-resolution transmission buffer keeps High preset glass refraction silky fast!
             (gl as THREE.WebGLRenderer & { transmissionResolutionScale?: number }).transmissionResolutionScale = 0.5;
             const canvas = gl.domElement;
@@ -152,30 +197,37 @@ export function App() {
           }}
         >
           {mountWorld && (
-            <IasosWorld onSunMeshReady={setSunMesh} onFirstFrameReady={handleFirstFrameReady} />
+            <IasosWorld
+              onSunMeshReady={setSunMesh}
+              onFirstFrameReady={handleFirstFrameReady}
+              onShaderProgress={handleShaderProgress}
+            />
           )}
           <AtmosphericMist />
           <BenchmarkRunner />
 
           {/* Adaptive quality: step down when sustained fps < 26, step back up when stable > 56 (4s cooldown prevents mid-pan oscillation) */}
-          <PerformanceMonitor
-            ms={500}
-            iterations={6}
-            flipflops={2}
-            bounds={() => [26, 56]}
-            onDecline={() => {
-              const now = performance.now();
-              if (now - lastPerfChangeRef.current < 4000) return;
-              lastPerfChangeRef.current = now;
-              setPerfLevel(useIasosStore.getState().perfLevel + 1);
-            }}
-            onIncline={() => {
-              const now = performance.now();
-              if (now - lastPerfChangeRef.current < 4000) return;
-              lastPerfChangeRef.current = now;
-              setPerfLevel(useIasosStore.getState().perfLevel - 1);
-            }}
-          />
+          {perfMonitorArmed && (
+            <PerformanceMonitor
+              ms={500}
+              iterations={6}
+              flipflops={2}
+              bounds={() => [26, 56]}
+              onDecline={() => {
+                if (!useIasosStore.getState().worldReady) return;
+                const now = performance.now();
+                if (now - lastPerfChangeRef.current < 4000) return;
+                lastPerfChangeRef.current = now;
+                setPerfLevel(useIasosStore.getState().perfLevel + 1);
+              }}
+              onIncline={() => {
+                const now = performance.now();
+                if (now - lastPerfChangeRef.current < 4000) return;
+                lastPerfChangeRef.current = now;
+                setPerfLevel(useIasosStore.getState().perfLevel - 1);
+              }}
+            />
+          )}
 
           {useComposer && (
             <EffectComposer
@@ -185,9 +237,9 @@ export function App() {
               {/* #16 Ground-Truth Ambient Occlusion (half-res on Balanced; dropped by adaptive level 2) */}
               {aoOn ? (
                 <N8AO
-                  aoRadius={qualityPreset === 'high' ? 0.88 : 0.72}
+                  aoRadius={qualityPreset === 'high' ? 0.88 : 0.78}
                   distanceFalloff={qualityPreset === 'high' ? 0.62 : 0.55}
-                  intensity={qualityPreset === 'high' ? 1.15 : 0.95}
+                  intensity={qualityPreset === 'high' ? 1.15 : 1.18}
                   aoSamples={qualityPreset === 'high' ? 12 : 4}
                   denoiseSamples={qualityPreset === 'high' ? 5 : 3}
                   denoiseRadius={qualityPreset === 'high' ? 7 : 4}

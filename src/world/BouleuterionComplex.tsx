@@ -2,6 +2,7 @@ import { buildCouncilSeating } from './theatreArchitecture.ts';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Line } from '@react-three/drei';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BOULEUTERION_METRICS,
   getBouleuterionMeasurementEndpoints,
@@ -15,10 +16,11 @@ import {
   createCaveaTierArcGeometry,
   createClassicalCapitalGeometry,
   createPedimentTriangleGeometry,
+  createRadialArcTileCoursesGeometry,
   createShedRoofGeometry,
 } from './architecturalGeometries.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
-import { BeveledBox } from './BeveledBox.tsx';
+import { BeveledBox, mergeBeveledBoxes } from './BeveledBox.tsx';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import type { Confidence } from '../data/schemas.ts';
@@ -54,7 +56,7 @@ export function BouleuterionComplex({
   isStrict,
   evidenceOverlay,
   qualityPreset,
-  lightingPreset,
+  lightingPreset: _lightingPreset,
   showDevOverlay,
   onSelect,
 }: BouleuterionProps) {
@@ -90,6 +92,38 @@ export function BouleuterionComplex({
     []
   );
 
+  // Solid stepped masonry substructure sealing the under-seat & under-diazoma cavity (1 draw call)
+  const caveaSubstructureGeo = useMemo(() => {
+    const parts: THREE.BufferGeometry[] = [];
+    const subThetaStart = THETA_START + 0.004;
+    const subThetaLen = THETA_LENGTH - 0.008;
+    for (let row = 0; row < m.caveaTiers; row++) {
+      const r0 = m.caveaRadiusInner + row * m.rowRun + (row >= m.walkwayAfter ? m.walkwayWidth : 0);
+      const rInner = row === 0 ? r0 + 0.02 : r0 + 0.015;
+      const rOuter = row === m.caveaTiers - 1 ? CAVEA_OUTER_R + 0.14 : r0 + m.rowRun + 0.03;
+      const h = row === 0 ? 0.06 : 0.04 + row * m.rowRise + 0.02;
+      parts.push(createCaveaTierArcGeometry(rInner, rOuter, h, subThetaStart, subThetaLen, 52));
+    }
+    const diazomaH = 0.04 + m.walkwayAfter * m.rowRise - 0.16;
+    parts.push(
+      createCaveaTierArcGeometry(
+        walkwayR + 0.015,
+        walkwayR + m.walkwayWidth + 0.03,
+        diazomaH,
+        subThetaStart,
+        subThetaLen,
+        52
+      )
+    );
+    const merged = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    if (merged) {
+      merged.computeBoundingBox();
+      merged.computeBoundingSphere();
+    }
+    return merged;
+  }, [m.caveaTiers, m.caveaRadiusInner, m.rowRun, m.rowRise, m.walkwayAfter, m.walkwayWidth, walkwayR]);
+
   // Refined open-sky perimeter terracotta eaves framing the sunlit amphitheater
   const eaveNSGeo = useMemo(() => createShedRoofGeometry(m.facadeWidthK + 1.2, 2.4, 0.62, 0.08), [m.facadeWidthK]);
   const eaveEWGeo = useMemo(() => createShedRoofGeometry(m.backZ - m.facadeZ - 4.56, 2.4, 0.62, 0.08), [m.backZ, m.facadeZ]);
@@ -105,15 +139,129 @@ export function BouleuterionComplex({
   const stringcourseGeo = useMemo(() => createBeveledBoxGeometry(m.facadeWidthK + 0.35, 0.22, 0.28, 0.035), [m.facadeWidthK]);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
   const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
-  const bemaAtticGeo = useMemo(() => createAtticBaseGeometry(), []);
-  const bemaCapGeo = useMemo(() => createClassicalCapitalGeometry(), []);
+  const geoDetail: 'balanced' | 'high' = qualityPreset === 'high' ? 'high' : 'balanced';
+  const bemaAtticGeo = useMemo(() => createAtticBaseGeometry(geoDetail), [geoDetail]);
+  const bemaCapGeo = useMemo(() => createClassicalCapitalGeometry(geoDetail), [geoDetail]);
   const bemaPedGeo = useMemo(() => createPedimentTriangleGeometry(2.65, 0.54, 0.44), []);
+
+  useEffect(() => {
+    return () => {
+      bemaAtticGeo.dispose();
+      bemaCapGeo.dispose();
+    };
+  }, [bemaAtticGeo, bemaCapGeo]);
+
+  // Moderate upper wall height (3.6 m) so daylight floods into the marble horseshoe seating
+  const upperH = 3.6;
+  const wallTopY = m.baseY + m.lowerWallHeight + upperH; // baseY + 5.15
+  const midZ = (m.facadeZ + m.backZ) / 2;
+
+  // Batched static masonry geometries (reduces ~36 BeveledBox draws -> ~6 draws while keeping confidence materials exact)
+  const lowerWallsGeo = useMemo(
+    () =>
+      mergeBeveledBoxes(
+        walls.map((w) => ({
+          pos: [w.cx, m.baseY + w.lowerHeight / 2, w.cz] as [number, number, number],
+          size: [w.sizeX, w.lowerHeight, w.sizeZ] as [number, number, number],
+        }))
+      ),
+    [walls, m.baseY]
+  );
+  const upperWallsGeo = useMemo(
+    () =>
+      mergeBeveledBoxes([
+        ...walls.map((w) => ({
+          pos: [w.cx, m.baseY + w.lowerHeight + upperH / 2, w.cz] as [number, number, number],
+          size: [w.sizeX, upperH, w.sizeZ] as [number, number, number],
+        })),
+        { pos: [m.doorCenterX, m.baseY + 3.935, m.facadeZ], size: [m.doorWidthA - 0.02, 2.43, 0.74] },
+      ]),
+    [walls, m.baseY, m.doorCenterX, m.doorWidthA, m.facadeZ]
+  );
+  const upperCorniceTrimGeo = useMemo(
+    () =>
+      mergeBeveledBoxes([
+        { pos: [m.doorCenterX - m.doorWidthA / 2 - 0.25, m.baseY + 2.26, m.facadeZ - 0.52], size: [0.18, 0.4, 0.24] },
+        { pos: [m.doorCenterX + m.doorWidthA / 2 + 0.25, m.baseY + 2.26, m.facadeZ - 0.52], size: [0.18, 0.4, 0.24] },
+        { pos: [0, wallTopY + 0.16, m.facadeZ], size: [m.facadeWidthK + 0.9, 0.32, 1.25] },
+        { pos: [0, wallTopY + 0.16, m.backZ - 0.4], size: [m.facadeWidthK + 0.9, 0.32, 1.25] },
+        { pos: [-m.facadeWidthK / 2 + 0.4, wallTopY + 0.16, 37.05], size: [1.25, 0.32, m.backZ - m.facadeZ - 1.72] },
+        { pos: [m.facadeWidthK / 2 - 0.4, wallTopY + 0.16, 37.05], size: [1.25, 0.32, m.backZ - m.facadeZ - 1.72] },
+      ]),
+    [m.doorCenterX, m.doorWidthA, m.baseY, m.facadeZ, m.backZ, m.facadeWidthK, wallTopY]
+  );
+  const bemaStairsGeo = useMemo(
+    () =>
+      mergeBeveledBoxes(
+        [-1, 1].flatMap((side) =>
+          [0, 1, 2].map((si) => {
+            const sx = side * (4.12 + (2 - si) * 0.34);
+            const sh = 0.22 + si * 0.21;
+            return {
+              pos: [sx, m.baseY + 0.18 + sh * 0.5, m.orchestraZ - 2.3] as [number, number, number],
+              size: [0.36, sh, 1.18] as [number, number, number],
+              bevel: 0.025,
+            };
+          })
+        )
+      ),
+    [m.baseY, m.orchestraZ]
+  );
+  const nicheTrimGeo = useMemo(
+    () =>
+      mergeBeveledBoxes([
+        { pos: [-(m.nicheWidthC / 2 + 0.12), 0, -0.06], size: [0.24, 1.88, 0.22] },
+        { pos: [m.nicheWidthC / 2 + 0.12, 0, -0.06], size: [0.24, 1.88, 0.22] },
+        { pos: [0, -0.92, -0.08], size: [m.nicheWidthC + 0.56, 0.18, 0.28] },
+      ]),
+    [m.nicheWidthC]
+  );
+  const acroteriaGeo = useMemo(
+    () =>
+      mergeBeveledBoxes([
+        { pos: [-12.6, wallTopY + 0.52, m.facadeZ], size: [0.56, 0.62, 0.56] },
+        { pos: [12.6, wallTopY + 0.52, m.facadeZ], size: [0.56, 0.62, 0.56] },
+        { pos: [-12.6, wallTopY + 0.52, m.backZ - 0.4], size: [0.56, 0.62, 0.56] },
+        { pos: [12.6, wallTopY + 0.52, m.backZ - 0.4], size: [0.56, 0.62, 0.56] },
+      ]),
+    [wallTopY, m.facadeZ, m.backZ]
+  );
+
+  const orchRedRingGeo = useMemo(
+    () =>
+      createRadialArcTileCoursesGeometry({
+        courses: [
+          { innerR: 1.66, outerR: 2.07, count: 18, angleOffset: 0 },
+          { innerR: 2.085, outerR: 2.5, count: 22, angleOffset: Math.PI / 22 },
+        ],
+        height: 0.036,
+        gap: 0.014,
+        arcSubdivs: 4,
+      }),
+    []
+  );
+  const orchInnerStageGeo = useMemo(
+    () =>
+      createRadialArcTileCoursesGeometry({
+        centerDiscR: 0.42,
+        courses: [
+          { innerR: 0.435, outerR: 0.84, count: 10, angleOffset: 0 },
+          { innerR: 0.855, outerR: 1.25, count: 14, angleOffset: Math.PI / 14 },
+          { innerR: 1.265, outerR: 1.65, count: 18, angleOffset: 0 },
+        ],
+        height: 0.028,
+        gap: 0.014,
+        arcSubdivs: 4,
+      }),
+    []
+  );
 
   useEffect(() => {
     return () => {
       seating.dispose();
       innerDiazomaGeo.dispose();
       outerDrumGeo.dispose();
+      caveaSubstructureGeo?.dispose();
       eaveNSGeo.dispose();
       eaveEWGeo.dispose();
       nicheHoodGeo.dispose();
@@ -125,16 +273,17 @@ export function BouleuterionComplex({
       stringcourseGeo.dispose();
       brazierGeo.dispose();
       coalBedGeo.dispose();
-      bemaAtticGeo.dispose();
-      bemaCapGeo.dispose();
       bemaPedGeo.dispose();
+      lowerWallsGeo?.dispose();
+      upperWallsGeo?.dispose();
+      upperCorniceTrimGeo?.dispose();
+      bemaStairsGeo?.dispose();
+      nicheTrimGeo?.dispose();
+      acroteriaGeo?.dispose();
+      orchRedRingGeo.dispose();
+      orchInnerStageGeo.dispose();
     };
-  }, [seating, innerDiazomaGeo, outerDrumGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo, bemaBlockGeo, doorLintelGeo, pilasterBaseGeo, pilasterShaftGeo, pilasterCapGeo, stringcourseGeo, brazierGeo, coalBedGeo, bemaAtticGeo, bemaCapGeo, bemaPedGeo]);
-
-  // Moderate upper wall height (3.6 m) so daylight floods into the marble horseshoe seating
-  const upperH = 3.6;
-  const wallTopY = m.baseY + m.lowerWallHeight + upperH; // baseY + 5.15
-  const midZ = (m.facadeZ + m.backZ) / 2;
+  }, [seating, innerDiazomaGeo, outerDrumGeo, caveaSubstructureGeo, eaveNSGeo, eaveEWGeo, nicheHoodGeo, bemaBlockGeo, doorLintelGeo, pilasterBaseGeo, pilasterShaftGeo, pilasterCapGeo, stringcourseGeo, brazierGeo, coalBedGeo, bemaPedGeo, lowerWallsGeo, upperWallsGeo, upperCorniceTrimGeo, bemaStairsGeo, nicheTrimGeo, acroteriaGeo, orchRedRingGeo, orchInnerStageGeo]);
 
   return (
     <group name="feature-bouleuterion" onClick={(e) => { e.stopPropagation(); onSelect(); }}>
@@ -148,13 +297,12 @@ export function BouleuterionComplex({
         <BeveledBox args={[m.orchestraFlatSpanE, 0.1, 0.5]} />
       </mesh>
 
-      {/* Weathered red-and-white marble orchestra inlay (documented in Source B Parapetti pp. 75–77) */}
-      <mesh position={[0, m.baseY + 0.18, CAVEA_CENTER_Z]} receiveShadow material={mat(kit.polychromeAccentMarble, 'B')}>
-        <cylinderGeometry args={[2.5, 2.5, 0.04, 56]} />
+      {/* Weathered red-and-white marble orchestra inlay cut as staggered concentric curved arcs (Source B Parapetti pp. 75–77) */}
+      <mesh position={[0, m.baseY + 0.172, CAVEA_CENTER_Z]} receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <cylinderGeometry args={[2.51, 2.51, 0.024, 56]} />
       </mesh>
-      <mesh position={[0, m.baseY + 0.205, CAVEA_CENTER_Z]} receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
-        <cylinderGeometry args={[1.65, 1.65, 0.02, 48]} />
-      </mesh>
+      <mesh position={[0, m.baseY + 0.174, CAVEA_CENTER_Z]} geometry={orchRedRingGeo} receiveShadow material={mat(kit.polychromeArcMarble, 'B')} />
+      <mesh position={[0, m.baseY + 0.194, CAVEA_CENTER_Z]} geometry={orchInnerStageGeo} receiveShadow material={mat(kit.agoraArcMarble, 'B')} />
 
       {/* #1 Beveled speaker's bema body (B — matte block-jointed pale dressed limestone) + #14 flanking emissive bronze braziers */}
       <mesh position={[0, m.baseY + 0.48, m.orchestraZ - 2.3]} geometry={bemaBlockGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'B')} />
@@ -171,7 +319,7 @@ export function BouleuterionComplex({
             kit={kit}
             brazierGeo={brazierGeo}
             coalBedGeo={coalBedGeo}
-            withLight={lightingPreset === 'late_afternoon' && qualityPreset !== 'low' && bi === 2}
+            withLight={false}
             lightIntensity={2.6}
             lightDistance={9}
             reducedMotion={reducedMotion}
@@ -190,26 +338,10 @@ export function BouleuterionComplex({
       <mesh position={[0, m.baseY + 0.82, m.orchestraZ - 2.3]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
         <BeveledBox args={[7.7, 0.12, 1.32]} />
       </mesh>
-      {/* Flanking 3-step marble access stairs onto both ends of the speaker's bema */}
-      {[-1, 1].map((side) => (
-        <group key={`bema-stairs-${side}`} name={`bouleuterion-bema-stairs-${side < 0 ? 'w' : 'e'}`}>
-          {[0, 1, 2].map((si) => {
-            const sx = side * (4.12 + (2 - si) * 0.34);
-            const sh = 0.22 + si * 0.21;
-            return (
-              <mesh
-                key={`bema-step-${side}-${si}`}
-                position={[sx, m.baseY + 0.18 + sh * 0.5, m.orchestraZ - 2.3]}
-                castShadow
-                receiveShadow
-                material={mat(kit.dressedPaleStone, 'B')}
-              >
-                <BeveledBox args={[0.36, sh, 1.18]} bevel={0.025} />
-              </mesh>
-            );
-          })}
-        </group>
-      ))}
+      {/* Flanking 3-step marble access stairs onto both ends of the speaker's bema (batched 1 draw call) */}
+      {bemaStairsGeo && (
+        <mesh geometry={bemaStairsGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'B')} />
+      )}
       {/* Central carved marble speaker's rostrum / lectern facing the semicircle */}
       <group name="bouleuterion-bema-rostrum" position={[0, m.baseY + 0.88, m.orchestraZ - 1.95]}>
         <mesh position={[0, 0.06, 0]} castShadow receiveShadow material={mat(kit.columnMarbleTrim, 'B')}>
@@ -283,33 +415,17 @@ export function BouleuterionComplex({
         </group>
       )}
 
-      {/* Surviving lower walls (A - exact E02 k & doorway a = 1.614 m; unified pale ashlar in 150 CE Natural mode) */}
-      {walls.map((w) => (
-        <mesh
-          key={`low-${w.id}`}
-          position={[w.cx, m.baseY + w.lowerHeight / 2, w.cz]}
-          castShadow
-          receiveShadow
-          material={mat(isRoman ? kit.limestoneWall : kit.limestoneDark, 'A')}
-        >
-          <BeveledBox args={[w.sizeX, w.lowerHeight, w.sizeZ]} />
-        </mesh>
-      ))}
+      {/* Surviving lower walls (batched into 1 draw call) */}
+      {lowerWallsGeo && (
+        <mesh geometry={lowerWallsGeo} castShadow receiveShadow material={mat(isRoman ? kit.limestoneWall : kit.limestoneDark, 'A')} />
+      )}
 
       {/* Sculpted NE facade niche c = 1.516 m */}
       <group position={[m.nicheCenterX, m.baseY + 1.25, m.facadeZ - 0.42]}>
         <mesh material={kit.darkRecess}>
           <boxGeometry args={[m.nicheWidthC, 1.68, 0.08]} />
         </mesh>
-        <mesh position={[-(m.nicheWidthC / 2 + 0.12), 0, -0.06]} castShadow material={mat(kit.limestoneTrim, 'B')}>
-          <BeveledBox args={[0.24, 1.88, 0.22]} />
-        </mesh>
-        <mesh position={[m.nicheWidthC / 2 + 0.12, 0, -0.06]} castShadow material={mat(kit.limestoneTrim, 'B')}>
-          <BeveledBox args={[0.24, 1.88, 0.22]} />
-        </mesh>
-        <mesh position={[0, -0.92, -0.08]} castShadow material={mat(kit.limestoneTrim, 'B')}>
-          <BeveledBox args={[m.nicheWidthC + 0.56, 0.18, 0.28]} />
-        </mesh>
+        {nicheTrimGeo && <mesh geometry={nicheTrimGeo} castShadow material={mat(kit.limestoneTrim, 'B')} />}
         <mesh position={[0, 0.94, -0.08]} geometry={nicheHoodGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
       </group>
 
@@ -346,32 +462,18 @@ export function BouleuterionComplex({
         </>
       )}
 
-      {/* Reconstructed perimeter upper walls (C, moderate height so amphitheater gleams in daylight!) */}
+      {/* Reconstructed perimeter upper walls (C, batched) */}
       {isRoman && (
         <>
-          {walls.map((w) => (
-            <mesh
-              key={`up-${w.id}`}
-              position={[w.cx, m.baseY + w.lowerHeight + upperH / 2, w.cz]}
-              castShadow
-              receiveShadow
-              material={mat(kit.limestoneWall, 'C')}
-            >
-              <BeveledBox args={[w.sizeX, upperH, w.sizeZ]} />
-            </mesh>
-          ))}
+          {upperWallsGeo && (
+            <mesh geometry={upperWallsGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+          )}
 
-          {/* #1 Beveled doorway cornice lintel & console brackets */}
+          {/* #1 Beveled doorway cornice lintel, console brackets & perimeter cornice caps (batched) */}
           <mesh position={[m.doorCenterX, m.baseY + 2.54, m.facadeZ]} geometry={doorLintelGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-          <mesh position={[m.doorCenterX - m.doorWidthA / 2 - 0.25, m.baseY + 2.26, m.facadeZ - 0.52]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[0.18, 0.4, 0.24]} />
-          </mesh>
-          <mesh position={[m.doorCenterX + m.doorWidthA / 2 + 0.25, m.baseY + 2.26, m.facadeZ - 0.52]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[0.18, 0.4, 0.24]} />
-          </mesh>
-          <mesh position={[m.doorCenterX, m.baseY + 3.935, m.facadeZ]} castShadow material={mat(kit.limestoneWall, 'C')}>
-            <BeveledBox args={[m.doorWidthA - 0.02, 2.43, 0.74]} />
-          </mesh>
+          {upperCorniceTrimGeo && (
+            <mesh geometry={upperCorniceTrimGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          )}
 
           {/* Beveled dressed pale limestone stringcourse & pilasters */}
           <mesh position={[0, m.baseY + 2.85, m.facadeZ - 0.44]} geometry={stringcourseGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'C')} />
@@ -400,20 +502,6 @@ export function BouleuterionComplex({
               </mesh>
             </group>
           ))}
-
-          {/* Wrapping perimeter stone cornice cap seated cleanly ON TOP of walls (trimmed at corners — ZERO z-fighting!) */}
-          <mesh position={[0, wallTopY + 0.16, m.facadeZ]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[m.facadeWidthK + 0.9, 0.32, 1.25]} />
-          </mesh>
-          <mesh position={[0, wallTopY + 0.16, m.backZ - 0.4]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[m.facadeWidthK + 0.9, 0.32, 1.25]} />
-          </mesh>
-          <mesh position={[-m.facadeWidthK / 2 + 0.4, wallTopY + 0.16, 37.05]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[1.25, 0.32, m.backZ - m.facadeZ - 1.72]} />
-          </mesh>
-          <mesh position={[m.facadeWidthK / 2 - 0.4, wallTopY + 0.16, 37.05]} castShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[1.25, 0.32, m.backZ - m.facadeZ - 1.72]} />
-          </mesh>
         </>
       )}
 
@@ -421,6 +509,17 @@ export function BouleuterionComplex({
       <group name="bouleuterion-horseshoe-cavea" position={[0, 0, CAVEA_CENTER_Z]}>
         <mesh geometry={seating} position={[0, m.baseY + 0.20, 0]} castShadow receiveShadow
           material={mat(kit.theatreSeatStone, 'B')} />
+
+        {/* Solid stepped ashlar masonry substructure closing hollows beneath seating tiers & diazoma */}
+        {caveaSubstructureGeo && (
+          <mesh
+            position={[0, m.baseY + 0.16, 0]}
+            geometry={caveaSubstructureGeo}
+            castShadow
+            receiveShadow
+            material={mat(kit.limestoneWall, 'B')}
+          />
+        )}
 
         {/* Inner diazoma walkway between tier 5 and tier 6 (Source B Parapetti) */}
         <mesh
@@ -455,12 +554,10 @@ export function BouleuterionComplex({
           <mesh position={[-m.facadeWidthK / 2 + 1.15, wallTopY + 0.32, 37.10]} rotation={[0, Math.PI / 2, 0]} geometry={eaveEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
           <mesh position={[m.facadeWidthK / 2 - 1.15, wallTopY + 0.32, 37.10]} rotation={[0, -Math.PI / 2, 0]} geometry={eaveEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
 
-          {/* Corner acroteria finial plinths */}
-          {[[-12.6, m.facadeZ], [12.6, m.facadeZ], [-12.6, m.backZ - 0.4], [12.6, m.backZ - 0.4]].map(([ax, az], i) => (
-            <mesh key={`acr-${i}`} position={[ax, wallTopY + 0.52, az]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-              <BeveledBox args={[0.56, 0.62, 0.56]} />
-            </mesh>
-          ))}
+          {/* Corner acroteria finial plinths (batched) */}
+          {acroteriaGeo && (
+            <mesh geometry={acroteriaGeo} castShadow material={mat(kit.limestoneTrim, 'D')} />
+          )}
         </group>
       )}
 

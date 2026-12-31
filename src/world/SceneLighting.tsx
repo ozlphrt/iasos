@@ -1,4 +1,4 @@
-import { DAYLIGHT_SUN } from './sunDirection.ts';
+import { getLightingPresetConfig } from './sunDirection.ts';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, SoftShadows } from '@react-three/drei';
@@ -6,8 +6,6 @@ import * as THREE from 'three';
 import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 import {
   enhSunDir,
-  giBrazierStrength,
-  giBrazierWorldPos,
   giCivicSideTex,
   giCivicUpTex,
   giSeaBounceCol,
@@ -16,10 +14,11 @@ import {
   giUseVolume,
   giVillaSideTex,
   giVillaUpTex,
+  houseInteriorGlow,
+  houseInteriorTime,
   resetGiFallbackTextures,
 } from './proceduralMaterials.ts';
 import { bakeGiVolumes } from './globalIllumination.ts';
-import { AGORA_BRAZIER_WORLD_POSITIONS } from './AgoraComplex.tsx';
 import {
   computeEffectiveGodRaysConfig,
   computeSunScreenFade,
@@ -29,6 +28,13 @@ import {
 import { sampleTerrainHeight } from './terrain.ts';
 
 const TERRAIN_RAY_STEPS = [4, 9, 16, 26, 40, 60, 88, 125, 175, 240, 330, 450, 620, 850, 1150, 1550];
+
+// Lightweight epoch bumped by dynamic LOD layers (e.g. TiledVegetation shadow toggles)
+// so dirty-flagged balanced/low shadow maps re-bake only when casters actually change.
+let shadowDirtyEpoch = 0;
+export function markShadowMapDirty(): void {
+  shadowDirtyEpoch += 1;
+}
 
 /** Fast 16-step analytical heightfield occlusion march (replaces 256k-tri terrain raycasts!). */
 function isTerrainBlockingSun(origin: THREE.Vector3, dir: THREE.Vector3): boolean {
@@ -59,6 +65,73 @@ const SKY_VERT = /* glsl */ `
   }
 `;
 
+function createSeamlessCloudNoiseTexture(size = 512): THREE.DataTexture {
+  const hashP = (ix: number, iy: number, pX: number, pY: number, seed: number): number => {
+    const x = ((ix % pX) + pX) % pX;
+    const y = ((iy % pY) + pY) % pY;
+    let h = Math.imul(x + seed * 37, 374761393) ^ Math.imul(y + seed * 101, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  };
+  const noiseP = (u: number, v: number, pX: number, pY: number, seed: number): number => {
+    const x = u * pX;
+    const y = v * pY;
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hashP(ix, iy, pX, pY, seed);
+    const b = hashP(ix + 1, iy, pX, pY, seed);
+    const c = hashP(ix, iy + 1, pX, pY, seed);
+    const d = hashP(ix + 1, iy + 1, pX, pY, seed);
+    return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
+  };
+  const data = new Uint8Array(size * size * 4);
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      // R: 4-octave billowy cumulus base
+      const n0 = noiseP(u, v, 4, 4, 11);
+      const n1 = noiseP(u, v, 8, 8, 23);
+      const n2 = noiseP(u, v, 16, 16, 37);
+      const n3 = noiseP(u, v, 32, 32, 53);
+      const cum =
+        n0 * 0.46 +
+        (1 - Math.abs(n1 * 2 - 1)) * 0.28 +
+        n2 * 0.17 +
+        n3 * 0.09;
+      // G: 3-octave fine edge breakup
+      const det =
+        noiseP(u, v, 8, 8, 71) * 0.50 +
+        noiseP(u, v, 16, 16, 89) * 0.32 +
+        noiseP(u, v, 32, 32, 107) * 0.18;
+      // B: delicate anisotropic cirrus wisps
+      const cir =
+        noiseP(u, v, 4, 10, 131) * 0.52 +
+        noiseP(u, v, 8, 20, 149) * 0.30 +
+        noiseP(u, v, 16, 40, 163) * 0.18;
+      // A: broad fair-weather coverage modulation
+      const cov = noiseP(u, v, 2, 2, 179) * 0.58 + noiseP(u, v, 4, 4, 197) * 0.42;
+      const idx = (py * size + px) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round(cum * 255)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round(det * 255)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round(cir * 255)));
+      data[idx + 3] = Math.max(0, Math.min(255, Math.round(cov * 255)));
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 const SKY_FRAG = /* glsl */ `
   uniform vec3 uZenithColor;
   uniform vec3 uMidColor;
@@ -66,7 +139,9 @@ const SKY_FRAG = /* glsl */ `
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform float uTime;
-  uniform float uQuality; // 0 = low (2.5D backlit), 1 = balanced (8-step vol), 2 = high (12-step vol)
+  uniform float uQuality; // 0 = low (baked clouds), 1 = balanced (baked multi-layer), 2 = high (14-step vol)
+  uniform float uIsNight;
+  uniform sampler2D uCloudNoise;
   varying vec3 vWorldDir;
 
   const float R_EARTH = 637100.0;
@@ -154,6 +229,7 @@ const SKY_FRAG = /* glsl */ `
     return disc > 0.0 ? (-b + sqrt(disc)) : -1.0;
   }
 
+  #ifdef VOLUMETRIC_CLOUDS
   // Fair-weather Mediterranean broken cloud streets (~35-48% cover, open azure lanes)
   float cloudCov(vec2 xz, vec2 wind) {
     float macro = sFbm4((xz + wind * 0.35) * 0.00018 + vec2(3.7, -2.1));
@@ -211,6 +287,7 @@ const SKY_FRAG = /* glsl */ `
     }
     return max(0.0, baseC * 1.32);
   }
+  #endif
 
   // High-altitude wind-sheared 3-octave wispy cirrus filaments
   vec3 applyCirrusLayer(vec3 col, vec3 dir, vec3 sunDir, float sunAmt) {
@@ -224,12 +301,14 @@ const SKY_FRAG = /* glsl */ `
     float streak = sFbm2Fast(stretched * 1.45) * 0.74 + sNoise(stretched * 3.85 + vec2(4.1, -2.6)) * 0.26;
     float fineWisps = smoothstep(0.46, 0.84, streak);
     float mCirrus = fineWisps * smoothstep(0.02, 0.16, dir.y) * exp(-tC * 0.000024);
-    vec3 cirrusCol = mix(
+    vec3 dayCirrus = mix(
       mix(uMidColor, vec3(0.95, 0.95, 0.94), 0.72),
       mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.25, 0.45),
       smoothstep(0.0, 0.85, sunAmt) * 0.68 + 0.22
     );
-    return mix(col, cirrusCol, mCirrus * 0.46);
+    vec3 nightCirrus = mix(uMidColor * 0.72, uSunColor * 0.24, smoothstep(0.5, 0.98, sunAmt) * 0.5);
+    vec3 cirrusCol = mix(dayCirrus, nightCirrus, uIsNight);
+    return mix(col, cirrusCol, mCirrus * mix(0.46, 0.14, uIsNight));
   }
 
   void main() {
@@ -241,32 +320,94 @@ const SKY_FRAG = /* glsl */ `
     col = mix(col, uZenithColor, smoothstep(0.22, 0.85, h));
 
     float sunAmt = max(dot(dir, sunDir), 0.0);
-    // Crisp realistic solar disc (~0.54 deg angular width) with tight golden corona & Mie glow
-    col += uSunColor * pow(sunAmt, 14.0) * 0.22;
-    col += uSunColor * pow(sunAmt, 720.0) * 0.55;
-    col += vec3(1.0, 0.99, 0.95) * smoothstep(0.99985, 0.99996, sunAmt) * 2.1;
+    if (uIsNight > 0.5) {
+      // Crisp sub-cell circular pinpoint stars above horizon (applied before clouds so clouds occlude them)
+      vec2 sUv = vec2(atan(dir.z, dir.x) * 0.15915494, asin(clamp(dir.y, -1.0, 1.0)) * 0.63661977) * vec2(185.0, 92.0);
+      vec2 sCell = floor(sUv);
+      vec2 sFrac = fract(sUv);
+      float starR = sHash(sCell + vec2(17.3, 41.9));
+      if (starR > 0.962) {
+        vec2 starOff = vec2(
+          0.22 + 0.56 * sHash(sCell + vec2(5.1, 13.7)),
+          0.22 + 0.56 * sHash(sCell + vec2(29.4, 7.3))
+        );
+        float dStar = length(sFrac - starOff);
+        float starSize = mix(0.065, 0.115, smoothstep(0.962, 0.998, starR));
+        float starPin = smoothstep(starSize, starSize * 0.14, dStar);
+        float starTw = 0.72 + 0.28 * sin(uTime * 1.4 + starR * 42.0);
+        float starVis = smoothstep(0.05, 0.26, dir.y) * (1.0 - smoothstep(0.985, 0.998, sunAmt));
+        col += mix(vec3(0.82, 0.90, 1.0), vec3(1.0, 0.94, 0.84), fract(starR * 13.7)) * starPin * starVis * starTw * 1.35;
+      }
+      // Soft lunar Mie halo & crisp crater-shaded full moon disc
+      col += uSunColor * pow(sunAmt, 9.0) * 0.14;
+      col += uSunColor * pow(sunAmt, 52.0) * 0.24;
+      col += uSunColor * pow(sunAmt, 360.0) * 0.42;
+      float moonDisc = smoothstep(0.99905, 0.99935, sunAmt);
+      if (moonDisc > 0.001) {
+        float mare = 0.82 + 0.18 * sNoise(dir.xy * 110.0 + dir.z * 73.0);
+        col = mix(col, vec3(1.02, 1.06, 1.12) * mare, moonDisc);
+      }
+    } else {
+      // Feathered golden Aegean solar corona & soft Mie aureole (no harsh clipped white hole)
+      col += uSunColor * pow(sunAmt, 8.0) * 0.16;
+      col += uSunColor * pow(sunAmt, 42.0) * 0.24;
+      col += uSunColor * pow(sunAmt, 420.0) * 0.48;
+      col += vec3(1.0, 0.98, 0.92) * smoothstep(0.99962, 0.99994, sunAmt) * 1.45;
+    }
 
-    if (dir.y > 0.012) {
-      col = applyCirrusLayer(col, dir, sunDir, sunAmt);
+    if (dir.y > 0.010) {
       vec2 wind = vec2(uTime * 9.5, -uTime * 4.8);
 
-      if (uQuality < 0.5) {
-        // Low preset: 4-octave domain-warped stratified Mediterranean cumulus with silver-lining rims
-        float tB = raySphereDist(H_BASE + 220.0, dir.y);
-        if (tB > 0.0) {
-          vec2 uvC = (dir.xz * tB + wind) * 0.00046;
-          float baseC = sFbm4(uvC);
-          float litC = sFbm4(uvC + sunDir.xz * 0.14);
-          float edge = smoothstep(0.48, 0.78, baseC);
-          float sunFactor = clamp(0.46 + (baseC - litC) * 3.1 + pow(sunAmt, 3.0) * 0.42, 0.0, 1.0);
-          vec3 shadowCol = mix(uMidColor * 0.56, uHorizonColor * 0.68, 0.42);
-          vec3 litCol = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.32, 0.48);
-          vec3 cCol = mix(shadowCol, litCol, sunFactor);
-          float haze = 1.0 - exp(-tB * 0.000048);
-          cCol = mix(cCol, uHorizonColor, haze * 0.52);
-          col = mix(col, cCol, edge * smoothstep(0.012, 0.095, dir.y) * 0.92);
+      #ifndef VOLUMETRIC_CLOUDS
+        // Pre-baked seamless 512x512 RGBA cloud noise: 4 texture taps replace 17 per-pixel procedural noise loops!
+        // Raised effective projection ceiling prevents harsh radial corner streaking near the horizon.
+        float projDy = max(dir.y, 0.065);
+        float tCir = raySphereDist(H_CIRRUS + 1800.0, projDy);
+        if (tCir > 0.0) {
+          vec2 cirUv = (dir.xz * tCir + wind * 0.18) * 0.000042;
+          vec4 cirTap = texture2D(uCloudNoise, vec2(cirUv.x * 1.15 - cirUv.y * 0.35, cirUv.x * 0.30 + cirUv.y * 1.05));
+          float fineWisps = smoothstep(0.50, 0.84, cirTap.b * 0.78 + cirTap.g * 0.22);
+          float mCirrus = fineWisps * smoothstep(0.05, 0.22, dir.y) * (1.0 - smoothstep(0.65, 0.98, dir.y)) * mix(0.36, 0.10, uIsNight);
+          vec3 dayCirrus = mix(
+            mix(uMidColor, vec3(0.96, 0.95, 0.93), 0.74),
+            mix(vec3(1.0, 0.96, 0.89), uSunColor * 1.22, 0.44),
+            smoothstep(0.0, 0.85, sunAmt) * 0.65 + 0.22
+          );
+          vec3 nightCirrus = mix(uMidColor * 0.72, uSunColor * 0.24, smoothstep(0.5, 0.98, sunAmt) * 0.5);
+          vec3 cirrusCol = mix(dayCirrus, nightCirrus, uIsNight);
+          col = mix(col, cirrusCol, mCirrus);
         }
-      } else {
+        float tB = raySphereDist(H_BASE + 980.0, projDy);
+        if (tB > 0.0) {
+          vec2 uvC = (dir.xz * tB + wind * 0.48) * 0.000086;
+          vec4 tapA = texture2D(uCloudNoise, uvC);
+          vec4 tapB = texture2D(uCloudNoise, uvC * 1.93 + vec2(0.37, 0.61) + (tapA.rg - 0.5) * 0.14);
+          vec2 sunStep = sunDir.xz * 0.045;
+          float litTap = texture2D(uCloudNoise, uvC + sunStep).r;
+          float covMod = mix(0.76, 1.16, tapA.a);
+          float shape = (tapA.r * 0.68 + tapB.g * 0.32) * covMod;
+          float edge = smoothstep(0.46, 0.76, shape);
+          float sunFactor = clamp(0.46 + (tapA.r - litTap) * 3.6 + pow(sunAmt, 2.4) * 0.40, 0.0, 1.0);
+          vec3 dayShadow = mix(uMidColor * 0.60, uHorizonColor * 0.70, 0.44);
+          vec3 dayMid = mix(uMidColor * 0.90, vec3(0.95, 0.93, 0.90), 0.50);
+          vec3 dayLit = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.26, 0.46);
+          vec3 nightShadow = uZenithColor * 0.55;
+          vec3 nightMid = mix(uZenithColor * 0.85, uMidColor * 0.92, 0.55);
+          vec3 nightLit = mix(uMidColor * 1.15, uSunColor * 0.34, 0.42);
+          vec3 shadowCol = mix(dayShadow, nightShadow, uIsNight);
+          vec3 midCol = mix(dayMid, nightMid, uIsNight);
+          vec3 litCol = mix(dayLit, nightLit, uIsNight);
+          vec3 cCol = mix(shadowCol, midCol, smoothstep(0.0, 0.50, sunFactor));
+          cCol = mix(cCol, litCol, smoothstep(0.42, 1.0, sunFactor));
+          float rimPow = uIsNight > 0.5 ? 10.0 : 5.0;
+          cCol += uSunColor * pow(sunAmt, rimPow) * (1.0 - edge * 0.55) * mix(0.25, 0.06, uIsNight);
+          float haze = 1.0 - exp(-tB * 0.000042);
+          cCol = mix(cCol, uHorizonColor, haze * 0.64);
+          float horizFade = smoothstep(0.055, 0.21, dir.y);
+          col = mix(col, cCol, edge * horizFade * (uIsNight > 0.5 ? 0.36 : 0.88));
+        }
+      #else
+        col = applyCirrusLayer(col, dir, sunDir, sunAmt);
         float tStart = raySphereDist(H_BASE, dir.y);
         float tEnd = raySphereDist(H_TOP, dir.y);
         if (tStart > 0.0 && tEnd > tStart) {
@@ -288,9 +429,16 @@ const SKY_FRAG = /* glsl */ `
             float phase = 0.74 + min(mix(hgPhase(cosT, 0.72), hgPhase(cosT, -0.22), 0.30) * 4.2, 2.35);
 
             // Physically motivated warm sky/horizon bounce undersides (never bruised purple!)
-            vec3 shadowCol = mix(uMidColor * 0.56, uHorizonColor * 0.68, 0.42);
-            vec3 midAmbCol = mix(uMidColor * 0.88, vec3(0.95, 0.94, 0.91), 0.44);
-            vec3 litCol = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.32, 0.48);
+            vec3 dayShadowV = mix(uMidColor * 0.56, uHorizonColor * 0.68, 0.42);
+            vec3 dayMidV = mix(uMidColor * 0.88, vec3(0.95, 0.94, 0.91), 0.44);
+            vec3 dayLitV = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.32, 0.48);
+            vec3 nightShadowV = uZenithColor * 0.55;
+            vec3 nightMidV = mix(uZenithColor * 0.85, uMidColor * 0.92, 0.55);
+            vec3 nightLitV = mix(uMidColor * 1.15, uSunColor * 0.34, 0.42);
+            vec3 shadowCol = mix(dayShadowV, nightShadowV, uIsNight);
+            vec3 midAmbCol = mix(dayMidV, nightMidV, uIsNight);
+            vec3 litCol = mix(dayLitV, nightLitV, uIsNight);
+            float nightDim = mix(1.0, 0.24, uIsNight);
             float sunHorizonBoost = 0.28 + 0.72 * pow(sunAmt, 2.0);
 
             float transmittance = 1.0;
@@ -321,8 +469,8 @@ const SKY_FRAG = /* glsl */ `
                 float directLit = max(beer * powder, multiScatter * 0.74);
 
                 vec3 ambientCol = mix(shadowCol, midAmbCol, smoothstep(0.0, 0.78, hNorm));
-                vec3 underGlow = uHorizonColor * 0.22 * (1.0 - hNorm) * sunHorizonBoost;
-                vec3 cStep = ambientCol + underGlow + litCol * phase * directLit * 0.84;
+                vec3 underGlow = uHorizonColor * 0.22 * (1.0 - hNorm) * sunHorizonBoost * nightDim;
+                vec3 cStep = ambientCol + underGlow + litCol * phase * directLit * 0.84 * nightDim;
 
                 float stepAlpha = 1.0 - exp(-dens * dt * extK);
                 scattered += transmittance * cStep * stepAlpha;
@@ -340,12 +488,14 @@ const SKY_FRAG = /* glsl */ `
             }
           }
         }
-      }
+      #endif
     }
 
     gl_FragColor = vec4(col, 1.0);
   }
 `;
+
+const SKY_VOLUMETRIC_DEFINES = { VOLUMETRIC_CLOUDS: 1 };
 
 /**
  * High-contrast Mediterranean Aegean lighting:
@@ -382,13 +532,23 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   const { gl, scene } = useThree();
   const godRaysParams = useIasosStore((s) => s.godRaysParams);
   const dofEnabled = useIasosStore((s) => s.dofEnabled);
+  const cameraMode = useIasosStore((s) => s.cameraMode);
+  const historicalLayer = useIasosStore((s) => s.historicalLayer);
+  const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
+  const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
+  const worldReady = useIasosStore((s) => s.worldReady);
   const godRaysCfg = useMemo(
     () => computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset),
     [godRaysParams, qualityPreset, lightingPreset]
   );
+  const presetCfg = getLightingPresetConfig(lightingPreset);
   const isAfternoon = lightingPreset === 'late_afternoon';
-  const sunPos: [number, number, number] = isAfternoon ? [-190, 62, 120] : DAYLIGHT_SUN;
-  const sunDir = useMemo(() => new THREE.Vector3(...sunPos).normalize(), [isAfternoon]);
+  const isNight = presetCfg.isNight;
+  const sunPos: [number, number, number] = presetCfg.sunPos;
+  const sunDir = useMemo(
+    () => new THREE.Vector3(sunPos[0], sunPos[1], sunPos[2]).normalize(),
+    [sunPos[0], sunPos[1], sunPos[2]]
+  );
   const sunFarPos = useMemo(
     () => [sunDir.x * 3200, sunDir.y * 3200, sunDir.z * 3200] as [number, number, number],
     [sunDir]
@@ -414,17 +574,12 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     giSunBounceCol.value.copy(giResult.sunBounceColor);
     giSkyBounceCol.value.copy(giResult.skyBounceColor);
     giSeaBounceCol.value.copy(giResult.seaBounceColor);
-    giBrazierStrength.value = isAfternoon && qualityPreset !== 'low' ? 1.0 : 0.0;
-    for (let i = 0; i < 4; i++) {
-      const bp = AGORA_BRAZIER_WORLD_POSITIONS[i];
-      if (bp) giBrazierWorldPos.value[i].set(bp[0], bp[1] + 0.85, bp[2]);
-    }
     return () => {
       resetGiFallbackTextures();
       giUseVolume.value = 0.0;
       giResult.dispose();
     };
-  }, [giResult, isAfternoon, qualityPreset]);
+  }, [giResult]);
 
   // Dynamic single-pass ACES & calibrated exposure sync (matches App.tsx useComposer rule)
   useEffect(() => {
@@ -432,10 +587,12 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('rawGeo') === '1';
     const useComposer =
-      (qualityPreset === 'high' || (qualityPreset === 'balanced' && dofEnabled)) && !rawGeo;
+      (qualityPreset === 'high' ||
+        (qualityPreset === 'balanced' && dofEnabled && cameraMode === 'drone')) &&
+      !rawGeo;
     gl.toneMapping = useComposer ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = isAfternoon ? 0.84 : 0.68;
-  }, [gl, qualityPreset, dofEnabled, isAfternoon]);
+    gl.toneMappingExposure = presetCfg.exposure;
+  }, [gl, qualityPreset, dofEnabled, cameraMode, presetCfg.exposure]);
 
   const shadowMapSize = qualityPreset === 'high' ? 2048 : 1024;
   const skyMatRef = useRef<THREE.ShaderMaterial>(null);
@@ -444,6 +601,19 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   const lastShadowFocusRef = useRef<[number, number]>([NaN, NaN]);
   useEffect(() => { lastShadowFocusRef.current = [NaN, NaN]; }, [sunDir]);
   const lastShadowRadiusRef = useRef(120);
+  const lastShadowEpochRef = useRef(shadowDirtyEpoch);
+  const warmShadowFramesRef = useRef(3);
+
+  // Dirty-flag shadow map updates on balanced/low so stationary/snapped frames skip depth pass
+  useEffect(() => {
+    const auto = qualityPreset === 'high';
+    gl.shadowMap.autoUpdate = auto;
+    gl.shadowMap.needsUpdate = true;
+    warmShadowFramesRef.current = 3;
+    return () => {
+      gl.shadowMap.autoUpdate = true;
+    };
+  }, [gl, qualityPreset, lightingPreset, historicalLayer, evidenceOverlay, worldReady]);
   const sunMeshRef = useRef<THREE.Mesh>(null);
   const sunMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
@@ -453,8 +623,15 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     }
   }, []);
   const sunCoreColor = useMemo(
-    () => (isAfternoon ? new THREE.Color(1.45, 1.28, 0.98) : new THREE.Color(1.6, 1.55, 1.42)),
-    [isAfternoon]
+    () =>
+      isNight
+        ? new THREE.Color(0.95, 1.08, 1.32)
+        : lightingPreset === 'sunrise'
+          ? new THREE.Color(1.48, 1.12, 0.82)
+          : isAfternoon
+            ? new THREE.Color(1.45, 1.28, 0.98)
+            : new THREE.Color(1.6, 1.55, 1.42),
+    [isNight, isAfternoon, lightingPreset]
   );
   const scratchFwd = useMemo(() => new THREE.Vector3(), []);
   const scratchSunWorld = useMemo(() => new THREE.Vector3(), []);
@@ -476,39 +653,39 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     return () => onSunMeshReady?.(null);
   }, [onSunMeshReady]);
 
+  const cloudNoiseTex = useMemo(() => createSeamlessCloudNoiseTexture(512), []);
+  useEffect(() => () => cloudNoiseTex.dispose(), [cloudNoiseTex]);
+
   const skyUniforms = useMemo(
     () => ({
-      uZenithColor: { value: new THREE.Color('#1d569b') },
-      uMidColor: { value: new THREE.Color('#5394cf') },
-      uHorizonColor: { value: new THREE.Color('#c8dfee') },
-      uSunDir: { value: new THREE.Vector3(...DAYLIGHT_SUN).normalize() },
-      uSunColor: { value: new THREE.Color('#fff0d2') },
+      uZenithColor: { value: new THREE.Color(presetCfg.skyZenith) },
+      uMidColor: { value: new THREE.Color(presetCfg.skyMid) },
+      uHorizonColor: { value: new THREE.Color(presetCfg.skyHorizon) },
+      uSunDir: { value: new THREE.Vector3(...presetCfg.sunPos).normalize() },
+      uSunColor: { value: new THREE.Color(presetCfg.sunColor) },
       uTime: { value: 0 },
       uQuality: { value: 1 },
+      uIsNight: { value: isNight ? 1 : 0 },
+      uCloudNoise: { value: cloudNoiseTex },
     }),
-    []
+    [cloudNoiseTex]
   );
 
   useFrame(({ camera }, delta) => {
+    houseInteriorGlow.value = presetCfg.interiorGlow;
+    if (!reducedMotion) houseInteriorTime.value += Math.min(delta, 0.05);
     const m = skyMatRef.current;
     if (m) {
       m.uniforms.uTime.value += delta;
       enhSunDir.value.copy(sunDir);
       m.uniforms.uQuality.value =
         qualityPreset === 'high' ? 2 : qualityPreset === 'low' ? 0 : 1;
-      if (isAfternoon) {
-        m.uniforms.uZenithColor.value.set('#284b7a');
-        m.uniforms.uMidColor.value.set('#7b94ad');
-        m.uniforms.uHorizonColor.value.set('#e8be92');
-        m.uniforms.uSunDir.value.set(-190, 62, 120).normalize();
-        m.uniforms.uSunColor.value.set('#ffd294');
-      } else {
-        m.uniforms.uZenithColor.value.set('#1d569b');
-        m.uniforms.uMidColor.value.set('#5394cf');
-        m.uniforms.uHorizonColor.value.set('#c8dfee');
-        m.uniforms.uSunDir.value.set(...DAYLIGHT_SUN).normalize();
-        m.uniforms.uSunColor.value.set('#fff0d2');
-      }
+      m.uniforms.uIsNight.value = presetCfg.isNight ? 1.0 : 0.0;
+      m.uniforms.uZenithColor.value.set(presetCfg.skyZenith);
+      m.uniforms.uMidColor.value.set(presetCfg.skyMid);
+      m.uniforms.uHorizonColor.value.set(presetCfg.skyHorizon);
+      m.uniforms.uSunDir.value.copy(sunDir);
+      m.uniforms.uSunColor.value.set(presetCfg.sunColor);
     }
 
     // Fade the additive HDR sun emitter smoothly as the sun approaches/exits the viewport
@@ -564,12 +741,14 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       const focusUnset =
         !Number.isFinite(lastShadowFocusRef.current[0]) ||
         !Number.isFinite(lastShadowFocusRef.current[1]);
+      let shadowChanged = false;
       if (
         focusUnset ||
         radiusChanged ||
-        Math.abs(uSnap - lastShadowFocusRef.current[0]) > 1e-4 ||
-        Math.abs(vSnap - lastShadowFocusRef.current[1]) > 1e-4
+        Math.abs(uSnap - lastShadowFocusRef.current[0]) > 0.01 ||
+        Math.abs(vSnap - lastShadowFocusRef.current[1]) > 0.01
       ) {
+        shadowChanged = true;
         lastShadowFocusRef.current[0] = uSnap;
         lastShadowFocusRef.current[1] = vSnap;
         scratchShadowTarget
@@ -581,6 +760,14 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         target.position.copy(scratchShadowTarget);
         target.updateMatrixWorld();
         light.position.copy(scratchShadowTarget).addScaledVector(sunDir, lightDist);
+      }
+      if (qualityPreset !== 'high') {
+        const epochChanged = shadowDirtyEpoch !== lastShadowEpochRef.current;
+        if (epochChanged) lastShadowEpochRef.current = shadowDirtyEpoch;
+        if (shadowChanged || epochChanged || warmShadowFramesRef.current > 0) {
+          gl.shadowMap.needsUpdate = true;
+          if (warmShadowFramesRef.current > 0) warmShadowFramesRef.current -= 1;
+        }
       }
     }
 
@@ -605,7 +792,8 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       const sunChanged = sunDir.distanceToSquared(lastRaySunRef.current) > 1e-4;
       rayAgeRef.current += delta;
 
-      if (fade > 0.08 && godRaysCfg.screenSpaceEnabled) {
+      const composerActive = qualityPreset === 'high' || (qualityPreset === 'balanced' && dofEnabled);
+      if (fade > 0.08 && godRaysCfg.screenSpaceEnabled && composerActive) {
         // Throttle building raycasts (0.45 s) & use single center ray on Balanced to cut CPU stalls
         if ((rayAgeRef.current >= 0.45 && (movedSinceRaySq > 2.25 || sunChanged)) || rayAgeRef.current > 1.25) {
           lastRayCamRef.current.copy(camera.position);
@@ -648,6 +836,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
 
             let blocked = isTerrainBlockingSun(camera.position, scratchRayDir);
             if (!blocked && occluders.length > 0) {
+              raycasterRef.current.camera = camera;
               raycasterRef.current.set(camera.position, scratchRayDir);
               const hits = raycasterRef.current.intersectObjects(occluders, true);
               for (let i = 0; i < hits.length; i++) {
@@ -699,15 +888,18 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       {/* #17 PCSS Soft Shadows on High only; native crisp 2048 PCFSoftShadowMap on Balanced */}
       {qualityPreset === 'high' && <SoftShadows size={12} samples={10} focus={0.18} />}
 
-      <color attach="background" args={[isAfternoon ? '#dbb592' : '#bad2e4']} />
+      <color attach="background" args={[presetCfg.bgColor]} />
 
-      <mesh name="sky-dome" frustumCulled={false}>
+      {/* Render sky dome last in the opaque pass so hardware Early-Z skips occluded pixels */}
+      <mesh name="sky-dome" frustumCulled={false} renderOrder={500}>
         <sphereGeometry args={[4800, 40, 24]} />
         <shaderMaterial
+          key={qualityPreset === 'high' ? 'sky-high' : 'sky-fast'}
           ref={skyMatRef}
           vertexShader={SKY_VERT}
           fragmentShader={SKY_FRAG}
           uniforms={skyUniforms}
+          defines={qualityPreset === 'high' ? SKY_VOLUMETRIC_DEFINES : undefined}
           side={THREE.BackSide}
           depthWrite={false}
         />
@@ -729,13 +921,30 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         />
       </mesh>
 
-      <fog attach="fog" args={[isAfternoon ? '#dbb592' : '#bad2e4', 440, 2650]} />
+      <fog attach="fog" args={[presetCfg.fogColor, isNight ? 360 : 440, isNight ? 2100 : 2650]} />
 
       {/* Dynamic L2 SH light probe dialed down to avoid double-counting with IBL + GI volumes */}
-      <lightProbe args={[giResult.probeSh, isAfternoon ? 0.12 : 0.14]} />
+      <lightProbe args={[giResult.probeSh, presetCfg.probeIntensity]} />
 
       {/* Scene-matched IBL rebalanced to preserve crisp Aegean light-vs-shadow contrast */}
-      {isAfternoon ? (
+      {isNight ? (
+        <Environment resolution={qualityPreset === 'high' ? 256 : 128} frames={1} environmentIntensity={presetCfg.envIntensity}>
+          <Lightformer form="ring" intensity={0.85} color="#0a1830" position={[0, 18, 0]} rotation={[Math.PI / 2, 0, 0]} scale={28} />
+          <Lightformer form="ring" intensity={0.95} color="#1d3556" position={[0, 6, 0]} rotation={[Math.PI / 2, 0, 0]} scale={38} />
+          <Lightformer form="circle" intensity={2.4} color="#a4c6f5" position={[sunDir.x * 24, sunDir.y * 24, sunDir.z * 24]} scale={6.5} />
+          <Lightformer form="rect" intensity={0.65} color="#0c263d" position={[0, 0.2, -20]} scale={[48, 8, 1]} />
+          <Lightformer form="rect" intensity={0.28} color="#1e2432" position={[0, -6, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[44, 44, 1]} />
+        </Environment>
+      ) : lightingPreset === 'sunrise' ? (
+        <Environment resolution={qualityPreset === 'high' ? 256 : 128} frames={1} environmentIntensity={presetCfg.envIntensity}>
+          <Lightformer form="ring" intensity={1.1} color="#2c446c" position={[0, 18, 0]} rotation={[Math.PI / 2, 0, 0]} scale={28} />
+          <Lightformer form="ring" intensity={1.4} color="#c48a86" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={36} />
+          <Lightformer form="ring" intensity={1.7} color="#f5b988" position={[0, 1.5, 0]} rotation={[Math.PI / 2, 0, 0]} scale={46} />
+          <Lightformer form="circle" intensity={3.1} color="#ffd09a" position={[sunDir.x * 24, sunDir.y * 24, sunDir.z * 24]} scale={7.5} />
+          <Lightformer form="rect" intensity={1.05} color="#1e4b66" position={[0, 0.2, -20]} scale={[48, 8, 1]} />
+          <Lightformer form="rect" intensity={0.65} color="#7c5c4a" position={[0, -6, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[44, 44, 1]} />
+        </Environment>
+      ) : isAfternoon ? (
         <Environment resolution={qualityPreset === 'high' ? 256 : 128} frames={1} environmentIntensity={0.42}>
           <Lightformer
             form="ring"
@@ -792,16 +1001,14 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         />
       )}
 
-      {/* High-contrast Aegean daylight: cool sky fill vs warm golden sun */}
-      <hemisphereLight
-        args={[isAfternoon ? '#9bb8d6' : '#7db6eb', isAfternoon ? '#4a3827' : '#4a3a2a', isAfternoon ? 0.12 : 0.14]}
-      />
+      {/* High-contrast Aegean lighting across sunrise, daylight, dusk, and full moon */}
+      <hemisphereLight args={[presetCfg.hemiSky, presetCfg.hemiGround, presetCfg.hemiIntensity]} />
       <object3D ref={dirTargetRef} position={[0, 14, 0]} />
       <directionalLight
         ref={dirLightRef}
         position={[sunPos[0] + 18, sunPos[1], sunPos[2] - 18]}
-        intensity={isAfternoon ? 2.55 : 2.15}
-        color={isAfternoon ? '#ffcb8c' : '#fff0d4'}
+        intensity={presetCfg.dirIntensity}
+        color={presetCfg.dirColor}
         castShadow
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}

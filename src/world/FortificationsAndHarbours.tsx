@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BoxCollider } from '../navigation/collisionEngine.ts';
 import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
@@ -9,7 +10,6 @@ import {
   createAmphoraGeometry,
   createAtticBaseGeometry,
   createBeveledBoxGeometry,
-  createBillowingSailGeometry,
   createBrazierCoalBedGeometry,
   createBronzeBrazierGeometry,
   createCorinthianCapitalGeometry,
@@ -18,16 +18,22 @@ import {
   createPedimentTriangleGeometry,
   createPitchedGableRoofGeometry,
   createRomanArchBayGeometry,
-  createRomanFishingBoatGeometry,
-  createRomanShipHullGeometry,
   createSlopedTiledRoofSlabGeometry,
   createTerrainConformingWallGeometry,
   createTrapezoidalMoleGeometry,
   createWeatheredGableRoofGeometry,
   weatherGeometryVertices,
 } from './architecturalGeometries.ts';
+import {
+  VESSEL_METRICS,
+  createVesselGeometryLibrary,
+  disposeVesselGeometryLibrary,
+  type VesselLodGeometries,
+  type VesselVariant,
+} from './romanVessels.ts';
+import { VesselWakeRibbon } from './boatWake.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
-import { BeveledBox } from './BeveledBox.tsx';
+import { BeveledBox, mergeBeveledBoxes } from './BeveledBox.tsx';
 import { PENINSULA_WALL_SEGMENTS, distancePointToSegment } from './cityBlockouts.ts';
 import { MeshBuilder, rngFrom, tint, type V3 } from './proceduralKit.ts';
 import { getAshlarWallGeometry, type WallPart } from './proceduralWall.ts';
@@ -558,16 +564,14 @@ function AncientHarbourMoleTower({
           <torusGeometry args={[0.34, 0.085, 12, 28]} />
         </mesh>
       </group>
-      {/* Roman navigation brazier crowning the watch deck */}
+      {/* Roman navigation brazier crowning the watch deck (pooled dynamic light handled by FirelightManager) */}
       <RomanBrazier
         position={[-0.6, 8.28, 0.6]}
-        scale={1.35}
+        scale={1.45}
         kit={kit}
         brazierGeo={brazierGeo}
         coalBedGeo={coalBedGeo}
-        withLight={withLight}
-        lightIntensity={3.8}
-        lightDistance={14}
+        withLight={false}
         reducedMotion={reducedMotion}
       />
     </group>
@@ -749,6 +753,7 @@ function EastGateTowers({
 export interface MooredShipSpec {
   id: string;
   kind: 'oneraria' | 'lembos';
+  variant: VesselVariant;
   x: number;
   z: number;
   rotY: number;
@@ -758,6 +763,7 @@ export interface MooredShipSpec {
 export interface SailingRouteSpec {
   id: string;
   kind: 'oneraria' | 'lembos';
+  variant: VesselVariant;
   periodSec: number;
   phaseOffset: number;
   points: ReadonlyArray<readonly [number, number]>;
@@ -765,12 +771,12 @@ export interface SailingRouteSpec {
 
 /** Moored vessels in verified deep water, kept clear of the incoming Western Harbour boat tour lane. */
 export const MOORED_SHIPS: ReadonlyArray<MooredShipSpec> = [
-  { id: 'wh-oneraria-1', kind: 'oneraria', x: -112, z: 195, rotY: 0.28, furled: true },
-  { id: 'wh-oneraria-2', kind: 'oneraria', x: -124, z: 305, rotY: -0.22, furled: true },
-  { id: 'eh-oneraria-1', kind: 'oneraria', x: 428, z: 48, rotY: -0.45, furled: true },
-  { id: 'wh-lembos-1', kind: 'lembos', x: -132, z: 260, rotY: 0.55, furled: true },
-  { id: 'wh-lembos-2', kind: 'lembos', x: -145, z: 420, rotY: 1.05, furled: false },
-  { id: 'eh-lembos-1', kind: 'lembos', x: 435, z: 120, rotY: -0.78, furled: false },
+  { id: 'wh-oneraria-1', kind: 'oneraria', variant: 'corbita', x: -112, z: 195, rotY: 0.28, furled: true },
+  { id: 'wh-oneraria-2', kind: 'oneraria', variant: 'corbita', x: -124, z: 305, rotY: -0.22, furled: true },
+  { id: 'eh-oneraria-1', kind: 'oneraria', variant: 'corbita', x: 428, z: 48, rotY: -0.45, furled: true },
+  { id: 'wh-lembos-1', kind: 'lembos', variant: 'actuaria', x: -132, z: 260, rotY: 0.55, furled: true },
+  { id: 'wh-lembos-2', kind: 'lembos', variant: 'horia', x: -145, z: 420, rotY: 1.05, furled: false },
+  { id: 'eh-lembos-1', kind: 'lembos', variant: 'actuaria', x: 435, z: 120, rotY: -0.78, furled: false },
 ];
 
 /** Five closed deep-water sailing loops (all points verified clear of shore & moles). */
@@ -778,6 +784,7 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   {
     id: 'sail-south-oneraria',
     kind: 'oneraria',
+    variant: 'corbita',
     periodSec: 165,
     phaseOffset: 0.12,
     points: [
@@ -792,6 +799,7 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   {
     id: 'sail-east-bay-oneraria',
     kind: 'oneraria',
+    variant: 'actuaria',
     periodSec: 150,
     phaseOffset: 0.35,
     points: [
@@ -806,6 +814,7 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   {
     id: 'sail-east-gulf-oneraria',
     kind: 'oneraria',
+    variant: 'corbita',
     periodSec: 190,
     phaseOffset: 0.68,
     points: [
@@ -820,6 +829,7 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   {
     id: 'sail-west-bay-lembos',
     kind: 'lembos',
+    variant: 'horia',
     periodSec: 95,
     phaseOffset: 0.22,
     points: [
@@ -834,6 +844,7 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   {
     id: 'sail-south-bay-lembos',
     kind: 'lembos',
+    variant: 'actuaria',
     periodSec: 120,
     phaseOffset: 0.52,
     points: [
@@ -847,225 +858,164 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   },
 ];
 
-function RomanOneraria({
+function VesselLodMeshes({
+  lod,
   kit,
-  hullGeo,
-  sailGeo,
-  amphoraGeo,
-  wakeMat,
+  furled,
+  moving,
+  castShadow,
+}: {
+  lod: VesselLodGeometries;
+  kit: MaterialKit;
+  furled: boolean;
+  moving: boolean;
+  castShadow: boolean;
+}) {
+  const oarsGeo = moving ? lod.oarsDeployed : lod.oarsStowed;
+  return (
+    <>
+      <mesh geometry={lod.hullTimber} castShadow={castShadow} receiveShadow material={kit.timberDark} />
+      <mesh geometry={lod.deckTimber} castShadow={castShadow} receiveShadow material={kit.timberCeiling} />
+      {lod.terracotta && (
+        <mesh geometry={lod.terracotta} castShadow={castShadow} receiveShadow material={kit.terracottaRoof} />
+      )}
+      {lod.bronze && (
+        <mesh geometry={lod.bronze} castShadow={false} material={kit.bronzeHardware} />
+      )}
+      <mesh
+        geometry={furled ? lod.linenFurled : lod.linenSailing}
+        castShadow={castShadow}
+        material={kit.linenCanopy}
+      />
+      {oarsGeo && (
+        <mesh geometry={oarsGeo} castShadow={castShadow} material={kit.timberCeiling} />
+      )}
+    </>
+  );
+}
+
+function RomanVessel({
+  kit,
+  lod0,
+  lod1,
+  lod0Ref,
+  lod1Ref,
   furled = false,
   moving = false,
 }: {
   kit: MaterialKit;
-  hullGeo: THREE.BufferGeometry;
-  sailGeo: THREE.BufferGeometry;
-  amphoraGeo: THREE.BufferGeometry;
-  wakeMat?: THREE.Material;
+  lod0: VesselLodGeometries;
+  lod1: VesselLodGeometries;
+  lod0Ref: (el: THREE.Group | null) => void;
+  lod1Ref: (el: THREE.Group | null) => void;
   furled?: boolean;
   moving?: boolean;
 }) {
   return (
     <group>
-      {/* Solid watertight hull with upward-facing deck & proud 1.65 m freeboard */}
-      <mesh geometry={hullGeo} castShadow receiveShadow material={kit.timberDark} />
-      {/* Aft deckhouse / captain's cabin (tugurium) */}
-      <mesh position={[0, 1.92, -3.55]} castShadow receiveShadow material={kit.timberCeiling}>
-        <BeveledBox args={[2.35, 1.15, 2.55]} bevel={0.05} />
-      </mesh>
-      <mesh position={[0, 2.56, -3.55]} castShadow material={kit.terracottaRoof}>
-        <BeveledBox args={[2.62, 0.14, 2.82]} bevel={0.03} />
-      </mesh>
-      {/* Central cargo hatch coaming + deck amphora cluster */}
-      <mesh position={[0, 1.44, 1.55]} castShadow receiveShadow material={kit.timberCeiling}>
-        <BeveledBox args={[1.95, 0.38, 2.45]} bevel={0.04} />
-      </mesh>
-      {[-0.45, 0.0, 0.45].map((ax, ai) => (
-        <mesh key={`s-amp-${ai}`} position={[ax, 1.28, 3.25 + (ai === 1 ? 0.35 : 0)]} scale={[0.78, 0.78, 0.78]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
-      ))}
-      {/* Twin steering oars (gubernacula) mounted snugly on port & starboard stern quarters */}
-      {([-1, 1] as const).map((side) => (
-        <group key={`oar-${side}`} position={[side * 1.48, 1.05, -4.55]} rotation={[0.52, 0, side * -0.18]}>
-          <mesh castShadow material={kit.timberDark}>
-            <cylinderGeometry args={[0.065, 0.05, 3.3, 8]} />
-          </mesh>
-          <mesh position={[0, -1.6, 0]} material={kit.timberCeiling}>
-            <BeveledBox args={[0.10, 1.15, 0.42]} bevel={0.02} />
-          </mesh>
-        </group>
-      ))}
-      {/* Deck-stepped mast, yardarm & rigging stays */}
-      <mesh position={[0, 4.75, 0.15]} castShadow material={kit.timberDark}>
-        <cylinderGeometry args={[0.12, 0.19, 7.3, 10]} />
-      </mesh>
-      <mesh position={[0, 6.9, 0.25]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.timberDark}>
-        <cylinderGeometry args={[0.075, 0.085, 6.6, 8]} />
-      </mesh>
-      {/* Forestay & backstay ropes anchored from masthead (0, 7.85, 0.15) to bow stemhead & stern post */}
-      <mesh position={[0, 4.875, 3.20]} rotation={[-0.798, 0, 0]} material={kit.linenCanopy}>
-        <cylinderGeometry args={[0.048, 0.048, 8.52, 8]} />
-      </mesh>
-      <mesh position={[0, 4.925, -2.85]} rotation={[0.798, 0, 0]} material={kit.linenCanopy}>
-        <cylinderGeometry args={[0.048, 0.048, 8.38, 8]} />
-      </mesh>
-      {furled ? (
-        <mesh position={[0, 6.72, 0.34]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.linenCanopy}>
-          <cylinderGeometry args={[0.20, 0.22, 6.1, 10]} />
-        </mesh>
-      ) : (
-        <mesh position={[0, 5.0, 0.38]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
-      )}
-      {/* Trailing V-wake on moving ships */}
-      {moving && wakeMat && (
-        <mesh position={[0, 0.06, -9.8]} rotation={[-Math.PI / 2, 0, 0]} material={wakeMat}>
-          <planeGeometry args={[5.8, 12.5]} />
-        </mesh>
-      )}
+      <group ref={lod0Ref}>
+        <VesselLodMeshes lod={lod0} kit={kit} furled={furled} moving={moving} castShadow />
+      </group>
+      <group ref={lod1Ref} visible={false}>
+        <VesselLodMeshes lod={lod1} kit={kit} furled={furled} moving={moving} castShadow={false} />
+      </group>
     </group>
   );
 }
 
-function RomanLembos({
-  kit,
-  hullGeo,
-  sailGeo,
-  wakeMat,
-  furled = false,
-  moving = false,
-}: {
-  kit: MaterialKit;
-  hullGeo: THREE.BufferGeometry;
-  sailGeo: THREE.BufferGeometry;
-  wakeMat?: THREE.Material;
-  furled?: boolean;
-  moving?: boolean;
-}) {
-  return (
-    <group>
-      <mesh geometry={hullGeo} castShadow receiveShadow material={kit.timberDark} />
-      {/* Transverse rowing thwarts / bench */}
-      <mesh position={[0, 0.68, -0.7]} receiveShadow material={kit.timberCeiling}>
-        <BeveledBox args={[1.65, 0.08, 0.42]} bevel={0.018} />
-      </mesh>
-      <mesh position={[0, 0.68, 1.05]} receiveShadow material={kit.timberCeiling}>
-        <BeveledBox args={[1.42, 0.08, 0.40]} bevel={0.018} />
-      </mesh>
-      {/* Stern steering oar mounted snugly on starboard quarter */}
-      <mesh position={[0.72, 0.56, -2.25]} rotation={[0.56, 0, -0.22]} castShadow material={kit.timberDark}>
-        <cylinderGeometry args={[0.04, 0.032, 2.0, 6]} />
-      </mesh>
-      {/* Short coastal mast + spritsail/square sail */}
-      <mesh position={[0, 2.45, 0.15]} castShadow material={kit.timberDark}>
-        <cylinderGeometry args={[0.065, 0.095, 3.9, 8]} />
-      </mesh>
-      <mesh position={[0, 3.65, 0.22]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.timberDark}>
-        <cylinderGeometry args={[0.042, 0.048, 3.2, 6]} />
-      </mesh>
-      {furled ? (
-        <mesh position={[0, 3.55, 0.26]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.linenCanopy}>
-          <cylinderGeometry args={[0.11, 0.12, 2.9, 8]} />
-        </mesh>
-      ) : (
-        <mesh position={[0, 2.65, 0.30]} scale={[0.52, 0.52, 0.52]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
-      )}
-      {moving && wakeMat && (
-        <mesh position={[0, 0.05, -5.6]} rotation={[-Math.PI / 2, 0, 0]} material={wakeMat}>
-          <planeGeometry args={[2.8, 6.8]} />
-        </mesh>
-      )}
-    </group>
-  );
-}
-
-function createWakeTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const W = 128;
-  const H = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.clearRect(0, 0, W, H);
-  // Subtle V-wake fanning backward from bow/stern (+Y top of canvas sits closest to stern)
-  const gradL = ctx.createLinearGradient(0, 0, 0, H);
-  gradL.addColorStop(0, 'rgba(235, 244, 248, 0.52)');
-  gradL.addColorStop(0.55, 'rgba(220, 236, 244, 0.18)');
-  gradL.addColorStop(1, 'rgba(220, 236, 244, 0.0)');
-  ctx.strokeStyle = gradL;
-  ctx.lineWidth = 10;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(W * 0.42, 6);
-  ctx.quadraticCurveTo(W * 0.24, H * 0.48, W * 0.08, H - 8);
-  ctx.moveTo(W * 0.58, 6);
-  ctx.quadraticCurveTo(W * 0.76, H * 0.48, W * 0.92, H - 8);
-  ctx.stroke();
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
+const VESSEL_LOD_FAR_SQ = 155 * 155;
+const VESSEL_LOD_NEAR_SQ = 130 * 130;
 
 function MaritimeFleet({
   kit,
-  shipHullGeo,
-  fishingHullGeo,
-  sailGeo,
-  amphoraGeo,
   reducedMotion,
 }: {
   kit: MaterialKit;
-  shipHullGeo: THREE.BufferGeometry;
-  fishingHullGeo: THREE.BufferGeometry;
-  sailGeo: THREE.BufferGeometry;
-  amphoraGeo: THREE.BufferGeometry;
   reducedMotion: boolean;
 }) {
+  const lightingPreset = useIasosStore((s) => s.lightingPreset);
   const mooredRefs = useRef<Array<THREE.Group | null>>([]);
   const sailingRefs = useRef<Array<THREE.Group | null>>([]);
+  const mooredLod0Refs = useRef<Array<THREE.Group | null>>([]);
+  const mooredLod1Refs = useRef<Array<THREE.Group | null>>([]);
+  const sailingLod0Refs = useRef<Array<THREE.Group | null>>([]);
+  const sailingLod1Refs = useRef<Array<THREE.Group | null>>([]);
+  const wakeMeshRefs = useRef<Array<THREE.Mesh | null>>([]);
+  const vesselLib = useMemo(() => createVesselGeometryLibrary(), []);
+
+  useEffect(() => {
+    return () => {
+      disposeVesselGeometryLibrary(vesselLib);
+    };
+  }, [vesselLib]);
 
   const routes = useMemo(
     () =>
-      SAILING_SHIP_ROUTES.map((r) => ({
-        ...r,
-        curve: new THREE.CatmullRomCurve3(
+      SAILING_SHIP_ROUTES.map((r) => {
+        const curve = new THREE.CatmullRomCurve3(
           r.points.map(([x, z]) => new THREE.Vector3(x, 0.0, z)),
           true,
           'centripetal'
-        ),
-      })),
-    []
-  );
-
-  const wakeTex = useMemo(() => createWakeTexture(), []);
-  const wakeMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        map: wakeTex ?? undefined,
-        color: '#eef6f8',
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-        side: THREE.DoubleSide,
+        );
+        const curveLength = curve.getLength();
+        const cruiseSpeed = curveLength / Math.max(1, r.periodSec);
+        const metrics = VESSEL_METRICS[r.variant];
+        const wake = new VesselWakeRibbon(
+          {
+            hullLength: metrics.length,
+            hullBeam: metrics.beam * metrics.wakeBeamScale,
+            cruiseSpeed,
+          },
+          lightingPreset
+        );
+        wake.seedFromCurve(curve, r.phaseOffset, curveLength, cruiseSpeed);
+        return {
+          ...r,
+          curve,
+          wake,
+        };
       }),
-    [wakeTex]
+    // lightingPreset updates dynamically inside useFrame without rebuilding curves/ribbons
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   );
 
   useEffect(() => {
     return () => {
-      wakeTex?.dispose();
-      wakeMat.dispose();
+      for (const r of routes) r.wake.dispose();
     };
-  }, [wakeTex, wakeMat]);
+  }, [routes]);
 
   const scratchPos = useMemo(() => new THREE.Vector3(), []);
   const scratchTan = useMemo(() => new THREE.Vector3(), []);
   const simTimeRef = useRef(0);
 
-  useFrame((_state, rawDelta) => {
+  const updateLod = (
+    l0: THREE.Group | null,
+    l1: THREE.Group | null,
+    cam: THREE.Vector3,
+    x: number,
+    z: number
+  ) => {
+    if (!l0 || !l1) return;
+    const dx = cam.x - x;
+    const dy = cam.y;
+    const dz = cam.z - z;
+    const dSq = dx * dx + dy * dy + dz * dz;
+    if (l0.visible && dSq > VESSEL_LOD_FAR_SQ) {
+      l0.visible = false;
+      l1.visible = true;
+    } else if (!l0.visible && dSq < VESSEL_LOD_NEAR_SQ) {
+      l0.visible = true;
+      l1.visible = false;
+    }
+  };
+
+  useFrame((state, rawDelta) => {
     const dt = Math.min(rawDelta, 0.1);
     if (!reducedMotion) simTimeRef.current += dt;
     const t = simTimeRef.current;
+    const cam = state.camera.position;
 
     for (let i = 0; i < MOORED_SHIPS.length; i++) {
       const g = mooredRefs.current[i];
@@ -1078,6 +1028,7 @@ function MaritimeFleet({
         spec.rotY,
         Math.cos(t * 1.05 + ph) * 0.028
       );
+      updateLod(mooredLod0Refs.current[i], mooredLod1Refs.current[i], cam, spec.x, spec.z);
     }
 
     for (let i = 0; i < routes.length; i++) {
@@ -1088,13 +1039,18 @@ function MaritimeFleet({
       r.curve.getPointAt(u, scratchPos);
       r.curve.getTangentAt(u, scratchTan);
       const ph = i * 2.17;
+      const headingY = Math.atan2(scratchTan.x, scratchTan.z);
       g.position.set(scratchPos.x, 0.08 + Math.sin(t * 1.3 + ph) * 0.10, scratchPos.z);
       // Orient ship strictly bow-first along travel tangent (+Z is bow in hull geometry)
       g.rotation.set(
         Math.sin(t * 1.1 + ph) * 0.022,
-        Math.atan2(scratchTan.x, scratchTan.z),
+        headingY,
         Math.cos(t * 1.2 + ph) * 0.032
       );
+      r.wake.update(scratchPos.x, scratchPos.z, headingY, reducedMotion ? 0 : dt, t, lightingPreset);
+      const wm = wakeMeshRefs.current[i];
+      if (wm) wm.visible = r.wake.isVisible;
+      updateLod(sailingLod0Refs.current[i], sailingLod1Refs.current[i], cam, scratchPos.x, scratchPos.z);
     }
   });
 
@@ -1109,49 +1065,49 @@ function MaritimeFleet({
           position={[spec.x, 0.06, spec.z]}
           rotation={[0, spec.rotY, 0]}
         >
-          {spec.kind === 'oneraria' ? (
-            <RomanOneraria
-              kit={kit}
-              hullGeo={shipHullGeo}
-              sailGeo={sailGeo}
-              amphoraGeo={amphoraGeo}
-              furled={spec.furled}
-            />
-          ) : (
-            <RomanLembos
-              kit={kit}
-              hullGeo={fishingHullGeo}
-              sailGeo={sailGeo}
-              furled={spec.furled}
-            />
-          )}
+          <RomanVessel
+            kit={kit}
+            lod0={vesselLib[spec.variant].lod0}
+            lod1={vesselLib[spec.variant].lod1}
+            lod0Ref={(el) => {
+              mooredLod0Refs.current[i] = el;
+            }}
+            lod1Ref={(el) => {
+              mooredLod1Refs.current[i] = el;
+            }}
+            furled={spec.furled}
+          />
         </group>
       ))}
       {routes.map((r, i) => (
-        <group
-          key={r.id}
-          ref={(el) => {
-            sailingRefs.current[i] = el;
-          }}
-        >
-          {r.kind === 'oneraria' ? (
-            <RomanOneraria
+        <group key={r.id}>
+          <group
+            ref={(el) => {
+              sailingRefs.current[i] = el;
+            }}
+          >
+            <RomanVessel
               kit={kit}
-              hullGeo={shipHullGeo}
-              sailGeo={sailGeo}
-              amphoraGeo={amphoraGeo}
-              wakeMat={wakeMat}
+              lod0={vesselLib[r.variant].lod0}
+              lod1={vesselLib[r.variant].lod1}
+              lod0Ref={(el) => {
+                sailingLod0Refs.current[i] = el;
+              }}
+              lod1Ref={(el) => {
+                sailingLod1Refs.current[i] = el;
+              }}
               moving
             />
-          ) : (
-            <RomanLembos
-              kit={kit}
-              hullGeo={fishingHullGeo}
-              sailGeo={sailGeo}
-              wakeMat={wakeMat}
-              moving
-            />
-          )}
+          </group>
+          <mesh
+            ref={(el) => {
+              wakeMeshRefs.current[i] = el;
+            }}
+            geometry={r.wake.geometry}
+            material={r.wake.material}
+            renderOrder={2}
+            frustumCulled={false}
+          />
         </group>
       ))}
     </group>
@@ -1399,6 +1355,7 @@ function IsthmusGateRuins({
       }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
     }
   }, [rubbleBuckets]);
 
@@ -1417,7 +1374,7 @@ function IsthmusGateRuins({
             ref={(el) => {
               bucketRefs.current[v] = el;
             }}
-            args={[rv.near, undefined, rubbleBuckets[v].length]}
+            args={[qualityPreset === 'high' ? rv.near : rv.far, undefined, rubbleBuckets[v].length]}
             castShadow={qualityPreset === 'high'}
             receiveShadow
             material={kit.boulderRock}
@@ -1648,6 +1605,7 @@ function BreakwaterRubbleMound({
       }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
     }
     if (causewayRef.current) {
       for (let i = 0; i < causeway.length; i++) {
@@ -1662,6 +1620,7 @@ function BreakwaterRubbleMound({
       }
       causewayRef.current.instanceMatrix.needsUpdate = true;
       if (causewayRef.current.instanceColor) causewayRef.current.instanceColor.needsUpdate = true;
+      causewayRef.current.computeBoundingSphere();
     }
   }, [buckets, causeway]);
 
@@ -1674,7 +1633,7 @@ function BreakwaterRubbleMound({
             ref={(el) => {
               bucketRefs.current[v] = el;
             }}
-            args={[rv.near, undefined, buckets[v].length]}
+            args={[qualityPreset === 'high' ? rv.near : rv.far, undefined, buckets[v].length]}
             castShadow={qualityPreset === 'high'}
             receiveShadow
             material={kit.boulderRock}
@@ -1719,9 +1678,29 @@ export function FortificationsAndHarbours({
 
   // Terrain-conforming ashlar fortification wall ribbons: 2.0 m wide (WAL-01) separating
   // flat-topped 2.80 m measured lower courses (B) from upper parapet courses stacked cleanly ABOVE 2.76 m (D).
+  // Connected segments share exact mitered corner rings so walls meet seamlessly with zero V-notch gaps.
+  const wallJoins = useMemo(() => {
+    const n = PENINSULA_WALL_SEGMENTS.length;
+    return PENINSULA_WALL_SEGMENTS.map((seg, idx) => {
+      const prev = PENINSULA_WALL_SEGMENTS[(idx - 1 + n) % n];
+      const next = PENINSULA_WALL_SEGMENTS[(idx + 1) % n];
+      const startConnected = Math.hypot(prev.x2 - seg.x1, prev.z2 - seg.z1) < 0.05;
+      const endConnected = Math.hypot(next.x1 - seg.x2, next.z1 - seg.z2) < 0.05;
+      return {
+        startJoinDir: startConnected
+          ? ([prev.x2 - prev.x1, prev.z2 - prev.z1] as [number, number])
+          : undefined,
+        endJoinDir: endConnected
+          ? ([next.x2 - next.x1, next.z2 - next.z1] as [number, number])
+          : undefined,
+        startHeight: startConnected ? (prev.height + seg.height) * 0.5 : seg.height,
+        endHeight: endConnected ? (seg.height + next.height) * 0.5 : seg.height,
+      };
+    });
+  }, []);
   const wallLowerGeos = useMemo(
     () =>
-      PENINSULA_WALL_SEGMENTS.map((seg) => ({
+      PENINSULA_WALL_SEGMENTS.map((seg, idx) => ({
         id: `${seg.id}-low`,
         geo: createTerrainConformingWallGeometry(
           seg.x1,
@@ -1732,14 +1711,19 @@ export function FortificationsAndHarbours({
           FORTIFICATION_METRICS.curtainThickness,
           sampleTerrainHeight,
           6,
-          { hasParapet: false, outwardSign: -1 }
+          {
+            hasParapet: false,
+            outwardSign: -1,
+            startJoinDir: wallJoins[idx].startJoinDir,
+            endJoinDir: wallJoins[idx].endJoinDir,
+          }
         ),
       })),
-    []
+    [wallJoins]
   );
   const wallUpperGeos = useMemo(
     () =>
-      PENINSULA_WALL_SEGMENTS.map((seg) => ({
+      PENINSULA_WALL_SEGMENTS.map((seg, idx) => ({
         id: `${seg.id}-up`,
         geo: createTerrainConformingWallGeometry(
           seg.x1,
@@ -1750,10 +1734,27 @@ export function FortificationsAndHarbours({
           FORTIFICATION_METRICS.curtainThickness - 0.08,
           sampleTerrainHeight,
           6,
-          { baseOffsetY: FORTIFICATION_METRICS.curtainSurvivingH - 0.04, hasParapet: true, outwardSign: -1 }
+          {
+            baseOffsetY: FORTIFICATION_METRICS.curtainSurvivingH - 0.04,
+            hasParapet: true,
+            outwardSign: -1,
+            startJoinDir: wallJoins[idx].startJoinDir,
+            endJoinDir: wallJoins[idx].endJoinDir,
+            startHeight: wallJoins[idx].startHeight,
+            endHeight: wallJoins[idx].endHeight,
+          }
         ),
       })),
-    []
+    [wallJoins]
+  );
+  // Batched ribbon meshes collapse 70 draw calls -> 2 draw calls on balanced/low
+  const mergedWallLowerGeo = useMemo(
+    () => mergeGeometries(wallLowerGeos.map((w) => w.geo), false),
+    [wallLowerGeos]
+  );
+  const mergedWallUpperGeo = useMemo(
+    () => mergeGeometries(wallUpperGeos.map((w) => w.geo), false),
+    [wallUpperGeos]
   );
 
   const bastionRoofGeo = useMemo(() => createPitchedGableRoofGeometry(5.6, 5.6, 1.5, 0.35), []);
@@ -1762,10 +1763,316 @@ export function FortificationsAndHarbours({
     () => weatherGeometryVertices(createPedimentTriangleGeometry(8.8, 2.0, 0.52), 0.016, 0.016, 733),
     []
   );
-  const shipHullGeo = useMemo(() => createRomanShipHullGeometry(), []);
-  const fishingHullGeo = useMemo(() => createRomanFishingBoatGeometry(), []);
-  const sailGeo = useMemo(() => createBillowingSailGeometry(5.4, 3.5), []);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
+  const harbourCrateGeo = useMemo(() => {
+    const mb = new MeshBuilder();
+    const rng = rngFrom(53107);
+    const AX: V3 = [1, 0, 0];
+    const AY: V3 = [0, 1, 0];
+    const AZ: V3 = [0, 0, 1];
+    // Core recessed plank box (1.06 × 0.88 × 1.06, bottom flush at y=-0.48)
+    mb.color = [0.74, 0.62, 0.48];
+    mb.chippedObox([0, 0, 0], AX, AY, AZ, 0.52, 0.44, 0.52, { bevel: 0.015, chip: 0.008, rng });
+    // Horizontal plank seams & raised outer frame stiles (authentic slatted Roman shipping crate)
+    mb.color = [0.92, 0.82, 0.66];
+    for (const sx of [-0.52, 0.52]) {
+      for (const sz of [-0.52, 0.52]) {
+        mb.chippedObox([sx, 0, sz], AX, AY, AZ, 0.055, 0.48, 0.055, { bevel: 0.012, chip: 0.006, rng });
+      }
+    }
+    for (const sy of [-0.42, 0.0, 0.42]) {
+      mb.color = sy === 0 ? [0.82, 0.72, 0.56] : [0.90, 0.80, 0.64];
+      for (const sz of [-0.545, 0.545]) {
+        mb.chippedObox([0, sy, sz], AX, AY, AZ, 0.56, 0.055, 0.032, { bevel: 0.010, chip: 0.005, rng });
+      }
+      for (const sx of [-0.545, 0.545]) {
+        mb.chippedObox([sx, sy, 0], AX, AY, AZ, 0.032, 0.055, 0.56, { bevel: 0.010, chip: 0.005, rng });
+      }
+    }
+    // Top lid slats & cross-battens
+    mb.color = [0.84, 0.73, 0.58];
+    for (let i = -2; i <= 2; i++) {
+      mb.chippedObox([0, 0.455, i * 0.205], AX, AY, AZ, 0.53, 0.025, 0.09, { bevel: 0.008, chip: 0.004, rng });
+    }
+    mb.color = [0.96, 0.86, 0.70];
+    for (const sx of [-0.36, 0.36]) {
+      mb.chippedObox([sx, 0.47, 0], AX, AY, AZ, 0.055, 0.022, 0.54, { bevel: 0.007, chip: 0.004, rng });
+    }
+    return mb.build();
+  }, []);
+  const harbourBollardGeo = useMemo(() => {
+    // Authentic carved Roman limestone mooring stone (orthostate / hitching block, base flush at y=-0.36)
+    const mb = new MeshBuilder();
+    const rng = rngFrom(53197);
+    const AX: V3 = [1, 0, 0];
+    const AY: V3 = [0, 1, 0];
+    const AZ: V3 = [0, 0, 1];
+    // Wide rough-dressed bedding plinth
+    mb.color = [0.84, 0.80, 0.74];
+    mb.chippedObox([0, -0.28, 0], AX, AY, AZ, 0.31, 0.08, 0.31, { bevel: 0.028, chip: 0.014, rng });
+    // Tapered square-chamfered limestone shaft
+    mb.color = [0.94, 0.90, 0.83];
+    mb.chippedObox([0, -0.02, 0], AX, AY, AZ, 0.23, 0.20, 0.23, { bevel: 0.065, chip: 0.016, rng });
+    // Neck groove / rope-worn collar
+    mb.color = [0.76, 0.71, 0.63];
+    mb.chippedObox([0, 0.19, 0], AX, AY, AZ, 0.195, 0.055, 0.195, { bevel: 0.055, chip: 0.012, rng });
+    // Thick weathered rounded cap stone & horizontal mooring lug
+    mb.color = [0.98, 0.94, 0.86];
+    mb.chippedObox([0, 0.295, 0], AX, AY, AZ, 0.245, 0.075, 0.245, { bevel: 0.05, chip: 0.015, rng });
+    mb.color = [0.88, 0.83, 0.76];
+    mb.chippedObox([0.22, 0.04, 0], AX, AY, AZ, 0.09, 0.11, 0.11, { bevel: 0.035, chip: 0.01, rng });
+    return mb.build();
+  }, []);
+  const harbourRopeGeo = useMemo(() => {
+    // Rugged 2-turn stacked tarred-hemp mooring coil (bottom flush at y=-0.08)
+    const mb = new MeshBuilder();
+    const rng = rngFrom(53269);
+    const AY: V3 = [0, 1, 0];
+    const addTurn = (radius: number, cy: number, tube: number, segs: number, phase: number, shade: number) => {
+      for (let i = 0; i < segs; i++) {
+        const a0 = phase + (i / segs) * Math.PI * 2;
+        const a1 = phase + ((i + 1) / segs) * Math.PI * 2;
+        const am = (a0 + a1) * 0.5;
+        const r = radius + (rng() - 0.5) * 0.02;
+        const cx = Math.cos(am) * r;
+        const cz = Math.sin(am) * r;
+        const segLen = radius * ((Math.PI * 2) / segs) * 0.56;
+        const uDir: V3 = [-Math.sin(am), 0, Math.cos(am)];
+        const wDir: V3 = [Math.cos(am), 0, Math.sin(am)];
+        mb.color = [shade * 0.96, shade * 0.82, shade * 0.62];
+        mb.chippedObox([cx, cy + (rng() - 0.5) * 0.008, cz], uDir, AY, wDir, segLen, tube, tube * 1.15, {
+          bevel: tube * 0.45,
+          chip: 0.004,
+          rng,
+        });
+      }
+    };
+    addTurn(0.39, -0.02, 0.058, 14, 0, 0.72);
+    addTurn(0.36, 0.07, 0.052, 13, 0.28, 0.82);
+    return mb.build();
+  }, []);
+  // Authentic 150 CE Roman ashlar quay masonry, waterline tidal footing, landing steps, riprap & oak fender pilings
+  const { harbourQuayAshlarGeo, harbourQuayDarkGeo, harbourQuayTimberGeo } = useMemo(() => {
+    const ashlar = new MeshBuilder();
+    const dark = new MeshBuilder();
+    const timber = new MeshBuilder();
+    const rng = rngFrom(54121);
+    const AX: V3 = [1, 0, 0];
+    const AY: V3 = [0, 1, 0];
+    const AZ: V3 = [0, 0, 1];
+
+    const addStoneEdge = (
+      mb: MeshBuilder,
+      x0: number,
+      z0: number,
+      x1: number,
+      z1: number,
+      yTop: number,
+      yBot: number,
+      depth: number,
+      outX: number,
+      outZ: number,
+      minLen: number,
+      maxLen: number,
+      toneBase: number
+    ) => {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const total = Math.hypot(dx, dz);
+      const u: V3 = [dx / total, 0, dz / total];
+      const w: V3 = [outX, 0, outZ];
+      const h = (yTop - yBot) * 0.5;
+      const cy = (yTop + yBot) * 0.5;
+      let s = 0;
+      while (s < total - 0.15) {
+        const len = Math.min(total - s, minLen + rng() * (maxLen - minLen));
+        const sm = s + len * 0.5;
+        const proj = (rng() - 0.5) * 0.10;
+        const yJit = (rng() - 0.5) * 0.05;
+        const t = toneBase + (rng() - 0.5) * 0.18;
+        mb.color = [t * 1.01, t * 0.96, t * 0.88];
+        const px = x0 + u[0] * sm + outX * proj;
+        const pz = z0 + u[2] * sm + outZ * proj;
+        mb.chippedObox([px, cy + yJit, pz], u, AY, w, len * 0.492, h + (rng() - 0.5) * 0.025, depth * 0.5, {
+          bevel: 0.06,
+          chip: 0.026,
+          rng,
+        });
+        s += len + 0.02;
+      }
+    };
+
+    const addQuay = (cx: number, cz: number, sx: number, sz: number, seaDir: -1 | 1, withWestSteps: boolean) => {
+      const xMin = cx - sx * 0.5;
+      const xMax = cx + sx * 0.5;
+      const zMin = cz - sz * 0.5;
+      const zMax = cz + sz * 0.5;
+      const seaX = seaDir < 0 ? xMin : xMax;
+      const landX = seaDir < 0 ? xMax : xMin;
+
+      // Upper coping course (irregular chipped limestone headers framing the stone quay deck at y = 1.38)
+      addStoneEdge(ashlar, seaX - seaDir * 0.38, zMin, seaX - seaDir * 0.38, zMax, 1.44, 0.98, 0.86, seaDir, 0, 1.5, 2.5, 0.95);
+      addStoneEdge(ashlar, xMin, zMin + 0.38, xMax, zMin + 0.38, 1.43, 0.96, 0.84, 0, -1, 1.6, 2.6, 0.92);
+      addStoneEdge(ashlar, xMin, zMax - 0.38, xMax, zMax - 0.38, 1.43, 0.96, 0.84, 0, 1, 1.6, 2.6, 0.92);
+      addStoneEdge(ashlar, landX + seaDir * 0.35, zMin, landX + seaDir * 0.35, zMax, 1.41, 0.98, 0.78, -seaDir, 0, 1.8, 2.8, 0.90);
+
+      // Middle ashlar wall courses visible from boat & shoreline (y = 0.48..1.00)
+      addStoneEdge(ashlar, seaX - seaDir * 0.28, zMin, seaX - seaDir * 0.28, zMax, 1.00, 0.48, 0.82, seaDir, 0, 1.4, 2.4, 0.82);
+      addStoneEdge(ashlar, xMin, zMin + 0.28, xMax, zMin + 0.28, 0.98, 0.46, 0.82, 0, -1, 1.5, 2.5, 0.80);
+      addStoneEdge(ashlar, xMin, zMax - 0.28, xMax, zMax - 0.28, 0.98, 0.46, 0.82, 0, 1, 1.5, 2.5, 0.80);
+
+      // Stepped tidal waterline footing course (dark algae/spray-worn limestone y = -0.42..0.52)
+      addStoneEdge(dark, seaX + seaDir * 0.14, zMin - 0.3, seaX + seaDir * 0.14, zMax + 0.3, 0.50, -0.42, 0.98, seaDir, 0, 1.3, 2.3, 0.70);
+      addStoneEdge(dark, xMin - 0.2, zMin - 0.08, xMax + 0.2, zMin - 0.08, 0.48, -0.42, 0.94, 0, -1, 1.4, 2.4, 0.68);
+      addStoneEdge(dark, xMin - 0.2, zMax + 0.08, xMax + 0.2, zMax + 0.08, 0.48, -0.42, 0.94, 0, 1, 1.4, 2.4, 0.68);
+
+      // Irregular weathered limestone riprap boulders softening north/south corners into beach sand
+      const cornerSpots: Array<[number, number]> = [
+        [seaX + seaDir * 0.85, zMin - 0.65],
+        [seaX + seaDir * 0.85, zMax + 0.65],
+        [cx - 2.5, zMin - 0.75],
+        [cx + 1.8, zMin - 0.85],
+        [cx - 2.2, zMax + 0.75],
+        [cx + 2.1, zMax + 0.80],
+      ];
+      for (const [bx, bz] of cornerSpots) {
+        const cluster = 3 + Math.floor(rng() * 3);
+        for (let k = 0; k < cluster; k++) {
+          const rx = bx + (rng() - 0.5) * 3.4;
+          const rz = bz + (rng() - 0.5) * 2.2;
+          const sxR = 0.42 + rng() * 0.52;
+          const syR = 0.28 + rng() * 0.36;
+          const szR = 0.38 + rng() * 0.48;
+          const yaw = rng() * Math.PI;
+          const uDir: V3 = [Math.cos(yaw), 0, Math.sin(yaw)];
+          const wDir: V3 = [-Math.sin(yaw), 0, Math.cos(yaw)];
+          const t = 0.62 + rng() * 0.24;
+          dark.color = [t * 1.02, t * 0.96, t * 0.86];
+          dark.chippedObox([rx, 0.05 + rng() * 0.28, rz], uDir, AY, wDir, sxR, syR, szR, {
+            bevel: 0.14,
+            chip: 0.06,
+            rng,
+          });
+        }
+      }
+
+      // Carved ashlar boat-landing steps (replaces floating precast slabs)
+      if (withWestSteps) {
+        for (let st = 0; st < 3; st++) {
+          const sxPos = seaX + seaDir * (0.48 + st * 0.62);
+          const yTop = 0.96 - st * 0.38;
+          const yBot = st === 2 ? -0.45 : yTop - 0.46;
+          addStoneEdge(ashlar, sxPos, 95.3, sxPos, 100.7, yTop, yBot, 0.72, seaDir, 0, 1.0, 1.5, 0.90 - st * 0.06);
+        }
+      }
+
+      // Hand-hewn aged oak/cedar sea-fender pilings & horizontal waling timbers along sea berth
+      const pileX = seaX + seaDir * 0.44;
+      let pz = zMin + 2.4;
+      let prevPileZ = -999;
+      while (pz < zMax - 1.8) {
+        const inSteps = withWestSteps && pz > 94.6 && pz < 101.4;
+        const inSpur = withWestSteps && pz > 117.6 && pz < 122.4;
+        if (!inSteps && !inSpur) {
+          const topY = 1.58 + rng() * 0.48;
+          const botY = -3.2;
+          const r = 0.13 + rng() * 0.045;
+          const leanX = (rng() - 0.5) * 0.06;
+          const leanZ = (rng() - 0.5) * 0.06;
+          const t = 0.62 + rng() * 0.26;
+          timber.color = [t * 0.98, t * 0.84, t * 0.68];
+          const uDir: V3 = [1, leanX, 0];
+          const vDir: V3 = [-leanX, 1, -leanZ];
+          const wDir: V3 = [0, leanZ, 1];
+          timber.chippedObox(
+            [pileX + (rng() - 0.5) * 0.08, (topY + botY) * 0.5, pz],
+            uDir, vDir, wDir, r, (topY - botY) * 0.5, r,
+            { bevel: r * 0.28, chip: 0.015, rng }
+          );
+          // Cross-tie stub anchoring piling back into quay coping
+          timber.color = [t * 0.86, t * 0.72, t * 0.58];
+          timber.chippedObox(
+            [pileX - seaDir * 0.26, 1.16 + (rng() - 0.5) * 0.04, pz],
+            AX, AY, AZ, 0.26, 0.08, 0.09, { bevel: 0.02, chip: 0.01, rng }
+          );
+          // Continuous horizontal waling timber spanning between adjacent pilings
+          if (prevPileZ > -900 && pz - prevPileZ < 7.2) {
+            const wz = (pz + prevPileZ) * 0.5;
+            const wh = (pz - prevPileZ) * 0.52;
+            for (const wy of [0.58, 1.12]) {
+              const wt = 0.56 + rng() * 0.22;
+              timber.color = [wt * 0.96, wt * 0.82, wt * 0.66];
+              timber.chippedObox(
+                [pileX + seaDir * 0.09, wy + (rng() - 0.5) * 0.03, wz],
+                AX, AY, AZ, 0.065, 0.09, wh, { bevel: 0.018, chip: 0.01, rng }
+              );
+            }
+          }
+          prevPileZ = pz;
+        } else {
+          prevPileZ = -999;
+        }
+        pz += 4.6 + rng() * 1.4;
+      }
+
+      // Rustic hand-hewn Roman timber unloading spur projecting slightly into Western Harbour (z=118.2..121.8)
+      if (withWestSteps) {
+        const z0 = 118.3;
+        const z1 = 121.7;
+        const deckY = 1.16;
+        const xCols = [seaX - 0.6, seaX - 2.9, seaX - 5.1];
+        for (const px of xCols) {
+          for (const pyz of [z0 + 0.35, z1 - 0.35]) {
+            const topY = deckY + 0.42 + rng() * 0.35;
+            const r = 0.135 + rng() * 0.03;
+            const t = 0.60 + rng() * 0.24;
+            timber.color = [t * 0.96, t * 0.82, t * 0.66];
+            timber.chippedObox([px, (topY - 3.2) * 0.5, pyz], AX, AY, AZ, r, (topY + 3.2) * 0.5, r, {
+              bevel: r * 0.25, chip: 0.014, rng,
+            });
+          }
+          // Cross-cap beam
+          timber.color = [0.64, 0.54, 0.42];
+          timber.chippedObox([px, deckY - 0.12, (z0 + z1) * 0.5], AX, AY, AZ, 0.11, 0.11, 1.82, {
+            bevel: 0.02, chip: 0.01, rng,
+          });
+        }
+        // Longitudinal stringers
+        for (const szPos of [z0 + 0.55, (z0 + z1) * 0.5, z1 - 0.55]) {
+          timber.color = [0.58, 0.48, 0.36];
+          timber.chippedObox([seaX - 2.65, deckY - 0.02, szPos], AX, AY, AZ, 2.75, 0.08, 0.10, {
+            bevel: 0.016, chip: 0.01, rng,
+          });
+        }
+        // Hand-hewn irregular timber deck planks (slight gap, jitter, varied warmth)
+        let plX = seaX - 0.05;
+        while (plX > seaX - 5.45) {
+          const pw = 0.26 + rng() * 0.12;
+          const pt = 0.66 + rng() * 0.28;
+          timber.color = [pt * 1.00, pt * 0.85, pt * 0.66];
+          timber.chippedObox(
+            [plX - pw * 0.5, deckY + 0.065 + (rng() - 0.5) * 0.018, (z0 + z1) * 0.5 + (rng() - 0.5) * 0.12],
+            AX, AY, AZ, pw * 0.47, 0.042, 1.72 + (rng() - 0.5) * 0.16,
+            { bevel: 0.012, chip: 0.008, rng }
+          );
+          plX -= pw + 0.025;
+        }
+      }
+    };
+
+    addQuay(-71, 110, 14, 68, -1, true);
+    addQuay(385, 25, 14, 56, 1, false);
+
+    return {
+      harbourQuayAshlarGeo: ashlar.build(),
+      harbourQuayDarkGeo: dark.build(),
+      harbourQuayTimberGeo: timber.build(),
+    };
+  }, []);
+  const harbourAmphoraRef = useRef<THREE.InstancedMesh>(null);
+  const harbourCrateRef = useRef<THREE.InstancedMesh>(null);
+  const harbourBollardRef = useRef<THREE.InstancedMesh>(null);
+  const harbourRopeRef = useRef<THREE.InstancedMesh>(null);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
   const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
   const mausRoofGeo = useMemo(() => createWeatheredGableRoofGeometry(10.8, 8.0, 2.0, 0.42, 517), []);
@@ -1773,15 +2080,202 @@ export function FortificationsAndHarbours({
     () => weatherGeometryVertices(createPedimentTriangleGeometry(7.7, 1.9, 0.48), 0.018, 0.018, 521),
     []
   );
-  const mausColBaseGeo = useMemo(() => createAtticBaseGeometry(), []);
-  const mausColShaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.22), []);
-  const mausColCapGeo = useMemo(() => createCorinthianCapitalGeometry(0.46), []);
+  const geoDetail: 'balanced' | 'high' = qualityPreset === 'high' ? 'high' : 'balanced';
+  const mausColBaseGeo = useMemo(() => createAtticBaseGeometry(geoDetail), [geoDetail]);
+  const mausColShaftGeo = useMemo(() => createEntasisColumnShaftGeometry(3.22, geoDetail), [geoDetail]);
+  const mausColCapGeo = useMemo(() => createCorinthianCapitalGeometry(0.46, geoDetail), [geoDetail]);
+  useEffect(() => {
+    return () => {
+      mausColBaseGeo.dispose();
+      mausColShaftGeo.dispose();
+      mausColCapGeo.dispose();
+    };
+  }, [mausColBaseGeo, mausColShaftGeo, mausColCapGeo]);
   const mausPorticoRoofNS = useMemo(
     () => createSlopedTiledRoofSlabGeometry(40.4, 4.6, 0.85, 0.12, 0.24, 24, 6, 541),
     []
   );
   const mausPorticoRoofEW = useMemo(
     () => createSlopedTiledRoofSlabGeometry(40.0, 4.6, 0.85, 0.12, 0.24, 24, 6, 577),
+    []
+  );
+  // Aged-cedar hand-hewn random plank ceiling soffit & organically varied tie-beams/purlins/corbels
+  // under all 4 Balik Pazari portico roofs (matching Agora's timber framing with natural ancient variation)
+  const mausTimberCeilingGeo = useMemo(() => {
+    const mb = new MeshBuilder();
+    const rng = rngFrom(91337);
+    const AX: V3 = [1, 0, 0];
+    const AY: V3 = [0, 1, 0];
+    const AZ: V3 = [0, 0, 1];
+    // Thin dark shadow backing strips at y=3.975 so plank gaps read deep without leaking terracotta
+    const backStrips: Array<[number, number, number, number]> = [
+      [0, -21.4, 39.2, 4.02],
+      [0, 21.4, 39.2, 4.02],
+      [-17.4, 0, 4.02, 39.2],
+      [17.4, 0, 4.02, 39.2],
+    ];
+    for (const [cx, cz, sx, sz] of backStrips) {
+      mb.color = [0.16, 0.13, 0.10];
+      mb.chippedObox([cx, 3.975, cz], AX, AY, AZ, sx * 0.5, 0.012, sz * 0.5, { bevel: 0.005, chip: 0, rng });
+    }
+    const buildAislePlanks = (alongX: boolean, crossMin: number, crossMax: number, runMin: number, runMax: number) => {
+      let c = crossMin;
+      while (c < crossMax - 0.18) {
+        const w = Math.min(crossMax - c, 0.30 + rng() * 0.14);
+        const gap = 0.015 + rng() * 0.010;
+        const cMid = c + w * 0.5;
+        let r = runMin + (rng() > 0.35 ? -(0.6 + rng() * 1.8) : 0);
+        while (r < runMax - 0.3) {
+          const len = 2.6 + rng() * 2.8;
+          const s0 = Math.max(runMin, r);
+          const s1 = Math.min(runMax, r + len - 0.015);
+          if (s1 - s0 > 0.25) {
+            const sMid = (s0 + s1) * 0.5;
+            const sLen = s1 - s0;
+            const thick = 0.048 + rng() * 0.020;
+            const py = 3.935 + (rng() - 0.5) * 0.022;
+            const sh = 0.72 + rng() * 0.42;
+            const tilt = (rng() - 0.5) * 0.008;
+            // Always keep uAxis along +X and wAxis along +Z so (hx, hy, hz) match world (X, Y, Z)
+            const uAxis: V3 = [1, tilt, 0];
+            const vAxis: V3 = [0, 1, 0];
+            const wAxis: V3 = [0, -tilt, 1];
+            const warmDrift = rng() > 0.5 ? [sh * 1.08, sh * 0.96, sh * 0.82] : [sh * 0.98, sh * 0.94, sh * 0.88];
+            mb.color = tint(warmDrift as V3, rng, 0.16);
+            mb.chippedObox(
+              alongX ? [sMid, py, cMid] : [cMid, py, sMid],
+              uAxis,
+              vAxis,
+              wAxis,
+              (alongX ? sLen : w - gap) * 0.5,
+              thick * 0.5,
+              (alongX ? w - gap : sLen) * 0.5,
+              { bevel: 0.012, chip: 0.010, rng }
+            );
+          }
+          r += len;
+        }
+        c += w;
+      }
+    };
+    buildAislePlanks(true, -23.4, -19.4, -19.4, 19.4);
+    buildAislePlanks(true, 19.4, 23.4, -19.4, 19.4);
+    buildAislePlanks(false, -19.4, -15.4, -19.2, 19.2);
+    buildAislePlanks(false, 15.4, 19.4, -19.2, 19.2);
+    return mb.build();
+  }, []);
+
+  const mausTimberBeamsGeo = useMemo(() => {
+    const mb = new MeshBuilder();
+    const rng = rngFrom(94771);
+    const buildAisleFraming = (alongX: boolean, aisleCenter: number, runMin: number, runMax: number) => {
+      // Hand-hewn transverse tie-beams spaced organically (1.90–2.75 m bays)
+      const beamPositions: number[] = [];
+      let pos = runMin + 0.5 + rng() * 0.8;
+      while (pos < runMax - 0.6) {
+        beamPositions.push(pos);
+        const bw = 0.19 + rng() * 0.09;
+        const bh = 0.18 + rng() * 0.08;
+        const by = 3.78 + (rng() - 0.5) * 0.036;
+        const yaw = (rng() - 0.5) * 0.014;
+        const pitch = (rng() - 0.5) * 0.010;
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        // Always keep uAxis along +X and wAxis along +Z so (hx, hy, hz) match world (X, Y, Z)
+        const uAxis: V3 = [c, pitch, s];
+        const vAxis: V3 = [0, 1, 0];
+        const wAxis: V3 = [-s, -pitch, c];
+        const sh = 0.50 + rng() * 0.34;
+        mb.color = tint([sh * 1.06, sh * 0.92, sh * 0.78], rng, 0.15);
+        mb.chippedObox(
+          alongX ? [pos, by, aisleCenter] : [aisleCenter, by, pos],
+          uAxis,
+          vAxis,
+          wAxis,
+          (alongX ? bw : 3.96) * 0.5,
+          bh * 0.5,
+          (alongX ? 3.96 : bw) * 0.5,
+          { bevel: 0.028, chip: 0.022, rng }
+        );
+        // Carved wooden corbel brackets tucked under ~75% of wall/arcade ends
+        if (rng() < 0.75) {
+          for (const side of [-1, 1]) {
+            const cOff = aisleCenter + side * 1.68;
+            const cSh = sh * (0.86 + rng() * 0.22);
+            mb.color = tint([cSh * 1.04, cSh * 0.92, cSh * 0.78], rng, 0.14);
+            mb.chippedObox(
+              alongX ? [pos, by - bh * 0.62, cOff] : [cOff, by - bh * 0.62, pos],
+              uAxis,
+              vAxis,
+              wAxis,
+              (alongX ? bw * 0.92 : 0.44) * 0.5,
+              0.09,
+              (alongX ? 0.44 : bw * 0.92) * 0.5,
+              { bevel: 0.022, chip: 0.016, rng }
+            );
+          }
+        }
+        pos += 1.9 + rng() * 0.85;
+      }
+      // Scarfed longitudinal purlins (2 lines per aisle built from overlapping 3.4–6.2 m segments)
+      for (const lineOff of [-1.00, 1.00]) {
+        let p = runMin;
+        while (p < runMax - 0.3) {
+          const segLen = Math.min(runMax - p, 3.4 + rng() * 2.8);
+          const pMid = p + segLen * 0.5;
+          const lat = aisleCenter + lineOff + (rng() - 0.5) * 0.12;
+          const pw = 0.13 + rng() * 0.06;
+          const ph = 0.12 + rng() * 0.04;
+          const py = 3.86 + (rng() - 0.5) * 0.024;
+          const tilt = (rng() - 0.5) * 0.008;
+          const sh = 0.56 + rng() * 0.32;
+          mb.color = tint([sh * 1.06, sh * 0.94, sh * 0.80], rng, 0.15);
+          mb.chippedObox(
+            alongX ? [pMid, py, lat] : [lat, py, pMid],
+            [1, tilt, 0],
+            [0, 1, 0],
+            [0, -tilt, 1],
+            (alongX ? segLen : pw) * 0.5,
+            ph * 0.5,
+            (alongX ? pw : segLen) * 0.5,
+            { bevel: 0.018, chip: 0.014, rng }
+          );
+          p += segLen - 0.08;
+        }
+      }
+      // Irregular wooden cross-noggins between purlins in ~35% of bays
+      for (let i = 1; i < beamPositions.length; i++) {
+        if (rng() > 0.35) continue;
+        const mid = (beamPositions[i - 1] + beamPositions[i]) * 0.5 + (rng() - 0.5) * 0.35;
+        const sh = 0.54 + rng() * 0.30;
+        mb.color = tint([sh * 1.05, sh * 0.92, sh * 0.78], rng, 0.15);
+        mb.chippedObox(
+          alongX ? [mid, 3.865, aisleCenter + (rng() - 0.5) * 0.08] : [aisleCenter + (rng() - 0.5) * 0.08, 3.865, mid],
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+          (alongX ? 0.14 : 1.94) * 0.5,
+          0.065,
+          (alongX ? 1.94 : 0.14) * 0.5,
+          { bevel: 0.015, chip: 0.012, rng }
+        );
+      }
+    };
+    buildAisleFraming(true, -21.4, -19.2, 19.2);
+    buildAisleFraming(true, 21.4, -19.2, 19.2);
+    buildAisleFraming(false, -17.4, -19.2, 19.2);
+    buildAisleFraming(false, 17.4, -19.2, 19.2);
+    return mb.build();
+  }, []);
+
+  // 4 solid square corner piers matching the exact ashlar material (kit.limestoneWall) of the arches
+  const mausCornerPiersGeo = useMemo(
+    () =>
+      mergeBeveledBoxes([
+        { pos: [-15.4, 0.16 + 3.55 * 0.5, -19.4], size: [1.02, 3.55, 1.02], bevel: 0.08 },
+        { pos: [15.4, 0.16 + 3.55 * 0.5, -19.4], size: [1.02, 3.55, 1.02], bevel: 0.08 },
+        { pos: [-15.4, 0.16 + 3.55 * 0.5, 19.4], size: [1.02, 3.55, 1.02], bevel: 0.08 },
+        { pos: [15.4, 0.16 + 3.55 * 0.5, 19.4], size: [1.02, 3.55, 1.02], bevel: 0.08 },
+      ]),
     []
   );
   const mausStoneworkGeo = useMemo(() => {
@@ -1922,9 +2416,9 @@ export function FortificationsAndHarbours({
       addRow(5.55, cz, 8.65, cz, 2.12, 0.16, 0.84, 1.05, 0.02, 0.028);
     }
 
-    // 5. Segmented inner courtyard arcade entablature blocks (y = 3.70..3.98) & courtyard curb blocks (y = 0.16..0.24)
-    addRow(-18.2, -19.4, 18.2, -19.4, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
-    addRow(-18.2, 19.4, 18.2, 19.4, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
+    // 5. Segmented inner courtyard arcade entablature blocks (y = 3.70..3.98) & curb blocks
+    addRow(-15.92, -19.4, 15.92, -19.4, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
+    addRow(-15.92, 19.4, 15.92, 19.4, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
     addRow(-15.4, -19.6, -15.4, 19.6, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
     addRow(15.4, -19.6, 15.4, -2.2, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
     addRow(15.4, 2.2, 15.4, 19.6, 3.84, 0.28, 1.04, 1.45, 0.02, 0.035);
@@ -1957,7 +2451,10 @@ export function FortificationsAndHarbours({
 
     return mb.build();
   }, []);
-  const aqArchGeo = useMemo(() => createRomanArchBayGeometry(9.0, 2.0, 7.4, 9.2, 1.6), []);
+  const aqArchGeo = useMemo(
+    () => weatherGeometryVertices(createRomanArchBayGeometry(9.0, 2.0, 7.4, 9.2, 1.6), 0.020, 0.020, 613),
+    []
+  );
   const mausArchGeo = useMemo(
     () => weatherGeometryVertices(createRomanArchBayGeometry(4.0, 0.85, 2.85, 3.55, 0.72), 0.018, 0.018, 593),
     []
@@ -2002,36 +2499,61 @@ export function FortificationsAndHarbours({
   const mausTalusItems = useMemo(() => {
     const rng = rngFrom(64123);
     const out: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number; ry: number; rz: number; tone: number }> = [];
-    for (let i = 0; i < 36; i++) {
-      const side = i % 4;
-      const along = (rng() - 0.5) * 38;
-      const x = side === 0 ? -20.5 - rng() * 1.2 : side === 1 ? 20.5 + rng() * 1.2 : along;
-      const z = side === 2 ? -24.5 - rng() * 1.2 : side === 3 ? 24.5 + rng() * 1.2 : along * 1.15;
-      if (side === 1 && Math.abs(z) < 4.5) continue;
-      const sc = 0.30 + rng() * 0.54;
-      out.push({
-        x,
-        y: 0.04 + sc * 0.18 + rng() * 0.08,
-        z,
-        sx: sc * (0.88 + rng() * 0.48),
-        sy: sc * (0.44 + rng() * 0.32),
-        sz: sc * (0.82 + rng() * 0.44),
-        rx: (rng() - 0.5) * 0.45,
-        ry: rng() * Math.PI * 2,
-        rz: (rng() - 0.5) * 0.45,
-        tone: 0.64 + rng() * 0.28,
-      });
+    // Naturally clustered angular pale Carian limestone footing stones tucked tight against walls & corners
+    const clusters: Array<{ side: number; center: number; count: number }> = [
+      { side: 0, center: -21.5, count: 5 },
+      { side: 0, center: 6.5, count: 4 },
+      { side: 0, center: 20.5, count: 5 },
+      { side: 2, center: -18.5, count: 5 },
+      { side: 2, center: 14.0, count: 4 },
+      { side: 3, center: -14.5, count: 4 },
+      { side: 3, center: 16.5, count: 5 },
+      { side: 1, center: -16.5, count: 4 },
+    ];
+    for (const cl of clusters) {
+      for (let j = 0; j < cl.count; j++) {
+        const along = cl.center + (rng() - 0.5) * 3.8;
+        const inset = 0.16 + rng() * 0.42;
+        const x = cl.side === 0 ? -20.05 - inset : cl.side === 1 ? 20.05 + inset : along;
+        const z = cl.side === 2 ? -24.05 - inset : cl.side === 3 ? 24.05 + inset : along;
+        if (cl.side === 1 && Math.abs(z) < 5.0) continue;
+        const sc = 0.24 + rng() * 0.34;
+        out.push({
+          x,
+          y: -0.02 + sc * 0.10,
+          z,
+          sx: sc * (1.05 + rng() * 0.55),
+          sy: sc * (0.30 + rng() * 0.20),
+          sz: sc * (0.85 + rng() * 0.50),
+          rx: (rng() - 0.5) * 0.18,
+          ry: rng() * Math.PI * 2,
+          rz: (rng() - 0.5) * 0.18,
+          tone: 0.86 + rng() * 0.16,
+        });
+      }
     }
     return out;
   }, []);
 
   const mausArchTransforms = useMemo(() => {
-    const list: Array<{ x: number; z: number; rotY: number }> = [];
-    for (let i = 0; i < 9; i++) list.push({ x: -16 + i * 4, z: -19.4, rotY: 0 });
-    for (let i = 0; i < 9; i++) list.push({ x: -16 + i * 4, z: 19.4, rotY: 0 });
-    for (let i = 0; i < 9; i++) list.push({ x: -15.4, z: -16 + i * 4, rotY: Math.PI / 2 });
-    for (const bz of [-16, -12, -8, -4, 4, 8, 12, 16]) {
-      list.push({ x: 15.4, z: bz, rotY: Math.PI / 2 });
+    const list: Array<{ x: number; z: number; rotY: number; scaleX: number }> = [];
+    // North & South: 8 bays spanning exact x ∈ [-15.4, +15.4] (bayW = 3.85 m)
+    const nsBayW = 30.8 / 8;
+    const nsScale = nsBayW / 4.0;
+    for (let i = 0; i < 8; i++) {
+      const x = -15.4 + (i + 0.5) * nsBayW;
+      list.push({ x, z: -19.4, rotY: 0, scaleX: nsScale });
+      list.push({ x, z: 19.4, rotY: 0, scaleX: nsScale });
+    }
+    // West & East: 9 bays spanning exact z ∈ [-19.4, +19.4] (bayW = 4.311 m); omit center bay i=4 on East portal
+    const ewBayW = 38.8 / 9;
+    const ewScale = ewBayW / 4.0;
+    for (let i = 0; i < 9; i++) {
+      const z = -19.4 + (i + 0.5) * ewBayW;
+      list.push({ x: -15.4, z, rotY: Math.PI / 2, scaleX: ewScale });
+      if (i !== 4) {
+        list.push({ x: 15.4, z, rotY: Math.PI / 2, scaleX: ewScale });
+      }
     }
     return list;
   }, []);
@@ -2054,9 +2576,9 @@ export function FortificationsAndHarbours({
     const rng = rngFrom(71231);
     if (mausArchRef.current) {
       mausArchTransforms.forEach((t, i) => {
-        dummy.position.set(t.x, 0.16 + (rng() - 0.5) * 0.036, t.z);
-        dummy.rotation.set((rng() - 0.5) * 0.016, t.rotY + (rng() - 0.5) * 0.014, (rng() - 0.5) * 0.016);
-        dummy.scale.set(1, 1, 1);
+        dummy.position.set(t.x, 0.16 + (rng() - 0.5) * 0.012, t.z);
+        dummy.rotation.set((rng() - 0.5) * 0.004, t.rotY + (rng() - 0.5) * 0.004, (rng() - 0.5) * 0.004);
+        dummy.scale.set(t.scaleX, 1, 1);
         dummy.updateMatrix();
         mausArchRef.current!.setMatrixAt(i, dummy.matrix);
         const shade = 0.80 + rng() * 0.24;
@@ -2137,6 +2659,123 @@ export function FortificationsAndHarbours({
       mausTalusRef.current.computeBoundingSphere();
     }
   }, [mausArchTransforms, mausColPositions, mausRoofTileItems, mausTalusItems, isRoman]);
+  // Stage 7: Instanced harbour waterfront dressing (clusters W & E quays into 4 lean draw calls)
+  const harbourAmphoraItems = useMemo<Array<[number, number, number, number, number, number, number]>>(
+    () => [
+      // Western Harbour north quay cluster (clear of stepped landing z ∈ [95, 102])
+      [-67.5, 1.35, 86.2, 0.05, 0.4, 0.03, 1.06],
+      [-67.0, 1.35, 86.8, -0.06, 1.7, 0.04, 0.92],
+      [-67.9, 1.35, 87.0, 0.03, 2.8, -0.05, 0.98],
+      [-68.3, 1.35, 86.3, -0.04, 0.9, 0.06, 0.88],
+      [-67.5, 1.35, 91.0, 0.02, 1.2, -0.02, 1.02],
+      [-67.1, 1.35, 91.6, -0.05, 2.3, 0.03, 0.94],
+      [-68.0, 1.35, 91.5, 0.06, 0.6, -0.04, 1.09],
+      [-67.6, 1.35, 92.2, -0.03, 1.9, 0.02, 0.90],
+      // Western Harbour mid-south quay clusters
+      [-68.2, 1.35, 118.4, 0.04, 0.8, 0.03, 1.04],
+      [-67.6, 1.35, 118.9, -0.05, 2.1, -0.04, 0.93],
+      [-67.8, 1.35, 126.0, 0.03, 1.5, 0.04, 1.12],
+      [-67.2, 1.35, 126.7, -0.04, 2.9, -0.03, 0.96],
+      [-68.3, 1.35, 126.6, 0.05, 0.2, 0.05, 0.89],
+      [-67.7, 1.35, 134.8, -0.03, 1.1, 0.03, 1.01],
+      [-67.1, 1.35, 135.4, 0.04, 2.5, -0.05, 0.91],
+      [-68.1, 1.35, 135.5, -0.06, 0.7, 0.04, 1.07],
+      // Eastern Harbour quay clusters
+      [381.4, 1.35, 12.0, 0.04, 0.9, -0.03, 1.05],
+      [381.9, 1.35, 12.6, -0.05, 2.2, 0.04, 0.92],
+      [382.5, 1.35, 12.1, 0.03, 1.4, -0.04, 0.97],
+      [381.6, 1.35, 13.2, -0.04, 0.3, 0.03, 0.88],
+      [382.2, 1.35, 38.0, 0.05, 1.8, 0.02, 1.08],
+      [382.8, 1.35, 38.6, -0.03, 0.7, -0.05, 0.94],
+      [381.9, 1.35, 38.9, 0.04, 2.7, 0.03, 0.99],
+      [382.4, 1.35, 28.4, -0.04, 1.3, 0.04, 1.02],
+      [381.8, 1.35, 29.0, 0.06, 2.4, -0.03, 0.89],
+      [382.5, 1.35, 29.4, -0.03, 0.5, 0.02, 0.95],
+    ],
+    []
+  );
+  const harbourCrateItems = useMemo<Array<[number, number, number, number, number]>>(
+    () => [
+      [-71.5, 1.83, 88.0, 0.08, 1.0],
+      [-72.8, 1.83, 89.1, 0.42, 0.92],
+      [-71.9, 2.68, 88.4, -0.18, 0.76],
+      [-71.2, 1.83, 130.0, 0.78, 1.02],
+      [-72.5, 1.83, 131.2, 0.24, 0.88],
+      [-70.8, 1.83, 117.5, -0.35, 0.94],
+      [382.0, 1.83, 18.0, 0.05, 0.98],
+      [383.2, 1.83, 19.1, 0.36, 0.88],
+    ],
+    []
+  );
+  const harbourBollardItems = useMemo<Array<[number, number, number]>>(
+    () => [
+      [-76.8, 1.71, 84], [-76.8, 1.71, 97], [-76.8, 1.71, 110], [-76.8, 1.71, 123], [-76.8, 1.71, 136],
+      [390.6, 1.71, 5], [390.6, 1.71, 15], [390.6, 1.71, 25], [390.6, 1.71, 35], [390.6, 1.71, 45],
+    ],
+    []
+  );
+  const harbourRopeItems = useMemo<Array<[number, number, number]>>(
+    () => [
+      [-76.8, 1.43, 84], [-76.8, 1.43, 110], [-76.8, 1.43, 136],
+      [390.6, 1.43, 15], [390.6, 1.43, 35],
+    ],
+    []
+  );
+
+  useEffect(() => {
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    const rng = rngFrom(51907);
+    if (harbourAmphoraRef.current) {
+      harbourAmphoraItems.forEach(([x, y, z, rx, ry, rz, sc], i) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(rx, ry, rz);
+        dummy.scale.set(sc, sc * (0.94 + rng() * 0.14), sc);
+        dummy.updateMatrix();
+        harbourAmphoraRef.current!.setMatrixAt(i, dummy.matrix);
+        const t = 0.84 + rng() * 0.24;
+        color.setRGB(t * 1.04, t * 0.94, t * 0.86);
+        harbourAmphoraRef.current!.setColorAt(i, color);
+      });
+      harbourAmphoraRef.current.instanceMatrix.needsUpdate = true;
+      if (harbourAmphoraRef.current.instanceColor) harbourAmphoraRef.current.instanceColor.needsUpdate = true;
+      harbourAmphoraRef.current.computeBoundingSphere();
+    }
+    if (harbourCrateRef.current) {
+      harbourCrateItems.forEach(([x, y, z, ry, sc], i) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(0, ry, 0);
+        dummy.scale.set(sc, sc, sc * (0.92 + rng() * 0.16));
+        dummy.updateMatrix();
+        harbourCrateRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      harbourCrateRef.current.instanceMatrix.needsUpdate = true;
+      harbourCrateRef.current.computeBoundingSphere();
+    }
+    if (harbourBollardRef.current) {
+      harbourBollardItems.forEach(([x, y, z], i) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set((rng() - 0.5) * 0.03, rng() * Math.PI * 2, (rng() - 0.5) * 0.03);
+        dummy.scale.set(1, 0.96 + rng() * 0.08, 1);
+        dummy.updateMatrix();
+        harbourBollardRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      harbourBollardRef.current.instanceMatrix.needsUpdate = true;
+      harbourBollardRef.current.computeBoundingSphere();
+    }
+    if (harbourRopeRef.current) {
+      harbourRopeItems.forEach(([x, y, z], i) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(0, i * 0.9, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        harbourRopeRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      harbourRopeRef.current.instanceMatrix.needsUpdate = true;
+      harbourRopeRef.current.computeBoundingSphere();
+    }
+  }, [harbourAmphoraItems, harbourCrateItems, harbourBollardItems, harbourRopeItems, isRoman, showD]);
+
   const eastMoleGeo = useMemo(
     () =>
       createTrapezoidalMoleGeometry(
@@ -2186,22 +2825,27 @@ export function FortificationsAndHarbours({
     return () => {
       wallLowerGeos.forEach((w) => w.geo.dispose());
       wallUpperGeos.forEach((w) => w.geo.dispose());
+      mergedWallLowerGeo?.dispose();
+      mergedWallUpperGeo?.dispose();
       bastionRoofGeo.dispose();
       warehouseRoofGeo.dispose();
       warehousePedGeo.dispose();
-      shipHullGeo.dispose();
-      fishingHullGeo.dispose();
-      sailGeo.dispose();
       amphoraGeo.dispose();
+      harbourCrateGeo.dispose();
+      harbourBollardGeo.dispose();
+      harbourRopeGeo.dispose();
+      harbourQuayAshlarGeo.dispose();
+      harbourQuayDarkGeo.dispose();
+      harbourQuayTimberGeo.dispose();
       brazierGeo.dispose();
       coalBedGeo.dispose();
       mausRoofGeo.dispose();
       mausPedGeo.dispose();
-      mausColBaseGeo.dispose();
-      mausColShaftGeo.dispose();
-      mausColCapGeo.dispose();
       mausPorticoRoofNS.dispose();
       mausPorticoRoofEW.dispose();
+      mausTimberCeilingGeo?.dispose();
+      mausTimberBeamsGeo?.dispose();
+      mausCornerPiersGeo?.dispose();
       mausStoneworkGeo.dispose();
       aqArchGeo.dispose();
       mausArchGeo.dispose();
@@ -2215,22 +2859,27 @@ export function FortificationsAndHarbours({
   }, [
     wallLowerGeos,
     wallUpperGeos,
+    mergedWallLowerGeo,
+    mergedWallUpperGeo,
     bastionRoofGeo,
     warehouseRoofGeo,
     warehousePedGeo,
-    shipHullGeo,
-    fishingHullGeo,
-    sailGeo,
     amphoraGeo,
+    harbourCrateGeo,
+    harbourBollardGeo,
+    harbourRopeGeo,
+    harbourQuayAshlarGeo,
+    harbourQuayDarkGeo,
+    harbourQuayTimberGeo,
     brazierGeo,
     coalBedGeo,
     mausRoofGeo,
     mausPedGeo,
-    mausColBaseGeo,
-    mausColShaftGeo,
-    mausColCapGeo,
     mausPorticoRoofNS,
     mausPorticoRoofEW,
+    mausTimberCeilingGeo,
+    mausTimberBeamsGeo,
+    mausCornerPiersGeo,
     mausStoneworkGeo,
     aqArchGeo,
     mausArchGeo,
@@ -2247,30 +2896,68 @@ export function FortificationsAndHarbours({
       {/* Peninsula City Walls (WAL-01..10, E35): 2.0 m wide curtains, piece-specific East Gate / T.01 / T.02 / T.03 & Isthmus Gate */}
       {isRoman && (
         <group name="feature-walls" onClick={select('walls-peninsula')}>
-          {/* Lower surviving 2.80 m masonry courses (B): ribbon at range, rule-based ashlar within 150 m */}
-          {wallLowerGeos.map((w, i) => (
-            <AshlarWallLod
-              key={w.id}
-              index={i}
-              part="lower"
-              ribbon={w.geo}
-              farMaterial={mat(kit.limestoneWall, 'B')}
-              nearMaterial={mat(kit.masonryLimestone, 'B')}
-              nearDist={150 * geoLodScale}
-            />
-          ))}
-          {/* Conjectural upper parapet courses above 2.80 m (D — hidden in Strict Evidence mode!) */}
-          {showD &&
-            wallUpperGeos.map((w, i) => (
+          {/* Lower surviving 2.80 m masonry courses (B): merged ribbon on balanced/low (1 dc); ashlar LOD on High */}
+          {qualityPreset === 'high' ? (
+            wallLowerGeos.map((w, i) => (
               <AshlarWallLod
                 key={w.id}
                 index={i}
-                part="upper"
+                part="lower"
                 ribbon={w.geo}
-                farMaterial={mat(kit.limestoneWall, 'D')}
-                nearMaterial={mat(kit.masonryLimestone, 'D')}
+                farMaterial={mat(kit.limestoneWall, 'B')}
+                nearMaterial={mat(kit.masonryLimestone, 'B')}
                 nearDist={150 * geoLodScale}
               />
+            ))
+          ) : mergedWallLowerGeo ? (
+            <mesh
+              geometry={mergedWallLowerGeo}
+              castShadow
+              receiveShadow
+              material={mat(kit.limestoneWall, 'B')}
+            />
+          ) : (
+            wallLowerGeos.map((w) => (
+              <mesh
+                key={w.id}
+                geometry={w.geo}
+                castShadow
+                receiveShadow
+                material={mat(kit.limestoneWall, 'B')}
+              />
+            ))
+          )}
+          {/* Conjectural upper parapet courses above 2.80 m (D — hidden in Strict Evidence mode!) */}
+          {showD &&
+            (qualityPreset === 'high' ? (
+              wallUpperGeos.map((w, i) => (
+                <AshlarWallLod
+                  key={w.id}
+                  index={i}
+                  part="upper"
+                  ribbon={w.geo}
+                  farMaterial={mat(kit.limestoneWall, 'D')}
+                  nearMaterial={mat(kit.masonryLimestone, 'D')}
+                  nearDist={150 * geoLodScale}
+                />
+              ))
+            ) : mergedWallUpperGeo ? (
+              <mesh
+                geometry={mergedWallUpperGeo}
+                castShadow
+                receiveShadow
+                material={mat(kit.limestoneWall, 'D')}
+              />
+            ) : (
+              wallUpperGeos.map((w) => (
+                <mesh
+                  key={w.id}
+                  geometry={w.geo}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneWall, 'D')}
+                />
+              ))
             ))}
 
           {/* Only 4 historically recorded, phase-uncertain headland watchtowers (D-mode only; WAL-10) */}
@@ -2352,7 +3039,7 @@ export function FortificationsAndHarbours({
           // Landward abutment extends back 32 m along exact NW vector (3 m overlap at start)
           const westAbutX = HARBOUR_MOLE_METRICS.westMoleStartX - uxW * 13;
           const westAbutZ = HARBOUR_MOLE_METRICS.westMoleStartZ - uzW * 13;
-          const towerLight = lightingPreset === 'late_afternoon' && qualityPreset !== 'low';
+          const towerLight = lightingPreset !== 'daylight';
           return (
             <>
               {/* Eastern mole: 55 m marine E–W (20 m base tapering to 5 m top) + seamless beach abutment */}
@@ -2433,13 +3120,13 @@ export function FortificationsAndHarbours({
               {isRoman && isStrict && (
                 <RomanBrazier
                   position={[31.5, moleTopY, HARBOUR_MOLE_METRICS.moleZ]}
-                  scale={1.25}
+                  scale={1.45}
                   kit={kit}
                   brazierGeo={brazierGeo}
                   coalBedGeo={coalBedGeo}
-                  withLight={towerLight}
-                  lightIntensity={2.8}
-                  lightDistance={9}
+                  withLight={false}
+                  lightIntensity={4.5}
+                  lightDistance={14}
                   reducedMotion={reducedMotion}
                 />
               )}
@@ -2447,53 +3134,25 @@ export function FortificationsAndHarbours({
           );
         })()}
 
-        {/* Waterfront quay seated on exact OSM 0.0 m shoreline (x=-67 -> quay spans [-78, -64], top +1.35 m) */}
+        {/* Authentic 150 CE Roman ashlar waterfront quay seated on exact OSM 0.0 m shoreline (x=-67 -> quay spans [-78, -64], top +1.35 m) */}
         <mesh position={[-71, -0.925, 110]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
-          <BeveledBox args={[14, 4.55, 68]} />
+          <BeveledBox args={[12.8, 4.52, 66.8]} bevel={0.08} />
         </mesh>
-        <mesh position={[-77.8, 1.46, 110]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-          <BeveledBox args={[0.7, 0.22, 68.2]} />
-        </mesh>
-        {[0, 1, 2].map((s) => (
-          <mesh key={`wstep-${s}`} position={[-78.5 - s * 0.65, 0.85 - s * 0.42, 98]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-            <BeveledBox args={[0.75, 0.36, 5.2]} />
-          </mesh>
-        ))}
+        <mesh geometry={harbourQuayAshlarGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+        <mesh geometry={harbourQuayDarkGeo} castShadow receiveShadow material={mat(kit.limestoneDark, 'C')} />
+        <mesh geometry={harbourQuayTimberGeo} castShadow receiveShadow material={mat(kit.houseTimber, 'D')} />
 
-        {isRoman &&
-          [-26, -13, 0, 13, 26].map((dz) => (
-            <mesh key={`bol-${dz}`} position={[-76.8, 1.72, 110 + dz]} castShadow material={kit.limestoneDark}>
-              <cylinderGeometry args={[0.26, 0.32, 0.72, 20]} />
-            </mesh>
-          ))}
+        {isRoman && (
+          <instancedMesh ref={harbourBollardRef} args={[harbourBollardGeo, undefined, harbourBollardItems.length]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+        )}
         {/* Molehead navigation braziers now crown the twin ancient towers (or east tip in Strict Mode) */}
 
-        {/* #30 World Dressing: timber cargo crates, coiled mooring ropes & amphora clusters on W. Harbour quay */}
+        {/* #30 World Dressing: instanced amphora shipping clusters, slatted Roman cargo crates & tarred hemp ropes across W. & E. Harbour quays */}
         {showD && (
           <group name="west-harbour-dressing">
-            {[
-              [-67.5, 1.35, 91],
-              [-67.2, 1.35, 91.6],
-              [-68.0, 1.35, 91.5],
-              [-67.8, 1.35, 126],
-              [-67.2, 1.35, 126.7],
-            ].map(([ax, ay, az], i) => (
-              <mesh key={`wamp-${i}`} position={[ax, ay, az]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
-            ))}
-            {[
-              [-71.5, 1.85, 88],
-              [-72.8, 1.85, 89.1],
-              [-71.2, 1.85, 130],
-            ].map(([cx, cy, cz], ci) => (
-              <mesh key={`wcrate-${ci}`} position={[cx, cy, cz]} rotation={[0, ci * 0.4, 0]} castShadow receiveShadow material={kit.timberDark}>
-                <BeveledBox args={[1.15, 0.96, 1.15]} />
-              </mesh>
-            ))}
-            {[-26, 0, 26].map((dz) => (
-              <mesh key={`wrope-${dz}`} position={[-76.8, 1.42, 110 + dz]} rotation={[Math.PI / 2, 0, 0]} material={kit.linenCanopy}>
-                <torusGeometry args={[0.42, 0.08, 12, 28]} />
-              </mesh>
-            ))}
+            <instancedMesh ref={harbourAmphoraRef} args={[amphoraGeo, undefined, harbourAmphoraItems.length]} castShadow receiveShadow material={kit.terracottaRoof} />
+            <instancedMesh ref={harbourCrateRef} args={[harbourCrateGeo, undefined, harbourCrateItems.length]} castShadow receiveShadow material={kit.houseTimber} />
+            <instancedMesh ref={harbourRopeRef} args={[harbourRopeGeo, undefined, harbourRopeItems.length]} receiveShadow material={kit.houseTimber} />
             {/* Relocated inland/south clear of wp-harbour-west (-52, 110) with stepped stone plinth & recessed planked doors */}
             <group position={[-50, 1.18, 136]}>
               {/* Stepped weathered dark-stone foundation plinth seated firmly into beach sand */}
@@ -2550,54 +3209,16 @@ export function FortificationsAndHarbours({
         {showD && (
           <MaritimeFleet
             kit={kit}
-            shipHullGeo={shipHullGeo}
-            fishingHullGeo={fishingHullGeo}
-            sailGeo={sailGeo}
-            amphoraGeo={amphoraGeo}
             reducedMotion={reducedMotion}
           />
         )}
       </group>
 
-      {/* Eastern Harbour: waterline quay seated at x=+385, z=25 (zero z-fighting; no breakwaters per E11) */}
+      {/* Eastern Harbour: recessed stone core framed by batched Roman ashlar masonry, riprap & timber fenders in W. Harbour meshes above */}
       <group name="feature-harbour-east" onClick={select('harbour-east')}>
         <mesh position={[385, -0.925, 25]} castShadow receiveShadow material={mat(kit.quayStone, 'C')}>
-          <BeveledBox args={[14, 4.55, 56]} />
+          <BeveledBox args={[12.8, 4.52, 54.8]} bevel={0.08} />
         </mesh>
-        <mesh position={[391.8, 1.46, 25]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-          <BeveledBox args={[0.7, 0.22, 56.2]} />
-        </mesh>
-        {isRoman &&
-          [-20, -10, 0, 10, 20].map((dz) => (
-            <mesh key={`ebol-${dz}`} position={[390.6, 1.72, 25 + dz]} castShadow material={kit.limestoneDark}>
-              <cylinderGeometry args={[0.25, 0.3, 0.7, 20]} />
-            </mesh>
-          ))}
-        {/* Restrained Eastern Harbour quay dressing reusing existing maritime assets + moored merchantman */}
-        {showD && (
-          <group name="east-harbour-dressing">
-            {[
-              [381.4, 1.35, 12],
-              [381.9, 1.35, 12.6],
-              [382.2, 1.35, 38],
-            ].map(([ax, ay, az], ai) => (
-              <mesh key={`eamp-${ai}`} position={[ax, ay, az]} geometry={amphoraGeo} castShadow material={kit.terracottaRoof} />
-            ))}
-            {[
-              [382.0, 1.83, 18],
-              [383.2, 1.83, 19.1],
-            ].map(([cx, cy, cz], ci) => (
-              <mesh key={`ecrate-${ci}`} position={[cx, cy, cz]} rotation={[0, ci * 0.35, 0]} castShadow receiveShadow material={kit.timberDark}>
-                <BeveledBox args={[1.1, 0.96, 1.1]} />
-              </mesh>
-            ))}
-            {[-10, 10].map((dz) => (
-              <mesh key={`erope-${dz}`} position={[390.6, 1.42, 25 + dz]} rotation={[Math.PI / 2, 0, 0]} material={kit.linenCanopy}>
-                <torusGeometry args={[0.42, 0.08, 12, 28]} />
-              </mesh>
-            ))}
-          </group>
-        )}
       </group>
 
       {/* Mainland Roman Mausoleum / Balık Pazarı (OSM way 1165379133: -112, -261) — East-facing Corinthian temple-tomb inside 4-sided arcaded portico courtyard */}
@@ -2670,12 +3291,12 @@ export function FortificationsAndHarbours({
           {/* Merged chipped ancient masonry (plinths, abaci, coffered ceiling, entablature, podium slabs, curbs, stairs, quoins) */}
           <mesh geometry={mausStoneworkGeo} castShadow receiveShadow material={mat(kit.masonryLimestone, 'C')} />
 
-          {/* Instanced weathered limestone talus fragments grounding outer walls */}
+          {/* Instanced weathered pale Carian limestone footing stones clustered tightly along walls & corners */}
           <instancedMesh
             ref={mausTalusRef}
             args={[mausTalusGeo, undefined, mausTalusItems.length]}
             receiveShadow
-            material={kit.boulderRock}
+            material={mat(kit.limestoneWall, 'C')}
           />
 
           {/* Instanced 4-sided inner courtyard arches (35 bays, 1 draw call) */}
@@ -2692,6 +3313,15 @@ export function FortificationsAndHarbours({
           <mesh position={[0, 3.98, 21.7]} rotation={[0, Math.PI, 0]} geometry={mausPorticoRoofNS} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
           <mesh position={[-17.7, 3.98, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
           <mesh position={[17.7, 3.98, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={mausPorticoRoofEW} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          {mausTimberCeilingGeo && (
+            <mesh geometry={mausTimberCeilingGeo} receiveShadow material={mat(kit.houseTimber, 'C')} />
+          )}
+          {mausTimberBeamsGeo && (
+            <mesh geometry={mausTimberBeamsGeo} castShadow receiveShadow material={mat(kit.houseTimber, 'C')} />
+          )}
+          {mausCornerPiersGeo && (
+            <mesh geometry={mausCornerPiersGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+          )}
           <instancedMesh
             ref={mausRoofTileRef}
             args={[mausImbrexGeo, undefined, mausRoofTileItems.length]}
@@ -2699,10 +3329,13 @@ export function FortificationsAndHarbours({
             material={mat(kit.terracottaRoof, 'C')}
           />
 
-          {/* Monumental Eastern Entry Portal (stepped threshold, twin piers, pedimented crown) */}
+          {/* Monumental Eastern Entry Portal (deeply grounded weathered two-step stone threshold, twin piers, pedimented crown) */}
           <group name="mausoleum-east-portal" position={[19.8, 0.16, 0]}>
-            <mesh position={[0.45, 0.12, 0]} receiveShadow material={mat(kit.limestoneTrim, 'C')}>
-              <BeveledBox args={[2.6, 0.24, 6.8]} bevel={0.06} />
+            <mesh position={[0.55, -0.58, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
+              <BeveledBox args={[3.0, 1.35, 7.1]} bevel={0.11} />
+            </mesh>
+            <mesh position={[0.40, 0.11, 0]} castShadow receiveShadow material={mat(kit.agoraMarblePaving, 'C')}>
+              <BeveledBox args={[2.45, 0.26, 6.55]} bevel={0.08} />
             </mesh>
             {[-2.35, 2.35].map((pz, i) => (
               <mesh key={`mp-pier-${i}`} position={[0, 2.15, pz]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')}>
@@ -2795,31 +3428,57 @@ export function FortificationsAndHarbours({
         </group>
       )}
 
-      {/* Observed Northern Aqueduct Fragment (unextended per E15) — true semicircular Roman stone arches */}
+      {/* Observed Northern Aqueduct Fragment (unextended per E15) — weathered Roman arches + flush per-bay U-shaped stone specus */}
       {isRoman && (
         <group name="feature-aqueduct" onClick={select('aqueduct-north')}>
           {[-284.5, -293.5, -302.5, -311.5].map((az, i) => {
             const baseY = sampleTerrainHeight(-78, az) - 1.8;
             return (
-              <mesh
-                key={`aq-arch-${i}`}
-                position={[-78, baseY, az]}
-                rotation={[0, Math.PI / 2, 0]}
-                geometry={aqArchGeo}
-                castShadow
-                receiveShadow
-                material={mat(kit.limestoneWall, 'C')}
-              />
+              <group key={`aq-arch-${i}`} position={[-78, baseY, az]}>
+                <mesh
+                  rotation={[0, Math.PI / 2, 0]}
+                  geometry={aqArchGeo}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneWall, 'C')}
+                />
+                {/* Flush weathered stone specus channel bed seated directly on arch top (local y = 9.2) */}
+                <mesh
+                  position={[0, 9.29, 0]}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneWall, 'C')}
+                >
+                  <BeveledBox args={[1.80, 0.34, 9.08]} bevel={0.07} />
+                </mesh>
+                {/* Twin weathered limestone side parapet walls */}
+                <mesh
+                  position={[-0.72, 9.74, 0]}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneWall, 'C')}
+                >
+                  <BeveledBox args={[0.36, 0.72, 9.08]} bevel={0.08} />
+                </mesh>
+                <mesh
+                  position={[0.72, 9.74, 0]}
+                  castShadow
+                  receiveShadow
+                  material={mat(kit.limestoneWall, 'C')}
+                >
+                  <BeveledBox args={[0.36, 0.72, 9.08]} bevel={0.08} />
+                </mesh>
+                {/* Recessed hydraulic lime-mortar inner trough liner */}
+                <mesh
+                  position={[0, 9.48, 0]}
+                  receiveShadow
+                  material={mat(kit.limestoneDark, 'C')}
+                >
+                  <boxGeometry args={[1.06, 0.04, 9.04]} />
+                </mesh>
+              </group>
             );
           })}
-          <mesh
-            position={[-78, sampleTerrainHeight(-78, -298) + 7.9, -298]}
-            castShadow
-            receiveShadow
-            material={mat(kit.limestoneTrim, 'C')}
-          >
-            <BeveledBox args={[1.95, 1.0, 38.0]} />
-          </mesh>
         </group>
       )}
     </group>

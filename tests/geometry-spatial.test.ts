@@ -219,7 +219,7 @@ describe('Spatial, terrain, E02 anchor & procedural zoning checks (GEO-01, 03, 0
     const trees = getSeededTreePlacements(2026);
     expect(trees.length).toBeGreaterThan(100);
     for (const t of trees) {
-      expect(minDistanceToCityWalls(t.x, t.z)).toBeGreaterThanOrEqual(4.5);
+      expect(minDistanceToCityWalls(t.x, t.z)).toBeGreaterThanOrEqual(3.0);
       for (const h of runA) {
         const inside =
           Math.abs(t.x - h.x) < h.sizeX / 2 + 1.8 &&

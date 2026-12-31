@@ -10,7 +10,7 @@ import { twoScaleNoise2D } from './seededNoise.ts';
  */
 
 /** Molded Attic-Ionic column base (lower torus, concave scotia, upper torus & fillet). */
-export function createAtticBaseGeometry(): THREE.LatheGeometry {
+export function createAtticBaseGeometry(detail: 'balanced' | 'high' = 'high'): THREE.LatheGeometry {
   const pts = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.45, 0.0),
@@ -26,13 +26,16 @@ export function createAtticBaseGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.355, 0.26), // fillet
     new THREE.Vector2(0.0, 0.26),
   ];
-  const geo = new THREE.LatheGeometry(pts, 36);
+  const geo = new THREE.LatheGeometry(pts, detail === 'high' ? 36 : 18);
   geo.computeVertexNormals();
   return geo;
 }
 
 /** Tapered classical column shaft with subtle entasis bulge, bottom apophyge & necking astragal. */
-export function createEntasisColumnShaftGeometry(height = 3.85): THREE.LatheGeometry {
+export function createEntasisColumnShaftGeometry(
+  height = 3.85,
+  detail: 'balanced' | 'high' = 'high'
+): THREE.LatheGeometry {
   const baseR = 0.34;
   const topR = 0.28;
   const pts: THREE.Vector2[] = [
@@ -40,7 +43,7 @@ export function createEntasisColumnShaftGeometry(height = 3.85): THREE.LatheGeom
     new THREE.Vector2(baseR + 0.03, 0.0), // apophyge flare
     new THREE.Vector2(baseR + 0.01, 0.08),
   ];
-  const segs = 12;
+  const segs = detail === 'high' ? 12 : 7;
   for (let i = 1; i < segs; i++) {
     const t = i / segs;
     const y = 0.08 + t * (height - 0.18);
@@ -54,13 +57,13 @@ export function createEntasisColumnShaftGeometry(height = 3.85): THREE.LatheGeom
   pts.push(new THREE.Vector2(topR + 0.015, height));
   pts.push(new THREE.Vector2(0.0, height));
 
-  const geo = new THREE.LatheGeometry(pts, 40);
+  const geo = new THREE.LatheGeometry(pts, detail === 'high' ? 40 : 28);
   geo.computeVertexNormals();
   return geo;
 }
 
 /** Curved echinus / ovolo capital profile matching Ionic/Doric transitional proportions. */
-export function createClassicalCapitalGeometry(): THREE.LatheGeometry {
+export function createClassicalCapitalGeometry(detail: 'balanced' | 'high' = 'high'): THREE.LatheGeometry {
   const pts = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.295, 0.0),
@@ -71,7 +74,7 @@ export function createClassicalCapitalGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.41, 0.24),
     new THREE.Vector2(0.0, 0.24),
   ];
-  const geo = new THREE.LatheGeometry(pts, 36);
+  const geo = new THREE.LatheGeometry(pts, detail === 'high' ? 36 : 18);
   geo.computeVertexNormals();
   return geo;
 }
@@ -80,7 +83,11 @@ export function createClassicalCapitalGeometry(): THREE.LatheGeometry {
  * Corinthian bell-calathus capital with two tiered acanthus flare collars (Source A/C:
  * Roman Agora W/E porticoes use Corinthian order, NOT generic Doric!).
  */
-export function createCorinthianCapitalGeometry(height = 0.44): THREE.BufferGeometry {
+export function createCorinthianCapitalGeometry(
+  height = 0.44,
+  detail: 'balanced' | 'high' = 'high'
+): THREE.BufferGeometry {
+  const isHigh = detail === 'high';
   const pts = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.285, 0.0),
@@ -94,13 +101,15 @@ export function createCorinthianCapitalGeometry(height = 0.44): THREE.BufferGeom
     new THREE.Vector2(0.455, height),
     new THREE.Vector2(0.0, height),
   ];
-  const bell = new THREE.LatheGeometry(pts, 32);
+  const bell = new THREE.LatheGeometry(pts, isHigh ? 32 : 16);
   bell.computeVertexNormals();
 
   // Two rings of 8 acanthus leaves (curled ellipsoid blades) + 4 corner volute horns
+  const leafW = isHigh ? 12 : 5;
+  const leafH = isHigh ? 8 : 4;
   const parts: THREE.BufferGeometry[] = [bell];
   const addLeaf = (angle: number, radius: number, y: number, w: number, h: number, tilt: number) => {
-    const leaf = new THREE.SphereGeometry(1, 12, 8);
+    const leaf = new THREE.SphereGeometry(1, leafW, leafH);
     leaf.scale(w, h, w * 0.38);
     leaf.rotateX(tilt);
     leaf.translate(0, y, radius);
@@ -112,7 +121,7 @@ export function createCorinthianCapitalGeometry(height = 0.44): THREE.BufferGeom
     addLeaf(((i + 0.5) / 8) * Math.PI * 2, 0.40, height * 0.56, height * 0.15, height * 0.25, -0.34);
   }
   for (let i = 0; i < 4; i++) {
-    const horn = new THREE.SphereGeometry(1, 12, 8);
+    const horn = new THREE.SphereGeometry(1, leafW, leafH);
     horn.scale(height * 0.15, height * 0.15, height * 0.26);
     horn.rotateX(-0.5);
     horn.translate(0, height * 0.9, 0.43);
@@ -173,8 +182,8 @@ export function createPitchedGableRoofGeometry(
   const hz = depthZ / 2 + overhang;
   const wx = widthX + overhang * 2;
   const eaveT = Math.min(0.14, Math.max(0.05, ridgeHeight * 0.12));
-  const ridgeB = Math.min(0.06, ridgeHeight * 0.06, hz * 0.04);
-  const b = Math.min(0.045, eaveT * 0.45, wx * 0.02);
+  const ridgeB = Math.min(0.075, ridgeHeight * 0.07, hz * 0.045);
+  const b = Math.min(0.062, eaveT * 0.48, wx * 0.025);
   const hzIn = Math.max(0.1, hz - b);
   const shape = new THREE.Shape();
   shape.moveTo(-hzIn, b);
@@ -191,18 +200,19 @@ export function createPitchedGableRoofGeometry(
     bevelEnabled: true,
     bevelThickness: b,
     bevelSize: b,
-    bevelSegments: 2,
+    bevelSegments: 3,
   });
   // Extrude runs along +Z; rotate so ridge runs along X axis
   geo.translate(0, 0, -innerLen * 0.5);
   geo.rotateY(Math.PI / 2);
   geo.clearGroups();
   geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.48);
   return geo;
 }
 
 /**
- * Sloped portico shed roof pitching downward along +Z (courtyard side) from backHeight to frontHeight.
+ * Sloped portico shed roof pitching downward along -Z from backHeight (+Z) to frontHeight (-Z).
  * Extruded along X axis, centered at (0, 0, 0) in X/Z with bottom at y = 0, beveled on all edges.
  */
 export function createShedRoofGeometry(
@@ -213,7 +223,7 @@ export function createShedRoofGeometry(
 ): THREE.BufferGeometry {
   const hz = depthZ / 2;
   const thickness = 0.24;
-  const b = Math.min(0.038, thickness * 0.16, depthZ * 0.03);
+  const b = Math.min(0.060, thickness * 0.26, depthZ * 0.04);
   const hzIn = Math.max(0.1, hz - b);
   const shape = new THREE.Shape();
   shape.moveTo(-hzIn, b);
@@ -228,12 +238,13 @@ export function createShedRoofGeometry(
     bevelEnabled: true,
     bevelThickness: b,
     bevelSize: b,
-    bevelSegments: 2,
+    bevelSegments: 3,
   });
   geo.translate(0, 0, -innerLen * 0.5);
   geo.rotateY(Math.PI / 2);
   geo.clearGroups();
   geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.48);
   return geo;
 }
 
@@ -301,19 +312,20 @@ export function createRomanArchBayGeometry(
   hole.closePath();
   shape.holes.push(hole);
 
-  const b = Math.min(0.035, pierWidth * 0.06, depth * 0.06);
+  const b = Math.min(0.11, pierWidth * 0.085, depth * 0.085);
   const innerDepth = Math.max(0.08, depth - 2 * b);
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: innerDepth,
     bevelEnabled: true,
     bevelThickness: b,
     bevelSize: b,
-    bevelSegments: 2,
+    bevelSegments: 3,
     curveSegments: 32,
   });
   geo.translate(0, 0, -innerDepth * 0.5);
   geo.clearGroups();
   geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.55);
   return geo;
 }
 
@@ -347,6 +359,49 @@ export interface WallRibbonOptions {
   baseOffsetY?: number;
   hasParapet?: boolean;
   outwardSign?: 1 | -1;
+  startJoinDir?: [number, number];
+  endJoinDir?: [number, number];
+  startHeight?: number;
+  endHeight?: number;
+}
+
+function smoothBevelNormals(geo: THREE.BufferGeometry, cosThreshold = 0.52): void {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const nrm = geo.attributes.normal as THREE.BufferAttribute;
+  if (!pos || !nrm) return;
+  const buckets = new Map<string, number[]>();
+  for (let i = 0; i < pos.count; i++) {
+    const key = `${Math.round(pos.getX(i) * 200)},${Math.round(pos.getY(i) * 200)},${Math.round(pos.getZ(i) * 200)}`;
+    let list = buckets.get(key);
+    if (!list) {
+      list = [];
+      buckets.set(key, list);
+    }
+    list.push(i);
+  }
+  const out = new Float32Array(nrm.array.length);
+  for (const list of buckets.values()) {
+    for (let a = 0; a < list.length; a++) {
+      const i = list[a];
+      const nix = nrm.getX(i), niy = nrm.getY(i), niz = nrm.getZ(i);
+      let sx = 0, sy = 0, sz = 0;
+      for (let b = 0; b < list.length; b++) {
+        const j = list[b];
+        const njx = nrm.getX(j), njy = nrm.getY(j), njz = nrm.getZ(j);
+        if (nix * njx + niy * njy + niz * njz >= cosThreshold) {
+          sx += njx;
+          sy += njy;
+          sz += njz;
+        }
+      }
+      const len = Math.hypot(sx, sy, sz) || 1;
+      out[i * 3] = sx / len;
+      out[i * 3 + 1] = sy / len;
+      out[i * 3 + 2] = sz / len;
+    }
+  }
+  (nrm.array as Float32Array).set(out);
+  nrm.needsUpdate = true;
 }
 
 export function createTerrainConformingWallGeometry(
@@ -363,6 +418,10 @@ export function createTerrainConformingWallGeometry(
   const baseOffsetY = options?.baseOffsetY;
   const hasParapet = options?.hasParapet ?? true;
   const outwardSign = options?.outwardSign ?? 1;
+  const startJoinDir = options?.startJoinDir;
+  const endJoinDir = options?.endJoinDir;
+  const startH = options?.startHeight ?? wallHeight;
+  const endH = options?.endHeight ?? wallHeight;
   const dx = x2 - x1;
   const dz = z2 - z1;
   const totalLen = Math.hypot(dx, dz);
@@ -372,6 +431,24 @@ export function createTerrainConformingWallGeometry(
   // Perpendicular normal oriented outward when outwardSign = -1 on clockwise loops
   const nx = -dirZ * outwardSign;
   const nz = dirX * outwardSign;
+  const computeMiter = (connDir?: [number, number]): [number, number] => {
+    if (!connDir) return [nx, nz];
+    const cl = Math.hypot(connDir[0], connDir[1]) || 1;
+    const cdx = connDir[0] / cl;
+    const cdz = connDir[1] / cl;
+    const cnx = -cdz * outwardSign;
+    const cnz = cdx * outwardSign;
+    const bx = nx + cnx;
+    const bz = nz + cnz;
+    const bl = Math.hypot(bx, bz);
+    if (bl < 1e-4) return [nx, nz];
+    const mx = bx / bl;
+    const mz = bz / bl;
+    const cosHalf = Math.max(0.55, mx * nx + mz * nz);
+    return [mx / cosHalf, mz / cosHalf];
+  };
+  const startMiter = computeMiter(startJoinDir);
+  const endMiter = computeMiter(endJoinDir);
   const ht = thickness * 0.5;
   const parapetT = 0.55;
   const parapetH = hasParapet ? 0.65 : 0.0;
@@ -380,136 +457,293 @@ export function createTerrainConformingWallGeometry(
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  const pushQuad = (
+  const pushOrientedQuad = (
     a: [number, number, number],
     b: [number, number, number],
     c: [number, number, number],
     d: [number, number, number],
-    ua: number, ub: number, va: number, vb: number
+    ua: number, ub: number, va: number, vb: number,
+    expNx: number, expNy: number, expNz: number
   ) => {
+    const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
+    const acx = c[0] - a[0], acy = c[1] - a[1], acz = c[2] - a[2];
+    const fnx = aby * acz - abz * acy;
+    const fny = abz * acx - abx * acz;
+    const fnz = abx * acy - aby * acx;
     const base = positions.length / 3;
     positions.push(...a, ...b, ...c, ...d);
     uvs.push(ua, va, ub, va, ub, vb, ua, vb);
-    // Flip winding when outwardSign = -1 so face normals always point outward!
-    if (outwardSign === 1) {
+    if (fnx * expNx + fny * expNy + fnz * expNz >= 0) {
       indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     } else {
       indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
     }
   };
 
+  const ec = Math.min(0.14, totalLen * 0.08, thickness * 0.18);
+
+  // Helper: 3-axis beveled merlon sitting cleanly on the parapet top (all 4 vertical corners + top 4 edges chamfered)
+  const pushBeveledMerlon = (
+    mx1: number, mz1: number, mx2: number, mz2: number,
+    ym1: number, ym2: number, mH: number,
+    pOffVal: number, uA: number, uB: number
+  ) => {
+    const mLen = Math.hypot(mx2 - mx1, mz2 - mz1);
+    const pThick = ht - pOffVal;
+    const mb = Math.min(0.105, mLen * 0.24, pThick * 0.24, mH * 0.24);
+    // Inward-shifted start/end along wall axis
+    const sx1 = mx1 + dirX * mb, sz1 = mz1 + dirZ * mb;
+    const sx2 = mx2 - dirX * mb, sz2 = mz2 - dirZ * mb;
+    const oFull = ht, iFull = pOffVal;
+    const oIn = ht - mb, iIn = pOffVal + mb;
+    const y1T = ym1 + mH, y2T = ym2 + mH;
+    const y1B = y1T - mb, y2B = y2T - mb;
+    const pt = (px: number, py: number, pz: number, nOff: number): [number, number, number] => [px + nx * nOff, py, pz + nz * nOff];
+
+    // 8 lower chamfer-ring vertices (bottom & top-bevel shoulder)
+    const b0 = pt(sx1, ym1, sz1, oFull), b1 = pt(sx2, ym2, sz2, oFull);
+    const b2 = pt(mx2, ym2, mz2, oIn),   b3 = pt(mx2, ym2, mz2, iIn);
+    const b4 = pt(sx2, ym2, sz2, iFull), b5 = pt(sx1, ym1, sz1, iFull);
+    const b6 = pt(mx1, ym1, mz1, iIn),   b7 = pt(mx1, ym1, mz1, oIn);
+
+    const s0 = pt(sx1, y1B, sz1, oFull), s1 = pt(sx2, y2B, sz2, oFull);
+    const s2 = pt(mx2, y2B, mz2, oIn),   s3 = pt(mx2, y2B, mz2, iIn);
+    const s4 = pt(sx2, y2B, sz2, iFull), s5 = pt(sx1, y1B, sz1, iFull);
+    const s6 = pt(mx1, y1B, mz1, iIn),   s7 = pt(mx1, y1B, mz1, oIn);
+
+    // 4 vertical faces + 4 vertical 45-deg corner bevels
+    pushOrientedQuad(b0, b1, s1, s0, uA, uB, 0, 0.35, nx, 0, nz);
+    pushOrientedQuad(b1, b2, s2, s1, 0, 0.06, 0, 0.35, nx + dirX, 0, nz + dirZ);
+    pushOrientedQuad(b2, b3, s3, s2, 0, 0.25, 0, 0.35, dirX, 0, dirZ);
+    pushOrientedQuad(b3, b4, s4, s3, 0, 0.06, 0, 0.35, -nx + dirX, 0, -nz + dirZ);
+    pushOrientedQuad(b4, b5, s5, s4, uB, uA, 0, 0.35, -nx, 0, -nz);
+    pushOrientedQuad(b5, b6, s6, s5, 0, 0.06, 0, 0.35, -nx - dirX, 0, -nz - dirZ);
+    pushOrientedQuad(b6, b7, s7, s6, 0, 0.25, 0, 0.35, -dirX, 0, -dirZ);
+    pushOrientedQuad(b7, b0, s0, s7, 0, 0.06, 0, 0.35, nx - dirX, 0, nz - dirZ);
+
+    // Recessed flat top cap + 45-deg top perimeter bevel band
+    const t0 = pt(sx1, y1T, sz1, oIn), t1 = pt(sx2, y2T, sz2, oIn);
+    const t2 = pt(sx2, y2T, sz2, iIn), t3 = pt(sx1, y1T, sz1, iIn);
+    pushOrientedQuad(s0, s1, t1, t0, uA, uB, 0, 0.06, nx, 1, nz);
+    pushOrientedQuad(s2, s3, t2, t1, 0, 0.25, 0, 0.06, dirX, 1, dirZ);
+    pushOrientedQuad(s4, s5, t3, t2, uB, uA, 0, 0.06, -nx, 1, -nz);
+    pushOrientedQuad(s6, s7, t0, t3, 0, 0.25, 0, 0.06, -dirX, 1, -dirZ);
+    pushOrientedQuad(s1, s2, t1, t1, 0, 0.05, 0, 0.05, nx + dirX, 1, nz + dirZ);
+    pushOrientedQuad(s3, s4, t2, t2, 0, 0.05, 0, 0.05, -nx + dirX, 1, -nz + dirZ);
+    pushOrientedQuad(s5, s6, t3, t3, 0, 0.05, 0, 0.05, -nx - dirX, 1, -nz - dirZ);
+    pushOrientedQuad(s7, s0, t0, t0, 0, 0.05, 0, 0.05, nx - dirX, 1, nz - dirZ);
+    pushOrientedQuad(t3, t0, t1, t2, uA, uB, 0, 0.22, 0, 1, 0);
+  };
+
+  const pushOrientedTri = (
+    a: [number, number, number],
+    b: [number, number, number],
+    c: [number, number, number],
+    ua: number, va: number, ub: number, vb: number, uc: number, vc: number,
+    expNx: number, expNy: number, expNz: number
+  ) => {
+    const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
+    const acx = c[0] - a[0], acy = c[1] - a[1], acz = c[2] - a[2];
+    const fnx = aby * acz - abz * acy;
+    const fny = abz * acx - abx * acz;
+    const fnz = abx * acy - aby * acx;
+    const base = positions.length / 3;
+    positions.push(...a, ...b, ...c);
+    uvs.push(ua, va, ub, vb, uc, vc);
+    if (fnx * expNx + fny * expNy + fnz * expNz >= 0) {
+      indices.push(base, base + 1, base + 2);
+    } else {
+      indices.push(base, base + 2, base + 1);
+    }
+  };
+
+  const chFlat = Math.min(0.14, thickness * 0.18);
+  const bPar = Math.min(0.12, parapetT * 0.24, parapetH * 0.24);
+  const wbWalk = Math.min(0.13, thickness * 0.18);
+  const pOff = ht - parapetT;
+  const endInsetN = Math.min(ec, parapetT * 0.25);
+
+  const ringPt = (
+    px: number,
+    py: number,
+    pz: number,
+    nOff: number,
+    ox = nx,
+    oz = nz
+  ): [number, number, number] => [
+    px + ox * nOff,
+    py,
+    pz + oz * nOff,
+  ];
+
+  // Uniform N=8 cross-section ring for flat lower wall courses (ordered outer-bottom -> top -> inner-bottom)
+  const makeFlatRing = (
+    px: number, pz: number, bot: number, mid: number, walk: number, insetN: number, insetY: number, ox = nx, oz = nz
+  ): Array<[number, number, number]> => [
+    ringPt(px, bot, pz, ht - insetN, ox, oz),
+    ringPt(px, mid, pz, ht - insetN, ox, oz),
+    ringPt(px, walk - chFlat - insetY * 0.3, pz, ht - insetN, ox, oz),
+    ringPt(px, walk - insetY, pz, ht - chFlat - insetN * 0.5, ox, oz),
+    ringPt(px, walk - insetY, pz, -(ht - chFlat - insetN * 0.5), ox, oz),
+    ringPt(px, walk - chFlat - insetY * 0.3, pz, -(ht - insetN), ox, oz),
+    ringPt(px, mid, pz, -(ht - insetN), ox, oz),
+    ringPt(px, bot, pz, -(ht - insetN), ox, oz),
+  ];
+
+  // Uniform N=11 cross-section ring for parapet upper wall courses (ordered outer-bottom -> parapet -> walk -> inner-bottom)
+  const makeParapetRing = (
+    px: number, pz: number, bot: number, mid: number, walk: number, par: number, insetN: number, insetY: number, ox = nx, oz = nz
+  ): Array<[number, number, number]> => [
+    ringPt(px, bot, pz, ht - insetN, ox, oz),
+    ringPt(px, mid, pz, ht - insetN, ox, oz),
+    ringPt(px, par - bPar - insetY * 0.3, pz, ht - insetN, ox, oz),
+    ringPt(px, par - insetY, pz, ht - bPar - insetN * 0.5, ox, oz),
+    ringPt(px, par - insetY, pz, pOff + bPar + insetN * 0.35, ox, oz),
+    ringPt(px, par - bPar - insetY * 0.3, pz, pOff + insetN * 0.35, ox, oz),
+    ringPt(px, walk - insetY * 0.35, pz, pOff + insetN * 0.35, ox, oz),
+    ringPt(px, walk - insetY * 0.6, pz, -(ht - wbWalk - insetN * 0.5), ox, oz),
+    ringPt(px, walk - wbWalk - insetY * 0.3, pz, -(ht - insetN), ox, oz),
+    ringPt(px, mid, pz, -(ht - insetN), ox, oz),
+    ringPt(px, bot, pz, -(ht - insetN), ox, oz),
+  ];
+
+  const flatNormals: Array<[number, number, number]> = [
+    [nx, 0, nz],
+    [nx, 0, nz],
+    [nx, 1, nz],
+    [0, 1, 0],
+    [-nx, 1, -nz],
+    [-nx, 0, -nz],
+    [-nx, 0, -nz],
+  ];
+  const flatVs = [0, 0.7, 1.4, 1.5, 2.0, 2.1, 2.8, 3.5];
+
+  const parapetNormals: Array<[number, number, number]> = [
+    [nx, 0, nz],
+    [nx, 0, nz],
+    [nx, 1, nz],
+    [0, 1, 0],
+    [-nx, 1, -nz],
+    [-nx, 0, -nz],
+    [0, 1, 0],
+    [-nx, 1, -nz],
+    [-nx, 0, -nz],
+    [-nx, 0, -nz],
+  ];
+  const parapetVs = [0, 1.1, 2.2, 2.3, 2.5, 2.6, 2.85, 3.35, 3.45, 4.45, 5.45];
+
+  const bridgeRings = (
+    ringA: Array<[number, number, number]>,
+    ringB: Array<[number, number, number]>,
+    uA: number, uB: number,
+    endBiasX = 0, endBiasZ = 0
+  ) => {
+    const normals = hasParapet ? parapetNormals : flatNormals;
+    const vs = hasParapet ? parapetVs : flatVs;
+    for (let k = 0; k < ringA.length - 1; k++) {
+      const en = normals[k];
+      pushOrientedQuad(
+        ringA[k], ringB[k], ringB[k + 1], ringA[k + 1],
+        uA, uB, vs[k], vs[k + 1],
+        en[0] + endBiasX, en[1], en[2] + endBiasZ
+      );
+    }
+  };
+
+  // Watertight end-cap triangulation sharing 100% of ring vertices (ZERO T-junctions or corner holes!)
+  const capRing = (ring: Array<[number, number, number]>, cDx: number, cDz: number) => {
+    if (!hasParapet) {
+      pushOrientedQuad(ring[7], ring[0], ring[1], ring[6], 0, 0.5, 0, 0.7, cDx, 0, cDz);
+      pushOrientedQuad(ring[6], ring[1], ring[2], ring[5], 0, 0.5, 0.7, 1.4, cDx, 0, cDz);
+      pushOrientedQuad(ring[5], ring[2], ring[3], ring[4], 0, 0.5, 1.4, 1.5, cDx, 0, cDz);
+    } else {
+      pushOrientedQuad(ring[10], ring[0], ring[1], ring[9], 0, 0.5, 0, 1.1, cDx, 0, cDz);
+      pushOrientedQuad(ring[9], ring[1], ring[6], ring[8], 0, 0.5, 1.1, 2.0, cDx, 0, cDz);
+      pushOrientedTri(ring[8], ring[6], ring[7], 0, 0.1, 0.5, 0.1, 0.08, 0.25, cDx, 0, cDz);
+      pushOrientedQuad(ring[1], ring[2], ring[5], ring[6], 0, 0.2, 1.1, 2.2, cDx, 0, cDz);
+      pushOrientedQuad(ring[2], ring[3], ring[4], ring[5], 0, 0.2, 2.2, 2.32, cDx, 0, cDz);
+    }
+  };
+
+  const heightAt = (t: number): number => {
+    if (t <= 0.15) {
+      const k = t / 0.15;
+      return startH + (wallHeight - startH) * k;
+    }
+    if (t >= 0.85) {
+      const k = (t - 0.85) / 0.15;
+      return wallHeight + (endH - wallHeight) * k;
+    }
+    return wallHeight;
+  };
+
   for (let i = 0; i < segs; i++) {
     const t0 = i / segs;
     const t1 = (i + 1) / segs;
-    const ax = x1 + dx * t0;
-    const az = z1 + dz * t0;
-    const bx = x1 + dx * t1;
-    const bz = z1 + dz * t1;
-    const ya = sampleHeight(ax, az);
-    const yb = sampleHeight(bx, bz);
+    const rawAx = x1 + dx * t0;
+    const rawAz = z1 + dz * t0;
+    const rawBx = x1 + dx * t1;
+    const rawBz = z1 + dz * t1;
+    const isStartJoined = i === 0 && Boolean(startJoinDir);
+    const isEndJoined = i === segs - 1 && Boolean(endJoinDir);
+    const ax = i === 0 && !isStartJoined ? rawAx + dirX * ec : rawAx;
+    const az = i === 0 && !isStartJoined ? rawAz + dirZ * ec : rawAz;
+    const bx = i === segs - 1 && !isEndJoined ? rawBx - dirX * ec : rawBx;
+    const bz = i === segs - 1 && !isEndJoined ? rawBz - dirZ * ec : rawBz;
+    const ya = sampleHeight(rawAx, rawAz);
+    const yb = sampleHeight(rawBx, rawBz);
+    const hA = heightAt(t0);
+    const hB = heightAt(t1);
     const u0 = (t0 * totalLen) / 6;
     const u1 = (t1 * totalLen) / 6;
 
     const aBot = baseOffsetY !== undefined ? ya + baseOffsetY : ya - 4.5;
     const bBot = baseOffsetY !== undefined ? yb + baseOffsetY : yb - 4.5;
-    const aWalk = ya + wallHeight;
-    const bWalk = yb + wallHeight;
+    const aMid = (aBot + ya + hA) * 0.5;
+    const bMid = (bBot + yb + hB) * 0.5;
+    const aWalk = ya + hA;
+    const bWalk = yb + hB;
     const aPar = aWalk + parapetH;
     const bPar = bWalk + parapetH;
 
-    if (!hasParapet) {
-      // Clean flat-topped chamfered lower surviving courses (no parapet or merlons!)
-      const ch = Math.min(0.05, thickness * 0.12);
-      const aOL: [number, number, number] = [ax + nx * ht, aBot, az + nz * ht];
-      const bOL: [number, number, number] = [bx + nx * ht, bBot, bz + nz * ht];
-      const bOH: [number, number, number] = [bx + nx * ht, bWalk - ch, bz + nz * ht];
-      const aOH: [number, number, number] = [ax + nx * ht, aWalk - ch, az + nz * ht];
-      const bIL: [number, number, number] = [bx - nx * ht, bBot, bz - nz * ht];
-      const aIL: [number, number, number] = [ax - nx * ht, aBot, az - nz * ht];
-      const aIH: [number, number, number] = [ax - nx * ht, aWalk - ch, az - nz * ht];
-      const bIH: [number, number, number] = [bx - nx * ht, bWalk - ch, bz - nz * ht];
-      const aOT: [number, number, number] = [ax + nx * (ht - ch), aWalk, az + nz * (ht - ch)];
-      const bOT: [number, number, number] = [bx + nx * (ht - ch), bWalk, bz + nz * (ht - ch)];
-      const aIT: [number, number, number] = [ax - nx * (ht - ch), aWalk, az - nz * (ht - ch)];
-      const bIT: [number, number, number] = [bx - nx * (ht - ch), bWalk, bz - nz * (ht - ch)];
+    const [aOx, aOz] = isStartJoined ? startMiter : [nx, nz];
+    const [bOx, bOz] = isEndJoined ? endMiter : [nx, nz];
 
-      pushQuad(aOL, bOL, bOH, aOH, u0, u1, 0, 1.4);
-      pushQuad(bIL, aIL, aIH, bIH, u1, u0, 0, 1.4);
-      pushQuad(aOH, bOH, bOT, aOT, u0, u1, 0, 0.05);
-      pushQuad(aIT, aOT, bOT, bIT, u0, u1, 0, 0.5);
-      pushQuad(bIH, aIH, aIT, bIT, u1, u0, 0, 0.05);
-      if (i === 0) pushQuad(aIL, aOL, aOT, aIT, 0, 0.5, 0, 1.4);
-      if (i === segs - 1) pushQuad(bOL, bIL, bIT, bOT, 0, 0.5, 0, 1.4);
-      continue;
-    }
+    const ringA = hasParapet
+      ? makeParapetRing(ax, az, aBot, aMid, aWalk, aPar, 0, 0, aOx, aOz)
+      : makeFlatRing(ax, az, aBot, aMid, aWalk, 0, 0, aOx, aOz);
+    const ringB = hasParapet
+      ? makeParapetRing(bx, bz, bBot, bMid, bWalk, bPar, 0, 0, bOx, bOz)
+      : makeFlatRing(bx, bz, bBot, bMid, bWalk, 0, 0, bOx, bOz);
 
-    // Outer face (+n side) rises to parapet chamfer base (exact top envelope preserved by chamfer)
-    const b = Math.min(0.06, parapetT * 0.16, parapetH * 0.16);
-    const aOL: [number, number, number] = [ax + nx * ht, aBot, az + nz * ht];
-    const bOL: [number, number, number] = [bx + nx * ht, bBot, bz + nz * ht];
-    const bOH: [number, number, number] = [bx + nx * ht, bPar - b, bz + nz * ht];
-    const aOH: [number, number, number] = [ax + nx * ht, aPar - b, az + nz * ht];
-    pushQuad(aOL, bOL, bOH, aOH, u0, u1, 0, 2.2);
+    bridgeRings(ringA, ringB, u0, u1);
 
-    // Inner face (-n side) rises to wall-walk
-    const bIL: [number, number, number] = [bx - nx * ht, bBot, bz - nz * ht];
-    const aIL: [number, number, number] = [ax - nx * ht, aBot, az - nz * ht];
-    const aIH: [number, number, number] = [ax - nx * ht, aWalk, az - nz * ht];
-    const bIH: [number, number, number] = [bx - nx * ht, bWalk, bz - nz * ht];
-    pushQuad(bIL, aIL, aIH, bIH, u1, u0, 0, 2.0);
-
-    // Wall-walk flat top surface (from -ht to ht - parapetT)
-    const pOff = ht - parapetT;
-    const aPI: [number, number, number] = [ax + nx * pOff, aWalk, az + nz * pOff];
-    const bPI: [number, number, number] = [bx + nx * pOff, bWalk, bz + nz * pOff];
-    pushQuad(aIH, aPI, bPI, bIH, u0, u1, 0, 0.5);
-
-    // Parapet inner step face up to chamfer base
-    const aPT: [number, number, number] = [ax + nx * pOff, aPar - b, az + nz * pOff];
-    const bPT: [number, number, number] = [bx + nx * pOff, bPar - b, bz + nz * pOff];
-    pushQuad(bPI, aPI, aPT, bPT, u1, u0, 0, 0.25);
-
-    // Parapet top cap with 0.06 m 45-degree chamfer bevels on outer (+ht) & inner (+pOff) edges
-    const aOT: [number, number, number] = [ax + nx * (ht - b), aPar, az + nz * (ht - b)];
-    const bOT: [number, number, number] = [bx + nx * (ht - b), bPar, bz + nz * (ht - b)];
-    const aIT: [number, number, number] = [ax + nx * (pOff + b), aPar, az + nz * (pOff + b)];
-    const bIT: [number, number, number] = [bx + nx * (pOff + b), bPar, bz + nz * (pOff + b)];
-
-    pushQuad(aOH, bOH, bOT, aOT, u0, u1, 0, 0.06);
-    pushQuad(aIT, aOT, bOT, bIT, u0, u1, 0, 0.2);
-    pushQuad(bPT, aPT, aIT, bIT, u1, u0, 0, 0.06);
-
-    if (i % 2 === 0) {
-      const mH = 0.72;
+    // 3-axis beveled weathered merlons (keep clear of mitered corner joints)
+    if (hasParapet && i % 2 === 0 && !(isStartJoined && t0 < 0.01) && !(isEndJoined && t1 > 0.99)) {
+      const mH = 0.68 + 0.08 * Math.sin(i * 2.1 + x1 * 0.13);
       const tA = t0 + (t1 - t0) * 0.14;
       const tB = t0 + (t1 - t0) * 0.78;
       const mx1 = x1 + dx * tA, mz1 = z1 + dz * tA;
       const mx2 = x1 + dx * tB, mz2 = z1 + dz * tB;
-      const ym1 = sampleHeight(mx1, mz1) + wallHeight + parapetH;
-      const ym2 = sampleHeight(mx2, mz2) + wallHeight + parapetH;
-      const m1OB: [number, number, number] = [mx1 + nx * ht, ym1, mz1 + nz * ht];
-      const m2OB: [number, number, number] = [mx2 + nx * ht, ym2, mz2 + nz * ht];
-      const m2OT: [number, number, number] = [mx2 + nx * ht, ym2 + mH, mz2 + nz * ht];
-      const m1OT: [number, number, number] = [mx1 + nx * ht, ym1 + mH, mz1 + nz * ht];
-      const m1IB: [number, number, number] = [mx1 + nx * pOff, ym1, mz1 + nz * pOff];
-      const m2IB: [number, number, number] = [mx2 + nx * pOff, ym2, mz2 + nz * pOff];
-      const m2IT: [number, number, number] = [mx2 + nx * pOff, ym2 + mH, mz2 + nz * pOff];
-      const m1IT: [number, number, number] = [mx1 + nx * pOff, ym1 + mH, mz1 + nz * pOff];
-      pushQuad(m1OB, m2OB, m2OT, m1OT, u0, u1, 0, 0.35);
-      pushQuad(m2IB, m1IB, m1IT, m2IT, u1, u0, 0, 0.35);
-      pushQuad(m1IT, m1OT, m2OT, m2IT, u0, u1, 0, 0.25);
-      pushQuad(m1IB, m1OB, m1OT, m1IT, 0, 0.25, 0, 0.35);
-      pushQuad(m2OB, m2IB, m2IT, m2OT, 0, 0.25, 0, 0.35);
+      const ym1 = sampleHeight(mx1, mz1) + heightAt(tA) + parapetH;
+      const ym2 = sampleHeight(mx2, mz2) + heightAt(tB) + parapetH;
+      pushBeveledMerlon(mx1, mz1, mx2, mz2, ym1, ym2, mH, pOff, u0, u1);
     }
 
-    // End caps on first & last segments
-    if (i === 0) {
-      pushQuad(aIL, aOL, aOH, aPT, 0, 0.5, 0, 2.0);
-      pushQuad(aIL, aPT, aPI, aIH, 0, 0.5, 0, 2.0);
+    // Watertight beveled end caps matching exact ring vertex counts & mid-height splits (open gate ends only)
+    if (i === 0 && !startJoinDir) {
+      const capA = hasParapet
+        ? makeParapetRing(rawAx, rawAz, aBot, aMid, aWalk, aPar, endInsetN, ec * 0.35)
+        : makeFlatRing(rawAx, rawAz, aBot, aMid, aWalk, endInsetN, ec * 0.35);
+      bridgeRings(capA, ringA, u0 - 0.05, u0, -dirX, -dirZ);
+      capRing(capA, -dirX, -dirZ);
     }
-    if (i === segs - 1) {
-      pushQuad(bOL, bIL, bIH, bPI, 0, 0.5, 0, 2.0);
-      pushQuad(bOL, bPI, bPT, bOH, 0, 0.5, 0, 2.0);
+    if (i === segs - 1 && !endJoinDir) {
+      const capB = hasParapet
+        ? makeParapetRing(rawBx, rawBz, bBot, bMid, bWalk, bPar, endInsetN, ec * 0.35)
+        : makeFlatRing(rawBx, rawBz, bBot, bMid, bWalk, endInsetN, ec * 0.35);
+      bridgeRings(ringB, capB, u1, u1 + 0.05, dirX, dirZ);
+      capRing(capB, dirX, dirZ);
     }
   }
 
@@ -517,8 +751,10 @@ export function createTerrainConformingWallGeometry(
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
+  // Fixed world-position seed ensures identical corner vertices displace identically across mitered segments
+  const weatheredGeo = weatherGeometryVertices(geo, 0.024, 0.018, 701);
+  smoothBevelNormals(weatheredGeo, 0.52);
+  return weatheredGeo;
 }
 
 /**
@@ -889,7 +1125,7 @@ export function createCaveaTierArcGeometry(
 export function computeScaledBevel(w: number, h: number, d: number): number {
   const minDim = Math.min(w, h, d);
   const maxDim = Math.max(w, h, d);
-  const raw = minDim * 0.032 + Math.min(maxDim, 10) * 0.0035;
+  const raw = minDim * 0.055 + Math.min(maxDim, 12) * 0.005;
   return Math.min(Math.max(0.012, raw), 0.095, minDim * 0.20);
 }
 
@@ -933,6 +1169,8 @@ export function createBeveledBoxGeometry(
   }
   uvAttr.needsUpdate = true;
   geo.clearGroups(); // single-material mesh: 1 draw call instead of 6!
+  geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.55);
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return geo;
@@ -1451,6 +1689,26 @@ export function weatherGeometryVertices(
  * Slopes linearly from backY at -depthZ/2 down to frontY at +depthZ/2 with gentle organic sag
  * and hand-laid eave waviness.
  */
+/**
+ * Remaps a uniformly spaced BoxGeometry coordinate in [-half, +half] with `segs` divisions
+ * so only the outermost ring sits inside a tight `edgeW` bevel strip while all inner rings
+ * span the flat/sloped roof deck evenly (preserving exact 0 at center ridge for even `segs`).
+ */
+function tightEdgeCoord(val: number, half: number, segs: number, edgeW: number): number {
+  const inner = Math.max(0.01, half - edgeW);
+  const t = Math.max(-1, Math.min(1, val / Math.max(1e-5, half))); // [-1, 1]
+  const u = (t + 1) * 0.5 * segs; // [0, segs]
+  if (u <= 0.5) return -half;
+  if (u >= segs - 0.5) return half;
+  const i = Math.round(u); // 1 .. segs - 1
+  if (segs <= 2) return 0;
+  return -inner + ((i - 1) / (segs - 2)) * (inner * 2);
+}
+
+/**
+ * Subdivided sloped shed roof slab with a tight rounded eave/gable lip (~7.5 cm),
+ * organic ridge sag & subtle wave wobble — zero wide picture-frame border distortion.
+ */
 export function createSlopedTiledRoofSlabGeometry(
   lengthX: number,
   depthZ: number,
@@ -1461,14 +1719,35 @@ export function createSlopedTiledRoofSlabGeometry(
   segZ = 6,
   seed = 311
 ): THREE.BufferGeometry {
-  const geo = new THREE.BoxGeometry(lengthX, thickness, depthZ, segX, 1, segZ);
+  const sx = Math.max(4, segX + 2);
+  const sz = Math.max(4, segZ + 2);
+  const geo = new THREE.BoxGeometry(lengthX, thickness, depthZ, sx, 3, sz);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const hz = depthZ * 0.5;
   const hx = Math.max(0.01, lengthX * 0.5);
+  const hy = Math.max(0.02, thickness * 0.5);
+  const r = Math.min(0.065, hy * 0.72, hz * 0.12, hx * 0.12);
+  const edgeW = r * 1.15;
+  const inX = Math.max(0.01, hx - r);
+  const inY = Math.max(0.005, hy - r);
+  const inZ = Math.max(0.01, hz - r);
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
+    let x = tightEdgeCoord(pos.getX(i), hx, sx, edgeW);
+    let y = pos.getY(i);
+    let z = tightEdgeCoord(pos.getZ(i), hz, sz, edgeW);
+    // Project onto rounded inner core strictly inside the tight 7.5 cm border strip
+    const cx = Math.max(-inX, Math.min(inX, x));
+    const cy = Math.max(-inY, Math.min(inY, y));
+    const cz = Math.max(-inZ, Math.min(inZ, z));
+    const dx = x - cx;
+    const dy = y - cy;
+    const dz = z - cz;
+    const dl = Math.hypot(dx, dy, dz);
+    if (dl > 1e-5) {
+      x = cx + (dx / dl) * r;
+      y = cy + (dy / dl) * r;
+      z = cz + (dz / dl) * r;
+    }
     const tz = (z + hz) / Math.max(0.01, depthZ); // 0 at back, 1 at front eave
     const tx = x / hx;
     const slopeY = backY * (1 - tz) + frontY * tz;
@@ -1478,16 +1757,17 @@ export function createSlopedTiledRoofSlabGeometry(
       (Math.sin(x * 0.82 + seed * 0.31) * 0.024 +
         Math.cos(x * 1.93 - z * 1.41 + seed * 0.67) * 0.014) *
       (0.5 + 0.5 * tz);
-    const edgeRound = Math.abs(tx) > 0.94 || tz > 0.94 || tz < 0.06 ? -0.022 : 0;
-    pos.setXYZ(i, x, y + slopeY + sag + ripple + edgeRound, z);
+    pos.setXYZ(i, x, y + slopeY + sag + ripple, z);
   }
   pos.needsUpdate = true;
   geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.35);
   return geo;
 }
 
 /**
- * Subdivided pitched gable roof deck with organic ridge sag, softened eaves & hand-laid wobble.
+ * Subdivided pitched gable roof deck with a tight rounded eave/gable lip (~7.5 cm),
+ * organic ridge sag & wobble — zero wide picture-frame border distortion.
  * Ridge runs along the X axis (centered at X=0, base Y=0, Z=0 ridge).
  */
 export function createWeatheredGableRoofGeometry(
@@ -1499,14 +1779,35 @@ export function createWeatheredGableRoofGeometry(
 ): THREE.BufferGeometry {
   const wx = widthX + overhang * 2;
   const dz = depthZ + overhang * 2;
-  const geo = new THREE.BoxGeometry(wx, 0.24, dz, 14, 1, 8);
+  const thickness = 0.24;
+  const sx = 16;
+  const sz = 10; // even so z=0 ridge stays exact
+  const geo = new THREE.BoxGeometry(wx, thickness, dz, sx, 3, sz);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const hx = Math.max(0.01, wx * 0.5);
+  const hy = Math.max(0.02, thickness * 0.5);
   const hz = Math.max(0.01, dz * 0.5);
+  const r = Math.min(0.065, hy * 0.72, hz * 0.12, hx * 0.12);
+  const edgeW = r * 1.15;
+  const inX = Math.max(0.01, hx - r);
+  const inY = Math.max(0.005, hy - r);
+  const inZ = Math.max(0.01, hz - r);
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
+    let x = tightEdgeCoord(pos.getX(i), hx, sx, edgeW);
+    let y = pos.getY(i);
+    let z = tightEdgeCoord(pos.getZ(i), hz, sz, edgeW);
+    const cx = Math.max(-inX, Math.min(inX, x));
+    const cy = Math.max(-inY, Math.min(inY, y));
+    const cz = Math.max(-inZ, Math.min(inZ, z));
+    const dx = x - cx;
+    const dy = y - cy;
+    const dzv = z - cz;
+    const dl = Math.hypot(dx, dy, dzv);
+    if (dl > 1e-5) {
+      x = cx + (dx / dl) * r;
+      y = cy + (dy / dl) * r;
+      z = cz + (dzv / dl) * r;
+    }
     const az = Math.min(1, Math.abs(z) / hz);
     const tx = x / hx;
     const pitchY = ridgeHeight * (1 - az) + 0.12;
@@ -1517,6 +1818,217 @@ export function createWeatheredGableRoofGeometry(
     pos.setXYZ(i, x, y + pitchY + sag + wave, z);
   }
   pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  smoothBevelNormals(geo, 0.35);
+  return geo;
+}
+
+export interface RadialArcTileCourse {
+  innerR: number;
+  outerR: number;
+  count: number;
+  angleOffset?: number;
+}
+
+/**
+ * Generates ONE merged BufferGeometry of curved, individually cut arc-shaped stone voussoirs
+ * arranged in staggered concentric courses (running-bond radial masonry), with clean mortar gaps,
+ * subtle top-edge chamfers, polar UVs flowing along each arc, and slight per-slab tonal variation.
+ */
+export function createRadialArcTileCoursesGeometry(opts: {
+  courses: RadialArcTileCourse[];
+  height: number;
+  gap?: number;
+  arcSubdivs?: number;
+  startAngle?: number;
+  endAngle?: number;
+  scaleZ?: number;
+  centerDiscR?: number;
+}): THREE.BufferGeometry {
+  const {
+    courses,
+    height,
+    gap = 0.014,
+    arcSubdivs = 4,
+    startAngle = 0,
+    endAngle = Math.PI * 2,
+    scaleZ = 1.0,
+    centerDiscR = 0,
+  } = opts;
+  const fullCircle = Math.abs(endAngle - startAngle - Math.PI * 2) < 1e-4;
+  const span = endAngle - startAngle;
+  const chamfer = Math.min(0.012, height * 0.35);
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+
+  const pushTri = (
+    ax: number, ay: number, az: number, au: number, av: number,
+    bx: number, by: number, bz: number, bu: number, bv: number,
+    cx: number, cy: number, cz: number, cu: number, cv: number,
+    rCol: number, gCol: number, bCol: number
+  ) => {
+    positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    uvs.push(au, av, bu, bv, cu, cv);
+    colors.push(rCol, gCol, bCol, rCol, gCol, bCol, rCol, gCol, bCol);
+  };
+
+  const pushQuad = (
+    p0: [number, number, number], uv0: [number, number],
+    p1: [number, number, number], uv1: [number, number],
+    p2: [number, number, number], uv2: [number, number],
+    p3: [number, number, number], uv3: [number, number],
+    rCol: number, gCol: number, bCol: number
+  ) => {
+    pushTri(p0[0], p0[1], p0[2], uv0[0], uv0[1], p1[0], p1[1], p1[2], uv1[0], uv1[1], p2[0], p2[1], p2[2], uv2[0], uv2[1], rCol, gCol, bCol);
+    pushTri(p0[0], p0[1], p0[2], uv0[0], uv0[1], p2[0], p2[1], p2[2], uv2[0], uv2[1], p3[0], p3[1], p3[2], uv3[0], uv3[1], rCol, gCol, bCol);
+  };
+
+  const slabHash = (ci: number, si: number) => {
+    const s = Math.sin(ci * 127.1 + si * 311.7 + 19.3) * 43758.5453;
+    return s - Math.floor(s);
+  };
+
+  const pt = (r: number, a: number, y: number): [number, number, number] => [
+    Math.sin(a) * r,
+    y,
+    Math.cos(a) * r * scaleZ,
+  ];
+
+  // Optional central circular stone boss slab
+  if (centerDiscR > 0.02) {
+    const segs = 24;
+    const h = slabHash(99, 1);
+    const tone = 0.94 + h * 0.12;
+    const topR = Math.max(0.01, centerDiscR - chamfer);
+    for (let i = 0; i < segs; i++) {
+      const a0 = startAngle + (i / segs) * span;
+      const a1 = startAngle + ((i + 1) / segs) * span;
+      const p0t = pt(topR, a0, height);
+      const p1t = pt(topR, a1, height);
+      const p0m = pt(centerDiscR, a0, height - chamfer);
+      const p1m = pt(centerDiscR, a1, height - chamfer);
+      const p0b = pt(centerDiscR, a0, 0);
+      const p1b = pt(centerDiscR, a1, 0);
+      // CCW when viewed from +Y (normal pointing +Y)
+      pushTri(
+        0, height, 0, 0.5, 0.5,
+        p0t[0], p0t[1], p0t[2], 0.5 + Math.sin(a0) * 0.45, 0.5 + Math.cos(a0) * 0.45,
+        p1t[0], p1t[1], p1t[2], 0.5 + Math.sin(a1) * 0.45, 0.5 + Math.cos(a1) * 0.45,
+        tone, tone * 0.995, tone * 0.985
+      );
+      pushQuad(p0t, [0, 0], p0m, [0, 0.1], p1m, [1, 0.1], p1t, [1, 0], tone * 0.92, tone * 0.91, tone * 0.90);
+      pushQuad(p0m, [0, 0], p0b, [0, 0.2], p1b, [1, 0.2], p1m, [1, 0], tone * 0.78, tone * 0.77, tone * 0.75);
+    }
+  }
+
+  for (let ci = 0; ci < courses.length; ci++) {
+    const { innerR, outerR, count, angleOffset = 0 } = courses[ci];
+    const r0 = innerR + gap * 0.5;
+    const r1 = outerR - gap * 0.5;
+    if (r1 <= r0 + 0.02 || count <= 0) continue;
+    const rMid = (r0 + r1) * 0.5;
+    const dTheta = span / count;
+    const gapAng = Math.min(dTheta * 0.18, gap / Math.max(0.25, rMid));
+    const r0T = Math.min(rMid - 0.005, r0 + chamfer);
+    const r1T = Math.max(rMid + 0.005, r1 - chamfer);
+
+    for (let si = 0; si < count; si++) {
+      const baseA0 = startAngle + angleOffset + si * dTheta;
+      const a0 = baseA0 + gapAng * 0.5;
+      const a1 = baseA0 + dTheta - gapAng * 0.5;
+      if (!fullCircle && (a1 < startAngle - 0.001 || a0 > endAngle + 0.001)) continue;
+      const clampedA0 = fullCircle ? a0 : Math.max(startAngle, a0);
+      const clampedA1 = fullCircle ? a1 : Math.min(endAngle, a1);
+      if (clampedA1 <= clampedA0 + 0.004) continue;
+
+      const hVal = slabHash(ci, si);
+      const tone = 0.89 + hVal * 0.19;
+      const warm = (slabHash(ci + 7, si + 3) - 0.5) * 0.04;
+      const cR = Math.min(1.08, tone + warm);
+      const cG = Math.min(1.08, tone + warm * 0.35);
+      const cB = Math.min(1.08, tone - warm * 0.45);
+      const uShift = hVal * 1.7;
+      const vShift = slabHash(ci + 3, si + 11) * 1.3;
+
+      const a0T = clampedA0 + Math.min((clampedA1 - clampedA0) * 0.12, chamfer / Math.max(0.25, rMid));
+      const a1T = clampedA1 - Math.min((clampedA1 - clampedA0) * 0.12, chamfer / Math.max(0.25, rMid));
+
+      for (let k = 0; k < arcSubdivs; k++) {
+        const f0 = k / arcSubdivs;
+        const f1 = (k + 1) / arcSubdivs;
+        const ta0 = a0T + (a1T - a0T) * f0;
+        const ta1 = a0T + (a1T - a0T) * f1;
+        const ba0 = clampedA0 + (clampedA1 - clampedA0) * f0;
+        const ba1 = clampedA0 + (clampedA1 - clampedA0) * f1;
+        const u0 = uShift + ta0 * rMid * 0.55;
+        const u1 = uShift + ta1 * rMid * 0.55;
+        const v0 = vShift + r0 * 0.55;
+        const v1 = vShift + r1 * 0.55;
+
+        // Top curved face (normal +Y)
+        pushQuad(
+          pt(r0T, ta0, height), [u0, v0],
+          pt(r1T, ta0, height), [u0, v1],
+          pt(r1T, ta1, height), [u1, v1],
+          pt(r0T, ta1, height), [u1, v0],
+          cR, cG, cB
+        );
+        // Outer chamfer & vertical face
+        pushQuad(
+          pt(r1T, ta0, height), [u0, v1],
+          pt(r1, ba0, height - chamfer), [u0, v1 + 0.03],
+          pt(r1, ba1, height - chamfer), [u1, v1 + 0.03],
+          pt(r1T, ta1, height), [u1, v1],
+          cR * 0.90, cG * 0.90, cB * 0.89
+        );
+        pushQuad(
+          pt(r1, ba0, height - chamfer), [u0, 0],
+          pt(r1, ba0, 0), [u0, 0.12],
+          pt(r1, ba1, 0), [u1, 0.12],
+          pt(r1, ba1, height - chamfer), [u1, 0],
+          cR * 0.78, cG * 0.77, cB * 0.76
+        );
+        // Inner chamfer & vertical face
+        pushQuad(
+          pt(r0, ba0, height - chamfer), [u0, v0 - 0.03],
+          pt(r0T, ta0, height), [u0, v0],
+          pt(r0T, ta1, height), [u1, v0],
+          pt(r0, ba1, height - chamfer), [u1, v0 - 0.03],
+          cR * 0.90, cG * 0.90, cB * 0.89
+        );
+        pushQuad(
+          pt(r0, ba0, 0), [u0, 0.12],
+          pt(r0, ba0, height - chamfer), [u0, 0],
+          pt(r0, ba1, height - chamfer), [u1, 0],
+          pt(r0, ba1, 0), [u1, 0.12],
+          cR * 0.78, cG * 0.77, cB * 0.76
+        );
+      }
+
+      // Radial end caps (a0 & a1)
+      pushQuad(
+        pt(r0, clampedA0, 0), [0, 0],
+        pt(r1, clampedA0, 0), [1, 0],
+        pt(r1, clampedA0, height - chamfer), [1, 0.12],
+        pt(r0, clampedA0, height - chamfer), [0, 0.12],
+        cR * 0.76, cG * 0.75, cB * 0.74
+      );
+      pushQuad(
+        pt(r1, clampedA1, 0), [1, 0],
+        pt(r0, clampedA1, 0), [0, 0],
+        pt(r0, clampedA1, height - chamfer), [0, 0.12],
+        pt(r1, clampedA1, height - chamfer), [1, 0.12],
+        cR * 0.76, cG * 0.75, cB * 0.74
+      );
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.computeVertexNormals();
   return geo;
 }

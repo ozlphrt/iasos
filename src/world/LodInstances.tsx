@@ -76,7 +76,7 @@ export function LodInstances({ name, items, variants, nearDist, farDist }: Props
 
   useFrame(({ camera }) => {
     const moved = camera.position.distanceToSquared(lastCam.current);
-    if (!dirty.current && moved < 64) return;
+    if (!dirty.current && moved < 9) return;
     lastCam.current.copy(camera.position);
     dirty.current = false;
     const cx = camera.position.x;
@@ -86,6 +86,8 @@ export function LodInstances({ name, items, variants, nearDist, farDist }: Props
     const ndHystSq = nearDist * 1.08 * (nearDist * 1.08);
     const fdSq = farDist * 1.04 * (farDist * 1.04);
     const fdHystSq = farDist * 0.94 * (farDist * 0.94);
+    const fadeStart = farDist < 1e6 ? farDist * 0.8 : Infinity;
+    const fadeSpan = Math.max(1e-3, farDist - fadeStart);
     const nearCount = new Array<number>(variants.length).fill(0);
     const farCount = new Array<number>(variants.length).fill(0);
     const state = lodState.current;
@@ -107,9 +109,17 @@ export function LodInstances({ name, items, variants, nearDist, farDist }: Props
       }
       const v = it.variant;
       const idx = lod === 0 ? nearCount[v]++ : farCount[v]++;
+      let scaleMul = 1;
+      if (lod === 1 && fadeStart < Infinity) {
+        const d = Math.sqrt(dSq);
+        if (d > fadeStart) {
+          const t = Math.max(0, Math.min(1, 1 - (d - fadeStart) / fadeSpan));
+          scaleMul = t * t * (3 - 2 * t);
+        }
+      }
       dummy.position.set(it.x, it.y, it.z);
       dummy.rotation.set(0, it.yaw, 0);
-      dummy.scale.set(it.sx, it.sy, it.sz);
+      dummy.scale.set(it.sx * scaleMul, it.sy * scaleMul, it.sz * scaleMul);
       dummy.updateMatrix();
       const meshes = (lod === 0 ? nearRefs.current[v] : farRefs.current[v]) ?? [];
       const parts = lod === 0 ? variants[v].near : variants[v].far;
