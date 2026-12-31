@@ -411,10 +411,10 @@ export const giSkyBounceCol = { value: new THREE.Color(0.48, 0.46, 0.54) };
 export const giSeaBounceCol = { value: new THREE.Color(0.22, 0.48, 0.52) };
 export const giBrazierWorldPos = {
   value: [
-    new THREE.Vector3(0, -100, 0),
-    new THREE.Vector3(0, -100, 0),
-    new THREE.Vector3(0, -100, 0),
-    new THREE.Vector3(0, -100, 0),
+    new THREE.Vector4(0, -100, 0, 0),
+    new THREE.Vector4(0, -100, 0, 0),
+    new THREE.Vector4(0, -100, 0, 0),
+    new THREE.Vector4(0, -100, 0, 0),
   ],
 };
 export const giBrazierStrength = { value: 0.0 };
@@ -437,7 +437,7 @@ uniform mediump sampler3D uGiVillaSide;
 uniform vec3 uGiSunBounceCol;
 uniform vec3 uGiSkyBounceCol;
 uniform vec3 uGiSeaBounceCol;
-uniform vec3 uGiBrazierPos[4];
+uniform vec4 uGiBrazierPos[4];
 uniform float uGiBrazierStrength;
 
 vec3 giWorldToCivicLocal(vec3 wp) {
@@ -507,6 +507,13 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   const sss = opts.sss;
   const rim = opts.fresnelRim;
   const useGiVolume = Boolean(opts.giVolume);
+  const useFirelight = Boolean(
+    opts.giVolume ||
+    opts.proceduralAshlar ||
+    opts.proceduralFlagstone ||
+    opts.localWood ||
+    opts.worldBox
+  );
   const dNorm = fastShader ? undefined : opts.detailNormal;
 
   mat.onBeforeCompile = (shader) => {
@@ -570,14 +577,16 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     shader.uniforms.uGiSunBounceCol = giSunBounceCol;
     shader.uniforms.uGiSkyBounceCol = giSkyBounceCol;
     shader.uniforms.uGiSeaBounceCol = giSeaBounceCol;
+    if (useFirelight) {
+      shader.uniforms.uGiBrazierPos = giBrazierWorldPos;
+      shader.uniforms.uGiBrazierStrength = giBrazierStrength;
+    }
     if (useGiVolume) {
       shader.uniforms.uGiUseVolume = giUseVolume;
       shader.uniforms.uGiCivicUp = giCivicUpTex;
       shader.uniforms.uGiCivicSide = giCivicSideTex;
       shader.uniforms.uGiVillaUp = giVillaUpTex;
       shader.uniforms.uGiVillaSide = giVillaSideTex;
-      shader.uniforms.uGiBrazierPos = giBrazierWorldPos;
-      shader.uniforms.uGiBrazierStrength = giBrazierStrength;
     }
     if (normalMap) {
       shader.uniforms.uWorldNormalMap = { value: normalMap };
@@ -754,7 +763,8 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
        uniform float uGiIntensity;
        uniform vec3 uGiSunBounceCol;
        uniform vec3 uGiSkyBounceCol;
-       uniform vec3 uGiSeaBounceCol;`}`
+       uniform vec3 uGiSeaBounceCol;
+       ${useFirelight ? 'uniform vec4 uGiBrazierPos[4];\n       uniform float uGiBrazierStrength;' : ''}`}`
     );
 
     // === INFINITE ZERO-REPETITION PROCEDURAL ASHLAR MASONRY (flat, rotated & curved walls) ===
@@ -2339,20 +2349,6 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   vec3 _giBounce = _giUpRad * (_wDown * 0.95 + _wSide * 0.54 + _wUp * 0.14)
                  + _giSideRad * (_wSide * 0.45 + _wUp * 0.56 + _wDown * 0.18);
 
-  ${!fastShader ? `// Soft late-afternoon brazier indirect firelight bounce
-  if (uGiBrazierStrength > 0.01) {
-    float _bAcc = 0.0;
-    for (int _bi = 0; _bi < 4; _bi++) {
-      vec3 _bVec = uGiBrazierPos[_bi] - vBoxWPos;
-      float _bDist = length(_bVec);
-      if (_bDist < 9.5) {
-        float _bAtt = (1.0 - _bDist / 9.5);
-        float _bNdot = max(0.18, dot(_enhNW, _bVec / max(_bDist, 0.1)));
-        _bAcc += _bAtt * _bAtt * _bNdot;
-      }
-    }
-    _giBounce += vec3(1.0, 0.48, 0.16) * (_bAcc * 0.72 * uGiBrazierStrength);
-  }` : ''}
   reflectedLight.indirectDiffuse += diffuseColor.rgb * _giBounce * (0.50 + 0.50 * _giAo) * uGiIntensity * uGiEnabled * 0.58 * _giSunAtten;
 `;
       } else {
@@ -2365,6 +2361,40 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
   vec3 _giBounce = (uGiSunBounceCol * 0.28 + uGiSeaBounceCol * (_giSeaW * 0.20)) * (_wDown * 0.85 + _wSide * 0.48 + 0.12)
                  + uGiSkyBounceCol * (_wSide * 0.18 + 0.06);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * _giBounce * uGiIntensity * uGiEnabled * 0.58 * _giSunAtten;
+`;
+      }
+      if (useFirelight) {
+        lightingBlock += `
+  // Realistic 4-brazier firelight illumination (diffuse + soft Blinn-Phong specular; bowl-shadowed underneath!)
+  if (uGiBrazierStrength > 0.01) {
+    vec3 _fireDiff = vec3(0.0);
+    vec3 _fireSpec = vec3(0.0);
+    vec3 _fViewDir = normalize(cameraPosition - vBoxWPos);
+    for (int _bi = 0; _bi < 4; _bi++) {
+      vec4 _bp = uGiBrazierPos[_bi];
+      if (_bp.w <= 0.001) continue;
+      vec3 _bVec = _bp.xyz - vBoxWPos;
+      float _bDistSq = dot(_bVec, _bVec);
+      if (_bDistSq < 156.25) {
+        float _bDist = sqrt(max(_bDistSq, 0.04));
+        vec3 _bDir = _bVec / _bDist;
+        float _bWin = clamp(1.0 - _bDist / 12.5, 0.0, 1.0);
+        float _bAtt = (_bWin * _bWin) / (0.55 + 0.16 * _bDistSq);
+        // Normal wrap softly illuminates fluted columns, ashlar stone, coffers & nearby paving
+        float _bNdot = max(0.0, dot(_enhNW, _bDir) * 0.85 + 0.15);
+        // Bronze basin shadow mask suppresses light directly underneath the opaque bowl
+        float _bowlVis = smoothstep(-0.68, -0.14, -_bDir.y);
+        // Subtle amber-gold core -> deep ember orange outer falloff hue shift
+        vec3 _fCol = mix(vec3(1.0, 0.34, 0.06), vec3(1.0, 0.64, 0.24), clamp(_bWin * 1.15, 0.0, 1.0));
+        float _fEnergy = _bAtt * _bNdot * _bowlVis * _bp.w;
+        _fireDiff += _fCol * _fEnergy;
+        vec3 _fHalf = normalize(_bDir + _fViewDir);
+        _fireSpec += _fCol * (pow(max(dot(_enhNW, _fHalf), 0.0), 22.0) * _bAtt * _bowlVis * _bp.w * 0.26);
+      }
+    }
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * _fireDiff * (1.55 * uGiBrazierStrength);
+    reflectedLight.indirectSpecular += _fireSpec * uGiBrazierStrength;
+  }
 `;
       }
       lightingBlock += `
@@ -2415,6 +2445,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
     stoneWear ? 'wear' : '',
     damp?.heightTex ? 'dm' : '',
     useGiVolume ? 'gi3' : 'gi0',
+    useFirelight ? 'fl1' : 'fl0',
   ].filter(Boolean).join('-');
   mat.customProgramCacheKey = () => `iasos-enh-v18-${fastShader ? 'f' : 'h'}-${structKey}`;
   return mat;

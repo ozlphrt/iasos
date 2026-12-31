@@ -56,7 +56,7 @@ export function BouleuterionComplex({
   isStrict,
   evidenceOverlay,
   qualityPreset,
-  lightingPreset,
+  lightingPreset: _lightingPreset,
   showDevOverlay,
   onSelect,
 }: BouleuterionProps) {
@@ -319,7 +319,7 @@ export function BouleuterionComplex({
             kit={kit}
             brazierGeo={brazierGeo}
             coalBedGeo={coalBedGeo}
-            withLight={lightingPreset === 'late_afternoon' && qualityPreset === 'high' && bi === 2}
+            withLight={false}
             lightIntensity={2.6}
             lightDistance={9}
             reducedMotion={reducedMotion}

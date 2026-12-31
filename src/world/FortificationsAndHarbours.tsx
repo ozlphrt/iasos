@@ -559,16 +559,14 @@ function AncientHarbourMoleTower({
           <torusGeometry args={[0.34, 0.085, 12, 28]} />
         </mesh>
       </group>
-      {/* Roman navigation brazier crowning the watch deck */}
+      {/* Roman navigation brazier crowning the watch deck (pooled dynamic light handled by FirelightManager) */}
       <RomanBrazier
         position={[-0.6, 8.28, 0.6]}
         scale={1.45}
         kit={kit}
         brazierGeo={brazierGeo}
         coalBedGeo={coalBedGeo}
-        withLight={withLight}
-        lightIntensity={4.5}
-        lightDistance={14}
+        withLight={false}
         reducedMotion={reducedMotion}
       />
     </group>
@@ -3093,7 +3091,7 @@ export function FortificationsAndHarbours({
           // Landward abutment extends back 32 m along exact NW vector (3 m overlap at start)
           const westAbutX = HARBOUR_MOLE_METRICS.westMoleStartX - uxW * 13;
           const westAbutZ = HARBOUR_MOLE_METRICS.westMoleStartZ - uzW * 13;
-          const towerLight = lightingPreset === 'late_afternoon' && qualityPreset === 'high';
+          const towerLight = lightingPreset !== 'daylight';
           return (
             <>
               {/* Eastern mole: 55 m marine E–W (20 m base tapering to 5 m top) + seamless beach abutment */}
@@ -3178,7 +3176,7 @@ export function FortificationsAndHarbours({
                   kit={kit}
                   brazierGeo={brazierGeo}
                   coalBedGeo={coalBedGeo}
-                  withLight={towerLight}
+                  withLight={false}
                   lightIntensity={4.5}
                   lightDistance={14}
                   reducedMotion={reducedMotion}

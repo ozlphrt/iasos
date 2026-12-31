@@ -6,8 +6,6 @@ import * as THREE from 'three';
 import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 import {
   enhSunDir,
-  giBrazierStrength,
-  giBrazierWorldPos,
   giCivicSideTex,
   giCivicUpTex,
   giSeaBounceCol,
@@ -19,7 +17,6 @@ import {
   resetGiFallbackTextures,
 } from './proceduralMaterials.ts';
 import { bakeGiVolumes } from './globalIllumination.ts';
-import { AGORA_BRAZIER_WORLD_POSITIONS } from './AgoraComplex.tsx';
 import {
   computeEffectiveGodRaysConfig,
   computeSunScreenFade,
@@ -320,12 +317,23 @@ const SKY_FRAG = /* glsl */ `
 
     float sunAmt = max(dot(dir, sunDir), 0.0);
     if (uIsNight > 0.5) {
-      // Crisp Aegean full moon disc + soft silver-blue aureole + subtle starfield above horizon
-      vec2 starCell = floor(vec2(atan(dir.z, dir.x) * 86.0, asin(clamp(dir.y, -1.0, 1.0)) * 86.0));
-      float starR = sHash(starCell + vec2(17.3, 41.9));
-      float starTw = 0.72 + 0.28 * sin(uTime * 1.4 + starR * 42.0);
-      float starMask = smoothstep(0.9915, 0.9985, starR) * smoothstep(0.06, 0.28, dir.y) * (1.0 - smoothstep(0.985, 0.998, sunAmt));
-      col += mix(vec3(0.82, 0.90, 1.0), vec3(1.0, 0.94, 0.84), fract(starR * 13.7)) * starMask * starTw * 1.25;
+      // Crisp sub-cell circular pinpoint stars above horizon (applied before clouds so clouds occlude them)
+      vec2 sUv = vec2(atan(dir.z, dir.x) * 0.15915494, asin(clamp(dir.y, -1.0, 1.0)) * 0.63661977) * vec2(185.0, 92.0);
+      vec2 sCell = floor(sUv);
+      vec2 sFrac = fract(sUv);
+      float starR = sHash(sCell + vec2(17.3, 41.9));
+      if (starR > 0.962) {
+        vec2 starOff = vec2(
+          0.22 + 0.56 * sHash(sCell + vec2(5.1, 13.7)),
+          0.22 + 0.56 * sHash(sCell + vec2(29.4, 7.3))
+        );
+        float dStar = length(sFrac - starOff);
+        float starSize = mix(0.065, 0.115, smoothstep(0.962, 0.998, starR));
+        float starPin = smoothstep(starSize, starSize * 0.14, dStar);
+        float starTw = 0.72 + 0.28 * sin(uTime * 1.4 + starR * 42.0);
+        float starVis = smoothstep(0.05, 0.26, dir.y) * (1.0 - smoothstep(0.985, 0.998, sunAmt));
+        col += mix(vec3(0.82, 0.90, 1.0), vec3(1.0, 0.94, 0.84), fract(starR * 13.7)) * starPin * starVis * starTw * 1.35;
+      }
       // Soft lunar Mie halo & crisp crater-shaded full moon disc
       col += uSunColor * pow(sunAmt, 9.0) * 0.14;
       col += uSunColor * pow(sunAmt, 52.0) * 0.24;
@@ -545,17 +553,12 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     giSunBounceCol.value.copy(giResult.sunBounceColor);
     giSkyBounceCol.value.copy(giResult.skyBounceColor);
     giSeaBounceCol.value.copy(giResult.seaBounceColor);
-    giBrazierStrength.value = isAfternoon && qualityPreset !== 'low' ? 1.0 : 0.0;
-    for (let i = 0; i < 4; i++) {
-      const bp = AGORA_BRAZIER_WORLD_POSITIONS[i];
-      if (bp) giBrazierWorldPos.value[i].set(bp[0], bp[1] + 0.85, bp[2]);
-    }
     return () => {
       resetGiFallbackTextures();
       giUseVolume.value = 0.0;
       giResult.dispose();
     };
-  }, [giResult, isAfternoon, qualityPreset]);
+  }, [giResult]);
 
   // Dynamic single-pass ACES & calibrated exposure sync (matches App.tsx useComposer rule)
   useEffect(() => {

@@ -63,6 +63,7 @@ import { SceneLighting, markShadowMapDirty } from './SceneLighting.tsx';
 import { AtmosphericEffects } from './AtmosphericEffects.tsx';
 import { AtmosphericParticles } from './AtmosphericParticles.tsx';
 import { ActiveLandmarkSign3D } from './ActiveLandmarkSign3D.tsx';
+import { FirelightManager } from './FirelightManager.tsx';
 import { LabelDecalMockupPreview } from './LabelDecalMockupPreview.tsx';
 import { DroneSplineEditor3D } from './DroneSplineEditor3D.tsx';
 import { AgoraComplex } from './AgoraComplex.tsx';
@@ -688,6 +689,12 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
         lightingPreset={lightingPreset}
         qualityPreset={qualityPreset}
         onSunMeshReady={onSunMeshReady}
+      />
+      <FirelightManager
+        lightingPreset={lightingPreset}
+        qualityPreset={qualityPreset}
+        isRoman={isRoman}
+        isStrict={isStrict}
       />
 
       <AtmosphericEffects lightingPreset={lightingPreset} qualityPreset={qualityPreset} />

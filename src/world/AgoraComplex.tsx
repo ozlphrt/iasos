@@ -93,7 +93,7 @@ export const AGORA_BRAZIER_WORLD_POSITIONS: Array<[number, number, number]> =
  *   - Central Agora Naiskos a Edicola (NK-01..07, Masturzo 1995, E24 — NO invented roof!)
  *   - SE Tripartite Building (~14 × 23 m immediately east of SE Agora corner, E30)
  */
-export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityPreset, lightingPreset, onSelect }: AgoraProps) {
+export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityPreset, lightingPreset: _lightingPreset, onSelect }: AgoraProps) {
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const values = useIasosStore(s => s.agoraFinishes);
   const finishes = useMemo(() => createAgoraFinishes(kit), [kit]);
@@ -957,7 +957,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                   kit={kit}
                   brazierGeo={brazierGeo}
                   coalBedGeo={coalBedGeo}
-                  withLight={lightingPreset === 'late_afternoon' && qualityPreset === 'high' && bi < 4}
+                  withLight={false}
                   lightIntensity={4.5}
                   lightDistance={12}
                   reducedMotion={reducedMotion}

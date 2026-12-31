@@ -155,7 +155,7 @@ export function MosaicsHouseComplex({
   isStrict,
   evidenceOverlay,
   qualityPreset,
-  lightingPreset,
+  lightingPreset: _lightingPreset,
   onSelect,
 }: MosaicsHouseProps) {
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
@@ -360,7 +360,7 @@ export function MosaicsHouseComplex({
             kit={kit}
             brazierGeo={brazierGeo}
             coalBedGeo={coalBedGeo}
-            withLight={lightingPreset === 'late_afternoon' && qualityPreset === 'high'}
+            withLight={false}
             lightIntensity={2.4}
             lightDistance={8}
             reducedMotion={reducedMotion}
