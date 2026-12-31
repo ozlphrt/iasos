@@ -154,6 +154,8 @@ export interface MaterialKit {
   foliageOliveSprite: THREE.MeshStandardMaterial;
   foliageCypress: THREE.MeshStandardMaterial;
   foliageScrub: THREE.MeshStandardMaterial;
+  foliageOliveMid: THREE.MeshLambertMaterial;
+  foliageCypressMid: THREE.MeshLambertMaterial;
   foliageHillCrown: THREE.MeshLambertMaterial;
   foliageDistantCrown: THREE.MeshLambertMaterial;
   foliageTrunk: THREE.MeshStandardMaterial;
@@ -4116,6 +4118,16 @@ export function createMaterialKit(
       key: 'scrub-sss-v2',
       sss: { color: [0.74, 0.80, 0.58], strength: 0.44 },
     })),
+    foliageOliveMid: trackMat(enhanceAtmosphereOnly(new THREE.MeshLambertMaterial({
+      map: oliveSprite, color: '#eef2e8', vertexColors: true,
+      alphaTest: 0.18, side: THREE.DoubleSide,
+      emissive: '#3e4738', emissiveIntensity: 0.28,
+    }))),
+    foliageCypressMid: trackMat(enhanceAtmosphereOnly(new THREE.MeshLambertMaterial({
+      map: oliveSprite, color: '#9ab488',
+      alphaTest: 0.18, side: THREE.DoubleSide,
+      emissive: '#22301e', emissiveIntensity: 0.22,
+    }))),
     foliageHillCrown: trackMat(enhanceAtmosphereOnly(new THREE.MeshLambertMaterial({
       map: dappledCanopyTex, color: '#eef2e8', vertexColors: true,
       emissive: '#343d2f', emissiveIntensity: 0.24,

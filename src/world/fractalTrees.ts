@@ -487,6 +487,8 @@ export function createFractalOliveTreeGeometries(seed = 101): FractalTreeGeometr
 export interface TreeLodGeometries {
   midGeos: [THREE.BufferGeometry, THREE.BufferGeometry];
   farGeos: [THREE.BufferGeometry, THREE.BufferGeometry];
+  midTrunkGeos?: [THREE.BufferGeometry, THREE.BufferGeometry];
+  midCanopyGeos?: [THREE.BufferGeometry, THREE.BufferGeometry];
   dispose: () => void;
 }
 
@@ -829,8 +831,143 @@ export function createScrubLodGeometry(seed = 303): THREE.BufferGeometry {
 }
 
 /**
- * Generates 2 distinct asymmetric organic LOD1 (nearby hills, ~88–104 tris, 1 draw call,
- * ZERO alpha overdraw) and 2 LOD2 (distant hills, ~30–36 tris) olive geometries.
+ * Feathery mid-range olive tree (`LOD1`): gnarled trunk + 4 vase-shaped boughs + 14 wide
+ * cupped V-fold olive-sprig cards (~8–10× fewer cards than LOD0, lightweight Lambert alphaTest,
+ * zero PBR/SSS/shadows) giving organic sky-gapped silhouettes across mid-distance hillsides.
+ */
+function buildOliveMidLeafy(seed: number): FractalTreeGeometries {
+  const rand = createSeededRandom(seed);
+  const trunk = createBuilder();
+  const canopy = createBuilder();
+  const colors: number[] = [];
+  const crownCenter = new THREE.Vector3(0, 3.05, 0);
+  const tint = new THREE.Color();
+
+  const pRoot = new THREE.Vector3(0, -0.15, 0);
+  const pFork = new THREE.Vector3((rand() - 0.5) * 0.20, 1.28 + (rand() - 0.5) * 0.14, (rand() - 0.5) * 0.20);
+  appendCylinderBranch(trunk, pRoot, pFork, 0.30, 0.20, 4);
+
+  const baseAz = rand() * Math.PI * 2;
+  const tips: THREE.Vector3[] = [];
+  for (let i = 0; i < 4; i++) {
+    const az = baseAz + (i / 4) * Math.PI * 2 + (rand() - 0.5) * 0.48;
+    const rad = 1.28 + rand() * 0.42;
+    const tip = new THREE.Vector3(
+      pFork.x + Math.cos(az) * rad,
+      2.45 + (rand() - 0.5) * 0.48,
+      pFork.z + Math.sin(az) * rad
+    );
+    appendCylinderBranch(trunk, pFork, tip, 0.14, 0.06, 4);
+    tips.push(tip);
+
+    // 2 wide intersecting cupped sprig cards framing each scaffold bough tip (8 cards)
+    for (let k = 0; k < 2; k++) {
+      const hNorm = Math.max(0, Math.min(1, (tip.y - 1.75) / 2.6));
+      const ao = 0.64 + hNorm * 0.24 + (rand() - 0.5) * 0.08;
+      const silv = rand() > 0.45 ? 0.04 : -0.02;
+      tint.setRGB(
+        Math.max(0.58, Math.min(0.94, ao * (0.96 + silv * 0.5))),
+        Math.max(0.60, Math.min(0.96, ao * (1.00 + silv * 0.4))),
+        Math.max(0.54, Math.min(0.92, ao * (0.94 + silv * 0.8)))
+      );
+      appendCuppedSprigCard(
+        canopy,
+        colors,
+        new THREE.Vector3(
+          tip.x * 1.04 + (rand() - 0.5) * 0.30,
+          tip.y + 0.34 + (rand() - 0.5) * 0.30,
+          tip.z * 1.04 + (rand() - 0.5) * 0.30
+        ),
+        2.12 + rand() * 0.48,
+        1.72 + rand() * 0.40,
+        az + k * (Math.PI * 0.52) + (rand() - 0.5) * 0.35,
+        (k % 2 === 0 ? 0.30 : -0.28) + (rand() - 0.5) * 0.25,
+        (rand() - 0.5) * 0.24,
+        0.16,
+        crownCenter,
+        tint
+      );
+    }
+  }
+
+  // 6 upper-crown cupped cards building a full, airy rounded-dome Mediterranean canopy
+  for (let i = 0; i < 6; i++) {
+    const az = baseAz + (i / 6) * Math.PI * 2 + (rand() - 0.5) * 0.45;
+    const rad = i < 2 ? 0.20 + rand() * 0.30 : 0.72 + rand() * 0.52;
+    const y = i < 2 ? 3.50 + rand() * 0.38 : 3.18 + rand() * 0.44;
+    const ao = 0.76 + rand() * 0.16;
+    const silv = rand() > 0.4 ? 0.04 : -0.02;
+    tint.setRGB(
+      Math.max(0.66, Math.min(0.95, ao * (0.96 + silv * 0.5))),
+      Math.max(0.68, Math.min(0.97, ao * (1.00 + silv * 0.4))),
+      Math.max(0.62, Math.min(0.93, ao * (0.94 + silv * 0.8)))
+    );
+    appendCuppedSprigCard(
+      canopy,
+      colors,
+      new THREE.Vector3(pFork.x + Math.cos(az) * rad, y, pFork.z + Math.sin(az) * rad),
+      2.08 + rand() * 0.56,
+      1.70 + rand() * 0.44,
+      az + Math.PI * 0.48 + (rand() - 0.5) * 0.4,
+      (i % 2 === 0 ? 0.42 : -0.32) + (rand() - 0.5) * 0.28,
+      (rand() - 0.5) * 0.26,
+      0.16,
+      crownCenter,
+      tint
+    );
+  }
+
+  const canopyGeo = finalizeBuilder(canopy);
+  canopyGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  canopyGeo.computeBoundingSphere();
+  return {
+    trunkGeo: finalizeBuilder(trunk),
+    canopyGeo,
+  };
+}
+
+/**
+ * Feathery mid-range Mediterranean cypress (`LOD1`): slender stem + 12 crossed foliage cards
+ * across 6 tapered spire tiers matching `LOD0` cypress height and column proportions.
+ */
+function buildCypressMidLeafy(seed: number): FractalTreeGeometries {
+  const rand = createSeededRandom(seed);
+  const trunk = createBuilder();
+  const canopy = createBuilder();
+
+  appendCylinderBranch(trunk, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0.05, 6.8, 0.03), 0.17, 0.04, 4);
+
+  const tiers = 6;
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1);
+    const y = 1.55 + t * 5.45;
+    const profile = Math.sin(Math.pow(t, 0.72) * Math.PI * 0.94);
+    const ringR = Math.max(0.28, profile * 0.92);
+    const w = Math.max(1.22, ringR * 2.45);
+    const h = 1.92 + (1 - t) * 0.42;
+    const baseA = i * 0.85 + rand() * 0.35;
+    // 2 crossed vertical cards per tier = 12 lush spire cards (24 tris total)
+    for (let k = 0; k < 2; k++) {
+      appendFoliageCrossCard(
+        canopy,
+        new THREE.Vector3((rand() - 0.5) * 0.08, y, (rand() - 0.5) * 0.08),
+        w,
+        h,
+        baseA + k * (Math.PI * 0.5),
+        (k === 0 ? 0.08 : -0.08) + (rand() - 0.5) * 0.10
+      );
+    }
+  }
+
+  return {
+    trunkGeo: finalizeBuilder(trunk),
+    canopyGeo: finalizeBuilder(canopy),
+  };
+}
+
+/**
+ * Generates 2 distinct asymmetric organic LOD1 (both opaque dome fallback & feathery leafy cards)
+ * and 2 LOD2 (distant hills, zero-alpha opaque crown) olive geometries.
  */
 export function createOliveLodGeometries(seed = 101): TreeLodGeometries {
   const midGeos: [THREE.BufferGeometry, THREE.BufferGeometry] = [
@@ -841,21 +978,29 @@ export function createOliveLodGeometries(seed = 101): TreeLodGeometries {
     buildOliveFarVariant(seed + 2111),
     buildOliveFarVariant(seed + 2791),
   ];
+  const leafy0 = buildOliveMidLeafy(seed + 3407);
+  const leafy1 = buildOliveMidLeafy(seed + 4129);
   return {
     midGeos,
     farGeos,
+    midTrunkGeos: [leafy0.trunkGeo, leafy1.trunkGeo],
+    midCanopyGeos: [leafy0.canopyGeo, leafy1.canopyGeo],
     dispose: () => {
       midGeos[0].dispose();
       midGeos[1].dispose();
       farGeos[0].dispose();
       farGeos[1].dispose();
+      leafy0.trunkGeo.dispose();
+      leafy0.canopyGeo.dispose();
+      leafy1.trunkGeo.dispose();
+      leafy1.canopyGeo.dispose();
     },
   };
 }
 
 /**
- * Generates 2 distinct asymmetric organic LOD1 (~48–54 tris, 1 draw call, ZERO alpha overdraw)
- * and 2 LOD2 (~20–24 tris) Mediterranean cypress spire geometries.
+ * Generates 2 distinct asymmetric organic LOD1 (both opaque dome fallback & feathery spire cards)
+ * and 2 LOD2 (distant hills, zero-alpha opaque spire) Mediterranean cypress geometries.
  */
 export function createCypressLodGeometries(seed = 202): TreeLodGeometries {
   const midGeos: [THREE.BufferGeometry, THREE.BufferGeometry] = [
@@ -866,14 +1011,22 @@ export function createCypressLodGeometries(seed = 202): TreeLodGeometries {
     buildCypressFarVariant(seed + 2243),
     buildCypressFarVariant(seed + 2861),
   ];
+  const leafy0 = buildCypressMidLeafy(seed + 3613);
+  const leafy1 = buildCypressMidLeafy(seed + 4271);
   return {
     midGeos,
     farGeos,
+    midTrunkGeos: [leafy0.trunkGeo, leafy1.trunkGeo],
+    midCanopyGeos: [leafy0.canopyGeo, leafy1.canopyGeo],
     dispose: () => {
       midGeos[0].dispose();
       midGeos[1].dispose();
       farGeos[0].dispose();
       farGeos[1].dispose();
+      leafy0.trunkGeo.dispose();
+      leafy0.canopyGeo.dispose();
+      leafy1.trunkGeo.dispose();
+      leafy1.canopyGeo.dispose();
     },
   };
 }

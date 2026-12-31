@@ -42,8 +42,8 @@ const GRASS_CULL_DIST_SQ = 75 * 75;
 const TREE_SHADOW_DIST_SQ = 45 * 45;
 const SCRUB_SHADOW_DIST_SQ = 32 * 32;
 // 4-tier screen-space projected pixel-height LOD thresholds (±18% hysteresis prevents popping)
-const TREE_LOD0_PX = 185;
-const TREE_LOD1_PX = 42;
+const TREE_LOD0_PX = 155;
+const TREE_LOD1_PX = 34;
 const SCRUB_LOD0_PX = 40;
 const SCRUB_CULL_PX = 14;
 
@@ -447,20 +447,33 @@ export function TiledVegetation({
               configure={configOlive}
               register={makeRegister(`oc0-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ, false, 0, 5.5, th)}
             />
-            {/* LOD1 Nearby hills (16–135 px, 1 draw call, organic multi-lobe opaque Lambert + dappled map, NO shadows) */}
+            {/* LOD1 Nearby hills (34–135 px, feathery cupped olive-sprig cards on lightweight Lambert, NO shadows) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
               center={tile.center}
-              geometry={oliveLod.midGeos[vi]}
-              material={kit.foliageHillCrown}
+              geometry={oliveLod.midTrunkGeos![vi]}
+              material={kit.foliageTrunk}
+              castShadow={false}
+              noiseSeed={noiseSeed + 5}
+              tintBase={baseTint}
+              tintSpread={0.07}
+              configure={configOlive}
+              register={makeRegister(`ot1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 5.5, th)}
+            />
+            <TileInstancedLayer
+              items={tile.items}
+              bounds={tile.bounds}
+              center={tile.center}
+              geometry={oliveLod.midCanopyGeos![vi]}
+              material={kit.foliageOliveMid}
               castShadow={false}
               noiseSeed={noiseSeed + 11}
               tintBase={baseTint}
               tintSpread={0.12}
               palette={OLIVE_PALETTE}
               configure={configOlive}
-              register={makeRegister(`om1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 5.5, th)}
+              register={makeRegister(`oc1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 5.5, th)}
             />
             {/* LOD2 Distant hills (<16 px, 1 draw call, ultra-low-poly asymmetric opaque Lambert) */}
             <TileInstancedLayer
@@ -514,19 +527,32 @@ export function TiledVegetation({
               configure={configCypress}
               register={makeRegister(`cc0-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ, false, 0, 8.0, th)}
             />
-            {/* LOD1 Nearby hills (16–135 px, 1 draw call, organic tufted flame spire opaque Lambert) */}
+            {/* LOD1 Nearby hills (34–135 px, feathery crossed cypress cards on lightweight Lambert, NO shadows) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
               center={tile.center}
-              geometry={cypressLod.midGeos[vi]}
-              material={kit.foliageHillCrown}
+              geometry={cypressLod.midTrunkGeos![vi]}
+              material={kit.foliageTrunk}
+              castShadow={false}
+              noiseSeed={noiseSeed + 13}
+              tintBase={baseTint}
+              tintSpread={0.06}
+              configure={configCypress}
+              register={makeRegister(`ct1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 8.0, th)}
+            />
+            <TileInstancedLayer
+              items={tile.items}
+              bounds={tile.bounds}
+              center={tile.center}
+              geometry={cypressLod.midCanopyGeos![vi]}
+              material={kit.foliageCypressMid}
               castShadow={false}
               noiseSeed={noiseSeed + 17}
               tintBase={baseTint}
               tintSpread={0.14}
               configure={configCypress}
-              register={makeRegister(`cm1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 8.0, th)}
+              register={makeRegister(`cc1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 8.0, th)}
             />
             {/* LOD2 Distant hills (<16 px, 1 draw call, ultra-low-poly asymmetric spire opaque Lambert) */}
             <TileInstancedLayer
