@@ -279,7 +279,13 @@ export interface IasosState {
   setPerfStats: (stats: PerfStats) => void;
 }
 
-const DEFAULTS_KEY = 'iasos150ce.defaults.v4';
+const DEFAULTS_KEY = 'iasos150ce.defaults.v5';
+const LEGACY_DEFAULTS_KEYS = [
+  'iasos150ce.defaults.v1',
+  'iasos150ce.defaults.v2',
+  'iasos150ce.defaults.v3',
+  'iasos150ce.defaults.v4',
+] as const;
 const AUDIO_PREF_KEY = 'iasos150ce.audio.v1';
 
 function loadAudioMutedPref(): boolean {
@@ -448,6 +454,9 @@ export function saveSettingsDefaults(): boolean {
 function loadDefaults() {
   if (typeof window === 'undefined') return {};
   try {
+    for (const oldKey of LEGACY_DEFAULTS_KEYS) {
+      window.localStorage?.removeItem?.(oldKey);
+    }
     const raw = window.localStorage.getItem(DEFAULTS_KEY);
     if (!raw) return {};
     const saved = settingsSnapshot(JSON.parse(raw));

@@ -85,3 +85,22 @@ it('defaults vegetation and terrain rocks to on, persists toggles, and honors UR
   expect(overridden.showVegetation).toBe(false);
   expect(overridden.showTerrainRocks).toBe(false);
 });
+
+it('clears legacy saved defaults (v1-v4) so the new Dawn default takes effect automatically', async () => {
+  const data = new Map<string, string>([
+    ['iasos150ce.defaults.v4', JSON.stringify({ lightingPreset: 'late_afternoon' })],
+    ['iasos150ce.defaults.v1', JSON.stringify({ lightingPreset: 'daylight' })],
+  ]);
+  vi.stubGlobal('window', {
+    location: { search: '' },
+    localStorage: {
+      getItem: data.get.bind(data),
+      setItem: data.set.bind(data),
+      removeItem: data.delete.bind(data),
+    },
+  });
+  const { useIasosStore } = await import('../src/state/useIasosStore.ts');
+  expect(useIasosStore.getState().lightingPreset).toBe('sunrise');
+  expect(data.has('iasos150ce.defaults.v4')).toBe(false);
+  expect(data.has('iasos150ce.defaults.v1')).toBe(false);
+});
