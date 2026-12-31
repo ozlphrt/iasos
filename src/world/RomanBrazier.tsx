@@ -147,9 +147,10 @@ export function RomanBrazier({
     () =>
       new THREE.SpriteMaterial({
         map: getGlowHaloTexture(),
-        color: new THREE.Color(2.4, 0.92, 0.22),
+        color: new THREE.Color(2.2, 0.88, 0.20),
         transparent: true,
-        opacity: 0.58,
+        opacity: 0.44,
+        depthTest: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         toneMapped: false,
@@ -183,14 +184,14 @@ export function RomanBrazier({
   useFrame((_state, delta) => {
     if (reducedMotion) {
       if (lightRef.current) lightRef.current.intensity = lightIntensity;
-      glowMat.opacity = 0.58;
+      glowMat.opacity = 0.44;
       return;
     }
     const dt = Math.min(delta, 0.05);
     flameMat.uniforms.uTime.value += dt;
     const t = flameMat.uniforms.uTime.value + phase;
     const flicker = 1.0 + Math.sin(t * 7.3) * 0.055 + Math.sin(t * 13.7) * 0.045;
-    glowMat.opacity = 0.52 + (flicker - 0.90) * 0.72;
+    glowMat.opacity = 0.40 + (flicker - 0.90) * 0.60;
     emberDiscMat.opacity = 0.44 + (flicker - 0.90) * 0.55;
     if (lightRef.current) {
       lightRef.current.intensity = lightIntensity * flicker;
@@ -199,10 +200,10 @@ export function RomanBrazier({
 
   return (
     <group position={position} scale={[scale, scale, scale]}>
-      <mesh geometry={brazierGeo} castShadow material={kit.bronzeHardware} />
-      <mesh position={[0, 0.87, 0]} geometry={coalBedGeo} material={kit.brazierEmber} />
+      <mesh geometry={brazierGeo} castShadow material={kit.bronzeHardware} userData={{ noSmallCull: true }} />
+      <mesh position={[0, 0.87, 0]} geometry={coalBedGeo} material={kit.brazierEmber} userData={{ noSmallCull: true }} />
       {/* Glowing ember-bed thermal cushion */}
-      <mesh position={[0, 0.905, 0]} rotation={[-Math.PI / 2, 0, 0]} material={emberDiscMat} renderOrder={2}>
+      <mesh position={[0, 0.905, 0]} rotation={[-Math.PI / 2, 0, 0]} material={emberDiscMat} renderOrder={2} userData={{ noSmallCull: true }}>
         <circleGeometry args={[0.21, 14]} />
       </mesh>
       {FLAME_ANGLES.map((rotY, idx) => (
@@ -212,12 +213,13 @@ export function RomanBrazier({
           rotation={[0, rotY, 0]}
           material={flameMat}
           renderOrder={2}
+          userData={{ noSmallCull: true }}
         >
           <planeGeometry args={[0.36, 0.44]} />
         </mesh>
       ))}
-      {/* Soft radial optical bloom halo visible on Low, Balanced & High */}
-      <sprite position={[0, 1.08, 0]} scale={[0.92, 0.92, 1]} material={glowMat} renderOrder={3} />
+      {/* Soft radial optical bloom halo wrapped tightly around flame */}
+      <sprite position={[0, 1.08, 0]} scale={[0.76, 0.76, 1]} material={glowMat} renderOrder={3} userData={{ noSmallCull: true }} />
       {withLight && (
         <pointLight
           ref={lightRef}

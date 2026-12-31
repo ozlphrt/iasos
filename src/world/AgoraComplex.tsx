@@ -397,6 +397,13 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
 
   useEffect(() => {
     return () => {
+      brazierGeo.dispose();
+      coalBedGeo.dispose();
+    };
+  }, [brazierGeo, coalBedGeo]);
+
+  useEffect(() => {
+    return () => {
       plinthGeo.dispose();
       abacusGeo.dispose();
       nstBasePadGeo.dispose();
@@ -407,8 +414,6 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       beamEWGeo.dispose();
       purlinNSGeo.dispose();
       purlinEWGeo.dispose();
-      brazierGeo.dispose();
-      coalBedGeo.dispose();
       statueGeo.dispose();
       stoaPedNGeo.dispose();
       stoaPedSGeo.dispose();
@@ -423,7 +428,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       tripRoofGeo.dispose();
       causewayGeo.dispose();
     };
-  }, [plinthGeo, abacusGeo, nstBasePadGeo, nstBlockGeo, benchGeo, dentilGeo, beamNSGeo, beamEWGeo, purlinNSGeo, purlinEWGeo, brazierGeo, coalBedGeo, statueGeo, stoaPedNGeo, stoaPedSGeo, tripPedGeo, gableNRoofGeo, gableSRoofGeo, shedERoofGeo, shedWRoofGeo, amphoraGeo, propPedGeo, propRoofGeo, tripRoofGeo, causewayGeo]);
+  }, [plinthGeo, abacusGeo, nstBasePadGeo, nstBlockGeo, benchGeo, dentilGeo, beamNSGeo, beamEWGeo, purlinNSGeo, purlinEWGeo, statueGeo, stoaPedNGeo, stoaPedSGeo, tripPedGeo, gableNRoofGeo, gableSRoofGeo, shedERoofGeo, shedWRoofGeo, amphoraGeo, propPedGeo, propRoofGeo, tripRoofGeo, causewayGeo]);
 
   // Outer columns sit cleanly on raised stylobate top (baseY + 0.30); total column ≈ 4.14 m (AG-01)
   const plinthRef = useInstanced(cols.length, (d, i) => {
