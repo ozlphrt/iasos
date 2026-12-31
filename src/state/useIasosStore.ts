@@ -1,7 +1,11 @@
 import { create } from 'zustand';
 import type { HistoricalLayer, WaypointRecord } from '../data/schemas.ts';
 import type { BenchmarkResult } from '../navigation/benchmarkStats.ts';
-import { HISTORIAN_TOUR_FLIGHT, type DroneFlightWaypoint } from '../navigation/droneFlightPath.ts';
+import {
+  HISTORIAN_TOUR_FLIGHT,
+  relabelDroneWaypoints,
+  type DroneFlightWaypoint,
+} from '../navigation/droneFlightPath.ts';
 import { WAYPOINTS, WAYPOINT_BY_ID } from '../data/siteData.ts';
 import { inferDistrictAt, sampleTerrainHeight, sampleWalkFloorHeight } from '../world/terrain.ts';
 import { normalizeAgora, type AgoraFinishes, type AgoraGroup, type Finish } from '../world/agoraFinishes.ts';
@@ -79,25 +83,6 @@ export interface DroneCaptureRequest {
 // Strictly monotonic sequence counters so cleared requests (null) never reset seq back to 1
 let nextDroneCaptureSeq = 1;
 let nextDroneJumpSeq = 1;
-
-function relabelDroneWaypoints(list: DroneFlightWaypoint[]): DroneFlightWaypoint[] {
-  const hadFinish = list.length >= 2 && list[list.length - 1]?.label === 'Finish';
-  return list.map((item, idx) => {
-    const isGeneric = /^WP\s+\d+$/i.test(item.label) || item.label === 'Start' || item.label === 'Finish';
-    const nextLabel = !isGeneric
-      ? item.label
-      : idx === 0
-        ? 'Start'
-        : hadFinish && idx === list.length - 1
-          ? 'Finish'
-          : `WP ${idx}`;
-    return {
-      ...item,
-      id: idx + 1,
-      label: nextLabel,
-    };
-  });
-}
 
 const DEFAULT_WP = WAYPOINT_BY_ID.get('wp-agora-north') ?? WAYPOINTS[0];
 
@@ -1080,9 +1065,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
           inserted,
           ...s.droneWaypoints.slice(insertAt),
         ];
-        const next = relabelDroneWaypoints(rawNext).map((item, i) =>
-          i === insertAt ? { ...item, label: `WP ${insertAt + 1}` } : item
-        );
+        const next = relabelDroneWaypoints(rawNext);
         return {
           droneCaptureRequest: null,
           droneWaypoints: next,

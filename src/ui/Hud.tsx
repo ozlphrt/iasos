@@ -5,6 +5,7 @@ import {
   buildBuildingFlyoverPath,
   directCinematicDroneWaypoints,
   HISTORIAN_TOUR_FLIGHT,
+  relabelDroneWaypoints,
   type BuildingFlyoverTarget,
   type DroneFlightWaypoint,
 } from '../navigation/droneFlightPath.ts';
@@ -45,16 +46,21 @@ function loadSavedDroneFlights(): SavedDroneFlight[] {
     if (rawV2) {
       const parsed = JSON.parse(rawV2);
       if (Array.isArray(parsed)) {
-        return parsed.filter(
-          (item): item is SavedDroneFlight =>
-            !!item &&
-            typeof item === 'object' &&
-            typeof item.id === 'string' &&
-            typeof item.name === 'string' &&
-            Array.isArray(item.waypoints) &&
-            item.waypoints.length >= 2 &&
-            item.waypoints.every(isValidWaypoint)
-        );
+        return parsed
+          .filter(
+            (item): item is SavedDroneFlight =>
+              !!item &&
+              typeof item === 'object' &&
+              typeof item.id === 'string' &&
+              typeof item.name === 'string' &&
+              Array.isArray(item.waypoints) &&
+              item.waypoints.length >= 2 &&
+              item.waypoints.every(isValidWaypoint)
+          )
+          .map((item) => ({
+            ...item,
+            waypoints: relabelDroneWaypoints(item.waypoints),
+          }));
       }
     }
     // Migrate legacy single saved path (v1) cleanly on first load
@@ -63,7 +69,12 @@ function loadSavedDroneFlights(): SavedDroneFlight[] {
       const parsed = JSON.parse(rawV1);
       if (Array.isArray(parsed) && parsed.length >= 2 && parsed.every(isValidWaypoint)) {
         const migrated: SavedDroneFlight[] = [
-          { id: `path-${Date.now()}`, name: 'Saved Path 1', waypoints: parsed, savedAt: Date.now() },
+          {
+            id: `path-${Date.now()}`,
+            name: 'Saved Path 1',
+            waypoints: relabelDroneWaypoints(parsed),
+            savedAt: Date.now(),
+          },
         ];
         window.localStorage.setItem(SAVED_FLIGHTS_KEY, JSON.stringify(migrated));
         return migrated;

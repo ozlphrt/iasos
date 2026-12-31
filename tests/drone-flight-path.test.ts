@@ -9,6 +9,7 @@ import {
   directCinematicDroneWaypoints,
   forwardFromYawPitch,
   IASOS_GRAND_TOUR_FLIGHT,
+  relabelDroneWaypoints,
 } from '../src/navigation/droneFlightPath.ts';
 import type { BoxCollider } from '../src/navigation/collisionEngine.ts';
 import { useIasosStore } from '../src/state/useIasosStore.ts';
@@ -244,8 +245,8 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       store.commitDroneWaypoint(s3, 'finish');
       expect(useIasosStore.getState().droneWaypoints.map((w) => w.label)).toEqual([
         'Start',
-        'WP 1',
         'WP 2',
+        'WP 3',
         'Finish',
       ]);
 
@@ -269,14 +270,14 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       const updatedPos = createDroneWaypoint({ x: 25, y: 28, z: -22 }, 50, -10, 4, 'waypoint', 1);
       useIasosStore.getState().commitDroneWaypoint(updatedPos, 'update', 1);
       const afterUpdate = useIasosStore.getState().droneWaypoints[1];
-      expect(afterUpdate.label).toBe('WP 1');
+      expect(afterUpdate.label).toBe('WP 2');
       expect(afterUpdate.position).toEqual(updatedPos.position);
 
       // Delete middle waypoint relabels remaining entries cleanly
       useIasosStore.getState().deleteDroneWaypoint(1);
       expect(useIasosStore.getState().droneWaypoints.map((w) => w.label)).toEqual([
         'Start',
-        'WP 1',
+        'WP 2',
         'Finish',
       ]);
       expect(useIasosStore.getState().droneWaypoints[1].position).toEqual(s2.position);
@@ -484,8 +485,8 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       expect(st.droneWaypoints.map((w) => w.position.x)).toEqual([10, 20, 0, 30]);
       // Custom label preserved while generic labels relabel cleanly
       expect(st.droneWaypoints[0].label).toBe('Agora Gate');
-      expect(st.droneWaypoints[1].label).toBe('WP 1');
-      expect(st.droneWaypoints[2].label).toBe('WP 2');
+      expect(st.droneWaypoints[1].label).toBe('WP 2');
+      expect(st.droneWaypoints[2].label).toBe('WP 3');
       expect(st.droneWaypoints[3].label).toBe('Finish');
       expect(st.droneWaypoints.map((w) => w.id)).toEqual([1, 2, 3, 4]);
 
@@ -597,5 +598,29 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
       expect(dist, `WP #${k + 1} off spline center by ${dist.toFixed(4)} m`).toBeLessThan(0.001);
     }
     tube.dispose();
+  });
+
+  it('migrates legacy 0-offset generic waypoint labels to 1-based numbering matching id', () => {
+    const legacy = ['Start', 'WP 1', 'WP 2', 'WP 3', 'WP 4', 'WP 5'].map((label, idx) => ({
+      ...createDroneWaypoint({ x: idx * 10, y: 20, z: 0 }, 0, 0, 4, idx === 0 ? 'start' : 'waypoint', idx),
+      label,
+    }));
+    const migrated = relabelDroneWaypoints(legacy);
+    expect(migrated.map((w) => w.label)).toEqual(['Start', 'WP 2', 'WP 3', 'WP 4', 'WP 5', 'WP 6']);
+    expect(migrated[5].id).toBe(6);
+    expect(migrated[5].label).toBe('WP 6');
+
+    const withCustom = [
+      ...legacy.slice(0, 2),
+      { ...legacy[2], label: 'Hero Gate' },
+      ...legacy.slice(3, 5),
+    ];
+    expect(relabelDroneWaypoints(withCustom).map((w) => w.label)).toEqual([
+      'Start',
+      'WP 2',
+      'Hero Gate',
+      'WP 4',
+      'WP 5',
+    ]);
   });
 });

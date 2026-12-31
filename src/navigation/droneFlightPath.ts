@@ -123,7 +123,7 @@ export function createDroneWaypoint(
       ? 'Start'
       : kind === 'finish'
         ? 'Finish'
-        : `WP ${existingCount}`;
+        : `WP ${existingCount + 1}`;
   return {
     id: kind === 'start' ? 1 : existingCount + 1,
     label,
@@ -140,6 +140,26 @@ export function createDroneWaypoint(
         }
       : computeCameraTarget(cleanPos, cleanYaw, cleanPitch, groundY),
   };
+}
+
+export function relabelDroneWaypoints(list: DroneFlightWaypoint[]): DroneFlightWaypoint[] {
+  const hadFinish = list.length >= 2 && list[list.length - 1]?.label === 'Finish';
+  return list.map((item, idx) => {
+    const isGeneric =
+      /^WP\s+\d+$/i.test(item.label) || item.label === 'Start' || item.label === 'Finish';
+    const nextLabel = !isGeneric
+      ? item.label
+      : idx === 0
+        ? 'Start'
+        : hadFinish && idx === list.length - 1
+          ? 'Finish'
+          : `WP ${idx + 1}`;
+    return {
+      ...item,
+      id: idx + 1,
+      label: nextLabel,
+    };
+  });
 }
 
 export function createTargetedWaypoint(
