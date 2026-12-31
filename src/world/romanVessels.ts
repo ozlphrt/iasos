@@ -10,6 +10,8 @@ export interface VesselMetrics {
   draft: number;
   wakeBeamScale: number;
   wakeLengthScale: number;
+  /** Relative hull displacement driving wake length, wave height & foam intensity (0..1). */
+  displacementFactor: number;
 }
 
 export const VESSEL_METRICS: Record<VesselVariant, VesselMetrics> = {
@@ -20,6 +22,7 @@ export const VESSEL_METRICS: Record<VesselVariant, VesselMetrics> = {
     draft: 1.15,
     wakeBeamScale: 1.15,
     wakeLengthScale: 1.25,
+    displacementFactor: 1.0,
   },
   actuaria: {
     length: 11.8,
@@ -28,6 +31,7 @@ export const VESSEL_METRICS: Record<VesselVariant, VesselMetrics> = {
     draft: 0.75,
     wakeBeamScale: 0.9,
     wakeLengthScale: 1.05,
+    displacementFactor: 0.68,
   },
   horia: {
     length: 6.4,
@@ -36,6 +40,7 @@ export const VESSEL_METRICS: Record<VesselVariant, VesselMetrics> = {
     draft: 0.52,
     wakeBeamScale: 0.7,
     wakeLengthScale: 0.75,
+    displacementFactor: 0.42,
   },
 };
 

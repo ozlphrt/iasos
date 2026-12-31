@@ -1053,6 +1053,7 @@ function MaritimeFleet({
             hullLength: metrics.length,
             hullBeam: metrics.beam * metrics.wakeBeamScale,
             cruiseSpeed,
+            displacementFactor: metrics.displacementFactor,
           },
           lightingPreset
         );
@@ -1135,7 +1136,7 @@ function MaritimeFleet({
         headingY,
         Math.cos(t * 1.2 + ph) * 0.032
       );
-      r.wake.update(scratchPos.x, scratchPos.z, headingY, reducedMotion ? 0 : dt, t, lightingPreset);
+      r.wake.update(scratchPos.x, scratchPos.z, headingY, reducedMotion ? 0 : dt, t, lightingPreset, cam.x, cam.z);
       const wm = wakeMeshRefs.current[i];
       if (wm) wm.visible = r.wake.isVisible;
       updateLod(sailingLod0Refs.current[i], sailingLod1Refs.current[i], cam, scratchPos.x, scratchPos.z);
