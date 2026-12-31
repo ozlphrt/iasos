@@ -32,6 +32,7 @@ import {
   VIEWPORT_SAFE_X,
 } from '../src/world/ActiveLandmarkSign3D.tsx';
 import { historianAudio } from '../src/audio/historianAudio.ts';
+import { useIasosStore } from '../src/state/useIasosStore.ts';
 import { buildSceneColliders } from '../src/navigation/collisionEngine.ts';
 import { sampleTerrainHeight } from '../src/world/terrain.ts';
 import { worldToCivicLocal } from '../src/world/civicTransform.ts';
@@ -527,6 +528,89 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       const p = flight.sample(tMid / HISTORIAN_TOUR_TOTAL_SEC).position;
       const d = Math.hypot(p.x - b.target.x, p.z - b.target.z);
       expect(d, `${chId} midpoint (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) too far from ${featId} (${d.toFixed(1)} m)`).toBeLessThan(maxDist);
+    }
+  });
+
+  it('starts narration automatically on Tour launch and unlocks on a single gesture after NotAllowedError', async () => {
+    const prevAudio = (globalThis as { Audio?: unknown }).Audio;
+    const ctrl = historianAudio as unknown as { audio: unknown; loadedSrc: string; userUnlocked: boolean };
+    const playCalls: string[] = [];
+    let rejectWithNotAllowed = false;
+
+    class FakeAudio {
+      src = '';
+      preload = 'metadata';
+      muted = false;
+      currentTime = 0;
+      ended = false;
+      duration = 60;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onloadedmetadata: (() => void) | null = null;
+      removeAttribute(attr: string) {
+        if (attr === 'src') this.src = '';
+      }
+      pause() {}
+      play() {
+        playCalls.push(this.src);
+        if (rejectWithNotAllowed) {
+          return Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' }));
+        }
+        return Promise.resolve();
+      }
+    }
+
+    try {
+      (globalThis as { Audio?: unknown }).Audio = FakeAudio;
+      ctrl.audio = null;
+      ctrl.loadedSrc = '';
+      ctrl.userUnlocked = false;
+      useIasosStore.getState().setHistorianMuted(false);
+      historianAudio.stopAll();
+
+      // Case 1: browser permits autoplay -> starts immediately with zero mute toggle
+      historianAudio.syncTourPlayback(0.25, true);
+      await Promise.resolve();
+      expect(playCalls.length).toBe(1);
+      expect(playCalls[0]).toContain('ch01-mausoleum.mp3');
+      expect(useIasosStore.getState().historianAudioBlocked).toBe(false);
+
+      // Case 2: browser rejects with NotAllowedError -> marks blocked, avoids spamming play(), unlocks on single gesture
+      playCalls.length = 0;
+      ctrl.audio = null;
+      ctrl.loadedSrc = '';
+      ctrl.userUnlocked = false;
+      historianAudio.stopAll();
+      rejectWithNotAllowed = true;
+
+      historianAudio.syncTourPlayback(0.25, true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(playCalls.length).toBe(1);
+      expect(useIasosStore.getState().historianAudioBlocked).toBe(true);
+
+      // Repeated sync frames must NOT spam play() while blocked
+      historianAudio.syncTourPlayback(0.5, true);
+      await Promise.resolve();
+      expect(playCalls.length).toBe(1);
+
+      // Single Audio button click when blocked unlocks playback (must NOT mute!)
+      rejectWithNotAllowed = false;
+      historianAudio.toggleAudioFromButton();
+      await Promise.resolve();
+      expect(playCalls.length).toBe(2);
+      expect(playCalls[1]).toContain('ch01-mausoleum.mp3');
+      expect(useIasosStore.getState().historianAudioBlocked).toBe(false);
+      expect(useIasosStore.getState().historianMuted).toBe(false);
+
+      // Subsequent click once playing mutes normally
+      historianAudio.toggleAudioFromButton();
+      expect(useIasosStore.getState().historianMuted).toBe(true);
+    } finally {
+      historianAudio.stopAll();
+      ctrl.audio = null;
+      ctrl.loadedSrc = '';
+      (globalThis as { Audio?: unknown }).Audio = prevAudio;
     }
   });
 });

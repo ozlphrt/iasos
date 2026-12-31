@@ -120,27 +120,45 @@ class HistorianAudioController {
     }
   }
 
-  private onFirstGesture = () => {
+  private onFirstGesture = (ev?: Event) => {
+    // Let the Audio button's own onClick handle unlocking without pointerdown clearing `blocked` first
+    if (typeof Element !== 'undefined' && ev?.target instanceof Element && ev.target.closest('.hud-audio-btn')) {
+      return;
+    }
     this.unbindGestureListeners();
     this.userUnlocked = true;
+    const wasBlocked = this.blocked;
+    this.blocked = false;
+    useIasosStore.getState().setHistorianAudioBlocked(false);
     this.muted = useIasosStore.getState().historianMuted;
-    if (this.blocked && !this.muted && this.mode === 'tour' && !this.paused) {
-      this.playChapter(this.chapterIdx, this.getChapterOffsetSec(this.chapterIdx));
+    if (wasBlocked && !this.muted && this.mode === 'tour' && !this.paused) {
+      this.resumeSpokenChapterIfActive();
     }
   };
 
   private bindGestureListeners() {
     if (this.boundGesture || typeof window === 'undefined') return;
     this.boundGesture = true;
-    window.addEventListener('pointerdown', this.onFirstGesture, { once: true, passive: true });
-    window.addEventListener('keydown', this.onFirstGesture, { once: true, passive: true });
+    window.addEventListener('pointerdown', this.onFirstGesture, { passive: true });
+    window.addEventListener('click', this.onFirstGesture, { passive: true });
+    window.addEventListener('touchstart', this.onFirstGesture, { passive: true });
+    window.addEventListener('keydown', this.onFirstGesture, { passive: true });
   }
 
   private unbindGestureListeners() {
     if (!this.boundGesture || typeof window === 'undefined') return;
     this.boundGesture = false;
     window.removeEventListener('pointerdown', this.onFirstGesture);
+    window.removeEventListener('click', this.onFirstGesture);
+    window.removeEventListener('touchstart', this.onFirstGesture);
     window.removeEventListener('keydown', this.onFirstGesture);
+  }
+
+  private resumeSpokenChapterIfActive() {
+    const spokenIdx = getSpokenChapterIndexAtTime(this.lastKnownElapsedSec);
+    if (spokenIdx < 0) return;
+    this.chapterIdx = spokenIdx;
+    this.playChapter(spokenIdx, this.getChapterOffsetSec(spokenIdx));
   }
 
   private getChapterOffsetSec(idx: number): number {
@@ -209,13 +227,6 @@ class HistorianAudioController {
       return;
     }
 
-    if (!this.userUnlocked) {
-      this.blocked = true;
-      useIasosStore.getState().setHistorianAudioBlocked(true);
-      this.bindGestureListeners();
-      return;
-    }
-
     const a = this.ensureElement();
     if (!a) return;
 
@@ -270,6 +281,7 @@ class HistorianAudioController {
     if (p && typeof p.then === 'function') {
       p.then(() => {
         if (this.playGen !== myGen) return;
+        this.userUnlocked = true;
         this.blocked = false;
         useIasosStore.getState().setHistorianAudioBlocked(false);
       }).catch((err: unknown) => {
@@ -278,6 +290,7 @@ class HistorianAudioController {
         if (name === 'NotAllowedError') {
           this.blocked = true;
           this.userUnlocked = false;
+          this.activeClipChapterIdx = -1;
           useIasosStore.getState().setHistorianAudioBlocked(true);
           this.bindGestureListeners();
         } else {
@@ -316,8 +329,7 @@ class HistorianAudioController {
     useIasosStore.getState().setHistorianAudioBlocked(false);
     this.ensureElement();
     if (this.mode === 'tour' && !this.paused && !this.muted) {
-      const offset = this.getChapterOffsetSec(this.chapterIdx);
-      this.playChapter(this.chapterIdx, offset);
+      this.resumeSpokenChapterIfActive();
     }
   }
 
@@ -358,6 +370,7 @@ class HistorianAudioController {
       return;
     }
 
+    this.muted = useIasosStore.getState().historianMuted;
     if (this.mode !== 'tour') {
       this.mode = 'tour';
     }
@@ -389,14 +402,16 @@ class HistorianAudioController {
     if (spokenIdx !== this.chapterIdx) {
       this.chapterIdx = spokenIdx;
       useIasosStore.getState().setHistorianChapterIndex(spokenIdx);
-      this.playChapter(spokenIdx, 0);
+      if (!this.blocked) {
+        this.playChapter(spokenIdx, 0);
+      }
       return;
     }
 
-    // If audio is enabled & unlocked and we entered within the start of this chapter
+    // Attempt playback immediately on Tour launch or chapter entry (never require manual mute toggle)
     if (
       !this.muted &&
-      this.userUnlocked &&
+      !this.blocked &&
       this.activeClipChapterIdx !== spokenIdx &&
       elapsedSec >= ch.startSec &&
       elapsedSec < ch.endSec - 1.5
@@ -503,6 +518,17 @@ class HistorianAudioController {
     this.unlockFromUserGesture();
   }
 
+  /** Single race-free handler for the HUD Audio button (reads live controller state, never stale React closures). */
+  toggleAudioFromButton() {
+    if (this.muted || useIasosStore.getState().historianMuted) {
+      this.setMuted(false, true);
+    } else if (this.blocked || !this.userUnlocked) {
+      this.unlockFromUserGesture();
+    } else {
+      this.setMuted(true, true);
+    }
+  }
+
   setMuted(muted: boolean, fromUserGesture = false) {
     this.muted = muted;
     useIasosStore.getState().setHistorianMuted(muted);
@@ -530,11 +556,13 @@ class HistorianAudioController {
 
     if (fromUserGesture) {
       this.userUnlocked = true;
+      this.blocked = false;
+      useIasosStore.getState().setHistorianAudioBlocked(false);
       this.unbindGestureListeners();
     }
     if (this.audio) this.audio.muted = false;
-    if (this.mode === 'tour' && !this.paused && this.userUnlocked) {
-      this.playChapter(this.chapterIdx, this.getChapterOffsetSec(this.chapterIdx));
+    if (this.mode === 'tour' && !this.paused && (this.userUnlocked || !this.blocked)) {
+      this.resumeSpokenChapterIfActive();
     }
   }
 

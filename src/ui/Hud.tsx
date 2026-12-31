@@ -845,13 +845,7 @@ export function Hud() {
             className={`hud-btn hud-audio-btn${historianMuted ? ' muted' : historianAudioBlocked && isTourPlaying ? ' needs-tap' : ' on'}`}
             onClick={(e) => {
               e.currentTarget.blur();
-              if (historianMuted) {
-                historianAudio.setMuted(false, true);
-              } else if (historianAudioBlocked) {
-                historianAudio.unlockFromUserGesture();
-              } else {
-                historianAudio.setMuted(true, true);
-              }
+              historianAudio.toggleAudioFromButton();
             }}
             aria-pressed={!historianMuted}
             aria-label={
