@@ -238,7 +238,7 @@ export function SettingsModal() {
             </select>
             <small className="preset-description">
               {qualityPreset === 'low' ? '1024 PCF shadows and simplified sky/foliage'
-                : qualityPreset === 'balanced' ? '1024 PCF shadows, half-res AO, bloom, mist & LOD foliage'
+                : qualityPreset === 'balanced' ? '1024 PCF shadows, baked GI, mist & LOD foliage'
                 : '2048 PCSS soft shadows, full AO, bloom, volumetric clouds & god rays'}
             </small>
           </label>
