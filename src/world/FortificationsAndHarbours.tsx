@@ -10,7 +10,6 @@ import {
   createAmphoraGeometry,
   createAtticBaseGeometry,
   createBeveledBoxGeometry,
-  createBillowingSailGeometry,
   createBrazierCoalBedGeometry,
   createBronzeBrazierGeometry,
   createCorinthianCapitalGeometry,
@@ -19,14 +18,18 @@ import {
   createPedimentTriangleGeometry,
   createPitchedGableRoofGeometry,
   createRomanArchBayGeometry,
-  createRomanFishingBoatGeometry,
-  createRomanShipHullGeometry,
   createSlopedTiledRoofSlabGeometry,
   createTerrainConformingWallGeometry,
   createTrapezoidalMoleGeometry,
   createWeatheredGableRoofGeometry,
   weatherGeometryVertices,
 } from './architecturalGeometries.ts';
+import {
+  createVesselGeometryLibrary,
+  disposeVesselGeometryLibrary,
+  type VesselLodGeometries,
+  type VesselVariant,
+} from './romanVessels.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
 import { BeveledBox, mergeBeveledBoxes } from './BeveledBox.tsx';
 import { PENINSULA_WALL_SEGMENTS, distancePointToSegment } from './cityBlockouts.ts';
@@ -748,6 +751,7 @@ function EastGateTowers({
 export interface MooredShipSpec {
   id: string;
   kind: 'oneraria' | 'lembos';
+  variant: VesselVariant;
   x: number;
   z: number;
   rotY: number;
@@ -757,6 +761,7 @@ export interface MooredShipSpec {
 export interface SailingRouteSpec {
   id: string;
   kind: 'oneraria' | 'lembos';
+  variant: VesselVariant;
   periodSec: number;
   phaseOffset: number;
   points: ReadonlyArray<readonly [number, number]>;
@@ -764,12 +769,12 @@ export interface SailingRouteSpec {
 
 /** Moored vessels in verified deep water, kept clear of the incoming Western Harbour boat tour lane. */
 export const MOORED_SHIPS: ReadonlyArray<MooredShipSpec> = [
-  { id: 'wh-oneraria-1', kind: 'oneraria', x: -112, z: 195, rotY: 0.28, furled: true },
-  { id: 'wh-oneraria-2', kind: 'oneraria', x: -124, z: 305, rotY: -0.22, furled: true },
-  { id: 'eh-oneraria-1', kind: 'oneraria', x: 428, z: 48, rotY: -0.45, furled: true },
-  { id: 'wh-lembos-1', kind: 'lembos', x: -132, z: 260, rotY: 0.55, furled: true },
-  { id: 'wh-lembos-2', kind: 'lembos', x: -145, z: 420, rotY: 1.05, furled: false },
-  { id: 'eh-lembos-1', kind: 'lembos', x: 435, z: 120, rotY: -0.78, furled: false },
+  { id: 'wh-oneraria-1', kind: 'oneraria', variant: 'corbita', x: -112, z: 195, rotY: 0.28, furled: true },
+  { id: 'wh-oneraria-2', kind: 'oneraria', variant: 'corbita', x: -124, z: 305, rotY: -0.22, furled: true },
+  { id: 'eh-oneraria-1', kind: 'oneraria', variant: 'corbita', x: 428, z: 48, rotY: -0.45, furled: true },
+  { id: 'wh-lembos-1', kind: 'lembos', variant: 'actuaria', x: -132, z: 260, rotY: 0.55, furled: true },
+  { id: 'wh-lembos-2', kind: 'lembos', variant: 'horia', x: -145, z: 420, rotY: 1.05, furled: false },
+  { id: 'eh-lembos-1', kind: 'lembos', variant: 'actuaria', x: 435, z: 120, rotY: -0.78, furled: false },
 ];
 
 /** Five closed deep-water sailing loops (all points verified clear of shore & moles). */
@@ -777,6 +782,7 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   {
     id: 'sail-south-oneraria',
     kind: 'oneraria',
+    variant: 'corbita',
     periodSec: 165,
     phaseOffset: 0.12,
     points: [
@@ -791,6 +797,7 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   {
     id: 'sail-east-bay-oneraria',
     kind: 'oneraria',
+    variant: 'actuaria',
     periodSec: 150,
     phaseOffset: 0.35,
     points: [
@@ -805,6 +812,7 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   {
     id: 'sail-east-gulf-oneraria',
     kind: 'oneraria',
+    variant: 'corbita',
     periodSec: 190,
     phaseOffset: 0.68,
     points: [
@@ -819,6 +827,7 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   {
     id: 'sail-west-bay-lembos',
     kind: 'lembos',
+    variant: 'horia',
     periodSec: 95,
     phaseOffset: 0.22,
     points: [
@@ -833,6 +842,7 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   {
     id: 'sail-south-bay-lembos',
     kind: 'lembos',
+    variant: 'actuaria',
     periodSec: 120,
     phaseOffset: 0.52,
     points: [
@@ -846,129 +856,77 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   },
 ];
 
-function RomanOneraria({
+function VesselLodMeshes({
+  lod,
   kit,
-  hullGeo,
-  sailGeo,
-  amphoraGeo,
-  wakeMat,
-  furled = false,
-  moving = false,
+  furled,
+  moving,
+  castShadow,
 }: {
+  lod: VesselLodGeometries;
   kit: MaterialKit;
-  hullGeo: THREE.BufferGeometry;
-  sailGeo: THREE.BufferGeometry;
-  amphoraGeo: THREE.BufferGeometry;
-  wakeMat?: THREE.Material;
-  furled?: boolean;
-  moving?: boolean;
+  furled: boolean;
+  moving: boolean;
+  castShadow: boolean;
 }) {
+  const oarsGeo = moving ? lod.oarsDeployed : lod.oarsStowed;
   return (
-    <group>
-      {/* Solid watertight hull with upward-facing deck & proud 1.65 m freeboard */}
-      <mesh geometry={hullGeo} castShadow receiveShadow material={kit.timberDark} />
-      {/* Aft deckhouse / captain's cabin (tugurium) */}
-      <mesh position={[0, 1.92, -3.55]} castShadow receiveShadow material={kit.timberCeiling}>
-        <BeveledBox args={[2.35, 1.15, 2.55]} bevel={0.05} />
-      </mesh>
-      <mesh position={[0, 2.56, -3.55]} castShadow material={kit.terracottaRoof}>
-        <BeveledBox args={[2.62, 0.14, 2.82]} bevel={0.03} />
-      </mesh>
-      {/* Central cargo hatch coaming + deck amphora cluster */}
-      <mesh position={[0, 1.44, 1.55]} castShadow receiveShadow material={kit.timberCeiling}>
-        <BeveledBox args={[1.95, 0.38, 2.45]} bevel={0.04} />
-      </mesh>
-      {[-0.45, 0.0, 0.45].map((ax, ai) => (
-        <mesh key={`s-amp-${ai}`} position={[ax, 1.28, 3.25 + (ai === 1 ? 0.35 : 0)]} scale={[0.78, 0.78, 0.78]} geometry={amphoraGeo} material={kit.terracottaRoof} />
-      ))}
-      {/* Twin steering oars (gubernacula) mounted snugly on port & starboard stern quarters */}
-      {([-1, 1] as const).map((side) => (
-        <group key={`oar-${side}`} position={[side * 1.48, 1.05, -4.55]} rotation={[0.52, 0, side * -0.18]}>
-          <mesh castShadow material={kit.timberDark}>
-            <cylinderGeometry args={[0.065, 0.05, 3.3, 8]} />
-          </mesh>
-          <mesh position={[0, -1.6, 0]} material={kit.timberCeiling}>
-            <BeveledBox args={[0.10, 1.15, 0.42]} bevel={0.02} />
-          </mesh>
-        </group>
-      ))}
-      {/* Deck-stepped mast, yardarm & rigging stays */}
-      <mesh position={[0, 4.75, 0.15]} castShadow material={kit.timberDark}>
-        <cylinderGeometry args={[0.12, 0.19, 7.3, 10]} />
-      </mesh>
-      <mesh position={[0, 6.9, 0.25]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.timberDark}>
-        <cylinderGeometry args={[0.075, 0.085, 6.6, 8]} />
-      </mesh>
-      {/* Forestay & backstay ropes anchored from masthead (0, 7.85, 0.15) to bow stemhead & stern post */}
-      <mesh position={[0, 4.875, 3.20]} rotation={[-0.798, 0, 0]} material={kit.linenCanopy}>
-        <cylinderGeometry args={[0.048, 0.048, 8.52, 8]} />
-      </mesh>
-      <mesh position={[0, 4.925, -2.85]} rotation={[0.798, 0, 0]} material={kit.linenCanopy}>
-        <cylinderGeometry args={[0.048, 0.048, 8.38, 8]} />
-      </mesh>
-      {furled ? (
-        <mesh position={[0, 6.72, 0.34]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.linenCanopy}>
-          <cylinderGeometry args={[0.20, 0.22, 6.1, 10]} />
-        </mesh>
-      ) : (
-        <mesh position={[0, 5.0, 0.38]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
+    <>
+      <mesh geometry={lod.hullTimber} castShadow={castShadow} receiveShadow material={kit.timberDark} />
+      <mesh geometry={lod.deckTimber} castShadow={castShadow} receiveShadow material={kit.timberCeiling} />
+      {lod.terracotta && (
+        <mesh geometry={lod.terracotta} castShadow={castShadow} receiveShadow material={kit.terracottaRoof} />
       )}
-      {/* Trailing V-wake on moving ships */}
-      {moving && wakeMat && (
-        <mesh position={[0, 0.06, -9.8]} rotation={[-Math.PI / 2, 0, 0]} material={wakeMat}>
-          <planeGeometry args={[5.8, 12.5]} />
-        </mesh>
+      {lod.bronze && (
+        <mesh geometry={lod.bronze} castShadow={false} material={kit.bronzeHardware} />
       )}
-    </group>
+      <mesh
+        geometry={furled ? lod.linenFurled : lod.linenSailing}
+        castShadow={castShadow}
+        material={kit.linenCanopy}
+      />
+      {oarsGeo && (
+        <mesh geometry={oarsGeo} castShadow={castShadow} material={kit.timberCeiling} />
+      )}
+    </>
   );
 }
 
-function RomanLembos({
+function RomanVessel({
+  variant,
   kit,
-  hullGeo,
-  sailGeo,
+  lod0,
+  lod1,
+  lod0Ref,
+  lod1Ref,
   wakeMat,
   furled = false,
   moving = false,
 }: {
+  variant: VesselVariant;
   kit: MaterialKit;
-  hullGeo: THREE.BufferGeometry;
-  sailGeo: THREE.BufferGeometry;
+  lod0: VesselLodGeometries;
+  lod1: VesselLodGeometries;
+  lod0Ref: (el: THREE.Group | null) => void;
+  lod1Ref: (el: THREE.Group | null) => void;
   wakeMat?: THREE.Material;
   furled?: boolean;
   moving?: boolean;
 }) {
+  const wakeW = variant === 'corbita' ? 5.8 : variant === 'actuaria' ? 3.8 : 2.6;
+  const wakeL = variant === 'corbita' ? 12.5 : variant === 'actuaria' ? 9.5 : 6.2;
+  const wakeZ = variant === 'corbita' ? -11.5 : variant === 'actuaria' ? -8.5 : -5.6;
   return (
     <group>
-      <mesh geometry={hullGeo} castShadow receiveShadow material={kit.timberDark} />
-      {/* Transverse rowing thwarts / bench */}
-      <mesh position={[0, 0.68, -0.7]} receiveShadow material={kit.timberCeiling}>
-        <BeveledBox args={[1.65, 0.08, 0.42]} bevel={0.018} />
-      </mesh>
-      <mesh position={[0, 0.68, 1.05]} receiveShadow material={kit.timberCeiling}>
-        <BeveledBox args={[1.42, 0.08, 0.40]} bevel={0.018} />
-      </mesh>
-      {/* Stern steering oar mounted snugly on starboard quarter */}
-      <mesh position={[0.72, 0.56, -2.25]} rotation={[0.56, 0, -0.22]} castShadow material={kit.timberDark}>
-        <cylinderGeometry args={[0.04, 0.032, 2.0, 6]} />
-      </mesh>
-      {/* Short coastal mast + spritsail/square sail */}
-      <mesh position={[0, 2.45, 0.15]} castShadow material={kit.timberDark}>
-        <cylinderGeometry args={[0.065, 0.095, 3.9, 8]} />
-      </mesh>
-      <mesh position={[0, 3.65, 0.22]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.timberDark}>
-        <cylinderGeometry args={[0.042, 0.048, 3.2, 6]} />
-      </mesh>
-      {furled ? (
-        <mesh position={[0, 3.55, 0.26]} rotation={[0, 0, Math.PI / 2]} castShadow material={kit.linenCanopy}>
-          <cylinderGeometry args={[0.11, 0.12, 2.9, 8]} />
-        </mesh>
-      ) : (
-        <mesh position={[0, 2.65, 0.30]} scale={[0.52, 0.52, 0.52]} geometry={sailGeo} castShadow material={kit.linenCanopy} />
-      )}
+      <group ref={lod0Ref}>
+        <VesselLodMeshes lod={lod0} kit={kit} furled={furled} moving={moving} castShadow />
+      </group>
+      <group ref={lod1Ref} visible={false}>
+        <VesselLodMeshes lod={lod1} kit={kit} furled={furled} moving={moving} castShadow={false} />
+      </group>
       {moving && wakeMat && (
-        <mesh position={[0, 0.05, -5.6]} rotation={[-Math.PI / 2, 0, 0]} material={wakeMat}>
-          <planeGeometry args={[2.8, 6.8]} />
+        <mesh position={[0, 0.06, wakeZ]} rotation={[-Math.PI / 2, 0, 0]} material={wakeMat}>
+          <planeGeometry args={[wakeW, wakeL]} />
         </mesh>
       )}
     </group>
@@ -1005,23 +963,29 @@ function createWakeTexture(): THREE.CanvasTexture | null {
   return tex;
 }
 
+const VESSEL_LOD_FAR_SQ = 155 * 155;
+const VESSEL_LOD_NEAR_SQ = 130 * 130;
+
 function MaritimeFleet({
   kit,
-  shipHullGeo,
-  fishingHullGeo,
-  sailGeo,
-  amphoraGeo,
   reducedMotion,
 }: {
   kit: MaterialKit;
-  shipHullGeo: THREE.BufferGeometry;
-  fishingHullGeo: THREE.BufferGeometry;
-  sailGeo: THREE.BufferGeometry;
-  amphoraGeo: THREE.BufferGeometry;
   reducedMotion: boolean;
 }) {
   const mooredRefs = useRef<Array<THREE.Group | null>>([]);
   const sailingRefs = useRef<Array<THREE.Group | null>>([]);
+  const mooredLod0Refs = useRef<Array<THREE.Group | null>>([]);
+  const mooredLod1Refs = useRef<Array<THREE.Group | null>>([]);
+  const sailingLod0Refs = useRef<Array<THREE.Group | null>>([]);
+  const sailingLod1Refs = useRef<Array<THREE.Group | null>>([]);
+  const vesselLib = useMemo(() => createVesselGeometryLibrary(), []);
+
+  useEffect(() => {
+    return () => {
+      disposeVesselGeometryLibrary(vesselLib);
+    };
+  }, [vesselLib]);
 
   const routes = useMemo(
     () =>
@@ -1061,10 +1025,32 @@ function MaritimeFleet({
   const scratchTan = useMemo(() => new THREE.Vector3(), []);
   const simTimeRef = useRef(0);
 
-  useFrame((_state, rawDelta) => {
+  const updateLod = (
+    l0: THREE.Group | null,
+    l1: THREE.Group | null,
+    cam: THREE.Vector3,
+    x: number,
+    z: number
+  ) => {
+    if (!l0 || !l1) return;
+    const dx = cam.x - x;
+    const dy = cam.y;
+    const dz = cam.z - z;
+    const dSq = dx * dx + dy * dy + dz * dz;
+    if (l0.visible && dSq > VESSEL_LOD_FAR_SQ) {
+      l0.visible = false;
+      l1.visible = true;
+    } else if (!l0.visible && dSq < VESSEL_LOD_NEAR_SQ) {
+      l0.visible = true;
+      l1.visible = false;
+    }
+  };
+
+  useFrame((state, rawDelta) => {
     const dt = Math.min(rawDelta, 0.1);
     if (!reducedMotion) simTimeRef.current += dt;
     const t = simTimeRef.current;
+    const cam = state.camera.position;
 
     for (let i = 0; i < MOORED_SHIPS.length; i++) {
       const g = mooredRefs.current[i];
@@ -1077,6 +1063,7 @@ function MaritimeFleet({
         spec.rotY,
         Math.cos(t * 1.05 + ph) * 0.028
       );
+      updateLod(mooredLod0Refs.current[i], mooredLod1Refs.current[i], cam, spec.x, spec.z);
     }
 
     for (let i = 0; i < routes.length; i++) {
@@ -1094,6 +1081,7 @@ function MaritimeFleet({
         Math.atan2(scratchTan.x, scratchTan.z),
         Math.cos(t * 1.2 + ph) * 0.032
       );
+      updateLod(sailingLod0Refs.current[i], sailingLod1Refs.current[i], cam, scratchPos.x, scratchPos.z);
     }
   });
 
@@ -1108,22 +1096,19 @@ function MaritimeFleet({
           position={[spec.x, 0.06, spec.z]}
           rotation={[0, spec.rotY, 0]}
         >
-          {spec.kind === 'oneraria' ? (
-            <RomanOneraria
-              kit={kit}
-              hullGeo={shipHullGeo}
-              sailGeo={sailGeo}
-              amphoraGeo={amphoraGeo}
-              furled={spec.furled}
-            />
-          ) : (
-            <RomanLembos
-              kit={kit}
-              hullGeo={fishingHullGeo}
-              sailGeo={sailGeo}
-              furled={spec.furled}
-            />
-          )}
+          <RomanVessel
+            variant={spec.variant}
+            kit={kit}
+            lod0={vesselLib[spec.variant].lod0}
+            lod1={vesselLib[spec.variant].lod1}
+            lod0Ref={(el) => {
+              mooredLod0Refs.current[i] = el;
+            }}
+            lod1Ref={(el) => {
+              mooredLod1Refs.current[i] = el;
+            }}
+            furled={spec.furled}
+          />
         </group>
       ))}
       {routes.map((r, i) => (
@@ -1133,24 +1118,20 @@ function MaritimeFleet({
             sailingRefs.current[i] = el;
           }}
         >
-          {r.kind === 'oneraria' ? (
-            <RomanOneraria
-              kit={kit}
-              hullGeo={shipHullGeo}
-              sailGeo={sailGeo}
-              amphoraGeo={amphoraGeo}
-              wakeMat={wakeMat}
-              moving
-            />
-          ) : (
-            <RomanLembos
-              kit={kit}
-              hullGeo={fishingHullGeo}
-              sailGeo={sailGeo}
-              wakeMat={wakeMat}
-              moving
-            />
-          )}
+          <RomanVessel
+            variant={r.variant}
+            kit={kit}
+            lod0={vesselLib[r.variant].lod0}
+            lod1={vesselLib[r.variant].lod1}
+            lod0Ref={(el) => {
+              sailingLod0Refs.current[i] = el;
+            }}
+            lod1Ref={(el) => {
+              sailingLod1Refs.current[i] = el;
+            }}
+            wakeMat={wakeMat}
+            moving
+          />
         </group>
       ))}
     </group>
@@ -1806,9 +1787,6 @@ export function FortificationsAndHarbours({
     () => weatherGeometryVertices(createPedimentTriangleGeometry(8.8, 2.0, 0.52), 0.016, 0.016, 733),
     []
   );
-  const shipHullGeo = useMemo(() => createRomanShipHullGeometry(), []);
-  const fishingHullGeo = useMemo(() => createRomanFishingBoatGeometry(), []);
-  const sailGeo = useMemo(() => createBillowingSailGeometry(5.4, 3.5), []);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
   const harbourCrateGeo = useMemo(() => {
     const mb = new MeshBuilder();
@@ -2876,9 +2854,6 @@ export function FortificationsAndHarbours({
       bastionRoofGeo.dispose();
       warehouseRoofGeo.dispose();
       warehousePedGeo.dispose();
-      shipHullGeo.dispose();
-      fishingHullGeo.dispose();
-      sailGeo.dispose();
       amphoraGeo.dispose();
       harbourCrateGeo.dispose();
       harbourBollardGeo.dispose();
@@ -2913,9 +2888,6 @@ export function FortificationsAndHarbours({
     bastionRoofGeo,
     warehouseRoofGeo,
     warehousePedGeo,
-    shipHullGeo,
-    fishingHullGeo,
-    sailGeo,
     amphoraGeo,
     harbourCrateGeo,
     harbourBollardGeo,
@@ -3261,10 +3233,6 @@ export function FortificationsAndHarbours({
         {showD && (
           <MaritimeFleet
             kit={kit}
-            shipHullGeo={shipHullGeo}
-            fishingHullGeo={fishingHullGeo}
-            sailGeo={sailGeo}
-            amphoraGeo={amphoraGeo}
             reducedMotion={reducedMotion}
           />
         )}
