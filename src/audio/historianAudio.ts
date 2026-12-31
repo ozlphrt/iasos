@@ -1,7 +1,7 @@
 import {
   HISTORIAN_TOUR_CHAPTERS,
-  HISTORIAN_TOUR_TOTAL_SEC,
   findChapterForFeature,
+  getChapterIndexAtTime,
 } from '../navigation/droneFlightPath.ts';
 import { useIasosStore } from '../state/useIasosStore.ts';
 
@@ -31,38 +31,32 @@ function pickFemaleVoice(): SpeechSynthesisVoice | null {
 }
 
 /**
- * Silent ambient-bed stub (replaces the earlier synthesized sine-oscillator pad + pink-noise loop
- * that sounded like a low drone hum behind the historian's narration).
+ * Single reusable HTMLAudioElement narration controller:
+ *   - Landmark-arrival synchronized against the finalized 35-WP Grand Tour flight clock
+ *   - Strict user-gesture unlock gate (desktop & mobile iOS/Android autoplay safe)
+ *   - Single decoded element reused across chapters (zero media-decoder leaks)
+ *   - Responsible lazy preloading (idle metadata warm of ch00 only after worldReady + 2.5 s;
+ *     next chapter metadata/auto warmed only inside the final 8 s of the active clip)
+ *   - Instant clean cancellation on Pause, WP click/skip, Restart, Audio Off, or feature switch
  */
-class AegeanAmbientBed {
-  start() {}
-  setDucked(_ducked: boolean) {}
-  setMuted(_muted: boolean) {}
-  stop() {}
-}
-
 class HistorianAudioController {
   private audio: HTMLAudioElement | null = null;
-  private preloadAudio: HTMLAudioElement | null = null;
-  private ambient = new AegeanAmbientBed();
+  private warmNextEl: HTMLAudioElement | null = null;
+  private warmNextIdx = -1;
+  private warmTimer: number | null = null;
   private mode: 'idle' | 'tour' | 'feature' = 'idle';
   private chapterIdx = 0;
+  private activeClipChapterIdx = -1;
+  private loadedSrc = '';
   private paused = false;
-  private muted = true; // voiceover paused while iterating on flight path; set false to resume
+  private muted = false;
   private blocked = false;
-  private gapTimer: number | null = null;
-  private wallStartMs = 0;
-  private pausedElapsedSec = 0;
-  private inGap = false;
-  private gapStartMs = 0;
-  private gapFromSec = 0;
-  private gapToSec = 0;
+  private userUnlocked = false;
   private maxElapsedSec = 0;
-  private smoothClockSec = 0;
-  private smoothClockLastMs = 0;
-  private smoothClockActive = false;
-  private unlockListenersBound = false;
+  private lastKnownElapsedSec = 0;
   private speechActive = false;
+  private playGen = 0;
+  private boundGesture = false;
 
   private audioUrl(file: string): string {
     const base =
@@ -72,21 +66,49 @@ class HistorianAudioController {
     return `${base}audio/tour/${file}`;
   }
 
-  private clearTimers() {
-    if (this.gapTimer !== null && typeof window !== 'undefined') {
-      window.clearTimeout(this.gapTimer);
-      this.gapTimer = null;
+  private ensureElement(): HTMLAudioElement | null {
+    if (typeof Audio === 'undefined') return null;
+    if (!this.audio) {
+      const a = new Audio();
+      a.preload = 'metadata';
+      (a as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+      a.crossOrigin = 'anonymous';
+      this.audio = a;
+    }
+    return this.audio;
+  }
+
+  private clearWarmTimer() {
+    if (this.warmTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.warmTimer);
+      this.warmTimer = null;
     }
   }
 
-  private stopElements() {
+  private releaseWarmNext() {
+    if (this.warmNextEl) {
+      this.warmNextEl.removeAttribute('src');
+      this.warmNextEl = null;
+      this.warmNextIdx = -1;
+    }
+  }
+
+  private stopActiveClip(clearSrc = false) {
+    this.playGen += 1;
     if (this.audio) {
       this.audio.onended = null;
       this.audio.onerror = null;
-      this.audio.pause();
-      this.audio.src = '';
-      this.audio = null;
+      try {
+        this.audio.pause();
+      } catch {
+        // ignore
+      }
+      if (clearSrc) {
+        this.audio.removeAttribute('src');
+        this.loadedSrc = '';
+      }
     }
+    this.activeClipChapterIdx = -1;
     if (this.speechActive && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -97,179 +119,281 @@ class HistorianAudioController {
     }
   }
 
-  private bindUnlockListeners() {
-    if (this.unlockListenersBound || typeof window === 'undefined') return;
-    this.unlockListenersBound = true;
-    const onGesture = () => {
-      this.unbindUnlockListeners();
-      if (this.blocked && this.mode === 'tour' && !this.paused) {
-        this.unlockAudio();
-      }
-    };
-    window.addEventListener('pointerdown', onGesture, { once: true, passive: true });
-    window.addEventListener('keydown', onGesture, { once: true, passive: true });
-    this._onGesture = onGesture;
-  }
-
-  private _onGesture: (() => void) | null = null;
-
-  private unbindUnlockListeners() {
-    if (!this.unlockListenersBound || typeof window === 'undefined') return;
-    this.unlockListenersBound = false;
-    if (this._onGesture) {
-      window.removeEventListener('pointerdown', this._onGesture);
-      window.removeEventListener('keydown', this._onGesture);
-      this._onGesture = null;
+  private onFirstGesture = () => {
+    this.unbindGestureListeners();
+    this.userUnlocked = true;
+    this.muted = useIasosStore.getState().historianMuted;
+    if (this.blocked && !this.muted && this.mode === 'tour' && !this.paused) {
+      this.playChapter(this.chapterIdx, this.getChapterOffsetSec(this.chapterIdx));
     }
+  };
+
+  private bindGestureListeners() {
+    if (this.boundGesture || typeof window === 'undefined') return;
+    this.boundGesture = true;
+    window.addEventListener('pointerdown', this.onFirstGesture, { once: true, passive: true });
+    window.addEventListener('keydown', this.onFirstGesture, { once: true, passive: true });
   }
 
-  private preloadNextChapter(idx: number) {
+  private unbindGestureListeners() {
+    if (!this.boundGesture || typeof window === 'undefined') return;
+    this.boundGesture = false;
+    window.removeEventListener('pointerdown', this.onFirstGesture);
+    window.removeEventListener('keydown', this.onFirstGesture);
+  }
+
+  private getChapterOffsetSec(idx: number): number {
+    const ch = HISTORIAN_TOUR_CHAPTERS[idx];
+    if (!ch) return 0;
+    const raw = this.lastKnownElapsedSec - ch.startSec;
+    if (raw <= 0.35 || raw >= ch.durationSec - 1.2) return 0;
+    return raw;
+  }
+
+  /**
+   * Called once after worldReady settles. Warms ONLY chapter 0's metadata on idle
+   * (never fetches full audio clips into memory and never triggers autoplay).
+   */
+  warmMetadata() {
+    this.clearWarmTimer();
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+    const first = HISTORIAN_TOUR_CHAPTERS[0];
+    if (!first) return;
+    this.warmTimer = window.setTimeout(() => {
+      this.warmTimer = null;
+      if (this.mode !== 'idle') return;
+      const a = this.ensureElement();
+      if (!a || this.loadedSrc) return;
+      const url = this.audioUrl(first.audioFile);
+      a.preload = 'metadata';
+      a.src = url;
+      this.loadedSrc = url;
+    }, 2500);
+  }
+
+  private preloadNextChapterMetadata(idx: number, aggressive: boolean) {
     if (typeof Audio === 'undefined') return;
     const next = HISTORIAN_TOUR_CHAPTERS[idx + 1];
     if (!next) return;
+    if (this.warmNextIdx === idx + 1 && this.warmNextEl) {
+      if (aggressive && this.warmNextEl.preload !== 'auto') {
+        this.warmNextEl.preload = 'auto';
+      }
+      return;
+    }
+    this.releaseWarmNext();
     try {
       const a = new Audio();
-      a.preload = 'auto';
+      a.preload = aggressive ? 'auto' : 'metadata';
       a.src = this.audioUrl(next.audioFile);
-      this.preloadAudio = a;
+      this.warmNextEl = a;
+      this.warmNextIdx = idx + 1;
     } catch {
-      this.preloadAudio = null;
+      this.releaseWarmNext();
     }
   }
 
-  private playCurrentChapter(startOffsetSec = 0) {
-    const ch = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx];
-    if (!ch || typeof Audio === 'undefined') return;
+  private playChapter(idx: number, startOffsetSec = 0) {
+    const ch = HISTORIAN_TOUR_CHAPTERS[idx];
+    if (!ch) return;
 
-    this.clearTimers();
-    this.stopElements();
-    this.smoothClockActive = false;
-    this.wallStartMs =
-      (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
-      startOffsetSec * 1000;
-    this.pausedElapsedSec = ch.startSec + startOffsetSec;
+    this.chapterIdx = idx;
+    useIasosStore.getState().setHistorianChapterIndex(idx);
+    this.muted = useIasosStore.getState().historianMuted;
 
-    useIasosStore.getState().setHistorianChapterIndex(this.chapterIdx);
-    this.preloadNextChapter(this.chapterIdx);
-
-    const a = new Audio(this.audioUrl(ch.audioFile));
-    a.muted = this.muted;
-    a.preload = 'auto';
-    if (startOffsetSec > 0.2 && startOffsetSec < ch.durationSec - 0.5) {
-      a.currentTime = startOffsetSec;
-    }
-
-    a.onended = () => {
-      if (this.mode !== 'tour' || this.paused) return;
-      this.advanceToNextChapter();
-    };
-    a.onerror = () => {
-      if (this.mode !== 'tour' || this.paused) return;
-      this.fallbackSpeakChapter(ch.narrationText, ch.durationSec);
-    };
-
-    this.audio = a;
-    this.ambient.start();
-    this.ambient.setMuted(this.muted);
-    this.ambient.setDucked(true);
-
-    const playPromise = a.play();
-    if (playPromise && typeof playPromise.then === 'function') {
-      playPromise
-        .then(() => {
-          this.blocked = false;
-          useIasosStore.getState().setHistorianAudioBlocked(false);
-        })
-        .catch((err: unknown) => {
-          const name = (err as { name?: string })?.name ?? '';
-          if (name === 'NotAllowedError') {
-            this.blocked = true;
-            useIasosStore.getState().setHistorianAudioBlocked(true);
-            this.bindUnlockListeners();
-          } else {
-            this.fallbackSpeakChapter(ch.narrationText, ch.durationSec);
-          }
-        });
-    }
-  }
-
-  private fallbackSpeakChapter(text: string, durationSec: number) {
-    if (this.mode === 'tour' && typeof window !== 'undefined') {
-      if ('speechSynthesis' in window && !this.muted) {
-        try {
-          window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(text);
-          const v = pickFemaleVoice();
-          if (v) u.voice = v;
-          u.rate = 0.94;
-          u.onend = () => {
-            if (this.mode === 'tour' && !this.paused) this.advanceToNextChapter();
-          };
-          this.speechActive = true;
-          window.speechSynthesis.speak(u);
-          return;
-        } catch {
-          // silent timer below
-        }
-      }
-      this.gapTimer = window.setTimeout(() => {
-        if (this.mode === 'tour' && !this.paused) this.advanceToNextChapter();
-      }, Math.max(2500, durationSec * 1000));
-    }
-  }
-
-  private advanceToNextChapter() {
-    const nextIdx = this.chapterIdx + 1;
-    if (nextIdx >= HISTORIAN_TOUR_CHAPTERS.length) {
-      this.ambient.setDucked(false);
-      this.stopElements();
-      this.mode = 'idle';
-      this.paused = false;
+    if (this.muted) {
+      this.stopActiveClip(false);
       this.blocked = false;
       useIasosStore.getState().setHistorianAudioBlocked(false);
-      useIasosStore.getState().setHistorianTourActive(false);
-      useIasosStore.getState().setDroneFlightProgress(1);
-      useIasosStore.getState().setDroneFlightStatus('finished');
-      this.ambient.stop();
       return;
     }
 
-    this.ambient.setDucked(false);
-    const nextCh = HISTORIAN_TOUR_CHAPTERS[nextIdx];
-    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    this.smoothClockActive = false;
-    this.inGap = true;
-    this.gapStartMs = nowMs;
-    this.gapFromSec = this.maxElapsedSec;
-    this.gapToSec = nextCh.startSec;
-    this.chapterIdx = nextIdx;
-    useIasosStore.getState().setHistorianChapterIndex(nextIdx);
-    this.wallStartMs = nowMs;
+    if (!this.userUnlocked) {
+      this.blocked = true;
+      useIasosStore.getState().setHistorianAudioBlocked(true);
+      this.bindGestureListeners();
+      return;
+    }
 
-    if (typeof window !== 'undefined') {
-      this.gapTimer = window.setTimeout(() => {
-        if (this.mode !== 'tour' || this.paused) return;
-        this.inGap = false;
-        this.playCurrentChapter(0);
-      }, 550);
+    const a = this.ensureElement();
+    if (!a) return;
+
+    this.stopActiveClip(false);
+    const myGen = this.playGen;
+    const url = this.audioUrl(ch.audioFile);
+    this.activeClipChapterIdx = idx;
+
+    if (this.loadedSrc !== url) {
+      a.src = url;
+      this.loadedSrc = url;
+    }
+    a.muted = false;
+    a.preload = 'auto';
+
+    if (startOffsetSec > 0.25 && startOffsetSec < ch.durationSec - 0.8) {
+      try {
+        a.currentTime = startOffsetSec;
+      } catch {
+        // metadata not ready yet; seek safely on loadedmetadata
+        const targetOffset = startOffsetSec;
+        a.onloadedmetadata = () => {
+          if (this.playGen !== myGen) return;
+          a.onloadedmetadata = null;
+          try {
+            a.currentTime = Math.min(targetOffset, Math.max(0, (a.duration || ch.durationSec) - 0.5));
+          } catch {
+            // ignore
+          }
+        };
+      }
+    } else {
+      try {
+        a.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+
+    a.onended = () => {
+      if (this.playGen !== myGen) return;
+      this.activeClipChapterIdx = -1;
+      // Camera spline owns chapter advancement so narration never cuts sentences or drifts landmarks
+    };
+    a.onerror = () => {
+      if (this.playGen !== myGen || this.mode !== 'tour' || this.paused) return;
+      this.activeClipChapterIdx = -1;
+      this.fallbackSpeakChapter(ch.narrationText);
+    };
+
+    const p = a.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        if (this.playGen !== myGen) return;
+        this.blocked = false;
+        useIasosStore.getState().setHistorianAudioBlocked(false);
+      }).catch((err: unknown) => {
+        if (this.playGen !== myGen) return;
+        const name = (err as { name?: string })?.name ?? '';
+        if (name === 'NotAllowedError') {
+          this.blocked = true;
+          this.userUnlocked = false;
+          useIasosStore.getState().setHistorianAudioBlocked(true);
+          this.bindGestureListeners();
+        } else {
+          this.activeClipChapterIdx = -1;
+          this.fallbackSpeakChapter(ch.narrationText);
+        }
+      });
     }
   }
 
-  startTour(chapterIndex = 0) {
+  private fallbackSpeakChapter(text: string) {
+    if (this.mode !== 'tour' || this.paused || this.muted) return;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        const v = pickFemaleVoice();
+        if (v) u.voice = v;
+        u.rate = 0.94;
+        u.onend = () => {
+          this.speechActive = false;
+        };
+        this.speechActive = true;
+        window.speechSynthesis.speak(u);
+      } catch {
+        // silent fallback
+      }
+    }
+  }
+
+  /** Must be called synchronously inside a user click/tap/keydown handler. */
+  unlockFromUserGesture() {
+    this.unbindGestureListeners();
+    this.userUnlocked = true;
+    this.blocked = false;
+    useIasosStore.getState().setHistorianAudioBlocked(false);
+    this.ensureElement();
+    if (this.mode === 'tour' && !this.paused && !this.muted) {
+      const offset = this.getChapterOffsetSec(this.chapterIdx);
+      this.playChapter(this.chapterIdx, offset);
+    }
+  }
+
+  startTour(chapterIndex = 0, fromUserGesture = false) {
     if (HISTORIAN_TOUR_CHAPTERS.length === 0) return;
-    this.clearTimers();
-    this.stopElements();
+    this.clearWarmTimer();
+    this.stopActiveClip(false);
+    if (fromUserGesture) {
+      this.userUnlocked = true;
+      this.unbindGestureListeners();
+    }
     this.mode = 'tour';
     this.paused = false;
     this.chapterIdx = Math.max(0, Math.min(HISTORIAN_TOUR_CHAPTERS.length - 1, chapterIndex));
-    this.inGap = false;
-    this.smoothClockActive = false;
-    this.maxElapsedSec = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx].startSec;
+    const ch = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx];
+    this.lastKnownElapsedSec = ch.startSec;
+    this.maxElapsedSec = ch.startSec;
     this.muted = useIasosStore.getState().historianMuted;
     useIasosStore.getState().setHistorianFeatureAudioId(null);
     useIasosStore.getState().setHistorianTourActive(true);
     useIasosStore.getState().setHistorianChapterIndex(this.chapterIdx);
-    this.playCurrentChapter(0);
+    this.playChapter(this.chapterIdx, 0);
+  }
+
+  /**
+   * Synchronizes the reusable audio clip against the live monotonic Tour flight clock
+   * so narration starts right on landmark arrival, never overlaps, and never stalls camera motion.
+   */
+  syncTourPlayback(elapsedSec: number, isPlaying: boolean) {
+    if (HISTORIAN_TOUR_CHAPTERS.length === 0) return;
+    this.lastKnownElapsedSec = Math.max(0, elapsedSec);
+    this.maxElapsedSec = Math.max(this.maxElapsedSec, this.lastKnownElapsedSec);
+
+    if (!isPlaying) {
+      if (this.mode === 'tour' && !this.paused) {
+        this.pauseTour();
+      }
+      return;
+    }
+
+    if (this.mode !== 'tour') {
+      this.mode = 'tour';
+    }
+    this.paused = false;
+
+    const targetIdx = getChapterIndexAtTime(elapsedSec);
+    const ch = HISTORIAN_TOUR_CHAPTERS[targetIdx];
+    if (!ch) return;
+
+    // Warm next chapter metadata -> auto only during the final 8 s of the active clip
+    const remainingSec = ch.endSec - elapsedSec;
+    if (remainingSec < 8.5) {
+      this.preloadNextChapterMetadata(targetIdx, remainingSec < 4.0);
+    }
+
+    if (targetIdx !== this.chapterIdx) {
+      this.chapterIdx = targetIdx;
+      useIasosStore.getState().setHistorianChapterIndex(targetIdx);
+      this.playChapter(targetIdx, 0);
+      return;
+    }
+
+    // If audio is enabled & unlocked and we entered within the start of this chapter
+    if (
+      !this.muted &&
+      this.userUnlocked &&
+      this.activeClipChapterIdx !== targetIdx &&
+      elapsedSec >= ch.startSec &&
+      elapsedSec < ch.endSec - 1.5
+    ) {
+      const offset = elapsedSec - ch.startSec;
+      // Do not replay a clip that already ended normally during its breath gap
+      if (this.audio && this.audio.ended && this.loadedSrc === this.audioUrl(ch.audioFile)) {
+        return;
+      }
+      this.playChapter(targetIdx, offset < 1.2 ? 0 : offset);
+    }
   }
 
   isTourPaused(): boolean {
@@ -277,12 +401,15 @@ class HistorianAudioController {
   }
 
   pauseTour() {
-    if (this.mode !== 'tour' || this.paused) return;
-    this.pausedElapsedSec = this.getTourElapsedSec();
+    if (this.mode !== 'tour') return;
     this.paused = true;
-    this.smoothClockActive = false;
-    this.clearTimers();
-    if (this.audio) this.audio.pause();
+    if (this.audio) {
+      try {
+        this.audio.pause();
+      } catch {
+        // ignore
+      }
+    }
     if (this.speechActive && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.pause();
@@ -290,35 +417,38 @@ class HistorianAudioController {
         // ignore
       }
     }
-    this.ambient.setDucked(false);
     useIasosStore.getState().setHistorianTourActive(false);
   }
 
-  resumeTour() {
-    if (this.mode !== 'tour' || !this.paused) return;
-    this.paused = false;
-    this.smoothClockActive = false;
-    useIasosStore.getState().setHistorianTourActive(true);
-    useIasosStore.getState().setHistorianChapterIndex(this.chapterIdx);
-    if (this.inGap) {
-      this.inGap = false;
-      this.playCurrentChapter(0);
+  resumeTour(fromUserGesture = false) {
+    if (fromUserGesture) {
+      this.userUnlocked = true;
+      this.unbindGestureListeners();
+    }
+    if (this.mode !== 'tour') {
+      this.startTour(this.chapterIdx, fromUserGesture);
       return;
     }
+    this.paused = false;
+    this.muted = useIasosStore.getState().historianMuted;
+    useIasosStore.getState().setHistorianTourActive(true);
+    useIasosStore.getState().setHistorianChapterIndex(this.chapterIdx);
+    if (this.muted) return;
+
     const ch = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx];
-    const offset = ch ? Math.max(0, this.pausedElapsedSec - ch.startSec) : 0;
-    this.wallStartMs =
-      (typeof performance !== 'undefined' ? performance.now() : Date.now()) - offset * 1000;
-    this.ambient.start();
-    this.ambient.setMuted(this.muted);
-    this.ambient.setDucked(true);
-    if (this.audio && this.audio.src && !this.audio.ended) {
+    const url = ch ? this.audioUrl(ch.audioFile) : '';
+    if (
+      this.audio &&
+      this.loadedSrc === url &&
+      this.activeClipChapterIdx === this.chapterIdx &&
+      !this.audio.ended
+    ) {
       const p = this.audio.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {
           this.blocked = true;
           useIasosStore.getState().setHistorianAudioBlocked(true);
-          this.bindUnlockListeners();
+          this.bindGestureListeners();
         });
       }
     } else if (this.speechActive && typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -328,119 +458,85 @@ class HistorianAudioController {
         // ignore
       }
     } else {
-      this.playCurrentChapter(offset);
+      this.playChapter(this.chapterIdx, this.getChapterOffsetSec(this.chapterIdx));
     }
   }
 
-  jumpToChapter(index: number) {
+  /** Stops any active clip immediately when user clicks/skips to a waypoint, aligning chapter state. */
+  stopForWaypointJump(targetChapterIdx: number) {
+    const clamped = Math.max(0, Math.min(HISTORIAN_TOUR_CHAPTERS.length - 1, targetChapterIdx));
+    this.stopActiveClip(false);
+    this.mode = 'tour';
+    this.paused = true;
+    this.chapterIdx = clamped;
+    const ch = HISTORIAN_TOUR_CHAPTERS[clamped];
+    if (ch) {
+      this.lastKnownElapsedSec = ch.startSec;
+      this.maxElapsedSec = ch.startSec;
+    }
+    useIasosStore.getState().setHistorianChapterIndex(clamped);
+    useIasosStore.getState().setHistorianTourActive(false);
+  }
+
+  jumpToChapter(index: number, fromUserGesture = false) {
     if (HISTORIAN_TOUR_CHAPTERS.length === 0) return;
     const clamped = Math.max(0, Math.min(HISTORIAN_TOUR_CHAPTERS.length - 1, index));
-    if (this.mode !== 'tour') {
-      this.startTour(clamped);
-      return;
-    }
-    this.chapterIdx = clamped;
-    this.paused = false;
-    this.inGap = false;
-    this.smoothClockActive = false;
-    this.maxElapsedSec = HISTORIAN_TOUR_CHAPTERS[clamped].startSec;
+    this.startTour(clamped, fromUserGesture);
     useIasosStore.getState().setDroneFlightStatus('playing');
-    this.playCurrentChapter(0);
   }
 
   unlockAudio() {
-    this.unbindUnlockListeners();
-    this.blocked = false;
-    useIasosStore.getState().setHistorianAudioBlocked(false);
-    this.ambient.start();
-    this.ambient.setMuted(this.muted);
-    if (this.mode === 'tour' && !this.paused) {
-      const ch = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx];
-      const elapsedInCh = ch ? Math.max(0, this.getTourElapsedSec() - ch.startSec) : 0;
-      this.playCurrentChapter(elapsedInCh);
-    }
+    this.unlockFromUserGesture();
   }
 
-  setMuted(muted: boolean) {
+  setMuted(muted: boolean, fromUserGesture = false) {
     this.muted = muted;
-    if (this.audio) this.audio.muted = muted;
-    this.ambient.setMuted(muted);
-    if (muted && this.speechActive && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-      this.speechActive = false;
-    }
     useIasosStore.getState().setHistorianMuted(muted);
+    if (muted) {
+      if (this.audio) {
+        this.audio.muted = true;
+        try {
+          this.audio.pause();
+        } catch {
+          // ignore
+        }
+      }
+      if (this.speechActive && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+        this.speechActive = false;
+      }
+      this.blocked = false;
+      useIasosStore.getState().setHistorianAudioBlocked(false);
+      return;
+    }
+
+    if (fromUserGesture) {
+      this.userUnlocked = true;
+      this.unbindGestureListeners();
+    }
+    if (this.audio) this.audio.muted = false;
+    if (this.mode === 'tour' && !this.paused && this.userUnlocked) {
+      this.playChapter(this.chapterIdx, this.getChapterOffsetSec(this.chapterIdx));
+    }
   }
 
-  /** Continuous strictly monotonic tour clock in seconds synchronized with the active chapter audio. */
   getTourElapsedSec(): number {
-    const ch = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx];
-    if (!ch) return 0;
-    if (this.paused || this.mode !== 'tour') return this.pausedElapsedSec;
+    return this.lastKnownElapsedSec;
+  }
 
-    if (this.inGap) {
-      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const frac = Math.max(0, Math.min(1, (nowMs - this.gapStartMs) / 550));
-      let t = this.gapFromSec + (this.gapToSec - this.gapFromSec) * frac;
-      t = Math.max(this.maxElapsedSec, t);
-      this.maxElapsedSec = t;
-      this.pausedElapsedSec = t;
-      return t;
-    }
-
-    if (this.audio && !this.audio.paused && !this.blocked && Number.isFinite(this.audio.currentTime)) {
-      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const audioTarget = Math.min(ch.endSec, ch.startSec + this.audio.currentTime);
-      if (!this.smoothClockActive) {
-        this.smoothClockSec = this.maxElapsedSec;
-        this.smoothClockLastMs = nowMs;
-        this.smoothClockActive = true;
-      } else {
-        const frameDt = Math.max(0, Math.min(0.1, (nowMs - this.smoothClockLastMs) / 1000));
-        this.smoothClockLastMs = nowMs;
-        let next = this.smoothClockSec + frameDt;
-        const err = audioTarget - next;
-        if (Math.abs(err) > 0.35) {
-          next = audioTarget;
-        } else {
-          next += err * Math.min(1, frameDt * 3.0);
-        }
-        this.smoothClockSec = Math.min(ch.endSec, Math.max(this.maxElapsedSec, next));
-      }
-      this.maxElapsedSec = this.smoothClockSec;
-      this.pausedElapsedSec = this.smoothClockSec;
-      return this.smoothClockSec;
-    }
-
-    // Wall-clock fallback while autoplay is blocked
-    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const dt = Math.max(0, (nowMs - this.wallStartMs) / 1000);
-    if (this.blocked && dt >= ch.durationSec + 0.55) {
-      this.chapterIdx = Math.min(HISTORIAN_TOUR_CHAPTERS.length - 1, this.chapterIdx + 1);
-      useIasosStore.getState().setHistorianChapterIndex(this.chapterIdx);
-      this.wallStartMs = nowMs;
-      if (this.chapterIdx === HISTORIAN_TOUR_CHAPTERS.length - 1 && ch.index === this.chapterIdx) {
-        this.maxElapsedSec = HISTORIAN_TOUR_TOTAL_SEC;
-        this.pausedElapsedSec = HISTORIAN_TOUR_TOTAL_SEC;
-        return HISTORIAN_TOUR_TOTAL_SEC;
-      }
-    }
-    const curCh = HISTORIAN_TOUR_CHAPTERS[this.chapterIdx] ?? ch;
-    let t = Math.min(curCh.endSec, curCh.startSec + Math.max(0, (nowMs - this.wallStartMs) / 1000));
-    t = Math.max(this.maxElapsedSec, t);
-    this.maxElapsedSec = t;
-    this.pausedElapsedSec = t;
-    return t;
+  getActiveChapterIndex(): number {
+    return this.chapterIdx;
   }
 
   playFeatureNarration(featureId: string, fallbackText?: string) {
-    this.clearTimers();
-    this.stopElements();
-    this.unbindUnlockListeners();
+    this.clearWarmTimer();
+    this.stopActiveClip(false);
+    this.unbindGestureListeners();
+    this.userUnlocked = true;
     this.mode = 'feature';
     this.paused = false;
     this.blocked = false;
@@ -451,25 +547,38 @@ class HistorianAudioController {
     useIasosStore.getState().setHistorianFeatureAudioId(featureId);
 
     const ch = findChapterForFeature(featureId);
-    if (ch && typeof Audio !== 'undefined') {
-      useIasosStore.getState().setHistorianChapterIndex(ch.index);
-      const a = new Audio(this.audioUrl(ch.audioFile));
-      a.muted = this.muted;
-      a.onended = () => {
-        if (this.mode === 'feature') this.stopFeatureNarration();
-      };
-      a.onerror = () => {
-        if (fallbackText) this.speakFeatureFallback(fallbackText);
-        else this.stopFeatureNarration();
-      };
-      this.audio = a;
-      this.ambient.start();
-      this.ambient.setMuted(this.muted);
-      this.ambient.setDucked(true);
-      a.play().catch(() => {
-        if (fallbackText) this.speakFeatureFallback(fallbackText);
-      });
-      return;
+    if (this.muted) return;
+
+    if (ch) {
+      const a = this.ensureElement();
+      if (a) {
+        const myGen = this.playGen;
+        const url = this.audioUrl(ch.audioFile);
+        useIasosStore.getState().setHistorianChapterIndex(ch.index);
+        if (this.loadedSrc !== url) {
+          a.src = url;
+          this.loadedSrc = url;
+        }
+        a.muted = false;
+        try {
+          a.currentTime = 0;
+        } catch {
+          // ignore
+        }
+        a.onended = () => {
+          if (this.playGen === myGen && this.mode === 'feature') this.stopFeatureNarration();
+        };
+        a.onerror = () => {
+          if (this.playGen !== myGen) return;
+          if (fallbackText) this.speakFeatureFallback(fallbackText);
+          else this.stopFeatureNarration();
+        };
+        a.play().catch(() => {
+          if (this.playGen !== myGen) return;
+          if (fallbackText) this.speakFeatureFallback(fallbackText);
+        });
+        return;
+      }
     }
 
     if (fallbackText) {
@@ -500,28 +609,22 @@ class HistorianAudioController {
 
   stopFeatureNarration() {
     if (this.mode !== 'feature') return;
-    this.stopElements();
-    this.ambient.stop();
+    this.stopActiveClip(false);
     this.mode = 'idle';
     useIasosStore.getState().setHistorianFeatureAudioId(null);
   }
 
   stopAll() {
-    this.clearTimers();
-    this.stopElements();
-    this.unbindUnlockListeners();
-    this.ambient.stop();
+    this.clearWarmTimer();
+    this.stopActiveClip(false);
+    this.releaseWarmNext();
+    this.unbindGestureListeners();
     this.mode = 'idle';
     this.paused = false;
     this.blocked = false;
-    this.smoothClockActive = false;
     useIasosStore.getState().setHistorianAudioBlocked(false);
     useIasosStore.getState().setHistorianTourActive(false);
     useIasosStore.getState().setHistorianFeatureAudioId(null);
-    if (this.preloadAudio) {
-      this.preloadAudio.src = '';
-      this.preloadAudio = null;
-    }
   }
 }
 

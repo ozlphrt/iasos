@@ -20,6 +20,8 @@ import {
   createDroneWaypoint,
   type DroneFlightWaypoint,
   type SmoothDroneFlight,
+  getChapterIndexForWaypoint,
+  getTourTimeForWaypoint,
   HISTORIAN_TOUR_CHAPTERS,
   HISTORIAN_TOUR_FLIGHT,
 } from './droneFlightPath.ts';
@@ -205,13 +207,13 @@ export function PlayerController({
     };
   }, []);
 
-  // Begin historian narration right as the progressive startup overlay fades out on frame 1
+  // Warm only chapter 0's metadata lazily after worldReady settles (never triggers autoplay or blocks rendering)
   useEffect(() => {
     if (!worldReady) return;
     const rawShot = new URLSearchParams(window.location.search).get('shot');
     const rawCam = new URLSearchParams(window.location.search).get('cam');
-    if (!rawShot && !rawCam && useIasosStore.getState().historianTourActive) {
-      historianAudio.startTour(0);
+    if (!rawShot && !rawCam) {
+      historianAudio.warmMetadata();
     }
   }, [worldReady]);
 
@@ -420,7 +422,7 @@ export function PlayerController({
               historianTourActive: true,
               recoveryNotice: null,
             });
-            historianAudio.resumeTour();
+            historianAudio.resumeTour(true);
             return;
           }
           if (st.cameraMode === 'drone' && st.droneFlightStatus === 'playing') {
@@ -839,6 +841,11 @@ export function PlayerController({
             ? timedHistorianFlight
             : smoothFlight;
         syncFlightElapsedToWp(activeFlightNow, jumpReq.index, st.droneWaypoints.length);
+        if (st.droneWaypoints === HISTORIAN_TOUR_FLIGHT) {
+          const chIdx = getChapterIndexForWaypoint(jumpReq.index);
+          flightElapsedRef.current = getTourTimeForWaypoint(jumpReq.index);
+          historianAudio.stopForWaypointJump(chIdx);
+        }
         flightSmoothPosRef.current = null;
         flightSmoothTargetRef.current = null;
         droneVelRef.current = { x: 0, y: 0, z: 0 };
@@ -908,9 +915,10 @@ export function PlayerController({
         if (!paused) {
           flightElapsedRef.current += dt;
         }
-        const rawSec = useHistorianSync
-          ? historianAudio.getTourElapsedSec()
-          : flightElapsedRef.current;
+        const rawSec = flightElapsedRef.current;
+        if (useHistorianSync && !paused) {
+          historianAudio.syncTourPlayback(rawSec, true);
+        }
         const u = Math.min(1, rawSec / activeFlight.durationSec);
         const sample = activeFlight.sample(u);
         const minY = Math.max(surface(sample.position.x, sample.position.z), 0) + GROUND_LEVEL_CLEARANCE_M;
@@ -995,8 +1003,11 @@ export function PlayerController({
             pitchDeg: droneLookRef.current.pitchDeg,
           });
         }
-        if (u >= 1 && !useHistorianSync) {
+        if (u >= 1) {
           activeSt.setDroneFlightStatus('finished');
+          if (useHistorianSync) {
+            historianAudio.pauseTour();
+          }
         }
         return;
       }

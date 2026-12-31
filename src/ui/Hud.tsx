@@ -249,6 +249,25 @@ function LightingIcon({ preset }: { preset: LightingPreset }) {
   );
 }
 
+function AudioIcon({ muted }: { muted: boolean }) {
+  if (muted) {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+        <line x1="23" y1="9" x2="17" y2="15" />
+        <line x1="17" y1="9" x2="23" y2="15" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+    </svg>
+  );
+}
+
 function CogIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -286,6 +305,8 @@ export function Hud() {
   const droneFlightProgress = useIasosStore((s) => s.droneFlightProgress);
   const activeDroneWaypointIndex = useIasosStore((s) => s.activeDroneWaypointIndex);
   const historianTourActive = useIasosStore((s) => s.historianTourActive);
+  const historianMuted = useIasosStore((s) => s.historianMuted);
+  const historianAudioBlocked = useIasosStore((s) => s.historianAudioBlocked);
   const setDroneRecorderOpen = useIasosStore((s) => s.setDroneRecorderOpen);
   const setDroneSplineEditOpen = useIasosStore((s) => s.setDroneSplineEditOpen);
   const setDroneSplineEditHandle = useIasosStore((s) => s.setDroneSplineEditHandle);
@@ -655,7 +676,7 @@ export function Hud() {
       historianChapterIndex: 0,
       recoveryNotice: null,
     });
-    historianAudio.startTour(0);
+    historianAudio.startTour(0, true);
   };
 
   const launchGrandTour = () => {
@@ -679,7 +700,7 @@ export function Hud() {
         historianTourActive: true,
         recoveryNotice: null,
       });
-      historianAudio.resumeTour();
+      historianAudio.resumeTour(true);
       return;
     }
     restartGrandTour();
@@ -818,6 +839,45 @@ export function Hud() {
               );
             })()}
           </div>
+
+          <button
+            type="button"
+            className={`hud-btn hud-audio-btn${historianMuted ? ' muted' : historianAudioBlocked && isTourPlaying ? ' needs-tap' : ' on'}`}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              if (historianMuted) {
+                historianAudio.setMuted(false, true);
+              } else if (historianAudioBlocked) {
+                historianAudio.unlockFromUserGesture();
+              } else {
+                historianAudio.setMuted(true, true);
+              }
+            }}
+            aria-pressed={!historianMuted}
+            aria-label={
+              historianMuted
+                ? 'Audio Off — tap to enable narration'
+                : historianAudioBlocked && isTourPlaying
+                  ? 'Tap to unlock tour audio'
+                  : 'Audio On — tap to mute narration'
+            }
+            title={
+              historianMuted
+                ? 'Turn Tour narration audio on (saved across sessions)'
+                : historianAudioBlocked && isTourPlaying
+                  ? 'Tap to enable browser audio playback for the Tour'
+                  : 'Mute Tour narration audio (saved across sessions)'
+            }
+          >
+            <AudioIcon muted={historianMuted} />
+            <span>
+              {historianMuted
+                ? 'Audio Off'
+                : historianAudioBlocked && isTourPlaying
+                  ? 'Tap Audio'
+                  : 'Audio On'}
+            </span>
+          </button>
 
           <button
             type="button"

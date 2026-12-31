@@ -2,6 +2,7 @@
   {
     "id": "ch01-mausoleum",
     "index": 0,
+    "tourIncluded": true,
     "title": "Mainland Mausoleum (Balık Pazarı)",
     "era": "Bronze Age – Modern",
     "featureIds": [
@@ -20,6 +21,7 @@
   {
     "id": "ch02-agora",
     "index": 1,
+    "tourIncluded": true,
     "title": "North Propylon & Roman Agora",
     "era": "4th c. BCE – 6th c. CE",
     "featureIds": [
@@ -29,31 +31,16 @@
     ],
     "audioFile": "ch02-agora.mp3",
     "durationSec": 72.7,
-    "startSec": 58.22,
-    "endSec": 130.92,
+    "startSec": 58.52,
+    "endSec": 131.22,
     "narrationText": "Passing through the North Propylon, we glide directly inside the Roman Agora—the ceremonial, religious, and commercial heart of ancient Iasos. Built over a fourth-century BCE civic square, this vast sixty-two by eighty-two meter marble plaza was framed on all four sides by shaded double-aisled Corinthian porticoes, dedicated under Emperors Hadrian and Antoninus Pius in the one thirties CE. Look closely across the open court: right at its center rises the Late Hellenistic naiskos shrine, while bronze braziers and marble statues once punctuated the colonnades where merchants traded prized Carian red-veined marble, olive oil, and clay amphorae. Carved across these very stone walls and piers, hundreds of inscribed civic decrees recorded treaties, festivals, athletic honors, and generous benefactors for generations to read. Centuries later, Early Byzantine builders raised a fifth-century Christian basilica directly across the marble paving, and beside the southeast corner rose the brick-vaulted Tripartite Building. As we linger toward the southern stoa, the city's council house comes directly into view.",
     "waypointStart": 10,
     "waypointEnd": 14
   },
   {
-    "id": "ch03-bouleuterion",
-    "index": 2,
-    "title": "Bouleuterion (Council Hall)",
-    "era": "4th c. BCE – 1st c. CE",
-    "featureIds": [
-      "bouleuterion"
-    ],
-    "audioFile": "ch03-bouleuterion.mp3",
-    "durationSec": 26.45,
-    "startSec": 131.47,
-    "endSec": 157.92,
-    "narrationText": "Directly behind the southwest portico opens the Bouleuterion—Iasos's open-sky council hall and senate. Founded in the fourth century BCE and remodeled in the first century CE, look inside at its ten stepped semicircular marble seating tiers divided by radial stairways, carved lion's-paw seat ends, the inlaid red-and-white marble orchestra, and the two-storey marble stage and speaker's bema where civic decrees were debated.",
-    "waypointStart": 14,
-    "waypointEnd": 18
-  },
-  {
     "id": "ch04-south-agora",
-    "index": 3,
+    "index": 2,
+    "tourIncluded": true,
     "title": "South Agora Precinct",
     "era": "4th c. BCE – Roman",
     "featureIds": [
@@ -61,31 +48,33 @@
     ],
     "audioFile": "ch04-south-agora.mp3",
     "durationSec": 25.25,
-    "startSec": 158.47,
-    "endSec": 183.72,
+    "startSec": 132.07,
+    "endSec": 157.32,
     "narrationText": "Immediately south we enter the elongated South Agora sanctuary court, framed by Roman Imperial porticoes around a fourth-century BCE Hecatomnid distyle temple. Traditionally linked to Artemis Astias, its exact civic and sacred identity remains an active debate among historians. Leaving the civic complex behind, we glide east directly over the terraced hillside houses toward the grand Hillside Theatre.",
-    "waypointStart": 18,
-    "waypointEnd": 20
+    "waypointStart": 14,
+    "waypointEnd": 16
   },
   {
-    "id": "ch05-theatre",
-    "index": 4,
-    "title": "The Hillside Theatre",
-    "era": "Hellenistic – 1887",
+    "id": "ch03-bouleuterion",
+    "index": 3,
+    "tourIncluded": true,
+    "title": "Bouleuterion (Council Hall)",
+    "era": "4th c. BCE – 1st c. CE",
     "featureIds": [
-      "theatre"
+      "bouleuterion"
     ],
-    "audioFile": "ch07-theatre.mp3",
-    "durationSec": 51.29,
-    "startSec": 184.27,
-    "endSec": 235.56,
-    "narrationText": "Gliding in over the terraced houses straight above the monumental Hillside Theatre carved into the eastern slope of the acropolis, we look directly inside its semicircular bowl. First laid out in the Hellenistic era and remodeled under Rome, its stage building features a raised stone pulpitum and three classic doorways opening toward the broad orchestra where choruses, festivals, and civic assemblies gathered. Above rise twenty-five finely dressed Carian limestone seating tiers, split cleanly into six wedges by radial stairways and bisected by a wide paved diazoma walkway overlooking the water below. Though much of its finest marble revetment was stripped in eighteen eighty-seven to construct quays in Istanbul, the surviving stone cavea and retaining walls remain breathtaking. Turning northeast past the stage building, we descend toward the fortified East Gate.",
-    "waypointStart": 20,
-    "waypointEnd": 25
+    "audioFile": "ch03-bouleuterion.mp3",
+    "durationSec": 26.45,
+    "startSec": 158.17,
+    "endSec": 184.62,
+    "narrationText": "Directly behind the southwest portico opens the Bouleuterion—Iasos's open-sky council hall and senate. Founded in the fourth century BCE and remodeled in the first century CE, look inside at its ten stepped semicircular marble seating tiers divided by radial stairways, carved lion's-paw seat ends, the inlaid red-and-white marble orchestra, and the two-storey marble stage and speaker's bema where civic decrees were debated.",
+    "waypointStart": 16,
+    "waypointEnd": 18
   },
   {
     "id": "ch06-east-gate",
-    "index": 5,
+    "index": 4,
+    "tourIncluded": true,
     "title": "East Gate, Walls & Zeus Precinct",
     "era": "4th c. BCE – Byzantine",
     "featureIds": [
@@ -95,15 +84,16 @@
     ],
     "audioFile": "ch05-east-gate.mp3",
     "durationSec": 22.54,
-    "startSec": 236.11,
-    "endSec": 258.65,
+    "startSec": 185.47,
+    "endSec": 208.01,
     "narrationText": "Approaching the fortified East Gate between its twin square towers, we pass the sacred precinct of Zeus Megistos and the fourth-century BCE peninsula curtain walls. Built in fitted ashlar and polygonal courses along the coastal ridges, these defences were repeatedly repaired in Late Antique and Byzantine times before opening directly onto the harbor front.",
-    "waypointStart": 25,
-    "waypointEnd": 26
+    "waypointStart": 18,
+    "waypointEnd": 21
   },
   {
     "id": "ch07-east-harbour",
-    "index": 6,
+    "index": 5,
+    "tourIncluded": true,
     "title": "Eastern Harbour",
     "era": "Ancient – Medieval Trade",
     "featureIds": [
@@ -111,15 +101,33 @@
     ],
     "audioFile": "ch06-east-harbour.mp3",
     "durationSec": 22.58,
-    "startSec": 259.2,
-    "endSec": 281.78,
+    "startSec": 208.86,
+    "endSec": 231.44,
     "narrationText": "Beyond the East Gate stretches the Eastern Harbour—a broad natural commercial anchorage where merchant vessels loaded famed Carian red-veined marble, olive oil, and salted fish for voyages across the Roman and Byzantine Mediterranean. Sweeping south across the bay, we climb back inland over the terraced residential slopes toward the fortified acropolis summit.",
-    "waypointStart": 26,
-    "waypointEnd": 27
+    "waypointStart": 21,
+    "waypointEnd": 23
+  },
+  {
+    "id": "ch05-theatre",
+    "index": 6,
+    "tourIncluded": true,
+    "title": "The Hillside Theatre",
+    "era": "Hellenistic – 1887",
+    "featureIds": [
+      "theatre"
+    ],
+    "audioFile": "ch07-theatre.mp3",
+    "durationSec": 51.29,
+    "startSec": 232.29,
+    "endSec": 283.58,
+    "narrationText": "Gliding in over the terraced houses straight above the monumental Hillside Theatre carved into the eastern slope of the acropolis, we look directly inside its semicircular bowl. First laid out in the Hellenistic era and remodeled under Rome, its stage building features a raised stone pulpitum and three classic doorways opening toward the broad orchestra where choruses, festivals, and civic assemblies gathered. Above rise twenty-five finely dressed Carian limestone seating tiers, split cleanly into six wedges by radial stairways and bisected by a wide paved diazoma walkway overlooking the water below. Though much of its finest marble revetment was stripped in eighteen eighty-seven to construct quays in Istanbul, the surviving stone cavea and retaining walls remain breathtaking. Turning northeast past the stage building, we descend toward the fortified East Gate.",
+    "waypointStart": 23,
+    "waypointEnd": 26
   },
   {
     "id": "ch08-acropolis-housing",
     "index": 7,
+    "tourIncluded": true,
     "title": "Acropolis & Residential Terraces",
     "era": "Hellenistic – 13th c. CE",
     "featureIds": [
@@ -129,15 +137,16 @@
     ],
     "audioFile": "ch08-acropolis-housing.mp3",
     "durationSec": 21.36,
-    "startSec": 282.33,
-    "endSec": 303.69,
+    "startSec": 284.43,
+    "endSec": 305.79,
     "narrationText": "Rising high above the rocky Acropolis summit, we look across medieval Byzantine fortifications—the Kastron—crowned along this commanding ridge to guard both bays and the surrounding gulf. Descending south, olive-clad contours support terraced Hellenistic and Roman courtyard houses stepping gracefully toward the lower hillside villa quarter.",
-    "waypointStart": 27,
+    "waypointStart": 26,
     "waypointEnd": 28
   },
   {
     "id": "ch09-mosaics-house",
     "index": 8,
+    "tourIncluded": true,
     "title": "House of the Mosaics (Villa I)",
     "era": "1st c. BCE – 3rd c. CE",
     "featureIds": [
@@ -145,8 +154,8 @@
     ],
     "audioFile": "ch09-mosaics-house.mp3",
     "durationSec": 24.5,
-    "startSec": 304.24,
-    "endSec": 328.74,
+    "startSec": 306.64,
+    "endSec": 331.14,
     "narrationText": "Gliding low right over Villa One, known as the House of the Mosaics, we look straight into its open three-sided columned peristyle courtyard and row of northern living rooms. First built in the late first century BCE with rainwater cisterns and tiled roofs, this prosperous townhouse was richly renovated in the late second and third centuries with geometric and figured mosaic floors.",
     "waypointStart": 28,
     "waypointEnd": 29
@@ -154,6 +163,7 @@
   {
     "id": "ch10-demeter",
     "index": 9,
+    "tourIncluded": true,
     "title": "Sanctuary of Demeter and Kore",
     "era": "4th c. BCE – 3rd c. CE",
     "featureIds": [
@@ -161,8 +171,8 @@
     ],
     "audioFile": "ch10-demeter.mp3",
     "durationSec": 28.39,
-    "startSec": 329.29,
-    "endSec": 357.68,
+    "startSec": 331.99,
+    "endSec": 360.38,
     "narrationText": "Just south on the windswept tip of the peninsula opens the Sanctuary of Demeter and Kore, dedicated to the harvest goddess and her daughter Persephone. Look inside its stepped limestone temenos enclosure framing the open-front votive shrine and carved altar, where generations dedicated thousands of terracotta figurines and lamps from the Classical era through Imperial Rome. Leaving the headland, we glide west toward the twin harbour moles.",
     "waypointStart": 29,
     "waypointEnd": 30
@@ -170,6 +180,7 @@
   {
     "id": "ch11-west-harbour",
     "index": 10,
+    "tourIncluded": true,
     "title": "Western Harbour & Byzantine Tower",
     "era": "Hellenistic – Byzantine",
     "featureIds": [
@@ -178,15 +189,31 @@
     ],
     "audioFile": "ch11-west-harbour.mp3",
     "durationSec": 31.8,
-    "startSec": 358.23,
-    "endSec": 390.03,
+    "startSec": 361.23,
+    "endSec": 393.03,
     "narrationText": "Sweeping across the sheltered Western Harbour, we pass the boulder-armoured twin stone breakwaters framing a fifty-four-meter sea entrance, guarded by the formidable buttressed Byzantine tower that once secured the harbour chain. Inside lies a five-hundred-seventy-five-meter calm anchorage lined with stone quays and storage warehouses. Passing north along the quiet bay and across the mainland necropolis hills, our culminating landmark rises ahead on the northern ridge—the monumental Bakdakhin Tomb.",
     "waypointStart": 30,
-    "waypointEnd": 32
+    "waypointEnd": 33
+  },
+  {
+    "id": "ch13-finale",
+    "index": 11,
+    "tourIncluded": true,
+    "title": "Explore Ancient Iasos",
+    "era": "Interactive Free Exploration",
+    "featureIds": [],
+    "audioFile": "ch13-finale.mp3",
+    "durationSec": 16.7,
+    "startSec": 393.88,
+    "endSec": 410.58,
+    "narrationText": "As we return smoothly along the northern coast toward Balik Pazari across four millennia of history at Iasos, the peninsula is now yours to explore. Now get into Drone mode, fly over to the monuments and artifacts, walk inside the buildings, and listen to their stories.",
+    "waypointStart": 33,
+    "waypointEnd": 34
   },
   {
     "id": "ch12-bakdakhin",
-    "index": 11,
+    "index": 12,
+    "tourIncluded": false,
     "title": "Bakdakhin Tomb (Horologhion)",
     "era": "2nd–3rd c. CE",
     "featureIds": [
@@ -194,24 +221,10 @@
     ],
     "audioFile": "ch12-bakdakhin.mp3",
     "durationSec": 44.9,
-    "startSec": 390.58,
-    "endSec": 435.48,
+    "startSec": 0,
+    "endSec": 44.9,
     "narrationText": "Here on the rocky northern slopes stands our grand finale: the monumental Bakdakhin Tomb, locally nicknamed Saat Kulesi—the Clock Tower—though it never held a clock or bell. Built in the second or third century CE, this nine-meter two-storey Roman funerary monument pairs a vaulted lower burial chamber entered through a framed south doorway with three interior arched niches beneath an open upper pavilion. Look closely at its three tall red-brick-and-stone arches, slender front columns, thin-coursed schist masonry, and raised elliptical sail vault glowing warmly in the late-afternoon light—originally finished with dressed limestone on the south facade and smooth marble-imitating lime plaster across its sides.",
-    "waypointStart": 32,
-    "waypointEnd": 33
-  },
-  {
-    "id": "ch13-finale",
-    "index": 12,
-    "title": "Explore Ancient Iasos",
-    "era": "Interactive Free Exploration",
-    "featureIds": [],
-    "audioFile": "ch13-finale.mp3",
-    "durationSec": 16.7,
-    "startSec": 436.03,
-    "endSec": 452.73,
-    "narrationText": "As we return smoothly along the northern coast toward Balik Pazari across four millennia of history at Iasos, the peninsula is now yours to explore. Now get into Drone mode, fly over to the monuments and artifacts, walk inside the buildings, and listen to their stories.",
-    "waypointStart": 33,
-    "waypointEnd": 34
+    "waypointStart": 0,
+    "waypointEnd": 0
   }
 ]

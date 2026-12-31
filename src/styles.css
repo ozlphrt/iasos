@@ -290,6 +290,34 @@ body,
   align-items: center;
   gap: 6px;
 }
+
+.hud-audio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hud-audio-btn.on {
+  border-color: rgba(212, 168, 84, 0.45);
+}
+.hud-audio-btn.muted {
+  opacity: 0.78;
+}
+.hud-audio-btn.needs-tap {
+  background: var(--amber-bg);
+  border-color: var(--amber-border);
+  color: #ffe3b0;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .hud-audio-btn,
+  .hud-fly-btn,
+  .mode-dropdown-trigger {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+}
 .hud-fly-btn.active,
 .hud-icon-btn.active {
   background: var(--accent);

@@ -280,6 +280,31 @@ export interface IasosState {
 }
 
 const DEFAULTS_KEY = 'iasos150ce.defaults.v4';
+const AUDIO_PREF_KEY = 'iasos150ce.audio.v1';
+
+function loadAudioMutedPref(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = window.localStorage.getItem(AUDIO_PREF_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { enabled?: boolean; muted?: boolean };
+    if (typeof parsed.enabled === 'boolean') return !parsed.enabled;
+    if (typeof parsed.muted === 'boolean') return parsed.muted;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function saveAudioPreference(enabled: boolean): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    window.localStorage.setItem(AUDIO_PREF_KEY, JSON.stringify({ enabled }));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // Only persist controls in Settings. Navigation, overlays and adaptive quality are session state.
 function settingsSnapshot(s: Partial<IasosState>) {
@@ -552,7 +577,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   droneCaptureRequest: null,
   droneJumpRequest: null,
   historianTourActive: true,
-  historianMuted: true, // voiceover paused while iterating on flight path; set false to resume
+  historianMuted: loadAudioMutedPref(),
   historianAudioBlocked: false,
   worldReady: false,
   historianChapterIndex: 0,
@@ -1292,7 +1317,10 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     }),
 
   setHistorianTourActive: (active) => set({ historianTourActive: active }),
-  setHistorianMuted: (muted) => set({ historianMuted: muted }),
+  setHistorianMuted: (muted) => {
+    saveAudioPreference(!muted);
+    set({ historianMuted: muted });
+  },
   setHistorianAudioBlocked: (blocked) => set({ historianAudioBlocked: blocked }),
   setHistorianChapterIndex: (idx) => set({ historianChapterIndex: Math.max(0, idx) }),
   setHistorianFeatureAudioId: (id) => set({ historianFeatureAudioId: id }),

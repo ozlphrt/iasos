@@ -7,6 +7,9 @@ import {
   buildTimedHistorianFlight,
   findChapterForFeature,
   getChapterIndexAtTime,
+  getChapterIndexForWaypoint,
+  getTourTimeForWaypoint,
+  HISTORIAN_ALL_CHAPTERS,
   HISTORIAN_TOUR_CHAPTERS,
   HISTORIAN_TOUR_FLIGHT,
   HISTORIAN_TOUR_TOTAL_SEC,
@@ -33,8 +36,9 @@ import { sampleTerrainHeight } from '../src/world/terrain.ts';
 import { worldToCivicLocal } from '../src/world/civicTransform.ts';
 
 describe('Female historian multi-era audio guide & synchronized flight path', () => {
-  it('ships 13 valid ordered chapters with non-empty audio files on disk', () => {
-    expect(HISTORIAN_TOUR_CHAPTERS.length).toBe(13);
+  it('ships 12 ordered Grand Tour chapters plus on-demand Bakdakhin narration with non-empty audio files', () => {
+    expect(HISTORIAN_TOUR_CHAPTERS.length).toBe(12);
+    expect(HISTORIAN_ALL_CHAPTERS.length).toBe(13);
     expect(HISTORIAN_TOUR_TOTAL_SEC).toBeGreaterThan(180);
 
     const audioDir = path.resolve(process.cwd(), 'public', 'audio', 'tour');
@@ -57,6 +61,10 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       expect(fs.existsSync(audioPath), `Missing audio asset ${ch.audioFile}`).toBe(true);
       expect(fs.statSync(audioPath).size).toBeGreaterThan(10000);
     }
+    const bakdakhin = HISTORIAN_ALL_CHAPTERS.find((c) => c.id === 'ch12-bakdakhin');
+    expect(bakdakhin).toBeDefined();
+    expect(bakdakhin!.tourIncluded).toBe(false);
+    expect(fs.existsSync(path.join(audioDir, bakdakhin!.audioFile))).toBe(true);
   });
 
   it('includes multi-era Byzantine/modern history and ends with interactive Drone/Walk/Listen prompt', () => {
@@ -75,10 +83,14 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(finale).toContain('listen');
   });
 
-  it('maps key monuments across eras to their matching narration chapter', () => {
+  it('maps key monuments across eras to their matching narration chapter in finalized 35-WP arrival order', () => {
     expect(HISTORIAN_TOUR_CHAPTERS[0].id).toBe('ch01-mausoleum');
-    expect(HISTORIAN_TOUR_CHAPTERS[11].id).toBe('ch12-bakdakhin');
-    expect(HISTORIAN_TOUR_CHAPTERS[12].id).toBe('ch13-finale');
+    expect(HISTORIAN_TOUR_CHAPTERS[2].id).toBe('ch04-south-agora');
+    expect(HISTORIAN_TOUR_CHAPTERS[3].id).toBe('ch03-bouleuterion');
+    expect(HISTORIAN_TOUR_CHAPTERS[4].id).toBe('ch06-east-gate');
+    expect(HISTORIAN_TOUR_CHAPTERS[5].id).toBe('ch07-east-harbour');
+    expect(HISTORIAN_TOUR_CHAPTERS[6].id).toBe('ch05-theatre');
+    expect(HISTORIAN_TOUR_CHAPTERS[11].id).toBe('ch13-finale');
     expect(findChapterForFeature('mausoleum-fish-market')?.id).toBe('ch01-mausoleum');
     expect(findChapterForFeature('agora')?.id).toBe('ch02-agora');
     expect(findChapterForFeature('tripartite-building')?.id).toBe('ch02-agora');
@@ -93,6 +105,10 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(findChapterForFeature('harbour-west')?.id).toBe('ch11-west-harbour');
     expect(findChapterForFeature('phase-late')?.id).toBe('ch11-west-harbour');
     expect(findChapterForFeature('baldachin-tomb')?.id).toBe('ch12-bakdakhin');
+    expect(getChapterIndexForWaypoint(14)).toBe(2);
+    expect(getChapterIndexForWaypoint(16)).toBe(3);
+    expect(getChapterIndexForWaypoint(23)).toBe(6);
+    expect(getTourTimeForWaypoint(16)).toBeCloseTo(HISTORIAN_TOUR_CHAPTERS[3].startSec, 2);
 
     const chAgora = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch02-agora')!;
     const chTheatre = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === 'ch05-theatre')!;
@@ -132,7 +148,7 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
 
     const ch2 = HISTORIAN_TOUR_CHAPTERS[1];
     expect(getChapterIndexAtTime(ch2.startSec + 0.5)).toBe(1);
-    expect(getChapterIndexAtTime(HISTORIAN_TOUR_TOTAL_SEC + 10)).toBe(12);
+    expect(getChapterIndexAtTime(HISTORIAN_TOUR_TOTAL_SEC + 10)).toBe(11);
   });
 
   it('advances monotonically from Balik Pazari Aqueduct Approach to Iasos Peninsula Finale with smooth easing', () => {
@@ -305,7 +321,7 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
 
     const flight = buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS)!;
 
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 11; i++) {
       const ch = HISTORIAN_TOUR_CHAPTERS[i];
       const anchor = CHAPTER_SIGN_ANCHORS[ch.id];
       expect(anchor, `Missing sign anchor for ${ch.id}`).toBeDefined();
@@ -372,23 +388,30 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     }
   });
 
-  it('pauses and resumes historian tour without resetting elapsed time or chapter', () => {
+  it('pauses, resumes, syncs landmark chapters, and stops cleanly on waypoint skip without overlap', () => {
     historianAudio.stopAll();
     expect(historianAudio.isTourPaused()).toBe(false);
 
-    historianAudio.startTour(2);
+    historianAudio.startTour(2, true);
     const ch = HISTORIAN_TOUR_CHAPTERS[2];
-    const beforePause = historianAudio.getTourElapsedSec();
-    expect(beforePause).toBeGreaterThanOrEqual(ch.startSec);
+    historianAudio.syncTourPlayback(ch.startSec + 1.0, true);
+    expect(historianAudio.getActiveChapterIndex()).toBe(2);
+    expect(historianAudio.getTourElapsedSec()).toBeGreaterThanOrEqual(ch.startSec);
 
     historianAudio.pauseTour();
     expect(historianAudio.isTourPaused()).toBe(true);
     const pausedAt = historianAudio.getTourElapsedSec();
-    expect(pausedAt).toBeCloseTo(beforePause, 1);
+    expect(pausedAt).toBeCloseTo(ch.startSec + 1.0, 1);
 
-    historianAudio.resumeTour();
+    historianAudio.resumeTour(true);
     expect(historianAudio.isTourPaused()).toBe(false);
     expect(historianAudio.getTourElapsedSec()).toBeGreaterThanOrEqual(ch.startSec);
+
+    // Waypoint jump stops active playback and aligns chapter immediately
+    historianAudio.stopForWaypointJump(6);
+    expect(historianAudio.isTourPaused()).toBe(true);
+    expect(historianAudio.getActiveChapterIndex()).toBe(6);
+    expect(historianAudio.getTourElapsedSec()).toBeCloseTo(HISTORIAN_TOUR_CHAPTERS[6].startSec, 2);
 
     historianAudio.stopAll();
     expect(historianAudio.isTourPaused()).toBe(false);

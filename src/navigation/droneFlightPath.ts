@@ -34,6 +34,7 @@ export interface SmoothDroneFlight {
 export interface HistorianTourChapter {
   id: string;
   index: number;
+  tourIncluded?: boolean;
   title: string;
   era: string;
   featureIds: string[];
@@ -46,14 +47,17 @@ export interface HistorianTourChapter {
   waypointEnd: number;
 }
 
-export const HISTORIAN_TOUR_CHAPTERS = historianTourChaptersJson as HistorianTourChapter[];
+export const HISTORIAN_ALL_CHAPTERS = historianTourChaptersJson as HistorianTourChapter[];
+export const HISTORIAN_TOUR_CHAPTERS = HISTORIAN_ALL_CHAPTERS.filter(
+  (ch) => ch.tourIncluded !== false
+).sort((a, b) => a.index - b.index);
 export const HISTORIAN_TOUR_TOTAL_SEC =
   HISTORIAN_TOUR_CHAPTERS.length > 0
     ? HISTORIAN_TOUR_CHAPTERS[HISTORIAN_TOUR_CHAPTERS.length - 1].endSec
     : 0;
 
 export function findChapterForFeature(featureId: string): HistorianTourChapter | undefined {
-  return HISTORIAN_TOUR_CHAPTERS.find((ch) => ch.featureIds.includes(featureId));
+  return HISTORIAN_ALL_CHAPTERS.find((ch) => ch.featureIds.includes(featureId));
 }
 
 export function getChapterIndexAtTime(
@@ -65,6 +69,31 @@ export function getChapterIndexAtTime(
     if (tSec <= chapters[i].endSec) return i;
   }
   return chapters.length - 1;
+}
+
+export function getChapterIndexForWaypoint(
+  wpIdx: number,
+  chapters: HistorianTourChapter[] = HISTORIAN_TOUR_CHAPTERS
+): number {
+  if (chapters.length === 0) return 0;
+  for (let i = 0; i < chapters.length; i++) {
+    const ch = chapters[i];
+    if (wpIdx >= ch.waypointStart && wpIdx < ch.waypointEnd) return i;
+  }
+  return chapters.length - 1;
+}
+
+export function getTourTimeForWaypoint(
+  wpIdx: number,
+  chapters: HistorianTourChapter[] = HISTORIAN_TOUR_CHAPTERS
+): number {
+  if (chapters.length === 0) return 0;
+  const clampedWp = Math.max(0, wpIdx);
+  const chIdx = getChapterIndexForWaypoint(clampedWp, chapters);
+  const ch = chapters[chIdx];
+  const span = Math.max(1, ch.waypointEnd - ch.waypointStart);
+  const frac = Math.max(0, Math.min(1, (clampedWp - ch.waypointStart) / span));
+  return ch.startSec + frac * (ch.endSec - ch.startSec);
 }
 
 function round2(n: number): number {
