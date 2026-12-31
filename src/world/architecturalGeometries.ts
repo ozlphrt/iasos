@@ -212,7 +212,7 @@ export function createPitchedGableRoofGeometry(
 }
 
 /**
- * Sloped portico shed roof pitching downward along +Z (courtyard side) from backHeight to frontHeight.
+ * Sloped portico shed roof pitching downward along -Z from backHeight (+Z) to frontHeight (-Z).
  * Extruded along X axis, centered at (0, 0, 0) in X/Z with bottom at y = 0, beveled on all edges.
  */
 export function createShedRoofGeometry(

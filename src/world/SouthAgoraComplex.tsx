@@ -128,6 +128,16 @@ export function SouthAgoraComplex({
       ]),
     []
   );
+  // Proper 3-stepped temple approach stair flush from court (+0.18) up to podium top (+1.26)
+  const templeStairGeo = useMemo(
+    () =>
+      mergeBeveledBoxes([
+        { pos: [0, 0.36, -9.45], size: [4.8, 0.36, 0.56] },
+        { pos: [0, 0.54, -9.02], size: [4.6, 0.72, 0.52] },
+        { pos: [0, 0.72, -8.62], size: [4.4, 1.08, 0.48] },
+      ]),
+    []
+  );
 
   useEffect(() => {
     return () => {
@@ -135,8 +145,9 @@ export function SouthAgoraComplex({
       stylobateTrimGeo?.dispose();
       architraveTrimGeo?.dispose();
       cellaWallsGeo?.dispose();
+      templeStairGeo?.dispose();
     };
-  }, [colShaftGeo, stylobateTrimGeo, architraveTrimGeo, cellaWallsGeo]);
+  }, [colShaftGeo, stylobateTrimGeo, architraveTrimGeo, cellaWallsGeo, templeStairGeo]);
 
   const colPlinthRef = useRef<THREE.InstancedMesh>(null);
   const colShaftRef = useRef<THREE.InstancedMesh>(null);
@@ -194,22 +205,22 @@ export function SouthAgoraComplex({
             <mesh geometry={architraveTrimGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
           )}
 
-          {/* True inward-sloping terracotta shed portico roofs */}
-          <mesh position={[0, 4.42, -23.3]} geometry={portNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[0, 4.42, 23.3]} rotation={[0, Math.PI, 0]} geometry={portNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[-9.3, 4.42, 0]} rotation={[0, Math.PI / 2, 0]} geometry={portEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
-          <mesh position={[9.3, 4.42, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={portEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          {/* True inward-sloping terracotta shed portico roofs (createShedRoofGeometry puts tall back at +Z!) */}
+          <mesh position={[0, 4.42, -23.3]} rotation={[0, Math.PI, 0]} geometry={portNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[0, 4.42, 23.3]} rotation={[0, 0, 0]} geometry={portNSGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[-9.3, 4.42, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={portEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+          <mesh position={[9.3, 4.42, 0]} rotation={[0, Math.PI / 2, 0]} geometry={portEWGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
         </>
       )}
 
       {/* Hecatomnid distyle-in-antis temple (Source B pp. 86-88: ca. 8 × 17 m!) */}
       <group>
-        <mesh position={[0, 0.72, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'B')}>
+        <mesh position={[0, 0.72, 0]} castShadow receiveShadow material={mat(kit.limestoneWall, 'B')}>
           <BeveledBox args={[8.0, 1.08, 17.0]} />
         </mesh>
-        <mesh position={[0, 0.42, -9.0]} receiveShadow material={mat(kit.limestoneTrim, 'B')}>
-          <BeveledBox args={[4.4, 0.48, 1.2]} />
-        </mesh>
+        {templeStairGeo && (
+          <mesh geometry={templeStairGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
+        )}
 
         {cellaWallsGeo && (
           <mesh geometry={cellaWallsGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
