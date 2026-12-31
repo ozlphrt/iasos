@@ -12,6 +12,7 @@ import {
 } from '../src/navigation/droneFlightPath.ts';
 import type { BoxCollider } from '../src/navigation/collisionEngine.ts';
 import { useIasosStore } from '../src/state/useIasosStore.ts';
+import { buildKnotExactTubeGeometry } from '../src/world/DroneSplineEditor3D.tsx';
 
 describe('Drone flight path recorder & smooth spline autopilot', () => {
   it('captures exact position, elevation, AGL, yaw/pitch, and sightline camera target', () => {
@@ -568,5 +569,33 @@ describe('Drone flight path recorder & smooth spline autopilot', () => {
     } finally {
       useIasosStore.getState().clearDroneFlight();
     }
+  });
+
+  it('passes the 3D spline tube through the dead center of every waypoint knot', () => {
+    const flight = buildSmoothDroneFlight(IASOS_GRAND_TOUR_FLIGHT);
+    expect(flight).not.toBeNull();
+    const radialSegments = 8;
+    const subStepsPerSeg = 16;
+    const tube = buildKnotExactTubeGeometry(flight!.positionCurve, 0.14, radialSegments, subStepsPerSeg);
+    const pos = tube.attributes.position;
+
+    for (let k = 0; k < IASOS_GRAND_TOUR_FLIGHT.length; k++) {
+      const wp = IASOS_GRAND_TOUR_FLIGHT[k].position;
+      const ringStart = k * subStepsPerSeg * radialSegments;
+      let cx = 0;
+      let cy = 0;
+      let cz = 0;
+      for (let j = 0; j < radialSegments; j++) {
+        cx += pos.getX(ringStart + j);
+        cy += pos.getY(ringStart + j);
+        cz += pos.getZ(ringStart + j);
+      }
+      cx /= radialSegments;
+      cy /= radialSegments;
+      cz /= radialSegments;
+      const dist = Math.hypot(cx - wp.x, cy - wp.y, cz - wp.z);
+      expect(dist, `WP #${k + 1} off spline center by ${dist.toFixed(4)} m`).toBeLessThan(0.001);
+    }
+    tube.dispose();
   });
 });

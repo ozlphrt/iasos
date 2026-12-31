@@ -25,6 +25,95 @@ const COLOR_AIM = '#38bdf8';
 
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
+/**
+ * Builds a smooth parallel-transport (Bishop) tube geometry sampled in curve-knot space
+ * so every Catmull-Rom control point `k` lands on the exact centroid of ring `k * subStepsPerSeg`
+ * (zero chord-cutting beside tight waypoint spheres).
+ */
+export function buildKnotExactTubeGeometry(
+  curve: THREE.CatmullRomCurve3,
+  radius = 0.14,
+  radialSegments = 8,
+  subStepsPerSeg = 16
+): THREE.BufferGeometry {
+  const segCount = Math.max(1, curve.points.length - 1);
+  const centers: THREE.Vector3[] = [];
+  for (let seg = 0; seg < segCount; seg++) {
+    for (let s = 0; s < subStepsPerSeg; s++) {
+      centers.push(curve.getPoint((seg + s / subStepsPerSeg) / segCount));
+    }
+  }
+  centers.push(curve.getPoint(1));
+
+  const ringCount = centers.length;
+  const tangents: THREE.Vector3[] = new Array(ringCount);
+  for (let i = 0; i < ringCount; i++) {
+    const t = new THREE.Vector3();
+    if (i === 0) t.subVectors(centers[1], centers[0]);
+    else if (i === ringCount - 1) t.subVectors(centers[ringCount - 1], centers[ringCount - 2]);
+    else t.subVectors(centers[i + 1], centers[i - 1]);
+    if (t.lengthSq() < 1e-10) t.set(0, 0, -1);
+    else t.normalize();
+    tangents[i] = t;
+  }
+
+  // Initial orthonormal frame
+  const normal = new THREE.Vector3();
+  const ref = Math.abs(tangents[0].y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  normal.crossVectors(tangents[0], ref).normalize();
+  const binormal = new THREE.Vector3().crossVectors(tangents[0], normal).normalize();
+
+  const positions = new Float32Array(ringCount * radialSegments * 3);
+  const indices: number[] = [];
+  const rotAxis = new THREE.Vector3();
+  const rotQuat = new THREE.Quaternion();
+  const v = new THREE.Vector3();
+
+  for (let i = 0; i < ringCount; i++) {
+    if (i > 0) {
+      rotAxis.crossVectors(tangents[i - 1], tangents[i]);
+      const axisLen = rotAxis.length();
+      if (axisLen > 1e-6) {
+        const dot = Math.max(-1, Math.min(1, tangents[i - 1].dot(tangents[i])));
+        rotQuat.setFromAxisAngle(rotAxis.divideScalar(axisLen), Math.acos(dot));
+        normal.applyQuaternion(rotQuat).normalize();
+        binormal.crossVectors(tangents[i], normal).normalize();
+      }
+    }
+
+    const c = centers[i];
+    const base = i * radialSegments * 3;
+    for (let j = 0; j < radialSegments; j++) {
+      const theta = (j / radialSegments) * Math.PI * 2;
+      const cosT = Math.cos(theta) * radius;
+      const sinT = Math.sin(theta) * radius;
+      v.copy(c).addScaledVector(normal, cosT).addScaledVector(binormal, sinT);
+      positions[base + j * 3] = v.x;
+      positions[base + j * 3 + 1] = v.y;
+      positions[base + j * 3 + 2] = v.z;
+    }
+
+    if (i < ringCount - 1) {
+      const r0 = i * radialSegments;
+      const r1 = (i + 1) * radialSegments;
+      for (let j = 0; j < radialSegments; j++) {
+        const jNext = (j + 1) % radialSegments;
+        const a = r0 + j;
+        const b = r0 + jNext;
+        const cIdx = r1 + jNext;
+        const d = r1 + j;
+        indices.push(a, b, d, b, cIdx, d);
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function makeBadgeTexture(text: string, bg: string, fg: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 96;
@@ -159,7 +248,7 @@ function ActiveDroneSplineEditor({ colliders, surface }: DroneSplineEditor3DProp
 
   // Build exact live spline curve matching PlayerController autopilot
   const { tubeGeo, dropLinesGeo, aimLineGeo } = useMemo(() => {
-    let tube: THREE.TubeGeometry | null = null;
+    let tube: THREE.BufferGeometry | null = null;
     if (droneWaypoints.length >= 2) {
       const isPresetOrFlyover =
         droneWaypoints === HISTORIAN_TOUR_FLIGHT || droneWaypoints[0]?.label === 'Flyover Start';
@@ -173,8 +262,7 @@ function ActiveDroneSplineEditor({ colliders, surface }: DroneSplineEditor3DProp
           false,
           'centripetal'
         );
-      const tubularSegments = Math.min(360, Math.max(48, droneWaypoints.length * 18));
-      tube = new THREE.TubeGeometry(curve, tubularSegments, 0.16, 8, false);
+      tube = buildKnotExactTubeGeometry(curve, 0.14, 8, 16);
     }
 
     const dropPos: number[] = [];
