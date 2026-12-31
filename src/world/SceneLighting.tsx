@@ -66,6 +66,73 @@ const SKY_VERT = /* glsl */ `
   }
 `;
 
+function createSeamlessCloudNoiseTexture(size = 512): THREE.DataTexture {
+  const hashP = (ix: number, iy: number, pX: number, pY: number, seed: number): number => {
+    const x = ((ix % pX) + pX) % pX;
+    const y = ((iy % pY) + pY) % pY;
+    let h = Math.imul(x + seed * 37, 374761393) ^ Math.imul(y + seed * 101, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  };
+  const noiseP = (u: number, v: number, pX: number, pY: number, seed: number): number => {
+    const x = u * pX;
+    const y = v * pY;
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hashP(ix, iy, pX, pY, seed);
+    const b = hashP(ix + 1, iy, pX, pY, seed);
+    const c = hashP(ix, iy + 1, pX, pY, seed);
+    const d = hashP(ix + 1, iy + 1, pX, pY, seed);
+    return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
+  };
+  const data = new Uint8Array(size * size * 4);
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      // R: 4-octave billowy cumulus base
+      const n0 = noiseP(u, v, 4, 4, 11);
+      const n1 = noiseP(u, v, 8, 8, 23);
+      const n2 = noiseP(u, v, 16, 16, 37);
+      const n3 = noiseP(u, v, 32, 32, 53);
+      const cum =
+        n0 * 0.46 +
+        (1 - Math.abs(n1 * 2 - 1)) * 0.28 +
+        n2 * 0.17 +
+        n3 * 0.09;
+      // G: 3-octave fine edge breakup
+      const det =
+        noiseP(u, v, 8, 8, 71) * 0.50 +
+        noiseP(u, v, 16, 16, 89) * 0.32 +
+        noiseP(u, v, 32, 32, 107) * 0.18;
+      // B: delicate anisotropic cirrus wisps
+      const cir =
+        noiseP(u, v, 4, 10, 131) * 0.52 +
+        noiseP(u, v, 8, 20, 149) * 0.30 +
+        noiseP(u, v, 16, 40, 163) * 0.18;
+      // A: broad fair-weather coverage modulation
+      const cov = noiseP(u, v, 2, 2, 179) * 0.58 + noiseP(u, v, 4, 4, 197) * 0.42;
+      const idx = (py * size + px) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round(cum * 255)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round(det * 255)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round(cir * 255)));
+      data[idx + 3] = Math.max(0, Math.min(255, Math.round(cov * 255)));
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 const SKY_FRAG = /* glsl */ `
   uniform vec3 uZenithColor;
   uniform vec3 uMidColor;
@@ -73,7 +140,8 @@ const SKY_FRAG = /* glsl */ `
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform float uTime;
-  uniform float uQuality; // 0 = low (2.5D backlit), 1 = balanced (8-step vol), 2 = high (12-step vol)
+  uniform float uQuality; // 0 = low (baked clouds), 1 = balanced (baked multi-layer), 2 = high (14-step vol)
+  uniform sampler2D uCloudNoise;
   varying vec3 vWorldDir;
 
   const float R_EARTH = 637100.0;
@@ -257,37 +325,49 @@ const SKY_FRAG = /* glsl */ `
     col += vec3(1.0, 0.98, 0.92) * smoothstep(0.99962, 0.99994, sunAmt) * 1.45;
 
     if (dir.y > 0.010) {
-      col = applyCirrusLayer(col, dir, sunDir, sunAmt);
       vec2 wind = vec2(uTime * 9.5, -uTime * 4.8);
 
       #ifndef VOLUMETRIC_CLOUDS
-        // Soft natural spherical-projected Aegean cumulus banks (zero vertical streaks, zero ring artifacts)
-        float tB = raySphereDist(H_BASE + 240.0, dir.y);
+        // Pre-baked seamless 512x512 RGBA cloud noise: 4 texture taps replace 17 per-pixel procedural noise loops!
+        // Raised effective projection ceiling prevents harsh radial corner streaking near the horizon.
+        float projDy = max(dir.y, 0.065);
+        float tCir = raySphereDist(H_CIRRUS + 1800.0, projDy);
+        if (tCir > 0.0) {
+          vec2 cirUv = (dir.xz * tCir + wind * 0.18) * 0.000042;
+          vec4 cirTap = texture2D(uCloudNoise, vec2(cirUv.x * 1.15 - cirUv.y * 0.35, cirUv.x * 0.30 + cirUv.y * 1.05));
+          float fineWisps = smoothstep(0.50, 0.84, cirTap.b * 0.78 + cirTap.g * 0.22);
+          float mCirrus = fineWisps * smoothstep(0.05, 0.22, dir.y) * (1.0 - smoothstep(0.65, 0.98, dir.y)) * 0.36;
+          vec3 cirrusCol = mix(
+            mix(uMidColor, vec3(0.96, 0.95, 0.93), 0.74),
+            mix(vec3(1.0, 0.96, 0.89), uSunColor * 1.22, 0.44),
+            smoothstep(0.0, 0.85, sunAmt) * 0.65 + 0.22
+          );
+          col = mix(col, cirrusCol, mCirrus);
+        }
+        float tB = raySphereDist(H_BASE + 980.0, projDy);
         if (tB > 0.0) {
-          vec2 uvC = (dir.xz * tB + wind * 0.55) * 0.00038;
-          vec2 warpC = vec2(
-            sNoise(uvC * 0.72 + vec2(3.1, -1.7)),
-            sNoise(uvC * 0.72 + vec2(-2.4, 4.9))
-          ) - 0.5;
-          vec2 uw = uvC + warpC * 0.34;
-          float nMacro = sFbm4(uw);
-          float nSoft = sFbm2Fast(uw * 1.95 + vec2(5.2, -2.8));
-          float shape = nMacro * 0.76 + nSoft * 0.24;
-          float edge = smoothstep(0.49, 0.79, shape);
-          float litSample = sFbm2Fast(uw + sunDir.xz * 0.13);
-          float sunFactor = clamp(0.44 + (nMacro - litSample) * 3.1 + pow(sunAmt, 2.6) * 0.42, 0.0, 1.0);
-          vec3 shadowCol = mix(uMidColor * 0.62, uHorizonColor * 0.72, 0.44);
-          vec3 midCol = mix(uMidColor * 0.90, vec3(0.95, 0.92, 0.89), 0.48);
+          vec2 uvC = (dir.xz * tB + wind * 0.48) * 0.000086;
+          vec4 tapA = texture2D(uCloudNoise, uvC);
+          vec4 tapB = texture2D(uCloudNoise, uvC * 1.93 + vec2(0.37, 0.61) + (tapA.rg - 0.5) * 0.14);
+          vec2 sunStep = sunDir.xz * 0.045;
+          float litTap = texture2D(uCloudNoise, uvC + sunStep).r;
+          float covMod = mix(0.76, 1.16, tapA.a);
+          float shape = (tapA.r * 0.68 + tapB.g * 0.32) * covMod;
+          float edge = smoothstep(0.46, 0.76, shape);
+          float sunFactor = clamp(0.46 + (tapA.r - litTap) * 3.6 + pow(sunAmt, 2.4) * 0.40, 0.0, 1.0);
+          vec3 shadowCol = mix(uMidColor * 0.60, uHorizonColor * 0.70, 0.44);
+          vec3 midCol = mix(uMidColor * 0.90, vec3(0.95, 0.93, 0.90), 0.50);
           vec3 litCol = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.26, 0.46);
-          vec3 cCol = mix(shadowCol, midCol, smoothstep(0.0, 0.52, sunFactor));
-          cCol = mix(cCol, litCol, smoothstep(0.44, 1.0, sunFactor));
-          cCol += uSunColor * pow(sunAmt, 5.5) * (1.0 - edge * 0.55) * 0.26;
-          float haze = 1.0 - exp(-tB * 0.000046);
-          cCol = mix(cCol, uHorizonColor, haze * 0.62);
-          float horizFade = smoothstep(0.045, 0.19, dir.y);
-          col = mix(col, cCol, edge * horizFade * 0.86);
+          vec3 cCol = mix(shadowCol, midCol, smoothstep(0.0, 0.50, sunFactor));
+          cCol = mix(cCol, litCol, smoothstep(0.42, 1.0, sunFactor));
+          cCol += uSunColor * pow(sunAmt, 5.0) * (1.0 - edge * 0.55) * 0.25;
+          float haze = 1.0 - exp(-tB * 0.000042);
+          cCol = mix(cCol, uHorizonColor, haze * 0.64);
+          float horizFade = smoothstep(0.055, 0.21, dir.y);
+          col = mix(col, cCol, edge * horizFade * 0.88);
         }
       #else
+        col = applyCirrusLayer(col, dir, sunDir, sunAmt);
         float tStart = raySphereDist(H_BASE, dir.y);
         float tEnd = raySphereDist(H_TOP, dir.y);
         if (tStart > 0.0 && tEnd > tStart) {
@@ -515,6 +595,9 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     return () => onSunMeshReady?.(null);
   }, [onSunMeshReady]);
 
+  const cloudNoiseTex = useMemo(() => createSeamlessCloudNoiseTexture(512), []);
+  useEffect(() => () => cloudNoiseTex.dispose(), [cloudNoiseTex]);
+
   const skyUniforms = useMemo(
     () => ({
       uZenithColor: { value: new THREE.Color('#1d569b') },
@@ -524,8 +607,9 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       uSunColor: { value: new THREE.Color('#fff0d2') },
       uTime: { value: 0 },
       uQuality: { value: 1 },
+      uCloudNoise: { value: cloudNoiseTex },
     }),
-    []
+    [cloudNoiseTex]
   );
 
   useFrame(({ camera }, delta) => {
