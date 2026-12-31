@@ -140,6 +140,8 @@ export interface MaterialKit {
   timberDark: THREE.MeshStandardMaterial;
   timberCeiling: THREE.MeshStandardMaterial;
   darkRecess: THREE.MeshStandardMaterial;
+  houseLitRecess: THREE.ShaderMaterial;
+  houseLightSpill: THREE.ShaderMaterial;
   bronzeHardware: THREE.MeshStandardMaterial;
   linenCanopy: THREE.MeshPhysicalMaterial;
   stoneRoad: THREE.MeshStandardMaterial;
@@ -418,6 +420,8 @@ export const giBrazierWorldPos = {
   ],
 };
 export const giBrazierStrength = { value: 0.0 };
+export const houseInteriorGlow = { value: 0.82 };
+export const houseInteriorTime = { value: 0.0 };
 
 export function resetGiFallbackTextures(): void {
   giCivicUpTex.value = FALLBACK_GI_3D;
@@ -4014,6 +4018,124 @@ export function createMaterialKit(
       metalness: 0.0,
       envMapIntensity: 0.42,
     }))),
+    houseLitRecess: trackMat(new THREE.ShaderMaterial({
+      uniforms: {
+        uHouseGlow: houseInteriorGlow,
+        uHouseTime: houseInteriorTime,
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying float vWorldPhase;
+        varying float vWorldY;
+        varying float vIsInstanced;
+        void main() {
+          vUv = uv;
+          vec4 wp = vec4(position, 1.0);
+          #ifdef USE_INSTANCING
+            wp = instanceMatrix * wp;
+            vWorldPhase = instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.47;
+            vIsInstanced = 1.0;
+          #else
+            vWorldPhase = modelMatrix[3].x * 0.31 + modelMatrix[3].z * 0.47;
+            vIsInstanced = 0.0;
+          #endif
+          wp = modelMatrix * wp;
+          vWorldY = wp.y;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uHouseGlow;
+        uniform float uHouseTime;
+        varying vec2 vUv;
+        varying float vWorldPhase;
+        varying float vWorldY;
+        varying float vIsInstanced;
+        void main() {
+          float g = clamp(uHouseGlow, 0.0, 1.2);
+          if (g <= 0.01) {
+            gl_FragColor = vec4(0.06, 0.048, 0.04, 1.0);
+            return;
+          }
+          float t = uHouseTime + vWorldPhase;
+          float flicker = 0.92 + 0.05 * sin(t * 3.8) + 0.03 * sin(t * 8.3 + 1.4);
+          float ySubtle = 0.45 + 0.55 * clamp(fract(vWorldY * 0.38), 0.0, 1.0);
+          float warmth;
+          float hotspot;
+          if (vIsInstanced > 0.5) {
+            // MeshBuilder recess quads lack per-opening UVs; shade via world height + deterministic per-house variation
+            float roomVar = 0.72 + 0.28 * sin(vWorldPhase * 1.9);
+            hotspot = clamp(0.32 + 0.38 * ySubtle * roomVar, 0.25, 0.85);
+            warmth = clamp((0.52 + 0.42 * ySubtle) * roomVar, 0.38, 1.0);
+          } else {
+            // Plane doorways (Villa I) carry clean [0..1] UVs for soft oil-lamp hotspot + jamb/lintel shading
+            float lx = abs(vUv.x - 0.5) * 2.0;
+            float ly = clamp(vUv.y, 0.0, 1.0);
+            float sideShade = 1.0 - smoothstep(0.35, 1.0, lx) * 0.62;
+            float topShade = 1.0 - smoothstep(0.42, 1.0, ly) * 0.68;
+            hotspot = exp(-pow((vUv.y - 0.28) * 2.4, 2.0) - pow(lx * 1.4, 2.0));
+            warmth = clamp((0.34 + 0.48 * hotspot + 0.14 * ySubtle) * sideShade * topShade, 0.08, 1.0);
+          }
+          vec3 shadowRoom = vec3(0.065, 0.042, 0.024);
+          vec3 lampAmber = vec3(0.66, 0.30, 0.08);
+          vec3 lampCore = vec3(1.02, 0.58, 0.20);
+          vec3 oilCol = mix(shadowRoom, mix(lampAmber, lampCore, hotspot * 0.72), warmth) * flicker;
+          vec3 col = mix(vec3(0.06, 0.048, 0.04), oilCol, clamp(g * 0.95, 0.0, 1.0));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    })),
+    houseLightSpill: trackMat(new THREE.ShaderMaterial({
+      uniforms: {
+        uHouseGlow: houseInteriorGlow,
+        uHouseTime: houseInteriorTime,
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying float vWorldPhase;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            vWorldPhase = instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.47;
+          #else
+            vWorldPhase = modelMatrix[3].x * 0.31 + modelMatrix[3].z * 0.47;
+          #endif
+          vec4 wp = vec4(position, 1.0);
+          #ifdef USE_INSTANCING
+            wp = instanceMatrix * wp;
+          #endif
+          wp = modelMatrix * wp;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uHouseGlow;
+        uniform float uHouseTime;
+        varying vec2 vUv;
+        varying float vWorldPhase;
+        void main() {
+          float g = clamp(uHouseGlow, 0.0, 1.2);
+          if (g <= 0.04) discard;
+          // Soft doorway/threshold spill fan fading outward from wall (vUv.y = 0 at threshold -> 1 outward)
+          float lat = (vUv.x - 0.5) * 2.0;
+          float dist = clamp(vUv.y, 0.0, 1.0);
+          float sideFade = 1.0 - smoothstep(0.25 + dist * 0.55, 0.98, abs(lat));
+          float fwdFade = (1.0 - smoothstep(0.05, 0.96, dist)) * smoothstep(0.0, 0.06, dist);
+          float flicker = 0.93 + 0.05 * sin((uHouseTime + vWorldPhase) * 4.3) + 0.025 * sin((uHouseTime + vWorldPhase) * 8.7 + 1.1);
+          float alpha = sideFade * fwdFade * g * 0.56 * flicker;
+          if (alpha < 0.005) discard;
+          vec3 col = mix(vec3(0.88, 0.38, 0.09), vec3(1.08, 0.64, 0.22), 1.0 - dist);
+          gl_FragColor = vec4(col * alpha, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })),
     bronzeHardware: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: bronzePatina.map,
       metalnessMap: bronzePatina.metalnessMap,

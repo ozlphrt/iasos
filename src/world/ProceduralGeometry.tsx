@@ -11,6 +11,7 @@ import {
   PLINTH_DIMS,
   getHouseGeometrySet,
   getPlinthGeometrySet,
+  isHouseOccupied,
   pickHouseVariant,
   plinthBucketFor,
 } from './proceduralHouse.ts';
@@ -45,7 +46,7 @@ export function ProceduralHouses({ kit, overlay, houses, seed, geo, qualityPrese
   const set = useMemo(() => getHouseGeometrySet(seed, geo), [seed, geo]);
   const plinths = useMemo(() => getPlinthGeometrySet(seed, geo), [seed, geo]);
 
-  const houseVariants = useMemo<LodVariant[]>(
+  const unlitVariants = useMemo<LodVariant[]>(
     () =>
       set.map((v) => ({
         near: [
@@ -63,28 +64,50 @@ export function ProceduralHouses({ kit, overlay, houses, seed, geo, qualityPrese
     [set, kit, mat]
   );
 
-  const houseItems = useMemo<LodItem[]>(
+  const litVariants = useMemo<LodVariant[]>(
     () =>
-      houses.map((h) => {
-        const turn = h.ridgeTurn === 1;
-        const nominalH = h.twoStorey ? HOUSE_DIMS.hDouble : HOUSE_DIMS.hSingle;
-        // warm lime-wash vs ochre wash, with a small deterministic per-house tone shift
-        const tone = 0.94 + ((Math.abs(Math.sin(h.x * 12.9898 + h.z * 78.233)) * 43758.5453) % 1) * 0.12;
-        const base: [number, number, number] = h.paletteIndex === 0 ? [1, 0.98, 0.94] : [0.93, 0.8, 0.66];
-        return {
-          x: h.x,
-          y: h.maxCornerY + 0.35,
-          z: h.z,
-          yaw: h.rotationY + (turn ? Math.PI / 2 : 0),
-          sx: (turn ? h.sizeZ : h.sizeX) / HOUSE_DIMS.W,
-          sy: h.wallHeight / nominalH,
-          sz: (turn ? h.sizeX : h.sizeZ) / HOUSE_DIMS.D,
-          variant: pickHouseVariant(h),
-          color: [base[0] * tone, base[1] * tone, base[2] * tone],
-        };
-      }),
-    [houses]
+      set.map((v) => ({
+        near: [
+          { geometry: v.near.stone, material: mat(kit.masonryLimestone, 'D') },
+          { geometry: v.near.plaster, material: mat(kit.housePlaster, 'D'), tinted: true },
+          { geometry: v.near.timber, material: mat(kit.houseTimber, 'D'), castShadow: false },
+          { geometry: v.near.recess, material: kit.houseLitRecess, castShadow: false },
+          { geometry: v.near.spill, material: kit.houseLightSpill, castShadow: false },
+          { geometry: v.near.roof, material: mat(kit.houseRoof, 'D') },
+        ],
+        far: [
+          { geometry: v.far.body, material: mat(kit.housePlaster, 'D'), tinted: true, castShadow: false },
+          { geometry: v.far.roof, material: mat(kit.houseRoof, 'D'), castShadow: false },
+          { geometry: v.far.litWindows, material: kit.houseLitRecess, castShadow: false },
+        ],
+      })),
+    [set, kit, mat]
   );
+
+  const { unlitItems, litItems } = useMemo(() => {
+    const unlit: LodItem[] = [];
+    const lit: LodItem[] = [];
+    for (const h of houses) {
+      const turn = h.ridgeTurn === 1;
+      const nominalH = h.twoStorey ? HOUSE_DIMS.hDouble : HOUSE_DIMS.hSingle;
+      const tone = 0.94 + ((Math.abs(Math.sin(h.x * 12.9898 + h.z * 78.233)) * 43758.5453) % 1) * 0.12;
+      const base: [number, number, number] = h.paletteIndex === 0 ? [1, 0.98, 0.94] : [0.93, 0.8, 0.66];
+      const item: LodItem = {
+        x: h.x,
+        y: h.maxCornerY + 0.35,
+        z: h.z,
+        yaw: h.rotationY + (turn ? Math.PI / 2 : 0),
+        sx: (turn ? h.sizeZ : h.sizeX) / HOUSE_DIMS.W,
+        sy: h.wallHeight / nominalH,
+        sz: (turn ? h.sizeX : h.sizeZ) / HOUSE_DIMS.D,
+        variant: pickHouseVariant(h),
+        color: [base[0] * tone, base[1] * tone, base[2] * tone],
+      };
+      if (isHouseOccupied(h)) lit.push(item);
+      else unlit.push(item);
+    }
+    return { unlitItems: unlit, litItems: lit };
+  }, [houses]);
 
   const plinthVariants = useMemo<LodVariant[]>(
     () =>
@@ -121,7 +144,8 @@ export function ProceduralHouses({ kit, overlay, houses, seed, geo, qualityPrese
   return (
     <>
       <LodInstances name="procedural-house-plinths" items={plinthItems} variants={plinthVariants} nearDist={nearD} farDist={1e9} />
-      <LodInstances name="procedural-houses" items={houseItems} variants={houseVariants} nearDist={nearD} farDist={1e9} />
+      <LodInstances name="procedural-houses" items={unlitItems} variants={unlitVariants} nearDist={nearD} farDist={1e9} />
+      <LodInstances name="procedural-houses-lit" items={litItems} variants={litVariants} nearDist={nearD} farDist={1e9} />
     </>
   );
 }

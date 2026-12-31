@@ -14,6 +14,8 @@ import {
   giUseVolume,
   giVillaSideTex,
   giVillaUpTex,
+  houseInteriorGlow,
+  houseInteriorTime,
   resetGiFallbackTextures,
 } from './proceduralMaterials.ts';
 import { bakeGiVolumes } from './globalIllumination.ts';
@@ -515,6 +517,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   const cameraMode = useIasosStore((s) => s.cameraMode);
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
+  const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const worldReady = useIasosStore((s) => s.worldReady);
   const godRaysCfg = useMemo(
     () => computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset),
@@ -651,6 +654,8 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   );
 
   useFrame(({ camera }, delta) => {
+    houseInteriorGlow.value = presetCfg.interiorGlow;
+    if (!reducedMotion) houseInteriorTime.value += Math.min(delta, 0.05);
     const m = skyMatRef.current;
     if (m) {
       m.uniforms.uTime.value += delta;
