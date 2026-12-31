@@ -4120,7 +4120,7 @@ export function createMaterialKit(
       map: dappledCanopyTex, color: '#eef2e8', vertexColors: true,
     }))),
     foliageDistantCrown: trackMat(enhanceAtmosphereOnly(new THREE.MeshLambertMaterial({
-      color: '#eaf0e4', vertexColors: true,
+      map: dappledCanopyTex, color: '#eaf0e4', vertexColors: true,
     }))),
     foliageTrunk: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
       map: oliveBark.map, color: '#ffffff',

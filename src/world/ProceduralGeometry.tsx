@@ -152,7 +152,7 @@ export function ProceduralRocks({ kit, boulders, seed, geo, castShadow, qualityP
   const nearD =
     qualityPreset === 'high'
       ? Math.min(82, (boulders.length > 1200 ? 36 : 52) * Math.min(geo.lodScale, 1.65))
-      : 34;
-  const farD = qualityPreset === 'high' ? (boulders.length > 1200 ? 320 : 430) : 165;
+      : 52;
+  const farD = qualityPreset === 'high' ? (boulders.length > 1200 ? 320 : 430) : 260;
   return <LodInstances name="procedural-rocks" items={items} variants={variants} nearDist={nearD} farDist={farD} />;
 }

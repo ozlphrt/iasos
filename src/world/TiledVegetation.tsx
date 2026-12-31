@@ -41,11 +41,11 @@ const GRASS_CULL_DIST_SQ = 75 * 75;
 // Shadow-casting range strictly capped to near viewer (~45 m, max ~2 active tiles on balanced)
 const TREE_SHADOW_DIST_SQ = 45 * 45;
 const SCRUB_SHADOW_DIST_SQ = 32 * 32;
-// 4-tier screen-space projected pixel-height LOD thresholds (±15% hysteresis prevents popping)
-const TREE_LOD0_PX = 220;
-const TREE_LOD1_PX = 58;
-const SCRUB_LOD0_PX = 42;
-const SCRUB_CULL_PX = 16;
+// 4-tier screen-space projected pixel-height LOD thresholds (±18% hysteresis prevents popping)
+const TREE_LOD0_PX = 185;
+const TREE_LOD1_PX = 42;
+const SCRUB_LOD0_PX = 40;
+const SCRUB_CULL_PX = 14;
 
 const SCRUB_PALETTE: ReadonlyArray<[number, number, number]> = [
   [0.78, 0.84, 0.70], // silvery olive-sage
@@ -298,8 +298,8 @@ export function TiledVegetation({
         const boxDist = Math.max(1, entry.bounds.distanceToPoint(camPos));
         const projPx = (1.35 / boxDist) * focalPx;
         const prev = scrubLodMap.get(baseKey);
-        const t0 = prev === 0 ? SCRUB_LOD0_PX * 0.85 : SCRUB_LOD0_PX * 1.15;
-        const t1 = prev === 1 ? SCRUB_CULL_PX * 0.85 : SCRUB_CULL_PX * 1.15;
+        const t0 = prev === 0 ? SCRUB_LOD0_PX * 0.82 : SCRUB_LOD0_PX * 1.18;
+        const t1 = prev === 1 ? SCRUB_CULL_PX * 0.82 : SCRUB_CULL_PX * 1.18;
         const desired: 0 | 1 | 2 = projPx > t0 ? 0 : projPx > t1 ? 1 : 2;
         scrubLodMap.set(baseKey, desired);
 
@@ -329,9 +329,9 @@ export function TiledVegetation({
         if (qualityPreset === 'high') {
           desired = projPx > 95 ? 0 : projPx > 24 ? 1 : 2;
         } else {
-          // ±15% hysteresis around TREE_LOD0_PX (135) and TREE_LOD1_PX (16)
-          const t0 = prev === 0 ? TREE_LOD0_PX * 0.85 : TREE_LOD0_PX * 1.15;
-          const t1 = prev === 1 ? TREE_LOD1_PX * 0.85 : TREE_LOD1_PX * 1.15;
+          // ±18% hysteresis around TREE_LOD0_PX and TREE_LOD1_PX
+          const t0 = prev === 0 ? TREE_LOD0_PX * 0.82 : TREE_LOD0_PX * 1.18;
+          const t1 = prev === 1 ? TREE_LOD1_PX * 0.82 : TREE_LOD1_PX * 1.18;
           desired = projPx > t0 ? 0 : projPx > t1 ? 1 : 2;
         }
         tileLodMap.set(baseKey, desired);

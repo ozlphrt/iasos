@@ -55,10 +55,10 @@ export function roughenGround(mesh: BufferGeometry) {
     const maxUp = dMon < 3.5 ? 0.24 : 2.2;
     const edgeDist = Math.min(x - TERRAIN_MIN_X, TERRAIN_MAX_X - x, z - TERRAIN_MIN_Z, TERRAIN_MAX_Z - z);
     const edgeFade = Math.min(1, Math.max(0, (edgeDist - 2) / 18));
-    // Sculpt real 3D rolling Mediterranean micro-hills, karst knolls & subtle bumps across open ground
-    const hills = (fbmNoise2D(x * 0.028, z * 0.028, 420, 3, 0.52) - 0.38) * 1.95;
-    const mounds = (fbmNoise2D(x * 0.068 + 11.4, z * 0.068 - 7.8, 733, 2, 0.48) - 0.42) * 0.92;
-    const bumps = (valueNoise2D(x * 0.105 - 4.2, z * 0.105 + 9.7, 911) - 0.45) * 0.36;
+    // Sculpt gentle, flowing Mediterranean micro-hills & karst knolls without choppy humps
+    const hills = (fbmNoise2D(x * 0.028, z * 0.028, 420, 3, 0.52) - 0.38) * 1.45;
+    const mounds = (fbmNoise2D(x * 0.068 + 11.4, z * 0.068 - 7.8, 733, 2, 0.48) - 0.42) * 0.55;
+    const bumps = (valueNoise2D(x * 0.075 - 4.2, z * 0.075 + 9.7, 911) - 0.45) * 0.16;
     const raw = hills + mounds + bumps;
     // Clamp negative dips gently so water tables & distant terrain never poke through,
     // and cap upward rise right outside wall footings so earth banks organically without burying doors
@@ -87,7 +87,7 @@ export function roughenGround(mesh: BufferGeometry) {
   }
 }
 
-export const CELL = 12;
+export const CELL = 10;
 export interface Scatter { x:number; y:number; z:number; size:number; angle:number; tint:number; bush:boolean }
 export function groundCell(
   ix:number,

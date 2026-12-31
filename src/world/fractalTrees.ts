@@ -615,27 +615,34 @@ function pushOrganicLobe(
   topFlat = 0.65
 ) {
   const yaw0 = rand() * Math.PI * 2;
-  const ringPts: THREE.Vector3[] = [];
+  const skirtPts: THREE.Vector3[] = [];
+  const shoulderPts: THREE.Vector3[] = [];
   for (let i = 0; i < sides; i++) {
-    const ang = yaw0 + (i / sides) * Math.PI * 2 + (rand() - 0.5) * (0.42 / sides) * Math.PI;
-    // Alternate slight radial crinkle to break circular/spherical outline
-    const scallop = (i % 2 === 0 ? 1.10 : 0.86) + (rand() - 0.5) * 0.22;
-    const vy = (rand() - 0.5) * ry * 0.42;
-    ringPts.push(new THREE.Vector3(
+    const ang = yaw0 + (i / sides) * Math.PI * 2 + (rand() - 0.5) * (0.38 / sides) * Math.PI;
+    const scallop = (i % 2 === 0 ? 1.07 : 0.90) + (rand() - 0.5) * 0.16;
+    const vy = (rand() - 0.5) * ry * 0.24;
+    skirtPts.push(new THREE.Vector3(
       cx + Math.cos(ang) * rx * scallop,
-      cy + vy,
+      cy - ry * 0.16 + vy,
       cz + Math.sin(ang) * rz * scallop
+    ));
+    const sAng = ang + (Math.PI / sides) * 0.28 + (rand() - 0.5) * 0.16;
+    const sScallop = 0.72 * (0.94 + (rand() - 0.5) * 0.16);
+    shoulderPts.push(new THREE.Vector3(
+      cx + Math.cos(sAng) * rx * sScallop,
+      cy + ry * (0.44 + (rand() - 0.5) * 0.12),
+      cz + Math.sin(sAng) * rz * sScallop
     ));
   }
   const topPt = new THREE.Vector3(
-    cx + (rand() - 0.5) * rx * 0.26,
-    cy + ry * (topFlat + rand() * 0.22),
-    cz + (rand() - 0.5) * rz * 0.26
+    cx + (rand() - 0.5) * rx * 0.20,
+    cy + ry * (topFlat + 0.16 + (rand() - 0.5) * 0.12),
+    cz + (rand() - 0.5) * rz * 0.20
   );
   const botPt = new THREE.Vector3(
-    cx + (rand() - 0.5) * rx * 0.18,
-    cy - ry * (0.42 + rand() * 0.14),
-    cz + (rand() - 0.5) * rz * 0.18
+    cx + (rand() - 0.5) * rx * 0.16,
+    cy - ry * (0.44 + rand() * 0.10),
+    cz + (rand() - 0.5) * rz * 0.16
   );
 
   const emitVert = (p: THREE.Vector3, c: [number, number, number], shadeMul: number) => {
@@ -651,19 +658,35 @@ function pushOrganicLobe(
     a.col.push(c[0] * shadeMul, c[1] * shadeMul, c[2] * shadeMul);
   };
 
+  const colShoulder: [number, number, number] = [
+    colMid[0] * 0.45 + colTop[0] * 0.55,
+    colMid[1] * 0.45 + colTop[1] * 0.55,
+    colMid[2] * 0.45 + colTop[2] * 0.55,
+  ];
+
   for (let i = 0; i < sides; i++) {
-    const p0 = ringPts[i];
-    const p1 = ringPts[(i + 1) % sides];
-    const s0 = 0.92 + rand() * 0.16;
-    const s1 = 0.92 + rand() * 0.16;
-    // Upper canopy skirt -> asymmetric peak (CCW outward)
+    const next = (i + 1) % sides;
+    const p0 = skirtPts[i];
+    const p1 = skirtPts[next];
+    const u0 = shoulderPts[i];
+    const u1 = shoulderPts[next];
+    const s0 = 0.94 + rand() * 0.12;
+    const s1 = 0.94 + rand() * 0.12;
+    // Lower skirt -> upper shoulder quad (soft domed belly)
     emitVert(p0, colMid, s0);
     emitVert(p1, colMid, s1);
-    emitVert(topPt, colTop, 0.96 + rand() * 0.08);
-    // Lower shaded canopy underside
+    emitVert(u1, colShoulder, s1 * 1.02);
+    emitVert(p0, colMid, s0);
+    emitVert(u1, colShoulder, s1 * 1.02);
+    emitVert(u0, colShoulder, s0 * 1.02);
+    // Upper shoulder -> softly rounded crown cap (CCW outward)
+    emitVert(u0, colShoulder, s0 * 1.02);
+    emitVert(u1, colShoulder, s1 * 1.02);
+    emitVert(topPt, colTop, 0.97 + rand() * 0.06);
+    // Tucked shaded underside
     emitVert(p1, colMid, s1 * 0.88);
     emitVert(p0, colMid, s0 * 0.88);
-    emitVert(botPt, colBot, 0.92);
+    emitVert(botPt, colBot, 0.94);
   }
 }
 
@@ -672,10 +695,10 @@ function buildOliveMidVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.22, 0.18, 0.14];
   const trunkColT: [number, number, number] = [0.34, 0.29, 0.23];
-  // Deep authentic Mediterranean olive-sage crown (eliminates washed-out snowball tops at distance)
-  const colBot: [number, number, number] = [0.16, 0.20, 0.13];
-  const colMid: [number, number, number] = [0.28, 0.33, 0.22];
-  const colTop: [number, number, number] = [0.42, 0.47, 0.33];
+  // Matched silvery-olive sage luminance & hue with LOD0 (seamless LOD0 <-> LOD1 <-> LOD2 transitions)
+  const colBot: [number, number, number] = [0.28, 0.33, 0.25];
+  const colMid: [number, number, number] = [0.43, 0.48, 0.39];
+  const colTop: [number, number, number] = [0.58, 0.63, 0.52];
 
   const leanX = (rand() - 0.5) * 0.30;
   const leanZ = (rand() - 0.5) * 0.30;
@@ -699,7 +722,7 @@ function buildOliveMidVariant(seed: number): THREE.BufferGeometry {
       a,
       tip.x * 1.2, tip.y + 0.55, tip.z * 1.2,
       1.55 + rand() * 0.42, 1.25 + rand() * 0.30, 1.45 + rand() * 0.40,
-      6, rand, colBot, colMid, colTop, 2.0, 0.48, 0.80
+      5, rand, colBot, colMid, colTop, 2.0, 0.48, 0.72
     );
   }
   // Upper crown mass with two offset asymmetric tufts (prevents mushroom silhouette)
@@ -707,13 +730,13 @@ function buildOliveMidVariant(seed: number): THREE.BufferGeometry {
     a,
     leanX + (rand() - 0.5) * 0.8, 3.05 + rand() * 0.35, leanZ + (rand() - 0.5) * 0.8,
     1.95 + rand() * 0.40, 1.25 + rand() * 0.26, 1.75 + rand() * 0.34,
-    6, rand, colBot, colMid, colTop, 2.1, 0.48, 0.76
+    5, rand, colBot, colMid, colTop, 2.1, 0.48, 0.70
   );
   pushOrganicLobe(
     a,
     leanX + (rand() - 0.5) * 1.8, 2.80 + rand() * 0.45, leanZ + (rand() - 0.5) * 1.8,
     1.35 + rand() * 0.34, 1.05 + rand() * 0.24, 1.32 + rand() * 0.34,
-    5, rand, colBot, colMid, colTop, 2.1, 0.48, 0.84
+    5, rand, colBot, colMid, colTop, 2.1, 0.48, 0.74
   );
   return finalizeAccum(a);
 }
@@ -723,30 +746,24 @@ function buildOliveFarVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.22, 0.18, 0.14];
   const trunkColT: [number, number, number] = [0.32, 0.27, 0.21];
-  const colBot: [number, number, number] = [0.16, 0.20, 0.13];
-  const colMid: [number, number, number] = [0.28, 0.33, 0.22];
-  const colTop: [number, number, number] = [0.42, 0.47, 0.33];
+  const colBot: [number, number, number] = [0.28, 0.33, 0.25];
+  const colMid: [number, number, number] = [0.43, 0.48, 0.39];
+  const colTop: [number, number, number] = [0.58, 0.63, 0.52];
 
-  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.55, 0), 0.28, 0.17, 3, trunkColB, trunkColT);
+  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.55, 0), 0.28, 0.17, 4, trunkColB, trunkColT);
   const baseAz = rand() * Math.PI * 2;
-  // 3 irregular rounded spreading clusters set lower on the trunk (~30 tris total, ZERO spheres!)
+  // 2 overlapping softly domed spreading clusters (5 sides, rounded & fast for distant hills)
   pushOrganicLobe(
     a,
-    Math.cos(baseAz) * 0.85, 2.55 + rand() * 0.25, Math.sin(baseAz) * 0.85,
-    1.98 + rand() * 0.28, 1.38, 1.76 + rand() * 0.28,
-    5, rand, colBot, colMid, colTop, 2.0, 0.4, 0.76
+    Math.cos(baseAz) * 0.75, 2.65 + rand() * 0.25, Math.sin(baseAz) * 0.75,
+    2.15 + rand() * 0.28, 1.42, 1.92 + rand() * 0.28,
+    5, rand, colBot, colMid, colTop, 2.0, 0.4, 0.68
   );
   pushOrganicLobe(
     a,
-    Math.cos(baseAz + 2.15) * 1.18, 2.25 + rand() * 0.3, Math.sin(baseAz + 2.15) * 1.18,
-    1.65 + rand() * 0.28, 1.2, 1.52 + rand() * 0.28,
-    4, rand, colBot, colMid, colTop, 2.0, 0.4, 0.78
-  );
-  pushOrganicLobe(
-    a,
-    Math.cos(baseAz + 4.3) * 0.95, 2.95 + rand() * 0.25, Math.sin(baseAz + 4.3) * 0.95,
-    1.52 + rand() * 0.28, 1.14, 1.4 + rand() * 0.28,
-    4, rand, colBot, colMid, colTop, 2.0, 0.4, 0.80
+    Math.cos(baseAz + 2.85) * 1.05, 2.35 + rand() * 0.28, Math.sin(baseAz + 2.85) * 1.05,
+    1.80 + rand() * 0.28, 1.24, 1.66 + rand() * 0.28,
+    5, rand, colBot, colMid, colTop, 2.0, 0.4, 0.68
   );
   return finalizeAccum(a);
 }
@@ -756,12 +773,12 @@ function buildCypressMidVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.19, 0.15, 0.11];
   const trunkColT: [number, number, number] = [0.27, 0.21, 0.16];
-  const colBot: [number, number, number] = [0.12, 0.18, 0.10];
-  const colMid: [number, number, number] = [0.20, 0.29, 0.17];
-  const colTop: [number, number, number] = [0.31, 0.41, 0.24];
+  const colBot: [number, number, number] = [0.22, 0.31, 0.19];
+  const colMid: [number, number, number] = [0.32, 0.44, 0.27];
+  const colTop: [number, number, number] = [0.44, 0.56, 0.35];
 
   pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.85, 0), 0.18, 0.11, 3, trunkColB, trunkColT);
-  // 4 stacked asymmetric wind-sculpted flame tiers (NOT a smooth cone!)
+  // 4 stacked asymmetric wind-sculpted flame tiers (softly domed, NOT sharp cones!)
   const tiers: Array<[number, number, number]> = [
     [2.35, 1.05, 1.55],
     [3.85, 1.08, 1.60],
@@ -774,7 +791,7 @@ function buildCypressMidVariant(seed: number): THREE.BufferGeometry {
       a,
       (rand() - 0.5) * 0.26, ty, (rand() - 0.5) * 0.26,
       rad * (0.9 + rand() * 0.25), ry, rad * (0.85 + rand() * 0.25),
-      5, rand, colBot, colMid, colTop, 2.2, 0.55, 0.92
+      5, rand, colBot, colMid, colTop, 2.2, 0.55, 0.78
     );
   }
   return finalizeAccum(a);
@@ -785,28 +802,28 @@ function buildCypressFarVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.19, 0.15, 0.11];
   const trunkColT: [number, number, number] = [0.26, 0.20, 0.15];
-  const colBot: [number, number, number] = [0.12, 0.18, 0.10];
-  const colMid: [number, number, number] = [0.20, 0.29, 0.17];
-  const colTop: [number, number, number] = [0.30, 0.40, 0.24];
+  const colBot: [number, number, number] = [0.22, 0.31, 0.19];
+  const colMid: [number, number, number] = [0.32, 0.44, 0.27];
+  const colTop: [number, number, number] = [0.44, 0.56, 0.35];
 
-  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.75, 0), 0.17, 0.10, 3, trunkColB, trunkColT);
-  pushOrganicLobe(a, (rand() - 0.5) * 0.16, 3.15, (rand() - 0.5) * 0.16, 1.05, 1.95, 0.98, 4, rand, colBot, colMid, colTop, 2.0, 0.4, 0.85);
-  pushOrganicLobe(a, (rand() - 0.5) * 0.20, 5.55, (rand() - 0.5) * 0.20, 0.72, 1.95, 0.68, 4, rand, colBot, colMid, colTop, 2.2, 0.4, 0.98);
+  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.75, 0), 0.17, 0.10, 4, trunkColB, trunkColT);
+  pushOrganicLobe(a, (rand() - 0.5) * 0.16, 3.15, (rand() - 0.5) * 0.16, 1.05, 1.95, 0.98, 5, rand, colBot, colMid, colTop, 2.0, 0.4, 0.74);
+  pushOrganicLobe(a, (rand() - 0.5) * 0.20, 5.55, (rand() - 0.5) * 0.20, 0.72, 1.95, 0.68, 5, rand, colBot, colMid, colTop, 2.2, 0.4, 0.80);
   return finalizeAccum(a);
 }
 
 /**
- * Lightweight opaque maquis bush LOD (~24 tris, zero alpha discard) for mid-range & hillside scrub.
+ * Lightweight opaque maquis bush LOD (zero alpha discard) for mid-range & hillside scrub.
  */
 export function createScrubLodGeometry(seed = 303): THREE.BufferGeometry {
   const rand = createSeededRandom(seed + 419);
   const a = makeAccum();
-  const colBot: [number, number, number] = [0.24, 0.28, 0.19];
-  const colMid: [number, number, number] = [0.42, 0.47, 0.34];
-  const colTop: [number, number, number] = [0.58, 0.62, 0.46];
-  pushOrganicLobe(a, 0, 0.46, 0, 0.92, 0.58, 0.84, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.68);
-  pushOrganicLobe(a, 0.52, 0.34, 0.28, 0.68, 0.46, 0.62, 4, rand, colBot, colMid, colTop, 0.1, 0.6, 0.64);
-  pushOrganicLobe(a, -0.44, 0.38, -0.32, 0.66, 0.44, 0.60, 4, rand, colBot, colMid, colTop, 0.1, 0.6, 0.62);
+  const colBot: [number, number, number] = [0.34, 0.40, 0.28];
+  const colMid: [number, number, number] = [0.50, 0.56, 0.42];
+  const colTop: [number, number, number] = [0.66, 0.70, 0.54];
+  pushOrganicLobe(a, 0, 0.46, 0, 0.92, 0.58, 0.84, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.62);
+  pushOrganicLobe(a, 0.52, 0.34, 0.28, 0.68, 0.46, 0.62, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.60);
+  pushOrganicLobe(a, -0.44, 0.38, -0.32, 0.66, 0.44, 0.60, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.58);
   return finalizeAccum(a);
 }
 

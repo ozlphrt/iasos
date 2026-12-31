@@ -648,12 +648,14 @@ export function getSeededTreePlacements(
     const x = onPeninsula ? -55 + rand() * 450 : -390 + rand() * 880;
     const z = onPeninsula ? -95 + rand() * 760 : -340 + rand() * 1080;
     const y = sampleTerrainHeight(x, z);
-    // Keep coastal flats & sandy beaches completely free of lone umbrella trees!
-    if (y < SEA_LEVEL_Y + 6.5 || y > 68) continue;
+    // Smooth coastal & ridge treeline ramps instead of a hard elevation cliff
+    if (y < SEA_LEVEL_Y + 3.5 || y > 72) continue;
+    if (y < SEA_LEVEL_Y + 10.5 && rand() >= monSmoothstep(SEA_LEVEL_Y + 3.5, SEA_LEVEL_Y + 10.5, y)) continue;
+    if (y > 58 && rand() >= 1 - monSmoothstep(58, 72, y)) continue;
 
-    // Organic domain-warped Aegean hillside grove clustering
+    // Organic domain-warped Aegean hillside grove clustering (continuous cover with soft clearings)
     const grovePocket = domainWarpedFbm2D(x * 0.011, z * 0.011, treeSeed + 211, 3, 0.55, 0.25);
-    if (rand() > 0.22 + grovePocket * 0.78) continue;
+    if (rand() > 0.42 + grovePocket * 0.58) continue;
 
     const monDist = signedDistanceToMonuments(x, z);
     if (monDist < 3.2) continue;
@@ -674,7 +676,7 @@ export function getSeededTreePlacements(
       const tx = x + Math.cos(ang) * rad;
       const tz = z + Math.sin(ang) * rad;
       const ty = sampleTerrainHeight(tx, tz);
-      if (ty < SEA_LEVEL_Y + 6.5 || ty > 68) continue;
+      if (ty < SEA_LEVEL_Y + 3.5 || ty > 72) continue;
       if (signedDistanceToMonuments(tx, tz) < 3.2) continue;
       if (Math.abs(tx + 112) < 24 && Math.abs(tz + 261) < 28) continue;
       if (minDistanceToCityWalls(tx, tz) < 3.2) continue;

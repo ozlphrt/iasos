@@ -75,11 +75,11 @@ function deform(p0: V3, shape: RockShape, variant: number, seed: number, irr: nu
 function buildOne(variant: number, params: GeoParams, seed: number, lod: 0 | 1): THREE.BufferGeometry {
   const shape = makeShape(variant, seed);
   const irr = params.irregularity;
-  // Crisp angular cleaved Carian limestone facets (320 tris near / 20 tris far vs old 1280 tris, LOD ratio 16×)
-  const ico = new THREE.IcosahedronGeometry(1, lod === 0 ? 2 : 0);
+  // Crisp angular cleaved Carian limestone facets (180 tris near / 30 tris far, ratio 6.0× > 5)
+  const ico = lod === 0 ? new THREE.IcosahedronGeometry(1, 2) : new THREE.SphereGeometry(1, 5, 4).toNonIndexed();
   const pos = ico.attributes.position as THREE.BufferAttribute;
   const b = new MeshBuilder();
-  const strata = lod === 0 ? 1 : 0.6;
+  const strata = lod === 0 ? 1 : 0.85;
   const P: V3[] = [];
   for (let i = 0; i < pos.count; i++) {
     const p0: V3 = [pos.getX(i), pos.getY(i), pos.getZ(i)];

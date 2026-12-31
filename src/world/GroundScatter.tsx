@@ -35,7 +35,10 @@ export function GroundScatter({
   useEffect(() => () => stoneGeo.dispose(), [stoneGeo]);
 
   const cache = useMemo(() => ({
-    cells:new Map<string,Scatter[]>(), last:'', dummy:new THREE.Object3D(), color:new THREE.Color(),
+    cells:new Map<string,Scatter[]>(),
+    lastPos:new THREE.Vector3(Infinity, Infinity, Infinity),
+    dummy:new THREE.Object3D(),
+    color:new THREE.Color(),
     build:(i:number,j:number)=>groundCell(i,j,seed,density,surface,rockDensity),
   }),[seed,density,rockDensity,surface,showVegetation,showTerrainRocks]);
 
@@ -45,17 +48,21 @@ export function GroundScatter({
     const {x,y,z}=camera.position;
     const i=Math.floor(x/CELL), j=Math.floor(z/CELL);
     const st=useIasosStore.getState();
-    const baseVis=st.perfLevel<2 && y-Math.max(0,surface(x,z))<38;
+    const agl = y - Math.max(0, surface(x, z));
+    const altFade = st.perfLevel >= 2 ? 0 : Math.max(0, Math.min(1, 1 - (agl - 24) / 18));
+    const baseVis = altFade > 0.02;
     rock.visible=showTerrainRocks&&baseVis;
     bush.visible=showVegetation&&baseVis;
-    if ((!rock.visible && !bush.visible) || cache.last===i+','+j) return;
-    cache.last=i+','+j;
+    if ((!rock.visible && !bush.visible)) return;
+    const dxCam = x - cache.lastPos.x;
+    const dyCam = y - cache.lastPos.y;
+    const dzCam = z - cache.lastPos.z;
+    if (dxCam * dxCam + dyCam * dyCam + dzCam * dzCam < 2.25) return;
+    cache.lastPos.set(x, y, z);
     const next=new Map<string,Scatter[]>();
     const {dummy,color}=cache;
     rock.count=bush.count=0;
-    const cellCx = (i + 0.5) * CELL;
-    const cellCz = (j + 0.5) * CELL;
-    for (let a=i-1;a<=i+1;a++) for (let b=j-1;b<=j+1;b++) {
+    for (let a=i-2;a<=i+2;a++) for (let b=j-2;b<=j+2;b++) {
       const key=a+','+b;
       const items=cache.cells.get(key) ?? cache.build(a,b);
       next.set(key,items);
@@ -63,14 +70,16 @@ export function GroundScatter({
         if (p.bush ? !showVegetation : !showTerrainRocks) continue;
         const mesh=p.bush?bush:rock;
         if (mesh.count>=mesh.instanceMatrix.count) continue;
-        // Smooth radial size fade between 18–26 m so distant stones sink seamlessly into baked scree
-        const hd = Math.hypot(p.x - cellCx, p.z - cellCz);
-        const fade = hd <= 16 ? 1 : Math.max(0, 1 - (hd - 16) / 10);
-        if (fade < 0.12) continue;
+        // Smooth radial size fade from live camera (x,z) over 15..26 m + smooth AGL altitude fade
+        const hd = Math.hypot(p.x - x, p.z - z);
+        const radT = hd <= 15 ? 1 : Math.max(0, 1 - (hd - 15) / 11);
+        const radFade = radT * radT * (3 - 2 * radT);
+        const fade = radFade * altFade;
+        if (fade < 0.08) continue;
         const s=p.size * fade, t=p.tint;
         // Embed stones ~30% into the slope so cleaved limestone chunks never look perched or floating
         dummy.position.set(p.x, p.y - (p.bush ? 0.08 : 0.11) * s, p.z);
-        dummy.rotation.set(0.28 * (t - 0.5), p.angle, (p.bush ? 0 : 0.42 * (t - 0.5)));
+        dummy.rotation.set((p.bush ? 0.06 : 0.28) * (t - 0.5), p.angle, (p.bush ? 0 : 0.42 * (t - 0.5)));
         dummy.scale.set(
           s * (0.88 + t * 0.34),
           s * (p.bush ? 0.72 + t * 0.52 : 0.36 + t * 0.28),
@@ -91,9 +100,9 @@ export function GroundScatter({
     }
   });
   return <group name="near-ground-detail">
-    <instancedMesh ref={stones} args={[stoneGeo,undefined,320]} receiveShadow frustumCulled={false} raycast={()=>{}}>
+    <instancedMesh ref={stones} args={[stoneGeo,undefined,380]} receiveShadow frustumCulled={false} raycast={()=>{}}>
       <meshStandardMaterial vertexColors roughness={0.94} metalness={0.0} envMapIntensity={0.35}/>
     </instancedMesh>
-    <instancedMesh ref={shrubs} args={[scrub,kit.foliageScrub,240]} receiveShadow frustumCulled={false} raycast={()=>{}}/>
+    <instancedMesh ref={shrubs} args={[scrub,kit.foliageScrub,280]} receiveShadow frustumCulled={false} raycast={()=>{}}/>
   </group>;
 }
