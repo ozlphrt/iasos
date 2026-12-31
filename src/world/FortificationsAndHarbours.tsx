@@ -769,17 +769,30 @@ export interface SailingRouteSpec {
   points: ReadonlyArray<readonly [number, number]>;
 }
 
-/** Moored vessels in verified deep water, kept clear of the incoming Western Harbour boat tour lane. */
+/**
+ * Eleven moored vessels (6 Western Harbour + 5 Eastern Harbour) in verified deep water,
+ * realistically oriented near both quays & sheltered roadsteads while keeping the Boat Tour
+ * lane (>= 14 m clearance), molehead channel, and hull-to-hull spacing (>= 16 m) unobstructed.
+ * Docked vessels never emit wakes.
+ */
 export const MOORED_SHIPS: ReadonlyArray<MooredShipSpec> = [
+  // Western Harbour fleet (6 vessels: quay-adjacent roadstead + sheltered inner bay)
   { id: 'wh-oneraria-1', kind: 'oneraria', variant: 'corbita', x: -112, z: 195, rotY: 0.28, furled: true },
   { id: 'wh-oneraria-2', kind: 'oneraria', variant: 'corbita', x: -124, z: 305, rotY: -0.22, furled: true },
-  { id: 'eh-oneraria-1', kind: 'oneraria', variant: 'corbita', x: 428, z: 48, rotY: -0.45, furled: true },
+  { id: 'wh-actuaria-1', kind: 'lembos', variant: 'actuaria', x: -108, z: 132, rotY: 0.08, furled: true },
+  { id: 'wh-horia-1', kind: 'lembos', variant: 'horia', x: -105, z: 88, rotY: 0.16, furled: true },
   { id: 'wh-lembos-1', kind: 'lembos', variant: 'actuaria', x: -132, z: 260, rotY: 0.55, furled: true },
-  { id: 'wh-lembos-2', kind: 'lembos', variant: 'horia', x: -145, z: 420, rotY: 1.05, furled: false },
-  { id: 'eh-lembos-1', kind: 'lembos', variant: 'actuaria', x: 435, z: 120, rotY: -0.78, furled: false },
+  { id: 'wh-lembos-2', kind: 'lembos', variant: 'horia', x: -145, z: 420, rotY: 1.05, furled: true },
+
+  // Eastern Harbour fleet (5 vessels: quay berths & sheltered eastern roadstead)
+  { id: 'eh-oneraria-1', kind: 'oneraria', variant: 'corbita', x: 428, z: 48, rotY: -0.45, furled: true },
+  { id: 'eh-actuaria-1', kind: 'lembos', variant: 'actuaria', x: 432, z: -2, rotY: 0.12, furled: true },
+  { id: 'eh-horia-1', kind: 'lembos', variant: 'horia', x: 416, z: 74, rotY: -0.28, furled: true },
+  { id: 'eh-oneraria-2', kind: 'oneraria', variant: 'corbita', x: 446, z: 185, rotY: 0.24, furled: true },
+  { id: 'eh-lembos-1', kind: 'lembos', variant: 'actuaria', x: 435, z: 120, rotY: -0.78, furled: true },
 ];
 
-/** Five closed deep-water sailing loops (all points verified clear of shore & moles). */
+/** Ten naturally distributed deep-water sailing loops across the Western, Southern & Eastern bays. */
 export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
   {
     id: 'sail-south-oneraria',
@@ -854,6 +867,81 @@ export const SAILING_SHIP_ROUTES: ReadonlyArray<SailingRouteSpec> = [
       [190, 845],
       [35, 815],
       [-45, 720],
+    ],
+  },
+  {
+    id: 'sail-west-outer-corbita',
+    kind: 'oneraria',
+    variant: 'corbita',
+    periodSec: 210,
+    phaseOffset: 0.41,
+    points: [
+      [-105, 315],
+      [-70, 440],
+      [-55, 515],
+      [-115, 505],
+      [-140, 420],
+      [-136, 335],
+    ],
+  },
+  {
+    id: 'sail-west-fisher-horia',
+    kind: 'lembos',
+    variant: 'horia',
+    periodSec: 88,
+    phaseOffset: 0.77,
+    points: [
+      [-104, 155],
+      [-94, 215],
+      [-102, 275],
+      [-126, 265],
+      [-128, 198],
+      [-120, 152],
+    ],
+  },
+  {
+    id: 'sail-se-cape-actuaria',
+    kind: 'lembos',
+    variant: 'actuaria',
+    periodSec: 138,
+    phaseOffset: 0.19,
+    points: [
+      [420, 610],
+      [540, 560],
+      [595, 675],
+      [495, 790],
+      [360, 735],
+      [345, 645],
+    ],
+  },
+  {
+    id: 'sail-east-fisher-horia',
+    kind: 'lembos',
+    variant: 'horia',
+    periodSec: 92,
+    phaseOffset: 0.61,
+    points: [
+      [495, -15],
+      [545, 55],
+      [555, 165],
+      [512, 200],
+      [482, 105],
+      [474, 15],
+    ],
+  },
+  {
+    id: 'sail-far-south-corbita',
+    kind: 'oneraria',
+    variant: 'corbita',
+    periodSec: 215,
+    phaseOffset: 0.86,
+    points: [
+      [40, 880],
+      [250, 960],
+      [470, 900],
+      [620, 730],
+      [460, 815],
+      [180, 840],
     ],
   },
 ];

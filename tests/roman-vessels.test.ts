@@ -8,6 +8,8 @@ import {
   disposeVesselGeometryLibrary,
   type VesselVariant,
 } from '../src/world/romanVessels.ts';
+import { MOORED_SHIPS, SAILING_SHIP_ROUTES } from '../src/world/FortificationsAndHarbours.tsx';
+import { sampleTerrainHeight } from '../src/world/terrain.ts';
 
 function assertFiniteGeometry(geo: THREE.BufferGeometry | null | undefined, label: string): void {
   if (!geo) return;
@@ -81,6 +83,43 @@ describe('Historically grounded Roman Mediterranean vessels (c. 150 CE)', () => 
       expect(lib.actuaria.lod0.oarsStowed).not.toBeNull();
     } finally {
       disposeVesselGeometryLibrary(lib);
+    }
+  });
+
+  it('places 6 Western + 5 Eastern moored vessels and 10 natural bay routes safely in deep water', () => {
+    const wh = MOORED_SHIPS.filter((s) => s.x < 100);
+    const eh = MOORED_SHIPS.filter((s) => s.x > 300);
+    expect(MOORED_SHIPS.length).toBeGreaterThanOrEqual(11);
+    expect(wh.length).toBe(6);
+    expect(eh.length).toBe(5);
+    expect(SAILING_SHIP_ROUTES.length).toBeGreaterThanOrEqual(10);
+
+    // Every moored hull sits in deep water, clear of Western molehead entrance, and spaced >= 16 m apart
+    for (let i = 0; i < MOORED_SHIPS.length; i++) {
+      const a = MOORED_SHIPS[i];
+      expect(sampleTerrainHeight(a.x, a.z), `${a.id} depth`).toBeLessThan(-1.5);
+      const inGateChannel = a.x >= -26 && a.x <= 32 && a.z >= 545 && a.z <= 615;
+      expect(inGateChannel, `${a.id} blocks molehead gate`).toBe(false);
+      for (let j = i + 1; j < MOORED_SHIPS.length; j++) {
+        const b = MOORED_SHIPS[j];
+        const d = Math.hypot(a.x - b.x, a.z - b.z);
+        expect(d, `${a.id} vs ${b.id} too close (${d.toFixed(1)} m)`).toBeGreaterThanOrEqual(16);
+      }
+    }
+
+    // All 10 sailing loops stay strictly in deep water (< -1.5 m) and clear of Western molehead channel
+    for (const r of SAILING_SHIP_ROUTES) {
+      const curve = new THREE.CatmullRomCurve3(
+        r.points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+        true,
+        'centripetal'
+      );
+      for (let i = 0; i < 48; i++) {
+        const p = curve.getPointAt(i / 48);
+        expect(sampleTerrainHeight(p.x, p.z), `${r.id}@${i}`).toBeLessThan(-1.5);
+        const inGateChannel = p.x >= -26 && p.x <= 32 && p.z >= 545 && p.z <= 615;
+        expect(inGateChannel, `${r.id}@${i} enters molehead gate`).toBe(false);
+      }
     }
   });
 });
