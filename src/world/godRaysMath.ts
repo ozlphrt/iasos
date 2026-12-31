@@ -89,10 +89,12 @@ export interface EffectiveGodRaysConfig {
 export function computeEffectiveGodRaysConfig(
   params: GodRaysParams,
   qualityPreset: 'low' | 'balanced' | 'high',
-  lightingPreset: 'daylight' | 'late_afternoon'
+  lightingPreset: 'daylight' | 'sunrise' | 'late_afternoon' | 'full_moon'
 ): EffectiveGodRaysConfig {
   const p = normalizeGodRaysParams(params);
   const isAfternoon = lightingPreset === 'late_afternoon';
+  const isSunrise = lightingPreset === 'sunrise';
+  const isNight = lightingPreset === 'full_moon';
 
   const tier: 'off' | 'low' | 'medium' | 'high' = !p.enabled || p.scatteringIntensity <= 0.001
     ? 'off'
@@ -126,8 +128,16 @@ export function computeEffectiveGodRaysConfig(
   const noiseOctaves: 1 | 2 = tier === 'low' ? 1 : 2;
   const density = clamp(0.62 + 0.28 * p.atmosphericDensity, 0.50, 0.96);
   const decay = clamp(0.955 - 0.032 * p.falloff + 0.014 * (p.beamSoftness - 1.0), 0.84, 0.965);
-  const weight = clamp((isAfternoon ? 0.22 : 0.15) * p.scatteringIntensity, 0, 0.42);
-  const exposure = clamp((isAfternoon ? 0.28 : 0.20) * p.scatteringIntensity, 0, 0.48);
+  const weight = clamp(
+    (isNight ? 0.10 : isSunrise ? 0.24 : isAfternoon ? 0.22 : 0.15) * p.scatteringIntensity,
+    0,
+    0.42
+  );
+  const exposure = clamp(
+    (isNight ? 0.14 : isSunrise ? 0.30 : isAfternoon ? 0.28 : 0.20) * p.scatteringIntensity,
+    0,
+    0.48
+  );
 
   return {
     enabled: true,

@@ -280,8 +280,10 @@ export function SettingsModal() {
                   value={lightingPreset}
                   onChange={(e) => setLightingPreset(e.target.value as LightingPreset)}
                 >
-                  <option value="daylight">Clear Late Afternoon</option>
-                  <option value="late_afternoon">Warm Late Afternoon (Default)</option>
+                  <option value="sunrise">Sunrise (Dawn)</option>
+                  <option value="daylight">Daylight (Clear)</option>
+                  <option value="late_afternoon">Dusk / Late Afternoon (Default)</option>
+                  <option value="full_moon">Full Moon (Night)</option>
                 </select>
               </label>
               <label className="setting-check">

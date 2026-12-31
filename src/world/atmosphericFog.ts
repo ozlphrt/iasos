@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DAYLIGHT_SUN } from './sunDirection.ts';
+import { getLightingPresetConfig } from './sunDirection.ts';
 import type { LightingPreset } from '../state/useIasosStore.ts';
 
 /**
@@ -32,13 +32,21 @@ export function syncAtmospherePreset(
   atmoDensity.value = eff;
   atmoLightWrap.value = Math.max(0, Math.min(1.5, 0.35 + eff * 0.65));
 
+  const cfg = getLightingPresetConfig(lightingPreset);
+  atmoSunDir.value.set(cfg.sunPos[0], cfg.sunPos[1], cfg.sunPos[2]).normalize();
   if (lightingPreset === 'late_afternoon') {
-    atmoSunDir.value.set(-190, 62, 120).normalize();
     atmoFogFarColor.value.set('#bfa295');
     atmoFogSunColor.value.set('#f5be80');
     atmoValleyColor.value.set('#d9b596');
+  } else if (lightingPreset === 'sunrise') {
+    atmoFogFarColor.value.set('#c49894');
+    atmoFogSunColor.value.set('#ffb982');
+    atmoValleyColor.value.set('#e0b398');
+  } else if (lightingPreset === 'full_moon') {
+    atmoFogFarColor.value.set('#14243d');
+    atmoFogSunColor.value.set('#466794');
+    atmoValleyColor.value.set('#1b304f');
   } else {
-    atmoSunDir.value.set(DAYLIGHT_SUN[0], DAYLIGHT_SUN[1], DAYLIGHT_SUN[2]).normalize();
     atmoFogFarColor.value.set('#a8c2d8');
     atmoFogSunColor.value.set('#f5ead6');
     atmoValleyColor.value.set('#c9dbe8');

@@ -36,7 +36,7 @@ import {
 export type CameraMode = 'walk' | 'drone' | 'orbit' | 'boat';
 export type EvidenceOverlay = 'off' | 'confidence' | 'strict';
 export type QualityPreset = 'low' | 'balanced' | 'high';
-export type LightingPreset = 'daylight' | 'late_afternoon';
+export type LightingPreset = 'daylight' | 'sunrise' | 'late_afternoon' | 'full_moon';
 export type ShorelineMode = 'modern_approx' | 'uncertainty_band' | 'minus_0_5m';
 
 export interface UserSettings {
@@ -287,7 +287,12 @@ function settingsSnapshot(s: Partial<IasosState>) {
   return {
     settings,
     qualityPreset: s.qualityPreset === 'low' || s.qualityPreset === 'high' ? s.qualityPreset : 'balanced' as const,
-    lightingPreset: s.lightingPreset === 'daylight' ? 'daylight' as const : 'late_afternoon' as const,
+    lightingPreset:
+      s.lightingPreset === 'daylight' ||
+      s.lightingPreset === 'sunrise' ||
+      s.lightingPreset === 'full_moon'
+        ? s.lightingPreset
+        : ('late_afternoon' as const),
     shorelineMode: s.shorelineMode === 'uncertainty_band' || s.shorelineMode === 'minus_0_5m' ? s.shorelineMode : 'modern_approx' as const,
     showDevOverlay: s.showDevOverlay === true,
     showVegetation: s.showVegetation === true,
@@ -427,6 +432,15 @@ function loadDefaults() {
     if (query.has('godrays')) saved.godRaysParams.enabled = query.get('godrays') !== 'off';
     if (query.has('veg')) saved.showVegetation = query.get('veg') === 'on' || query.get('veg') === '1';
     if (query.has('rocks')) saved.showTerrainRocks = query.get('rocks') === 'on' || query.get('rocks') === '1';
+    const rawLighting = query.get('lighting');
+    if (
+      rawLighting === 'daylight' ||
+      rawLighting === 'sunrise' ||
+      rawLighting === 'late_afternoon' ||
+      rawLighting === 'full_moon'
+    ) {
+      saved.lightingPreset = rawLighting;
+    }
     return saved;
   } catch {
     return {};
@@ -435,7 +449,14 @@ function loadDefaults() {
 
 const INITIAL_SETTINGS_STATE: Partial<IasosState> = {
   qualityPreset: 'balanced',
-  lightingPreset: 'late_afternoon',
+  lightingPreset: (() => {
+    if (typeof window === 'undefined') return 'late_afternoon' as LightingPreset;
+    const raw = new URLSearchParams(window.location.search).get('lighting');
+    if (raw === 'daylight' || raw === 'sunrise' || raw === 'late_afternoon' || raw === 'full_moon') {
+      return raw;
+    }
+    return 'late_afternoon' as LightingPreset;
+  })(),
   shorelineMode: 'modern_approx',
   showDevOverlay: false,
   showVegetation:

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useIasosStore, type QualityPreset } from '../state/useIasosStore.ts';
-import { DAYLIGHT_SUN } from './sunDirection.ts';
+import { getLightingPresetConfig } from './sunDirection.ts';
 import {
   bindAtmosphereUniforms,
   buildAtmoFogFragmentChunk,
@@ -195,16 +195,24 @@ export function ProximityReflectorWater({
       timeRef.current += Math.min(delta, 0.1);
     }
     material.uniforms.uTime.value = timeRef.current;
+    const cfg = getLightingPresetConfig(lightingPreset);
+    material.uniforms.uSunDir.value.set(cfg.sunPos[0], cfg.sunPos[1], cfg.sunPos[2]).normalize();
     if (lightingPreset === 'late_afternoon') {
       material.uniforms.uSkyColor.value.set('#765a44');
       material.uniforms.uSunColor.value.set('#ffd394');
       material.uniforms.uLightScale.value = 0.56;
-      material.uniforms.uSunDir.value.set(-190, 62, 120).normalize();
+    } else if (lightingPreset === 'sunrise') {
+      material.uniforms.uSkyColor.value.set('#7e5b5c');
+      material.uniforms.uSunColor.value.set('#ffc48e');
+      material.uniforms.uLightScale.value = 0.58;
+    } else if (lightingPreset === 'full_moon') {
+      material.uniforms.uSkyColor.value.set('#14253f');
+      material.uniforms.uSunColor.value.set('#9ec0ee');
+      material.uniforms.uLightScale.value = 0.42;
     } else {
       material.uniforms.uSkyColor.value.set('#4d7998');
       material.uniforms.uSunColor.value.set('#fff3db');
       material.uniforms.uLightScale.value = 0.88;
-      material.uniforms.uSunDir.value.set(DAYLIGHT_SUN[0], DAYLIGHT_SUN[1], DAYLIGHT_SUN[2]).normalize();
     }
   });
 

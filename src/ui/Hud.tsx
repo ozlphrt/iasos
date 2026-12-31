@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { getUncopiedSettingsMarks, useIasosStore, type CameraMode } from '../state/useIasosStore.ts';
+import {
+  getUncopiedSettingsMarks,
+  useIasosStore,
+  type CameraMode,
+  type LightingPreset,
+} from '../state/useIasosStore.ts';
 import {
   BUILDING_FLYOVER_TARGETS,
   buildBuildingFlyoverPath,
@@ -12,7 +17,7 @@ import {
 import { buildSceneColliders } from '../navigation/collisionEngine.ts';
 import { sampleTerrainHeight } from '../world/terrain.ts';
 import { historianAudio } from '../audio/historianAudio.ts';
-import { compassCardinal } from '../world/coordinates.ts';
+import { getLightingPresetConfig, LIGHTING_PRESET_ORDER } from '../world/sunDirection.ts';
 
 const LEGACY_SAVED_FLIGHT_KEY = 'iasos150ce.savedDroneFlight.v1';
 const SAVED_FLIGHTS_KEY = 'iasos150ce.savedDroneFlights.v2';
@@ -214,6 +219,36 @@ function FlyToIcon() {
   );
 }
 
+function LightingIcon({ preset }: { preset: LightingPreset }) {
+  if (preset === 'full_moon') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+      </svg>
+    );
+  }
+  if (preset === 'sunrise') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 2v4M4.93 10.93l2.83 2.83M19.07 10.93l-2.83 2.83M2 18h20M7 18a5 5 0 0 1 10 0" />
+      </svg>
+    );
+  }
+  if (preset === 'late_afternoon') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M17 18a5 5 0 0 0-10 0M2 18h20M12 9v2M4.93 10.93l1.41 1.41M19.07 10.93l-1.41 1.41M5 21h14" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+    </svg>
+  );
+}
+
 function CogIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -225,6 +260,8 @@ function CogIcon() {
 
 export function Hud() {
   const cameraMode = useIasosStore((s) => s.cameraMode);
+  const lightingPreset = useIasosStore((s) => s.lightingPreset);
+  const setLightingPreset = useIasosStore((s) => s.setLightingPreset);
   const perfLevel = useIasosStore((s) => s.perfLevel);
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
@@ -274,7 +311,9 @@ export function Hud() {
   const [buildingsOpen, setBuildingsOpen] = useState(false);
   const [activeFlyoverId, setActiveFlyoverId] = useState<string | null>(null);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [lightingMenuOpen, setLightingMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
+  const lightingMenuRef = useRef<HTMLDivElement>(null);
   const wpListRef = useRef<HTMLDivElement>(null);
   const [wpDrag, setWpDrag] = useState<{ startIdx: number; dropIdx: number } | null>(null);
   const wpDragRef = useRef<{
@@ -487,14 +526,24 @@ export function Hud() {
   };
 
   useEffect(() => {
-    if (!modeMenuOpen) return;
+    if (!modeMenuOpen && !lightingMenuOpen) return;
     const onOutside = (e: MouseEvent | TouchEvent) => {
-      if (modeMenuRef.current && !modeMenuRef.current.contains(e.target as Node)) {
+      if (modeMenuOpen && modeMenuRef.current && !modeMenuRef.current.contains(e.target as Node)) {
         setModeMenuOpen(false);
+      }
+      if (
+        lightingMenuOpen &&
+        lightingMenuRef.current &&
+        !lightingMenuRef.current.contains(e.target as Node)
+      ) {
+        setLightingMenuOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setModeMenuOpen(false);
+      if (e.key === 'Escape') {
+        setModeMenuOpen(false);
+        setLightingMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', onOutside);
     document.addEventListener('touchstart', onOutside);
@@ -504,7 +553,7 @@ export function Hud() {
       document.removeEventListener('touchstart', onOutside);
       document.removeEventListener('keydown', onKey);
     };
-  }, [modeMenuOpen]);
+  }, [modeMenuOpen, lightingMenuOpen]);
 
   useEffect(() => {
     if (!droneRecorderOpen || !wpListRef.current || wpDrag) return;
@@ -662,25 +711,55 @@ export function Hud() {
     });
   };
 
-  const cardinal = compassCardinal(playerPose.yawDeg);
-  const headingInt = Math.round(playerPose.yawDeg);
+  const currentLightingCfg = getLightingPresetConfig(lightingPreset);
 
   return (
     <>
       <header className="hud-top">
-        <div className="hud-pill hud-location">
-          <span className="hud-period">
-            {historicalLayer === 'roman_150ce' ? 'c. 150 CE' : 'Evidence Mode'}
-          </span>
-          <span className="hud-sep">|</span>
-          <strong>{playerPose.district}</strong>
-          <span className="hud-sep">|</span>
-          <span className="hud-compass" aria-label={`Heading ${headingInt} degrees ${cardinal}`}>
-            {cardinal} {String(headingInt).padStart(3, '0')}°
-          </span>
-        </div>
-
         <div className="hud-controls">
+          <div className="mode-dropdown" ref={lightingMenuRef}>
+            <button
+              type="button"
+              className={`hud-btn mode-dropdown-trigger${lightingMenuOpen ? ' active' : ''}`}
+              onClick={() => {
+                setLightingMenuOpen((v) => !v);
+                setModeMenuOpen(false);
+              }}
+              aria-haspopup="menu"
+              aria-expanded={lightingMenuOpen}
+              aria-label={`Lighting preset: ${currentLightingCfg.label}`}
+              title="Switch time-of-day lighting"
+            >
+              <LightingIcon preset={lightingPreset} />
+              <span>{currentLightingCfg.shortLabel}</span>
+              <span className={`mode-dropdown-caret${lightingMenuOpen ? ' open' : ''}`} aria-hidden="true">▾</span>
+            </button>
+            {lightingMenuOpen && (
+              <div className="mode-dropdown-menu" role="menu" aria-label="Lighting preset">
+                {LIGHTING_PRESET_ORDER.map((preset) => {
+                  const cfg = getLightingPresetConfig(preset);
+                  const isActive = lightingPreset === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isActive}
+                      className={`mode-dropdown-item${isActive ? ' active' : ''}`}
+                      onClick={() => {
+                        setLightingPreset(preset);
+                        setLightingMenuOpen(false);
+                      }}
+                    >
+                      <LightingIcon preset={preset} />
+                      <span>{cfg.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <div className="mode-dropdown" ref={modeMenuRef}>
             {(() => {
               const modeMeta: Record<CameraMode, { short: string; label: string; hint?: string }> = {
@@ -697,7 +776,10 @@ export function Hud() {
                   <button
                     type="button"
                     className={`hud-btn mode-dropdown-trigger${modeMenuOpen ? ' active' : ''}`}
-                    onClick={() => setModeMenuOpen((v) => !v)}
+                    onClick={() => {
+                      setModeMenuOpen((v) => !v);
+                      setLightingMenuOpen(false);
+                    }}
                     aria-haspopup="menu"
                     aria-expanded={modeMenuOpen}
                     aria-label={`Camera mode: ${current.label}`}

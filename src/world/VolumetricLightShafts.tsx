@@ -1,4 +1,4 @@
-import { DAYLIGHT_SUN } from './sunDirection.ts';
+import { getLightingPresetConfig } from './sunDirection.ts';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -432,7 +432,10 @@ function buildIasosLightApertures(): LightApertureSpec[] {
 export function VolumetricLightShafts({ lightingPreset, qualityPreset }: VolumetricLightShaftsProps) {
   const godRaysParams = useIasosStore((s) => s.godRaysParams);
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
+  const presetCfg = getLightingPresetConfig(lightingPreset);
   const isAfternoon = lightingPreset === 'late_afternoon';
+  const isSunrise = lightingPreset === 'sunrise';
+  const isNight = presetCfg.isNight;
 
   const cfg = useMemo(
     () => computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset),
@@ -440,12 +443,8 @@ export function VolumetricLightShafts({ lightingPreset, qualityPreset }: Volumet
   );
 
   const sunDir = useMemo(
-    () =>
-      (isAfternoon
-        ? new THREE.Vector3(-190, 62, 120)
-        : new THREE.Vector3(...DAYLIGHT_SUN)
-      ).normalize(),
-    [isAfternoon]
+    () => new THREE.Vector3(...presetCfg.sunPos).normalize(),
+    [presetCfg.sunPos]
   );
 
   const apertures = useMemo(() => buildIasosLightApertures(), []);
@@ -476,7 +475,9 @@ export function VolumetricLightShafts({ lightingPreset, qualityPreset }: Volumet
     const m = matRef.current;
     if (!m) return;
     if (!reducedMotion) m.uniforms.uTime.value += delta;
-    m.uniforms.uColor.value.set(isAfternoon ? '#ffd391' : '#fff1d1');
+    m.uniforms.uColor.value.set(
+      isNight ? '#8fb6eb' : isSunrise ? '#ffc494' : isAfternoon ? '#ffd391' : '#fff1d1'
+    );
     m.uniforms.uSunDir.value.copy(sunDir);
     m.uniforms.uIntensity.value =
       (isAfternoon ? 0.088 : 0.056) * godRaysParams.scatteringIntensity;

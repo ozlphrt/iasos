@@ -1,4 +1,4 @@
-import { DAYLIGHT_SUN } from './sunDirection.ts';
+import { DAYLIGHT_SUN, getLightingPresetConfig } from './sunDirection.ts';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -547,13 +547,21 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
     m.uniforms.uSeaY.value = seaY;
     m.uniforms.uQuality.value =
       qualityPreset === 'low' ? 0 : qualityPreset === 'balanced' ? 1 : 2;
+    const cfg = getLightingPresetConfig(lightingPreset);
+    m.uniforms.uSunDir.value.set(cfg.sunPos[0], cfg.sunPos[1], cfg.sunPos[2]).normalize();
     if (lightingPreset === 'late_afternoon') {
-      m.uniforms.uSunDir.value.set(-190, 62, 120).normalize();
       m.uniforms.uSunColor.value.set('#ffd093');
       m.uniforms.uSkyColor.value.set('#b89b8a');
       m.uniforms.uFogColor.value.set('#dfbe9e');
+    } else if (lightingPreset === 'sunrise') {
+      m.uniforms.uSunColor.value.set('#ffc08c');
+      m.uniforms.uSkyColor.value.set('#c49894');
+      m.uniforms.uFogColor.value.set('#e2b18d');
+    } else if (lightingPreset === 'full_moon') {
+      m.uniforms.uSunColor.value.set('#a8caf5');
+      m.uniforms.uSkyColor.value.set('#142744');
+      m.uniforms.uFogColor.value.set('#162844');
     } else {
-      m.uniforms.uSunDir.value.set(...DAYLIGHT_SUN).normalize();
       m.uniforms.uSunColor.value.set('#fff5dc');
       m.uniforms.uSkyColor.value.set('#6fa9db');
       m.uniforms.uFogColor.value.set('#bdd4e5');

@@ -1,4 +1,4 @@
-import { DAYLIGHT_SUN } from './sunDirection.ts';
+import { getLightingPresetConfig } from './sunDirection.ts';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, SoftShadows } from '@react-three/drei';
@@ -141,6 +141,7 @@ const SKY_FRAG = /* glsl */ `
   uniform vec3 uSunColor;
   uniform float uTime;
   uniform float uQuality; // 0 = low (baked clouds), 1 = balanced (baked multi-layer), 2 = high (14-step vol)
+  uniform float uIsNight;
   uniform sampler2D uCloudNoise;
   varying vec3 vWorldDir;
 
@@ -318,11 +319,29 @@ const SKY_FRAG = /* glsl */ `
     col = mix(col, uZenithColor, smoothstep(0.22, 0.85, h));
 
     float sunAmt = max(dot(dir, sunDir), 0.0);
-    // Feathered golden Aegean solar corona & soft Mie aureole (no harsh clipped white hole)
-    col += uSunColor * pow(sunAmt, 8.0) * 0.16;
-    col += uSunColor * pow(sunAmt, 42.0) * 0.24;
-    col += uSunColor * pow(sunAmt, 420.0) * 0.48;
-    col += vec3(1.0, 0.98, 0.92) * smoothstep(0.99962, 0.99994, sunAmt) * 1.45;
+    if (uIsNight > 0.5) {
+      // Crisp Aegean full moon disc + soft silver-blue aureole + subtle starfield above horizon
+      vec2 starCell = floor(vec2(atan(dir.z, dir.x) * 86.0, asin(clamp(dir.y, -1.0, 1.0)) * 86.0));
+      float starR = sHash(starCell + vec2(17.3, 41.9));
+      float starTw = 0.72 + 0.28 * sin(uTime * 1.4 + starR * 42.0);
+      float starMask = smoothstep(0.9915, 0.9985, starR) * smoothstep(0.06, 0.28, dir.y) * (1.0 - smoothstep(0.985, 0.998, sunAmt));
+      col += mix(vec3(0.82, 0.90, 1.0), vec3(1.0, 0.94, 0.84), fract(starR * 13.7)) * starMask * starTw * 1.25;
+      // Soft lunar Mie halo & crisp crater-shaded full moon disc
+      col += uSunColor * pow(sunAmt, 9.0) * 0.14;
+      col += uSunColor * pow(sunAmt, 52.0) * 0.24;
+      col += uSunColor * pow(sunAmt, 360.0) * 0.42;
+      float moonDisc = smoothstep(0.99905, 0.99935, sunAmt);
+      if (moonDisc > 0.001) {
+        float mare = 0.82 + 0.18 * sNoise(dir.xy * 110.0 + dir.z * 73.0);
+        col = mix(col, vec3(1.02, 1.06, 1.12) * mare, moonDisc);
+      }
+    } else {
+      // Feathered golden Aegean solar corona & soft Mie aureole (no harsh clipped white hole)
+      col += uSunColor * pow(sunAmt, 8.0) * 0.16;
+      col += uSunColor * pow(sunAmt, 42.0) * 0.24;
+      col += uSunColor * pow(sunAmt, 420.0) * 0.48;
+      col += vec3(1.0, 0.98, 0.92) * smoothstep(0.99962, 0.99994, sunAmt) * 1.45;
+    }
 
     if (dir.y > 0.010) {
       vec2 wind = vec2(uTime * 9.5, -uTime * 4.8);
@@ -364,7 +383,7 @@ const SKY_FRAG = /* glsl */ `
           float haze = 1.0 - exp(-tB * 0.000042);
           cCol = mix(cCol, uHorizonColor, haze * 0.64);
           float horizFade = smoothstep(0.055, 0.21, dir.y);
-          col = mix(col, cCol, edge * horizFade * 0.88);
+          col = mix(col, cCol, edge * horizFade * (uIsNight > 0.5 ? 0.52 : 0.88));
         }
       #else
         col = applyCirrusLayer(col, dir, sunDir, sunAmt);
@@ -493,9 +512,14 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     () => computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset),
     [godRaysParams, qualityPreset, lightingPreset]
   );
+  const presetCfg = getLightingPresetConfig(lightingPreset);
   const isAfternoon = lightingPreset === 'late_afternoon';
-  const sunPos: [number, number, number] = isAfternoon ? [-190, 62, 120] : DAYLIGHT_SUN;
-  const sunDir = useMemo(() => new THREE.Vector3(...sunPos).normalize(), [isAfternoon]);
+  const isNight = presetCfg.isNight;
+  const sunPos: [number, number, number] = presetCfg.sunPos;
+  const sunDir = useMemo(
+    () => new THREE.Vector3(sunPos[0], sunPos[1], sunPos[2]).normalize(),
+    [sunPos[0], sunPos[1], sunPos[2]]
+  );
   const sunFarPos = useMemo(
     () => [sunDir.x * 3200, sunDir.y * 3200, sunDir.z * 3200] as [number, number, number],
     [sunDir]
@@ -543,8 +567,8 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         (qualityPreset === 'balanced' && dofEnabled && cameraMode === 'drone')) &&
       !rawGeo;
     gl.toneMapping = useComposer ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = isAfternoon ? 0.84 : 0.68;
-  }, [gl, qualityPreset, dofEnabled, cameraMode, isAfternoon]);
+    gl.toneMappingExposure = presetCfg.exposure;
+  }, [gl, qualityPreset, dofEnabled, cameraMode, presetCfg.exposure]);
 
   const shadowMapSize = qualityPreset === 'high' ? 2048 : 1024;
   const skyMatRef = useRef<THREE.ShaderMaterial>(null);
@@ -575,8 +599,15 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
     }
   }, []);
   const sunCoreColor = useMemo(
-    () => (isAfternoon ? new THREE.Color(1.45, 1.28, 0.98) : new THREE.Color(1.6, 1.55, 1.42)),
-    [isAfternoon]
+    () =>
+      isNight
+        ? new THREE.Color(0.95, 1.08, 1.32)
+        : lightingPreset === 'sunrise'
+          ? new THREE.Color(1.48, 1.12, 0.82)
+          : isAfternoon
+            ? new THREE.Color(1.45, 1.28, 0.98)
+            : new THREE.Color(1.6, 1.55, 1.42),
+    [isNight, isAfternoon, lightingPreset]
   );
   const scratchFwd = useMemo(() => new THREE.Vector3(), []);
   const scratchSunWorld = useMemo(() => new THREE.Vector3(), []);
@@ -603,13 +634,14 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
 
   const skyUniforms = useMemo(
     () => ({
-      uZenithColor: { value: new THREE.Color('#1d569b') },
-      uMidColor: { value: new THREE.Color('#5394cf') },
-      uHorizonColor: { value: new THREE.Color('#c8dfee') },
-      uSunDir: { value: new THREE.Vector3(...DAYLIGHT_SUN).normalize() },
-      uSunColor: { value: new THREE.Color('#fff0d2') },
+      uZenithColor: { value: new THREE.Color(presetCfg.skyZenith) },
+      uMidColor: { value: new THREE.Color(presetCfg.skyMid) },
+      uHorizonColor: { value: new THREE.Color(presetCfg.skyHorizon) },
+      uSunDir: { value: new THREE.Vector3(...presetCfg.sunPos).normalize() },
+      uSunColor: { value: new THREE.Color(presetCfg.sunColor) },
       uTime: { value: 0 },
       uQuality: { value: 1 },
+      uIsNight: { value: isNight ? 1 : 0 },
       uCloudNoise: { value: cloudNoiseTex },
     }),
     [cloudNoiseTex]
@@ -622,19 +654,12 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       enhSunDir.value.copy(sunDir);
       m.uniforms.uQuality.value =
         qualityPreset === 'high' ? 2 : qualityPreset === 'low' ? 0 : 1;
-      if (isAfternoon) {
-        m.uniforms.uZenithColor.value.set('#284b7a');
-        m.uniforms.uMidColor.value.set('#7b94ad');
-        m.uniforms.uHorizonColor.value.set('#e8be92');
-        m.uniforms.uSunDir.value.set(-190, 62, 120).normalize();
-        m.uniforms.uSunColor.value.set('#ffd294');
-      } else {
-        m.uniforms.uZenithColor.value.set('#1d569b');
-        m.uniforms.uMidColor.value.set('#5394cf');
-        m.uniforms.uHorizonColor.value.set('#c8dfee');
-        m.uniforms.uSunDir.value.set(...DAYLIGHT_SUN).normalize();
-        m.uniforms.uSunColor.value.set('#fff0d2');
-      }
+      m.uniforms.uIsNight.value = presetCfg.isNight ? 1.0 : 0.0;
+      m.uniforms.uZenithColor.value.set(presetCfg.skyZenith);
+      m.uniforms.uMidColor.value.set(presetCfg.skyMid);
+      m.uniforms.uHorizonColor.value.set(presetCfg.skyHorizon);
+      m.uniforms.uSunDir.value.copy(sunDir);
+      m.uniforms.uSunColor.value.set(presetCfg.sunColor);
     }
 
     // Fade the additive HDR sun emitter smoothly as the sun approaches/exits the viewport
@@ -837,7 +862,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       {/* #17 PCSS Soft Shadows on High only; native crisp 2048 PCFSoftShadowMap on Balanced */}
       {qualityPreset === 'high' && <SoftShadows size={12} samples={10} focus={0.18} />}
 
-      <color attach="background" args={[isAfternoon ? '#dbb592' : '#bad2e4']} />
+      <color attach="background" args={[presetCfg.bgColor]} />
 
       {/* Render sky dome last in the opaque pass so hardware Early-Z skips occluded pixels */}
       <mesh name="sky-dome" frustumCulled={false} renderOrder={500}>
@@ -870,13 +895,30 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         />
       </mesh>
 
-      <fog attach="fog" args={[isAfternoon ? '#dbb592' : '#bad2e4', 440, 2650]} />
+      <fog attach="fog" args={[presetCfg.fogColor, isNight ? 360 : 440, isNight ? 2100 : 2650]} />
 
       {/* Dynamic L2 SH light probe dialed down to avoid double-counting with IBL + GI volumes */}
-      <lightProbe args={[giResult.probeSh, isAfternoon ? 0.12 : 0.14]} />
+      <lightProbe args={[giResult.probeSh, presetCfg.probeIntensity]} />
 
       {/* Scene-matched IBL rebalanced to preserve crisp Aegean light-vs-shadow contrast */}
-      {isAfternoon ? (
+      {isNight ? (
+        <Environment resolution={qualityPreset === 'high' ? 256 : 128} frames={1} environmentIntensity={presetCfg.envIntensity}>
+          <Lightformer form="ring" intensity={0.85} color="#0a1830" position={[0, 18, 0]} rotation={[Math.PI / 2, 0, 0]} scale={28} />
+          <Lightformer form="ring" intensity={0.95} color="#1d3556" position={[0, 6, 0]} rotation={[Math.PI / 2, 0, 0]} scale={38} />
+          <Lightformer form="circle" intensity={2.4} color="#a4c6f5" position={[sunDir.x * 24, sunDir.y * 24, sunDir.z * 24]} scale={6.5} />
+          <Lightformer form="rect" intensity={0.65} color="#0c263d" position={[0, 0.2, -20]} scale={[48, 8, 1]} />
+          <Lightformer form="rect" intensity={0.28} color="#1e2432" position={[0, -6, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[44, 44, 1]} />
+        </Environment>
+      ) : lightingPreset === 'sunrise' ? (
+        <Environment resolution={qualityPreset === 'high' ? 256 : 128} frames={1} environmentIntensity={presetCfg.envIntensity}>
+          <Lightformer form="ring" intensity={1.1} color="#2c446c" position={[0, 18, 0]} rotation={[Math.PI / 2, 0, 0]} scale={28} />
+          <Lightformer form="ring" intensity={1.4} color="#c48a86" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={36} />
+          <Lightformer form="ring" intensity={1.7} color="#f5b988" position={[0, 1.5, 0]} rotation={[Math.PI / 2, 0, 0]} scale={46} />
+          <Lightformer form="circle" intensity={3.1} color="#ffd09a" position={[sunDir.x * 24, sunDir.y * 24, sunDir.z * 24]} scale={7.5} />
+          <Lightformer form="rect" intensity={1.05} color="#1e4b66" position={[0, 0.2, -20]} scale={[48, 8, 1]} />
+          <Lightformer form="rect" intensity={0.65} color="#7c5c4a" position={[0, -6, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[44, 44, 1]} />
+        </Environment>
+      ) : isAfternoon ? (
         <Environment resolution={qualityPreset === 'high' ? 256 : 128} frames={1} environmentIntensity={0.42}>
           <Lightformer
             form="ring"
@@ -933,16 +975,14 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         />
       )}
 
-      {/* High-contrast Aegean daylight: cool sky fill vs warm golden sun */}
-      <hemisphereLight
-        args={[isAfternoon ? '#9bb8d6' : '#7db6eb', isAfternoon ? '#4a3827' : '#4a3a2a', isAfternoon ? 0.12 : 0.14]}
-      />
+      {/* High-contrast Aegean lighting across sunrise, daylight, dusk, and full moon */}
+      <hemisphereLight args={[presetCfg.hemiSky, presetCfg.hemiGround, presetCfg.hemiIntensity]} />
       <object3D ref={dirTargetRef} position={[0, 14, 0]} />
       <directionalLight
         ref={dirLightRef}
         position={[sunPos[0] + 18, sunPos[1], sunPos[2] - 18]}
-        intensity={isAfternoon ? 2.55 : 2.15}
-        color={isAfternoon ? '#ffcb8c' : '#fff0d4'}
+        intensity={presetCfg.dirIntensity}
+        color={presetCfg.dirColor}
         castShadow
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}
