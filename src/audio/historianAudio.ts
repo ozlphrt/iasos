@@ -58,6 +58,7 @@ class HistorianAudioController {
   private speechActive = false;
   private playGen = 0;
   private boundGesture = false;
+  private lastResyncAt = 0;
 
   private audioUrl(file: string): string {
     const base =
@@ -356,9 +357,10 @@ class HistorianAudioController {
 
   /**
    * Synchronizes the reusable audio clip against the live monotonic Tour flight clock
-   * so narration starts right on landmark arrival, never overlaps, and never stalls camera motion.
+   * (single sync source): corrects loading-latency drift, cuts stale clips during silent
+   * transits/seeks, supports speed scaling, and preloads upcoming chapters early.
    */
-  syncTourPlayback(elapsedSec: number, isPlaying: boolean) {
+  syncTourPlayback(elapsedSec: number, isPlaying: boolean, speedScale = 1) {
     if (HISTORIAN_TOUR_CHAPTERS.length === 0) return;
     this.lastKnownElapsedSec = Math.max(0, elapsedSec);
     this.maxElapsedSec = Math.max(this.maxElapsedSec, this.lastKnownElapsedSec);
@@ -378,13 +380,20 @@ class HistorianAudioController {
 
     const spokenIdx = getSpokenChapterIndexAtTime(elapsedSec);
     if (spokenIdx === -1) {
-      // Silent scenic transit between distant landmarks: never trigger narration early
+      // Stop any stale clip that outran its chapter end during a silent scenic transit / seek
+      if (this.activeClipChapterIdx >= 0) {
+        const activeCh = HISTORIAN_TOUR_CHAPTERS[this.activeClipChapterIdx];
+        if (activeCh && (elapsedSec > activeCh.endSec + 0.35 || elapsedSec < activeCh.startSec - 0.35)) {
+          this.stopActiveClip(false);
+        }
+      }
+      // Silent scenic transit between distant landmarks: never trigger narration early, warm upcoming clip
       const upcomingIdx = getChapterIndexAtTime(elapsedSec);
       const upcoming = HISTORIAN_TOUR_CHAPTERS[upcomingIdx];
       if (upcoming) {
         const untilStart = upcoming.startSec - elapsedSec;
-        if (untilStart > 0 && untilStart < 8.5) {
-          this.preloadNextChapterMetadata(upcomingIdx - 1, untilStart < 4.0);
+        if (untilStart > 0 && untilStart < 12.0) {
+          this.preloadNextChapterMetadata(upcomingIdx - 1, untilStart < 6.0);
         }
       }
       return;
@@ -393,17 +402,17 @@ class HistorianAudioController {
     const ch = HISTORIAN_TOUR_CHAPTERS[spokenIdx];
     if (!ch) return;
 
-    // Warm next chapter metadata -> auto only during the final 8 s of the active clip
+    // Warm next chapter metadata (12 s out) -> auto (6 s out) to eliminate boundary buffering latency
     const remainingSec = ch.endSec - elapsedSec;
-    if (remainingSec < 8.5) {
-      this.preloadNextChapterMetadata(spokenIdx, remainingSec < 4.0);
+    if (remainingSec < 12.0) {
+      this.preloadNextChapterMetadata(spokenIdx, remainingSec < 6.0);
     }
 
     if (spokenIdx !== this.chapterIdx) {
       this.chapterIdx = spokenIdx;
       useIasosStore.getState().setHistorianChapterIndex(spokenIdx);
       if (!this.blocked) {
-        this.playChapter(spokenIdx, 0);
+        this.playChapter(spokenIdx, Math.max(0, elapsedSec - ch.startSec));
       }
       return;
     }
@@ -422,6 +431,43 @@ class HistorianAudioController {
         return;
       }
       this.playChapter(spokenIdx, offset < 1.2 ? 0 : offset);
+      return;
+    }
+
+    // Keep actively playing audio locked to the tour timeline (handles buffering stalls, seeks & speed changes)
+    if (
+      !this.muted &&
+      !this.blocked &&
+      this.audio &&
+      this.activeClipChapterIdx === spokenIdx &&
+      !this.audio.paused &&
+      !this.audio.ended
+    ) {
+      const clampedRate = Math.max(0.85, Math.min(1.25, speedScale));
+      if (Math.abs(this.audio.playbackRate - clampedRate) > 0.01) {
+        try {
+          this.audio.playbackRate = clampedRate;
+        } catch {
+          // ignore
+        }
+      }
+      if (this.audio.readyState >= 2) {
+        const expectedOffset = elapsedSec - ch.startSec;
+        const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (
+          expectedOffset >= 0 &&
+          expectedOffset < ch.durationSec - 0.6 &&
+          Math.abs(this.audio.currentTime - expectedOffset) > 0.85 &&
+          nowMs - this.lastResyncAt > 2000
+        ) {
+          try {
+            this.audio.currentTime = expectedOffset;
+            this.lastResyncAt = nowMs;
+          } catch {
+            // ignore
+          }
+        }
+      }
     }
   }
 

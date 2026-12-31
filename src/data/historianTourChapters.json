@@ -35,7 +35,7 @@
     "endSec": 144.37,
     "narrationText": "Passing through the North Propylon, we glide directly inside the Roman Agora—the ceremonial, religious, and commercial heart of ancient Iasos. Built over a fourth-century BCE civic square, this vast sixty-two by eighty-two meter marble plaza was framed on all four sides by shaded double-aisled Corinthian porticoes, dedicated under Emperors Hadrian and Antoninus Pius in the one thirties CE. Look closely across the open court: right at its center rises the Late Hellenistic naiskos shrine, while bronze braziers and marble statues once punctuated the colonnades where merchants traded prized Carian red-veined marble, olive oil, and clay amphorae. Carved across these very stone walls and piers, hundreds of inscribed civic decrees recorded treaties, festivals, athletic honors, and generous benefactors for generations to read. Centuries later, Early Byzantine builders raised a fifth-century Christian basilica directly across the marble paving, and beside the southeast corner rose the brick-vaulted Tripartite Building. As we linger toward the southern stoa, the city's council house comes directly into view.",
     "waypointStart": 11.35,
-    "waypointEnd": 13.85
+    "waypointEnd": 13.45
   },
   {
     "id": "ch04-south-agora",
@@ -69,7 +69,7 @@
     "endSec": 201.37,
     "narrationText": "Directly behind the southwest portico opens the Bouleuterion—Iasos's open-sky council hall and senate. Founded in the fourth century BCE and remodeled in the first century CE, look inside at its ten stepped semicircular marble seating tiers divided by radial stairways, carved lion's-paw seat ends, the inlaid red-and-white marble orchestra, and the two-storey marble stage and speaker's bema where civic decrees were debated.",
     "waypointStart": 16,
-    "waypointEnd": 17.9
+    "waypointEnd": 17.6
   },
   {
     "id": "ch06-east-gate",
@@ -87,7 +87,7 @@
     "startSec": 213.37,
     "endSec": 235.91,
     "narrationText": "Approaching the fortified East Gate between its twin square towers, we pass the sacred precinct of Zeus Megistos and the fourth-century BCE peninsula curtain walls. Built in fitted ashlar and polygonal courses along the coastal ridges, these defences were repeatedly repaired in Late Antique and Byzantine times before opening directly onto the harbor front.",
-    "waypointStart": 19.65,
+    "waypointStart": 19.85,
     "waypointEnd": 20.62
   },
   {
@@ -122,7 +122,7 @@
     "endSec": 331.28,
     "narrationText": "Gliding in over the terraced houses straight above the monumental Hillside Theatre carved into the eastern slope of the acropolis, we look directly inside its semicircular bowl. First laid out in the Hellenistic era and remodeled under Rome, its stage building features a raised stone pulpitum and three classic doorways opening toward the broad orchestra where choruses, festivals, and civic assemblies gathered. Above rise twenty-five finely dressed Carian limestone seating tiers, split cleanly into six wedges by radial stairways and bisected by a wide paved diazoma walkway overlooking the water below. Though much of its finest marble revetment was stripped in eighteen eighty-seven to construct quays in Istanbul, the surviving stone cavea and retaining walls remain breathtaking. Turning northeast past the stage building, we descend toward the fortified East Gate.",
     "waypointStart": 22.92,
-    "waypointEnd": 25.1
+    "waypointEnd": 24.65
   },
   {
     "id": "ch08-acropolis-housing",
@@ -140,8 +140,8 @@
     "startSec": 339.28,
     "endSec": 360.64,
     "narrationText": "Rising high above the rocky Acropolis summit, we look across medieval Byzantine fortifications—the Kastron—crowned along this commanding ridge to guard both bays and the surrounding gulf. Descending south, olive-clad contours support terraced Hellenistic and Roman courtyard houses stepping gracefully toward the lower hillside villa quarter.",
-    "waypointStart": 25.85,
-    "waypointEnd": 27.15
+    "waypointStart": 25.75,
+    "waypointEnd": 27
   },
   {
     "id": "ch09-mosaics-house",
@@ -174,7 +174,7 @@
     "startSec": 394.14,
     "endSec": 422.53,
     "narrationText": "Just south on the windswept tip of the peninsula opens the Sanctuary of Demeter and Kore, dedicated to the harvest goddess and her daughter Persephone. Look inside its stepped limestone temenos enclosure framing the open-front votive shrine and carved altar, where generations dedicated thousands of terracotta figurines and lamps from the Classical era through Imperial Rome. Leaving the headland, we glide west toward the twin harbour moles.",
-    "waypointStart": 28.72,
+    "waypointStart": 28.88,
     "waypointEnd": 29.3
   },
   {
@@ -192,7 +192,7 @@
     "startSec": 430.53,
     "endSec": 462.33,
     "narrationText": "Sweeping across the sheltered Western Harbour, we pass the boulder-armoured twin stone breakwaters framing a fifty-four-meter sea entrance, guarded by the formidable buttressed Byzantine tower that once secured the harbour chain. Inside lies a five-hundred-seventy-five-meter calm anchorage lined with stone quays and storage warehouses. Passing north along the quiet bay and across the mainland necropolis hills, our culminating landmark rises ahead on the northern ridge—the monumental Bakdakhin Tomb.",
-    "waypointStart": 29.85,
+    "waypointStart": 29.7,
     "waypointEnd": 32.85
   },
   {

@@ -608,6 +608,78 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       expect(useIasosStore.getState().historianMuted).toBe(true);
     } finally {
       historianAudio.stopAll();
+      useIasosStore.getState().setHistorianMuted(false);
+      ctrl.audio = null;
+      ctrl.loadedSrc = '';
+      (globalThis as { Audio?: unknown }).Audio = prevAudio;
+    }
+  });
+
+  it('resyncs timeline drift, applies speedScale, and cuts stale clips during silent transits', async () => {
+    const prevAudio = (globalThis as { Audio?: unknown }).Audio;
+    const ctrl = historianAudio as unknown as {
+      audio: FakeDriftAudio | null;
+      loadedSrc: string;
+      userUnlocked: boolean;
+      lastResyncAt: number;
+    };
+    let pausedCount = 0;
+
+    class FakeDriftAudio {
+      src = '';
+      preload = 'metadata';
+      muted = false;
+      paused = true;
+      currentTime = 0;
+      playbackRate = 1;
+      readyState = 4;
+      ended = false;
+      duration = 60;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onloadedmetadata: (() => void) | null = null;
+      removeAttribute(attr: string) {
+        if (attr === 'src') this.src = '';
+      }
+      pause() {
+        this.paused = true;
+        pausedCount += 1;
+      }
+      play() {
+        this.paused = false;
+        return Promise.resolve();
+      }
+    }
+
+    try {
+      (globalThis as { Audio?: unknown }).Audio = FakeDriftAudio;
+      ctrl.audio = null;
+      ctrl.loadedSrc = '';
+      ctrl.userUnlocked = true;
+      ctrl.lastResyncAt = 0;
+      useIasosStore.getState().setHistorianMuted(false);
+      historianAudio.stopAll();
+
+      // Start chapter 0 at t=1.0s
+      historianAudio.syncTourPlayback(1.0, true, 1.0);
+      await Promise.resolve();
+      const el = ctrl.audio!;
+      expect(el.paused).toBe(false);
+
+      // Simulate audio buffering stall (currentTime lags tour clock by 2.5s) + speedScale 1.1
+      el.currentTime = 1.5;
+      historianAudio.syncTourPlayback(4.0, true, 1.1);
+      expect(el.currentTime).toBeCloseTo(4.0, 2);
+      expect(el.playbackRate).toBeCloseTo(1.1, 2);
+
+      // Advance into silent Isthmus transit (t=64s > ch01.endSec + 0.35): stale clip must stop cleanly
+      pausedCount = 0;
+      historianAudio.syncTourPlayback(64.0, true);
+      expect(el.paused).toBe(true);
+      expect(pausedCount).toBeGreaterThanOrEqual(1);
+    } finally {
+      historianAudio.stopAll();
+      useIasosStore.getState().setHistorianMuted(false);
       ctrl.audio = null;
       ctrl.loadedSrc = '';
       (globalThis as { Audio?: unknown }).Audio = prevAudio;
