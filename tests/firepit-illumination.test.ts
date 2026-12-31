@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import {
   ALL_WORLD_BRAZIERS,
+  THEATRE_LOCAL_BRAZIERS,
+  THEATRE_WORLD_ORIGIN,
   computeBrazierFlicker,
   selectNearestBraziers,
+  theatreLocalToWorld,
 } from '../src/world/brazierRegistry.ts';
 import {
   disposeBrazierDesignGeometries,
@@ -52,8 +56,8 @@ describe('Firepit illumination registry, coherent flicker & lighting presets', (
     }
   });
 
-  it('registers all 13 braziers and pools nearest active ones with smooth outer fade', () => {
-    expect(ALL_WORLD_BRAZIERS.length).toBe(13);
+  it('registers all 19 braziers and pools nearest active ones with smooth outer fade', () => {
+    expect(ALL_WORLD_BRAZIERS.length).toBe(19);
     const agora0 = ALL_WORLD_BRAZIERS[0];
     const pool = selectNearestBraziers(agora0.x, agora0.flameY, agora0.z, ALL_WORLD_BRAZIERS, 2, 36);
     expect(pool.length).toBe(2);
@@ -101,6 +105,9 @@ describe('Firepit illumination registry, coherent flicker & lighting presets', (
         ['boul-nw', 'boul-ne'],
         ['boul-sw', 'boul-se'],
         ['mole-east-tower', 'mole-west-tower'],
+        ['theatre-parodos-w', 'theatre-parodos-e'],
+        ['theatre-diazoma-w', 'theatre-diazoma-e'],
+        ['theatre-rear-w', 'theatre-rear-e'],
       ];
       for (const [idA, idB] of pairs) {
         const pA = byId.get(idA)!;
@@ -117,5 +124,38 @@ describe('Firepit illumination registry, coherent flicker & lighting presets', (
     } finally {
       disposeBrazierDesignGeometries();
     }
+  });
+
+  it('places 6 symmetrically paired Theatre braziers clear of orchestra, stairs, and rear doorway', () => {
+    expect(THEATRE_LOCAL_BRAZIERS.length).toBe(6);
+    // Verify theatreLocalToWorld matches Three.js Y-rotation matrix
+    const mat = new THREE.Matrix4().makeRotationY(THEATRE_WORLD_ORIGIN.rotY);
+    for (const b of THEATRE_LOCAL_BRAZIERS) {
+      const v = new THREE.Vector3(b.lx, b.ly, b.lz).applyMatrix4(mat);
+      const w = theatreLocalToWorld(b.lx, b.ly, b.lz);
+      expect(w.x).toBeCloseTo(THEATRE_WORLD_ORIGIN.x + v.x, 4);
+      expect(w.y).toBeCloseTo(THEATRE_WORLD_ORIGIN.y + v.y, 4);
+      expect(w.z).toBeCloseTo(THEATRE_WORLD_ORIGIN.z + v.z, 4);
+    }
+
+    const byId = new Map(THEATRE_LOCAL_BRAZIERS.map((b) => [b.id, b]));
+    const symPairs: Array<[string, string]> = [
+      ['theatre-parodos-w', 'theatre-parodos-e'],
+      ['theatre-diazoma-w', 'theatre-diazoma-e'],
+      ['theatre-rear-w', 'theatre-rear-e'],
+    ];
+    for (const [wId, eId] of symPairs) {
+      const wl = byId.get(wId)!;
+      const el = byId.get(eId)!;
+      expect(wl.lx).toBeCloseTo(-el.lx, 4);
+      expect(wl.ly).toBeCloseTo(el.ly, 4);
+      expect(wl.lz).toBeCloseTo(el.lz, 4);
+      expect(wl.variant).toBe(el.variant);
+      expect(wl.scale).toBe(el.scale);
+    }
+
+    // Clear of orchestra rim (r = 8.48 m) and rear doorway (|x| < 2.615 m)
+    expect(Math.hypot(byId.get('theatre-parodos-w')!.lx, byId.get('theatre-parodos-w')!.lz)).toBeGreaterThan(8.48);
+    expect(Math.abs(byId.get('theatre-rear-w')!.lx)).toBeGreaterThan(2.615);
   });
 });

@@ -83,6 +83,101 @@ const VILLA_BRAZIER_XZ = rotatePointAround(207.0, 520.0, 207.0, 517.0, VILLA_ROT
 const DOMESTIC_META = getBrazierDesignMeta('domestic');
 const HARBOUR_META = getBrazierDesignMeta('harbour');
 
+export const THEATRE_WORLD_ORIGIN = { x: 201, y: 27.0, z: 150, rotY: -Math.PI * 0.25 } as const;
+
+export function theatreLocalToWorld(lx: number, ly: number, lz: number): { x: number; y: number; z: number } {
+  const c = Math.cos(THEATRE_WORLD_ORIGIN.rotY);
+  const s = Math.sin(THEATRE_WORLD_ORIGIN.rotY);
+  return {
+    x: THEATRE_WORLD_ORIGIN.x + lx * c + lz * s,
+    y: THEATRE_WORLD_ORIGIN.y + ly,
+    z: THEATRE_WORLD_ORIGIN.z - lx * s + lz * c,
+  };
+}
+
+export interface LocalBrazierSpec {
+  id: string;
+  variant: BrazierVariant;
+  lx: number;
+  ly: number;
+  lz: number;
+  scale: number;
+  radius: number;
+  weight: number;
+}
+
+const THEATRE_DIAZ_R = 20.45;
+const THEATRE_DIAZ_THETA = 0.435 * Math.PI;
+const THEATRE_ELLIPSE_Z = 1.20;
+// Rear entrance TH-03 jamb pier centers (r = 32.375, opening 5.23 m + 0.65 m jambs, top y = 13.15)
+const THEATRE_REAR_R = 32.375;
+const THEATRE_REAR_THETA = (2.615 + 0.325) / THEATRE_REAR_R;
+
+export const THEATRE_LOCAL_BRAZIERS: ReadonlyArray<LocalBrazierSpec> = [
+  // Pair 1: parodos / stage wing flanking ceremonial bronze tripods
+  { id: 'theatre-parodos-w', variant: 'ceremonial', lx: -10.6, ly: 0.20, lz: -6.9, scale: 1.15, radius: 12.0, weight: 1.15 },
+  { id: 'theatre-parodos-e', variant: 'ceremonial', lx: 10.6, ly: 0.20, lz: -6.9, scale: 1.15, radius: 12.0, weight: 1.15 },
+  // Pair 2: diazoma circulation flanks (dead center between flank stairs ±0.52π and first internal stairs ±0.347π)
+  {
+    id: 'theatre-diazoma-w',
+    variant: 'civic',
+    lx: -Math.sin(THEATRE_DIAZ_THETA) * THEATRE_DIAZ_R,
+    ly: 5.94,
+    lz: Math.cos(THEATRE_DIAZ_THETA) * THEATRE_DIAZ_R * THEATRE_ELLIPSE_Z,
+    scale: 0.95,
+    radius: 10.5,
+    weight: 1.0,
+  },
+  {
+    id: 'theatre-diazoma-e',
+    variant: 'civic',
+    lx: Math.sin(THEATRE_DIAZ_THETA) * THEATRE_DIAZ_R,
+    ly: 5.94,
+    lz: Math.cos(THEATRE_DIAZ_THETA) * THEATRE_DIAZ_R * THEATRE_ELLIPSE_Z,
+    scale: 0.95,
+    radius: 10.5,
+    weight: 1.0,
+  },
+  // Pair 3: rear uphill entrance (TH-03) dressed stone jamb pier beacons (clear of 5.23 m doorway & ambulatory)
+  {
+    id: 'theatre-rear-w',
+    variant: 'civic',
+    lx: -Math.sin(THEATRE_REAR_THETA) * THEATRE_REAR_R,
+    ly: 13.15,
+    lz: Math.cos(THEATRE_REAR_THETA) * THEATRE_REAR_R * THEATRE_ELLIPSE_Z,
+    scale: 0.82,
+    radius: 11.0,
+    weight: 1.0,
+  },
+  {
+    id: 'theatre-rear-e',
+    variant: 'civic',
+    lx: Math.sin(THEATRE_REAR_THETA) * THEATRE_REAR_R,
+    ly: 13.15,
+    lz: Math.cos(THEATRE_REAR_THETA) * THEATRE_REAR_R * THEATRE_ELLIPSE_Z,
+    scale: 0.82,
+    radius: 11.0,
+    weight: 1.0,
+  },
+];
+
+function makeTheatreBrazier(b: LocalBrazierSpec): WorldBrazierSpec {
+  const w = theatreLocalToWorld(b.lx, b.ly, b.lz);
+  const meta = getBrazierDesignMeta(b.variant);
+  return {
+    id: b.id,
+    variant: b.variant,
+    x: w.x,
+    y: w.y,
+    z: w.z,
+    scale: b.scale,
+    flameY: w.y + meta.flameOffsetY * b.scale,
+    radius: b.radius,
+    weight: b.weight,
+    phase: w.x * 0.37 + w.z * 0.53,
+  };
+}
+
 /** Canonical world coordinates of all Roman fire braziers across Iasos. */
 export const ALL_WORLD_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
   // Roman Agora (6 ceremonial bronze tripod braziers, scale 1.38)
@@ -137,6 +232,8 @@ export const ALL_WORLD_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
     phase: -24.9 * 0.37 + 579.4 * 0.53,
     isConjectural: true,
   },
+  // Theatre (6 symmetrically paired ceremonial & civic braziers)
+  ...THEATRE_LOCAL_BRAZIERS.map(makeTheatreBrazier),
 ];
 
 export interface SelectedBrazier {
