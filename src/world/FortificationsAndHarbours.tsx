@@ -25,11 +25,13 @@ import {
   weatherGeometryVertices,
 } from './architecturalGeometries.ts';
 import {
+  VESSEL_METRICS,
   createVesselGeometryLibrary,
   disposeVesselGeometryLibrary,
   type VesselLodGeometries,
   type VesselVariant,
 } from './romanVessels.ts';
+import { VesselWakeRibbon } from './boatWake.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
 import { BeveledBox, mergeBeveledBoxes } from './BeveledBox.tsx';
 import { PENINSULA_WALL_SEGMENTS, distancePointToSegment } from './cityBlockouts.ts';
@@ -893,29 +895,22 @@ function VesselLodMeshes({
 }
 
 function RomanVessel({
-  variant,
   kit,
   lod0,
   lod1,
   lod0Ref,
   lod1Ref,
-  wakeMat,
   furled = false,
   moving = false,
 }: {
-  variant: VesselVariant;
   kit: MaterialKit;
   lod0: VesselLodGeometries;
   lod1: VesselLodGeometries;
   lod0Ref: (el: THREE.Group | null) => void;
   lod1Ref: (el: THREE.Group | null) => void;
-  wakeMat?: THREE.Material;
   furled?: boolean;
   moving?: boolean;
 }) {
-  const wakeW = variant === 'corbita' ? 5.8 : variant === 'actuaria' ? 3.8 : 2.6;
-  const wakeL = variant === 'corbita' ? 12.5 : variant === 'actuaria' ? 9.5 : 6.2;
-  const wakeZ = variant === 'corbita' ? -11.5 : variant === 'actuaria' ? -8.5 : -5.6;
   return (
     <group>
       <group ref={lod0Ref}>
@@ -924,43 +919,8 @@ function RomanVessel({
       <group ref={lod1Ref} visible={false}>
         <VesselLodMeshes lod={lod1} kit={kit} furled={furled} moving={moving} castShadow={false} />
       </group>
-      {moving && wakeMat && (
-        <mesh position={[0, 0.06, wakeZ]} rotation={[-Math.PI / 2, 0, 0]} material={wakeMat}>
-          <planeGeometry args={[wakeW, wakeL]} />
-        </mesh>
-      )}
     </group>
   );
-}
-
-function createWakeTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const W = 128;
-  const H = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.clearRect(0, 0, W, H);
-  // Subtle V-wake fanning backward from bow/stern (+Y top of canvas sits closest to stern)
-  const gradL = ctx.createLinearGradient(0, 0, 0, H);
-  gradL.addColorStop(0, 'rgba(235, 244, 248, 0.52)');
-  gradL.addColorStop(0.55, 'rgba(220, 236, 244, 0.18)');
-  gradL.addColorStop(1, 'rgba(220, 236, 244, 0.0)');
-  ctx.strokeStyle = gradL;
-  ctx.lineWidth = 10;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(W * 0.42, 6);
-  ctx.quadraticCurveTo(W * 0.24, H * 0.48, W * 0.08, H - 8);
-  ctx.moveTo(W * 0.58, 6);
-  ctx.quadraticCurveTo(W * 0.76, H * 0.48, W * 0.92, H - 8);
-  ctx.stroke();
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
 }
 
 const VESSEL_LOD_FAR_SQ = 155 * 155;
@@ -973,12 +933,14 @@ function MaritimeFleet({
   kit: MaterialKit;
   reducedMotion: boolean;
 }) {
+  const lightingPreset = useIasosStore((s) => s.lightingPreset);
   const mooredRefs = useRef<Array<THREE.Group | null>>([]);
   const sailingRefs = useRef<Array<THREE.Group | null>>([]);
   const mooredLod0Refs = useRef<Array<THREE.Group | null>>([]);
   const mooredLod1Refs = useRef<Array<THREE.Group | null>>([]);
   const sailingLod0Refs = useRef<Array<THREE.Group | null>>([]);
   const sailingLod1Refs = useRef<Array<THREE.Group | null>>([]);
+  const wakeMeshRefs = useRef<Array<THREE.Mesh | null>>([]);
   const vesselLib = useMemo(() => createVesselGeometryLibrary(), []);
 
   useEffect(() => {
@@ -989,37 +951,40 @@ function MaritimeFleet({
 
   const routes = useMemo(
     () =>
-      SAILING_SHIP_ROUTES.map((r) => ({
-        ...r,
-        curve: new THREE.CatmullRomCurve3(
+      SAILING_SHIP_ROUTES.map((r) => {
+        const curve = new THREE.CatmullRomCurve3(
           r.points.map(([x, z]) => new THREE.Vector3(x, 0.0, z)),
           true,
           'centripetal'
-        ),
-      })),
-    []
-  );
-
-  const wakeTex = useMemo(() => createWakeTexture(), []);
-  const wakeMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        map: wakeTex ?? undefined,
-        color: '#eef6f8',
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-        side: THREE.DoubleSide,
+        );
+        const curveLength = curve.getLength();
+        const cruiseSpeed = curveLength / Math.max(1, r.periodSec);
+        const metrics = VESSEL_METRICS[r.variant];
+        const wake = new VesselWakeRibbon(
+          {
+            hullLength: metrics.length,
+            hullBeam: metrics.beam * metrics.wakeBeamScale,
+            cruiseSpeed,
+          },
+          lightingPreset
+        );
+        wake.seedFromCurve(curve, r.phaseOffset, curveLength, cruiseSpeed);
+        return {
+          ...r,
+          curve,
+          wake,
+        };
       }),
-    [wakeTex]
+    // lightingPreset updates dynamically inside useFrame without rebuilding curves/ribbons
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   );
 
   useEffect(() => {
     return () => {
-      wakeTex?.dispose();
-      wakeMat.dispose();
+      for (const r of routes) r.wake.dispose();
     };
-  }, [wakeTex, wakeMat]);
+  }, [routes]);
 
   const scratchPos = useMemo(() => new THREE.Vector3(), []);
   const scratchTan = useMemo(() => new THREE.Vector3(), []);
@@ -1074,13 +1039,17 @@ function MaritimeFleet({
       r.curve.getPointAt(u, scratchPos);
       r.curve.getTangentAt(u, scratchTan);
       const ph = i * 2.17;
+      const headingY = Math.atan2(scratchTan.x, scratchTan.z);
       g.position.set(scratchPos.x, 0.08 + Math.sin(t * 1.3 + ph) * 0.10, scratchPos.z);
       // Orient ship strictly bow-first along travel tangent (+Z is bow in hull geometry)
       g.rotation.set(
         Math.sin(t * 1.1 + ph) * 0.022,
-        Math.atan2(scratchTan.x, scratchTan.z),
+        headingY,
         Math.cos(t * 1.2 + ph) * 0.032
       );
+      r.wake.update(scratchPos.x, scratchPos.z, headingY, reducedMotion ? 0 : dt, t, lightingPreset);
+      const wm = wakeMeshRefs.current[i];
+      if (wm) wm.visible = r.wake.isVisible;
       updateLod(sailingLod0Refs.current[i], sailingLod1Refs.current[i], cam, scratchPos.x, scratchPos.z);
     }
   });
@@ -1097,7 +1066,6 @@ function MaritimeFleet({
           rotation={[0, spec.rotY, 0]}
         >
           <RomanVessel
-            variant={spec.variant}
             kit={kit}
             lod0={vesselLib[spec.variant].lod0}
             lod1={vesselLib[spec.variant].lod1}
@@ -1112,25 +1080,33 @@ function MaritimeFleet({
         </group>
       ))}
       {routes.map((r, i) => (
-        <group
-          key={r.id}
-          ref={(el) => {
-            sailingRefs.current[i] = el;
-          }}
-        >
-          <RomanVessel
-            variant={r.variant}
-            kit={kit}
-            lod0={vesselLib[r.variant].lod0}
-            lod1={vesselLib[r.variant].lod1}
-            lod0Ref={(el) => {
-              sailingLod0Refs.current[i] = el;
+        <group key={r.id}>
+          <group
+            ref={(el) => {
+              sailingRefs.current[i] = el;
             }}
-            lod1Ref={(el) => {
-              sailingLod1Refs.current[i] = el;
+          >
+            <RomanVessel
+              kit={kit}
+              lod0={vesselLib[r.variant].lod0}
+              lod1={vesselLib[r.variant].lod1}
+              lod0Ref={(el) => {
+                sailingLod0Refs.current[i] = el;
+              }}
+              lod1Ref={(el) => {
+                sailingLod1Refs.current[i] = el;
+              }}
+              moving
+            />
+          </group>
+          <mesh
+            ref={(el) => {
+              wakeMeshRefs.current[i] = el;
             }}
-            wakeMat={wakeMat}
-            moving
+            geometry={r.wake.geometry}
+            material={r.wake.material}
+            renderOrder={2}
+            frustumCulled={false}
           />
         </group>
       ))}
