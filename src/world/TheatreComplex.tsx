@@ -7,6 +7,9 @@ import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import { createPitchedGableRoofGeometry, createRadialArcTileCoursesGeometry } from './architecturalGeometries.ts';
 import { buildTheatreStoneMeshes, THEATRE_ARCH_CONSTANTS } from './theatreArchitecture.ts';
 import { BeveledBox } from './BeveledBox.tsx';
+import { RomanBrazier } from './RomanBrazier.tsx';
+import { THEATRE_LOCAL_BRAZIERS } from './brazierRegistry.ts';
+import { useIasosStore } from '../state/useIasosStore.ts';
 import { THEATRE_ORCHESTRA_Y } from './terrain.ts';
 
 export const THEATRE_METRICS = {
@@ -105,6 +108,7 @@ export function TheatreComplex({
   const m = THEATRE_METRICS;
   const sm = THEATRE_SURVEY_METRICS;
   const showD = !isStrict && isRoman && !isWedgeOnly;
+  const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
 
   const stoneMeshes = useMemo(
     () => buildTheatreStoneMeshes({ mode: isWedgeOnly ? 'wedge' : 'full', colorSeed }),
@@ -312,6 +316,23 @@ export function TheatreComplex({
             <BeveledBox args={[24.8, 0.36, 3.6]} />
           </mesh>
           <mesh position={[0, 9.03, -2.2]} geometry={stageRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+        </group>
+      )}
+
+      {/* Six symmetrically paired ceremonial & civic braziers (0 dynamic point lights on Balanced) */}
+      {isRoman && !isWedgeOnly && (
+        <group name="theatre-braziers">
+          {THEATRE_LOCAL_BRAZIERS.map((b) => (
+            <RomanBrazier
+              key={b.id}
+              position={[b.lx, b.ly, b.lz]}
+              scale={b.scale}
+              variant={b.variant}
+              kit={kit}
+              withLight={false}
+              reducedMotion={reducedMotion}
+            />
+          ))}
         </group>
       )}
     </group>

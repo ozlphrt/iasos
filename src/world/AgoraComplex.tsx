@@ -954,9 +954,8 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                   key={`ag-brazier-${bi}`}
                   position={[bx, by, bz]}
                   scale={1.38}
+                  variant="ceremonial"
                   kit={kit}
-                  brazierGeo={brazierGeo}
-                  coalBedGeo={coalBedGeo}
                   withLight={false}
                   lightIntensity={4.5}
                   lightDistance={12}

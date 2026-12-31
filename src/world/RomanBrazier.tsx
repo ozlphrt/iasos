@@ -3,15 +3,17 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { computeBrazierFlicker } from './brazierRegistry.ts';
+import { getBrazierDesignGeometries, type BrazierVariant } from './brazierDesigns.ts';
 import { getLightingPresetConfig } from './sunDirection.ts';
 import { useIasosStore } from '../state/useIasosStore.ts';
 
 interface RomanBrazierProps {
   position: [number, number, number];
   scale?: number;
+  variant?: BrazierVariant;
   kit: MaterialKit;
-  brazierGeo: THREE.BufferGeometry;
-  coalBedGeo: THREE.BufferGeometry;
+  brazierGeo?: THREE.BufferGeometry;
+  coalBedGeo?: THREE.BufferGeometry;
   withLight?: boolean;
   lightIntensity?: number;
   lightDistance?: number;
@@ -186,15 +188,18 @@ const FLAME_ANGLES = [0, Math.PI / 3, (2 * Math.PI) / 3];
 export function RomanBrazier({
   position,
   scale = 1,
+  variant = 'ceremonial',
   kit,
-  brazierGeo,
-  coalBedGeo,
+  brazierGeo: _brazierGeo,
+  coalBedGeo: _coalBedGeo,
   withLight = false,
   lightIntensity = 2.6,
   lightDistance = 8,
   reducedMotion = false,
   phaseOffset,
 }: RomanBrazierProps) {
+  const design = useMemo(() => getBrazierDesignGeometries(variant), [variant]);
+  const meta = design.meta;
   const lightingPreset = useIasosStore((s) => s.lightingPreset);
   const fireScale = getLightingPresetConfig(lightingPreset).fireScale;
   const phase = useMemo(
@@ -347,7 +352,7 @@ export function RomanBrazier({
         raycast={() => {}}
         userData={{ noSmallCull: true }}
       >
-        <planeGeometry args={[2.35, 2.35]} />
+        <planeGeometry args={[meta.shadowRadius * 2, meta.shadowRadius * 2]} />
       </mesh>
       {/* Bowl-shadowed warm amber floor bounce halo (works on distant braziers with 0 point lights!) */}
       <mesh
@@ -359,33 +364,73 @@ export function RomanBrazier({
         raycast={() => {}}
         userData={{ noSmallCull: true }}
       >
-        <planeGeometry args={[6.4, 6.4]} />
+        <planeGeometry args={[meta.bounceRadius * 2, meta.bounceRadius * 2]} />
       </mesh>
-      <mesh geometry={brazierGeo} castShadow material={kit.bronzeHardware} userData={{ noSmallCull: true }} />
-      <mesh position={[0, 0.89, 0]} scale={[1.22, 1.35, 1.22]} geometry={coalBedGeo} material={kit.brazierEmber} userData={{ noSmallCull: true }} />
+      {design.stoneGeo && (
+        <mesh
+          geometry={design.stoneGeo}
+          castShadow
+          receiveShadow
+          material={variant === 'harbour' ? kit.limestoneDark : kit.dressedPaleStone}
+          userData={{ noSmallCull: true }}
+        />
+      )}
+      <mesh
+        geometry={design.metalGeo}
+        castShadow
+        receiveShadow
+        material={kit.bronzeHardware}
+        userData={{ noSmallCull: true }}
+      />
+      <mesh
+        position={[0, meta.coalOffsetY, 0]}
+        geometry={design.coalBedGeo}
+        material={kit.brazierEmber}
+        userData={{ noSmallCull: true }}
+      />
       {/* Glowing ember-bed thermal cushion */}
-      <mesh position={[0, 0.92, 0]} rotation={[-Math.PI / 2, 0, 0]} material={emberDiscMat} renderOrder={2} userData={{ noSmallCull: true }}>
-        <circleGeometry args={[0.29, 16]} />
+      <mesh
+        position={[0, meta.coalOffsetY + 0.04, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        material={emberDiscMat}
+        renderOrder={2}
+        userData={{ noSmallCull: true }}
+      >
+        <circleGeometry args={[meta.emberRadius, 16]} />
       </mesh>
       {FLAME_ANGLES.map((rotY, idx) => (
         <mesh
           key={idx}
-          position={[0, 1.30, 0]}
+          position={[0, meta.flameOffsetY, 0]}
           rotation={[0, rotY, 0]}
           material={flameMat}
           renderOrder={2}
           userData={{ noSmallCull: true }}
         >
-          <planeGeometry args={[0.62, 0.84]} />
+          <planeGeometry args={[meta.flameWidth, meta.flameHeight]} />
         </mesh>
       ))}
       {/* 2-layer concentric additive optical bloom stack (works identically in Balanced & High!) */}
-      <sprite position={[0, 1.20, 0]} scale={[1.25, 1.48, 1]} material={glowCoreMat} renderOrder={3} raycast={() => {}} userData={{ noSmallCull: true }} />
-      <sprite position={[0, 1.26, 0]} scale={[2.65, 2.85, 1]} material={glowCoronaMat} renderOrder={3} raycast={() => {}} userData={{ noSmallCull: true }} />
+      <sprite
+        position={[0, meta.flameOffsetY - 0.10, 0]}
+        scale={[meta.glowCoreScale[0], meta.glowCoreScale[1], 1]}
+        material={glowCoreMat}
+        renderOrder={3}
+        raycast={() => {}}
+        userData={{ noSmallCull: true }}
+      />
+      <sprite
+        position={[0, meta.flameOffsetY - 0.04, 0]}
+        scale={[meta.glowCoronaScale[0], meta.glowCoronaScale[1], 1]}
+        material={glowCoronaMat}
+        renderOrder={3}
+        raycast={() => {}}
+        userData={{ noSmallCull: true }}
+      />
       {withLight && (
         <pointLight
           ref={lightRef}
-          position={[0, 1.48, 0]}
+          position={[0, meta.flameOffsetY + 0.18, 0]}
           color="#ff8e36"
           intensity={lightIntensity}
           distance={lightDistance}
