@@ -109,7 +109,8 @@ float wmCoastalElevMask(float elev, float shoreNoise) {
 float wmSlopeMask(float slope) {
   return 1.0 - smoothstep(0.28, 0.48, slope);
 }
-// Fast 2-tap hardware-mipmapped sample (50% less bandwidth than 4-tap dual-scale, uniform control flow!)
+// Zero-repetition dual coprime-scale non-orthogonal rotated + smoothly warped mipmapped sampler
+// (4 hardware-mipmapped taps in uniform control flow, 0 extra sampler units, identical near & distant)
 void wmSampleAtlasFast(
   vec2 wp,
   float scale,
@@ -119,14 +120,48 @@ void wmSampleAtlasFast(
   out float outRough,
   out float outAO
 ) {
-  vec2 uv = (wp / 32.0) * scale;
-  vec4 ac = texture2D(uMaquisAlbedoCov, uv);
-  vec4 nr = texture2D(uMaquisNormalRough, uv);
-  outAlb = ac.rgb;
-  outCov = ac.a;
-  outNormXY = nr.rg * 2.0 - 1.0;
-  outRough = nr.b;
-  outAO = nr.a;
+  // Low-frequency world-space domain warp (wavelength ~55–70 m, tiny derivative -> clean mipmaps)
+  vec2 warpA = (vec2(wmNoise(wp * 0.018 + vec2(1.7, 9.2)), wmNoise(wp * 0.018 + vec2(8.3, 2.8))) - 0.5) * 7.5;
+  vec2 warpB = (vec2(wmNoise(wp * 0.014 + vec2(-6.1, 4.4)), wmNoise(wp * 0.014 + vec2(3.9, -7.8))) - 0.5) * 9.5;
+
+  // Layer A: 29 m primary tile + gentle warp
+  vec2 uvA = ((wp + warpA) / 29.0) * scale;
+  // Layer B: coprime 47 m tile rotated 57° (cos=0.5446390, sin=0.8386706) + offset + warp
+  vec2 pB = wp + warpB;
+  vec2 rotB = vec2(pB.x * 0.5446390 - pB.y * 0.8386706, pB.x * 0.8386706 + pB.y * 0.5446390);
+  vec2 uvB = (rotB / 47.0) * scale + vec2(0.37, 0.61);
+
+  vec4 acA = texture2D(uMaquisAlbedoCov, uvA);
+  vec4 acB = texture2D(uMaquisAlbedoCov, uvB);
+  vec4 nrA = texture2D(uMaquisNormalRough, uvA);
+  vec4 nrB = texture2D(uMaquisNormalRough, uvB);
+
+  // World-space macro layer selector + two-scale silhouette carving so NO two clusters repeat in shape
+  float layerW = smoothstep(0.18, 0.82, wmNoise(wp * 0.021 + vec2(7.3, -5.1)));
+  float clumpLo = wmNoise(wp * 0.027 + vec2(-3.7, 8.9));
+  float clumpHi = wmNoise(wp * 0.068 + vec2(12.1, 2.3));
+  float clumpMod = clumpLo * 0.58 + clumpHi * 0.42;
+
+  // Dominant-layer blend prevents ghosting while mixing 29 m and 47 m natural thicket scales
+  float cA = acA.a * mix(1.05, 0.25, layerW);
+  float cB = acB.a * mix(0.25, 1.05, layerW);
+  float pickB = smoothstep(-0.22, 0.22, cB - cA);
+  float mergedCov = clamp(max(cA, cB) + min(cA, cB) * 0.22, 0.0, 1.0);
+
+  float edgeShift = (clumpMod - 0.5) * 0.52;
+  outCov = smoothstep(0.14 + edgeShift * 0.35, 0.82 + edgeShift * 0.20, mergedCov + edgeShift * 0.34);
+
+  // Counter-rotate Layer B tangent normal by -57°
+  vec2 nA = nrA.rg * 2.0 - 1.0;
+  vec2 nBr = nrB.rg * 2.0 - 1.0;
+  vec2 nB = vec2(nBr.x * 0.5446390 + nBr.y * 0.8386706, -nBr.x * 0.8386706 + nBr.y * 0.5446390);
+  outNormXY = mix(nA, nB, pickB);
+
+  // Organic botanical tint shift (silvery sage vs olive vs warm dry phrygana)
+  vec3 tintVar = mix(vec3(0.88, 0.94, 0.88), vec3(1.12, 1.04, 0.86), wmNoise(wp * 0.041 + vec2(-9.4, 5.7)));
+  outAlb = mix(acA.rgb, acB.rgb, pickB) * tintVar;
+  outRough = mix(nrA.b, nrB.b, pickB);
+  outAO = mix(nrA.a, nrB.a, pickB);
 }
 `;
 
@@ -851,7 +886,7 @@ export function useTriplanarTerrainMaterial(
         .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vTerrainWorldPos'));
     };
 
-    mat.customProgramCacheKey = () => `iasos-terrain-v32-mainland-maquis-fast-${qualityPreset}`;
+    mat.customProgramCacheKey = () => `iasos-terrain-v33-mainland-maquis-fast-${qualityPreset}`;
     const all: THREE.Texture[] = [
       grass.map, grass.normalMap,
       soil.map, soil.normalMap,
@@ -973,17 +1008,18 @@ export function useDistantTerrainMaterial(
 
            float _dMacro = wmMacroDensity(_dWp.xz, uNoiseSeed);
            float _dMid = dNoise(_dWp.xz * 0.028 + vec2(11.3, 4.7));
+           float _dFine = dNoise(_dWp.xz * 0.085 + vec2(-6.3, 13.1));
            float _dShoreN = dNoise(_dWp.xz * 0.022 + vec2(4.7, -9.1));
            float _dStrata = sin(_dElev * 0.62 + _dMacro * 3.8 + _dMid * 2.4) * 0.5 + 0.5;
            float _dNorth = smoothstep(-0.25, 0.60, -_dWn.z) * smoothstep(0.02, 0.20, _dSlope);
 
            // Match near-terrain Carian earth, dry straw, olive-sage & limestone palette seamlessly
-           vec3 _dEarth = mix(vec3(0.41, 0.37, 0.31), vec3(0.32, 0.28, 0.23), _dMid * 0.52 + _dMacro * 0.22);
-           vec3 _dDryStraw = vec3(0.185, 0.200, 0.130) * mix(0.86, 1.16, _dMid * 0.55 + _dMacro * 0.45);
-           vec3 _dOliveSage = vec3(0.138, 0.164, 0.110) * mix(0.86, 1.16, _dMacro * 0.55 + _dMid * 0.45);
-           float _dGrassM = smoothstep(0.26, 0.64, _dMacro * 0.52 + _dMid * 0.36 + _dNorth * 0.18)
+           vec3 _dEarth = mix(vec3(0.41, 0.37, 0.31), vec3(0.32, 0.28, 0.23), _dMid * 0.42 + _dMacro * 0.20 + _dFine * 0.26);
+           vec3 _dDryStraw = vec3(0.185, 0.200, 0.130) * mix(0.86, 1.16, _dMid * 0.40 + _dMacro * 0.35 + _dFine * 0.25);
+           vec3 _dOliveSage = vec3(0.138, 0.164, 0.110) * mix(0.86, 1.16, _dMacro * 0.45 + _dMid * 0.35 + _dFine * 0.20);
+           float _dGrassM = smoothstep(0.26, 0.64, _dMacro * 0.44 + _dMid * 0.30 + _dFine * 0.20 + _dNorth * 0.18)
              * smoothstep(0.70, 2.1, _dElev) * (1.0 - smoothstep(0.28, 0.46, _dSlope));
-           float _dGarM = smoothstep(0.30, 0.68, _dMid * 0.48 + _dMacro * 0.32 + _dNorth * 0.22)
+           float _dGarM = smoothstep(0.30, 0.68, _dMid * 0.40 + _dMacro * 0.28 + _dFine * 0.20 + _dNorth * 0.22)
              * smoothstep(0.85, 2.4, _dElev) * (1.0 - smoothstep(0.32, 0.48, _dSlope));
            vec3 _dLow = mix(_dEarth, _dDryStraw, _dGrassM * 0.58);
            _dLow = mix(_dLow, _dOliveSage, _dGarM * 0.48);
@@ -1078,7 +1114,7 @@ export function useDistantTerrainMaterial(
         )
         .replace('#include <fog_fragment>', buildAtmoFogFragmentChunk('vTerrainWorldPos'));
     };
-    m.customProgramCacheKey = () => `iasos-terrain-distant-v2-maquis-${qualityPreset}`;
+    m.customProgramCacheKey = () => `iasos-terrain-distant-v3-maquis-${qualityPreset}`;
     return m;
   }, [qualityPreset]);
 
