@@ -161,9 +161,29 @@ export function PlayerController({
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const rawCam = params.get('cam');
+    const isMockup = params.has('labelMockup');
+    const onMockupCam = (ev: Event) => {
+      const arr = (ev as CustomEvent<number[]>).detail;
+      if (!Array.isArray(arr) || arr.length !== 6 || !arr.every((n) => Number.isFinite(n))) return;
+      const [cx, cy, cz, tx, ty, tz] = arr;
+      dronePosRef.current.set(cx, cy, cz);
+      droneLookRef.current = yawPitchFromLook(tx - cx, ty - cy, tz - cz);
+      droneVelRef.current = { x: 0, y: 0, z: 0 };
+      prevModeRef.current = 'drone';
+      useIasosStore.setState({
+        started: true,
+        cameraMode: 'drone',
+        showMap: false,
+        historianTourActive: false,
+        droneFlightStatus: 'idle',
+      });
+    };
+    if (isMockup) window.addEventListener('iasos:mockup-cam', onMockupCam);
     if (rawCam) {
       const parts = rawCam.split(',').map(Number);
-      if (parts.length !== 6 || !parts.every((n) => Number.isFinite(n))) return;
+      if (parts.length !== 6 || !parts.every((n) => Number.isFinite(n))) {
+        return isMockup ? () => window.removeEventListener('iasos:mockup-cam', onMockupCam) : undefined;
+      }
       const [cx, cy, cz, tx, ty, tz] = parts;
       dronePosRef.current.set(cx, cy, cz);
       droneLookRef.current = yawPitchFromLook(tx - cx, ty - cy, tz - cz);
@@ -177,9 +197,10 @@ export function PlayerController({
         historianTourActive: false,
         droneFlightStatus: 'idle',
       });
-      return;
+      return isMockup ? () => window.removeEventListener('iasos:mockup-cam', onMockupCam) : undefined;
     }
     return () => {
+      if (isMockup) window.removeEventListener('iasos:mockup-cam', onMockupCam);
       historianAudio.stopAll();
     };
   }, []);

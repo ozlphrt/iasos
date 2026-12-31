@@ -461,19 +461,39 @@ export function ActiveLandmarkSign3D() {
   const selectedFeatureId = useIasosStore((s) => s.selectedFeatureId);
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
 
+  // Isolated URL-gated mockup hook: 100% no-op unless `?labelMockup=` is present
+  const [mockupOverride, setMockupOverride] = useState<{ mode: string | null; landmarkId: string }>(() => {
+    if (typeof window === 'undefined') return { mode: null, landmarkId: '' };
+    const params = new URLSearchParams(window.location.search);
+    return { mode: params.get('labelMockup'), landmarkId: params.get('mockupLandmark') || 'ch01-mausoleum' };
+  });
+  useEffect(() => {
+    if (!mockupOverride.mode) return;
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ mode: string | null; landmarkId: string }>).detail;
+      if (!detail) return;
+      setMockupOverride({ mode: detail.mode, landmarkId: detail.landmarkId });
+    };
+    window.addEventListener('iasos:mockup-state', handler);
+    return () => window.removeEventListener('iasos:mockup-state', handler);
+  }, [mockupOverride.mode !== null]);
+
   const suppressed = showMap || showSettings || selectedFeatureId !== null;
   const suppressedRef = useRef(suppressed);
   suppressedRef.current = suppressed;
 
-  const signData = useMemo(
-    () =>
-      resolveActiveLandmarkSign(
-        historianTourActive,
-        historianChapterIndex,
-        historianFeatureAudioId
-      ),
-    [historianTourActive, historianChapterIndex, historianFeatureAudioId]
-  );
+  const signData = useMemo(() => {
+    if (mockupOverride.mode && mockupOverride.mode !== 'ref') return null;
+    if (mockupOverride.mode === 'ref') {
+      const chIdx = HISTORIAN_TOUR_CHAPTERS.findIndex((c) => c.id === mockupOverride.landmarkId);
+      if (chIdx >= 0) return resolveActiveLandmarkSign(true, chIdx, null);
+    }
+    return resolveActiveLandmarkSign(
+      historianTourActive,
+      historianChapterIndex,
+      historianFeatureAudioId
+    );
+  }, [historianTourActive, historianChapterIndex, historianFeatureAudioId, mockupOverride]);
 
   const [displayedSign, setDisplayedSign] = useState<ActiveLandmarkSignData | null>(signData);
   const groupRef = useRef<THREE.Group>(null);
@@ -626,7 +646,9 @@ export function ActiveLandmarkSign3D() {
     vNdc.copy(vAnchor).project(camera);
     const baseReadability = isSwitchingOut
       ? 0
-      : computeLabelReadability(dist, forwardDist, vNdc.x, vNdc.y, vNdc.z);
+      : mockupOverride.mode === 'ref'
+        ? 1
+        : computeLabelReadability(dist, forwardDist, vNdc.x, vNdc.y, vNdc.z);
 
     const isPaused =
       !historianFeatureAudioId && historianTourActive && droneFlightStatus === 'paused';
@@ -634,10 +656,12 @@ export function ActiveLandmarkSign3D() {
       visibleSecRef.current = Math.min(LABEL_MAX_DISPLAY_SEC + 1, visibleSecRef.current + dt);
     }
 
-    const durationFactor = computeLabelDurationFactor(visibleSecRef.current);
+    const durationFactor = mockupOverride.mode === 'ref' ? 1 : computeLabelDurationFactor(visibleSecRef.current);
     const readability = suppressedRef.current ? 0 : baseReadability * durationFactor;
 
-    if (readability > animAlphaRef.current) {
+    if (mockupOverride.mode === 'ref' && !isSwitchingOut) {
+      animAlphaRef.current = readability;
+    } else if (readability > animAlphaRef.current) {
       animAlphaRef.current = Math.min(readability, animAlphaRef.current + dt / 0.35);
     } else {
       animAlphaRef.current = Math.max(
