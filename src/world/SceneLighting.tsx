@@ -485,6 +485,7 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   const { gl, scene } = useThree();
   const godRaysParams = useIasosStore((s) => s.godRaysParams);
   const dofEnabled = useIasosStore((s) => s.dofEnabled);
+  const cameraMode = useIasosStore((s) => s.cameraMode);
   const historicalLayer = useIasosStore((s) => s.historicalLayer);
   const evidenceOverlay = useIasosStore((s) => s.evidenceOverlay);
   const worldReady = useIasosStore((s) => s.worldReady);
@@ -538,10 +539,12 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('rawGeo') === '1';
     const useComposer =
-      (qualityPreset === 'high' || (qualityPreset === 'balanced' && dofEnabled)) && !rawGeo;
+      (qualityPreset === 'high' ||
+        (qualityPreset === 'balanced' && dofEnabled && cameraMode === 'drone')) &&
+      !rawGeo;
     gl.toneMapping = useComposer ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     gl.toneMappingExposure = isAfternoon ? 0.84 : 0.68;
-  }, [gl, qualityPreset, dofEnabled, isAfternoon]);
+  }, [gl, qualityPreset, dofEnabled, cameraMode, isAfternoon]);
 
   const shadowMapSize = qualityPreset === 'high' ? 2048 : 1024;
   const skyMatRef = useRef<THREE.ShaderMaterial>(null);

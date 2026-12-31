@@ -28,6 +28,7 @@ import {
 export function App() {
   const started = useIasosStore((s) => s.started);
   const qualityPreset = useIasosStore((s) => s.qualityPreset);
+  const cameraMode = useIasosStore((s) => s.cameraMode);
   const dofEnabled = useIasosStore((s) => s.dofEnabled);
   const setPerfLevel = useIasosStore((s) => s.setPerfLevel);
   const lightingPreset = useIasosStore((s) => s.lightingPreset);
@@ -143,7 +144,9 @@ export function App() {
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('rawGeo') === '1';
   const useComposer =
-    (qualityPreset === 'high' || (qualityPreset === 'balanced' && dofEnabled)) && !rawGeo;
+    (qualityPreset === 'high' ||
+      (qualityPreset === 'balanced' && dofEnabled && cameraMode === 'drone')) &&
+    !rawGeo;
   const grCfg = computeEffectiveGodRaysConfig(godRaysParams, qualityPreset, lightingPreset);
   // Keep native DPR (>= 1.0) locked to preset so EffectComposer/MSAA never drop out or stair-step mid-flight.
   const baseDpr: [number, number] =
@@ -151,7 +154,11 @@ export function App() {
   const maxDpr: [number, number] = baseDpr;
   // Decouple EffectComposer passes completely from perfLevel so adaptive culling never mutates WebGL FBO passes mid-flight.
   const aoOn = qualityPreset === 'high';
-  const dofOn = dofEnabled && (qualityPreset === 'high' || qualityPreset === 'balanced');
+  // Restrict Depth of Field strictly to optional cinematic Drone mode (never blurs Walk/Orbit!)
+  const dofOn =
+    dofEnabled &&
+    cameraMode === 'drone' &&
+    (qualityPreset === 'high' || qualityPreset === 'balanced');
   const hasGodRays = Boolean(sunMesh) && grCfg.screenSpaceEnabled;
   const composerKey = `${qualityPreset}-${dofOn ? 1 : 0}-${hasGodRays ? 1 : 0}`;
 
