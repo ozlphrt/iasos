@@ -693,50 +693,50 @@ function pushOrganicLobe(
 function buildOliveMidVariant(seed: number): THREE.BufferGeometry {
   const rand = createSeededRandom(seed);
   const a = makeAccum();
-  const trunkColB: [number, number, number] = [0.22, 0.18, 0.14];
-  const trunkColT: [number, number, number] = [0.34, 0.29, 0.23];
+  const trunkColB: [number, number, number] = [0.24, 0.20, 0.16];
+  const trunkColT: [number, number, number] = [0.38, 0.33, 0.26];
   // Matched silvery-olive sage luminance & hue with LOD0 (seamless LOD0 <-> LOD1 <-> LOD2 transitions)
-  const colBot: [number, number, number] = [0.28, 0.33, 0.25];
-  const colMid: [number, number, number] = [0.43, 0.48, 0.39];
-  const colTop: [number, number, number] = [0.58, 0.63, 0.52];
+  const colBot: [number, number, number] = [0.46, 0.52, 0.42];
+  const colMid: [number, number, number] = [0.64, 0.70, 0.58];
+  const colTop: [number, number, number] = [0.80, 0.85, 0.73];
 
   const leanX = (rand() - 0.5) * 0.30;
   const leanZ = (rand() - 0.5) * 0.30;
   const pRoot = new THREE.Vector3(0, -0.15, 0);
-  const pFork = new THREE.Vector3(leanX, 1.22 + (rand() - 0.5) * 0.18, leanZ);
+  const pFork = new THREE.Vector3(leanX, 1.25 + (rand() - 0.5) * 0.18, leanZ);
   pushWoodTube(a, pRoot, pFork, 0.30, 0.19, 4, trunkColB, trunkColT);
 
-  // 3 short angled scaffold stubs + 5 asymmetric rounded, bushy crown lobes that descend lower toward the
-  // trunk like a gnarled multi-limbed olive (fills the gap between trunk and canopy, breaks the umbrella look)
+  // 3 short angled scaffold stubs + 5 fuller, taller, organically asymmetric crown lobes wrapping gently
+  // toward the trunk fork (eliminates flat dark mushroom pancakes!)
   const baseAz = rand() * Math.PI * 2;
   for (let i = 0; i < 3; i++) {
     const az = baseAz + (i / 3) * Math.PI * 2 + (rand() - 0.5) * 0.6;
-    const rad = 1.05 + rand() * 0.45;
+    const rad = 0.88 + rand() * 0.38;
     const tip = new THREE.Vector3(
       leanX + Math.cos(az) * rad,
-      2.05 + (rand() - 0.5) * 0.45,
+      1.95 + (rand() - 0.5) * 0.42,
       leanZ + Math.sin(az) * rad
     );
     pushWoodTube(a, pFork, tip, 0.13, 0.06, 3, trunkColT, trunkColT);
     pushOrganicLobe(
       a,
-      tip.x * 1.2, tip.y + 0.55, tip.z * 1.2,
-      1.55 + rand() * 0.42, 1.25 + rand() * 0.30, 1.45 + rand() * 0.40,
-      5, rand, colBot, colMid, colTop, 2.0, 0.48, 0.72
+      tip.x * 1.12, tip.y + 0.58, tip.z * 1.12,
+      1.52 + rand() * 0.34, 1.18 + rand() * 0.24, 1.44 + rand() * 0.32,
+      5, rand, colBot, colMid, colTop, 2.0, 0.44, 0.56
     );
   }
-  // Upper crown mass with two offset asymmetric tufts (prevents mushroom silhouette)
+  // Upper rounded tufts with organic offset height (soft dome, never conical haystacks!)
   pushOrganicLobe(
     a,
-    leanX + (rand() - 0.5) * 0.8, 3.05 + rand() * 0.35, leanZ + (rand() - 0.5) * 0.8,
-    1.95 + rand() * 0.40, 1.25 + rand() * 0.26, 1.75 + rand() * 0.34,
-    5, rand, colBot, colMid, colTop, 2.1, 0.48, 0.70
+    leanX + (rand() - 0.5) * 0.7, 3.05 + rand() * 0.32, leanZ + (rand() - 0.5) * 0.7,
+    1.90 + rand() * 0.34, 1.24 + rand() * 0.22, 1.76 + rand() * 0.30,
+    5, rand, colBot, colMid, colTop, 2.1, 0.44, 0.54
   );
   pushOrganicLobe(
     a,
-    leanX + (rand() - 0.5) * 1.8, 2.80 + rand() * 0.45, leanZ + (rand() - 0.5) * 1.8,
-    1.35 + rand() * 0.34, 1.05 + rand() * 0.24, 1.32 + rand() * 0.34,
-    5, rand, colBot, colMid, colTop, 2.1, 0.48, 0.74
+    leanX + (rand() - 0.5) * 1.5, 2.82 + rand() * 0.36, leanZ + (rand() - 0.5) * 1.5,
+    1.42 + rand() * 0.30, 1.08 + rand() * 0.22, 1.36 + rand() * 0.28,
+    5, rand, colBot, colMid, colTop, 2.1, 0.44, 0.58
   );
   return finalizeAccum(a);
 }
@@ -744,26 +744,26 @@ function buildOliveMidVariant(seed: number): THREE.BufferGeometry {
 function buildOliveFarVariant(seed: number): THREE.BufferGeometry {
   const rand = createSeededRandom(seed);
   const a = makeAccum();
-  const trunkColB: [number, number, number] = [0.22, 0.18, 0.14];
-  const trunkColT: [number, number, number] = [0.32, 0.27, 0.21];
-  const colBot: [number, number, number] = [0.28, 0.33, 0.25];
-  const colMid: [number, number, number] = [0.43, 0.48, 0.39];
-  const colTop: [number, number, number] = [0.58, 0.63, 0.52];
+  const trunkColB: [number, number, number] = [0.24, 0.20, 0.16];
+  const trunkColT: [number, number, number] = [0.36, 0.31, 0.25];
+  const colBot: [number, number, number] = [0.46, 0.52, 0.42];
+  const colMid: [number, number, number] = [0.64, 0.70, 0.58];
+  const colTop: [number, number, number] = [0.80, 0.85, 0.73];
 
   pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.55, 0), 0.28, 0.17, 4, trunkColB, trunkColT);
   const baseAz = rand() * Math.PI * 2;
-  // 2 overlapping softly domed spreading clusters (5 sides, rounded & fast for distant hills)
+  // 2 overlapping softly domed rounded crown clusters matching LOD0/LOD1 silvery-sage tone
   pushOrganicLobe(
     a,
-    Math.cos(baseAz) * 0.75, 2.65 + rand() * 0.25, Math.sin(baseAz) * 0.75,
-    2.15 + rand() * 0.28, 1.42, 1.92 + rand() * 0.28,
-    5, rand, colBot, colMid, colTop, 2.0, 0.4, 0.68
+    Math.cos(baseAz) * 0.62, 2.75 + rand() * 0.22, Math.sin(baseAz) * 0.62,
+    2.02 + rand() * 0.24, 1.32, 1.88 + rand() * 0.22,
+    5, rand, colBot, colMid, colTop, 2.0, 0.36, 0.54
   );
   pushOrganicLobe(
     a,
-    Math.cos(baseAz + 2.85) * 1.05, 2.35 + rand() * 0.28, Math.sin(baseAz + 2.85) * 1.05,
-    1.80 + rand() * 0.28, 1.24, 1.66 + rand() * 0.28,
-    5, rand, colBot, colMid, colTop, 2.0, 0.4, 0.68
+    Math.cos(baseAz + 2.85) * 0.90, 2.48 + rand() * 0.24, Math.sin(baseAz + 2.85) * 0.90,
+    1.70 + rand() * 0.24, 1.18, 1.60 + rand() * 0.22,
+    5, rand, colBot, colMid, colTop, 2.0, 0.36, 0.54
   );
   return finalizeAccum(a);
 }
@@ -773,25 +773,26 @@ function buildCypressMidVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.19, 0.15, 0.11];
   const trunkColT: [number, number, number] = [0.27, 0.21, 0.16];
-  const colBot: [number, number, number] = [0.22, 0.31, 0.19];
-  const colMid: [number, number, number] = [0.32, 0.44, 0.27];
-  const colTop: [number, number, number] = [0.44, 0.56, 0.35];
+  // Deep cool evergreen hues matched to LOD0 foliageCypress (#8aa67a + cool shade)
+  const colBot: [number, number, number] = [0.20, 0.29, 0.19];
+  const colMid: [number, number, number] = [0.28, 0.40, 0.25];
+  const colTop: [number, number, number] = [0.38, 0.51, 0.31];
 
-  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.85, 0), 0.18, 0.11, 3, trunkColB, trunkColT);
-  // 4 stacked asymmetric wind-sculpted flame tiers (softly domed, NOT sharp cones!)
+  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.95, 0), 0.16, 0.09, 3, trunkColB, trunkColT);
+  // Slender, tall, continuously overlapping Mediterranean cypress column (zero chunky Christmas-tree cones!)
   const tiers: Array<[number, number, number]> = [
-    [2.35, 1.05, 1.55],
-    [3.85, 1.08, 1.60],
-    [5.25, 0.86, 1.48],
-    [6.55, 0.56, 1.45],
+    [2.55, 0.62, 1.95],
+    [4.05, 0.68, 2.05],
+    [5.45, 0.54, 1.92],
+    [6.75, 0.34, 1.75],
   ];
   for (let i = 0; i < tiers.length; i++) {
     const [ty, rad, ry] = tiers[i];
     pushOrganicLobe(
       a,
-      (rand() - 0.5) * 0.26, ty, (rand() - 0.5) * 0.26,
-      rad * (0.9 + rand() * 0.25), ry, rad * (0.85 + rand() * 0.25),
-      5, rand, colBot, colMid, colTop, 2.2, 0.55, 0.78
+      (rand() - 0.5) * 0.16, ty, (rand() - 0.5) * 0.16,
+      rad * (0.92 + rand() * 0.18), ry, rad * (0.88 + rand() * 0.18),
+      5, rand, colBot, colMid, colTop, 2.2, 0.46, 0.88
     );
   }
   return finalizeAccum(a);
@@ -802,13 +803,13 @@ function buildCypressFarVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.19, 0.15, 0.11];
   const trunkColT: [number, number, number] = [0.26, 0.20, 0.15];
-  const colBot: [number, number, number] = [0.22, 0.31, 0.19];
-  const colMid: [number, number, number] = [0.32, 0.44, 0.27];
-  const colTop: [number, number, number] = [0.44, 0.56, 0.35];
+  const colBot: [number, number, number] = [0.20, 0.29, 0.19];
+  const colMid: [number, number, number] = [0.28, 0.40, 0.25];
+  const colTop: [number, number, number] = [0.38, 0.51, 0.31];
 
-  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.75, 0), 0.17, 0.10, 4, trunkColB, trunkColT);
-  pushOrganicLobe(a, (rand() - 0.5) * 0.16, 3.15, (rand() - 0.5) * 0.16, 1.05, 1.95, 0.98, 5, rand, colBot, colMid, colTop, 2.0, 0.4, 0.74);
-  pushOrganicLobe(a, (rand() - 0.5) * 0.20, 5.55, (rand() - 0.5) * 0.20, 0.72, 1.95, 0.68, 5, rand, colBot, colMid, colTop, 2.2, 0.4, 0.80);
+  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.85, 0), 0.16, 0.09, 4, trunkColB, trunkColT);
+  pushOrganicLobe(a, (rand() - 0.5) * 0.12, 3.35, (rand() - 0.5) * 0.12, 0.66, 2.35, 0.62, 5, rand, colBot, colMid, colTop, 2.0, 0.38, 0.86);
+  pushOrganicLobe(a, (rand() - 0.5) * 0.14, 5.75, (rand() - 0.5) * 0.14, 0.44, 2.15, 0.42, 5, rand, colBot, colMid, colTop, 2.2, 0.38, 0.90);
   return finalizeAccum(a);
 }
 
@@ -818,12 +819,12 @@ function buildCypressFarVariant(seed: number): THREE.BufferGeometry {
 export function createScrubLodGeometry(seed = 303): THREE.BufferGeometry {
   const rand = createSeededRandom(seed + 419);
   const a = makeAccum();
-  const colBot: [number, number, number] = [0.34, 0.40, 0.28];
-  const colMid: [number, number, number] = [0.50, 0.56, 0.42];
-  const colTop: [number, number, number] = [0.66, 0.70, 0.54];
-  pushOrganicLobe(a, 0, 0.46, 0, 0.92, 0.58, 0.84, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.62);
-  pushOrganicLobe(a, 0.52, 0.34, 0.28, 0.68, 0.46, 0.62, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.60);
-  pushOrganicLobe(a, -0.44, 0.38, -0.32, 0.66, 0.44, 0.60, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.58);
+  const colBot: [number, number, number] = [0.42, 0.48, 0.36];
+  const colMid: [number, number, number] = [0.58, 0.64, 0.49];
+  const colTop: [number, number, number] = [0.74, 0.78, 0.62];
+  pushOrganicLobe(a, 0, 0.46, 0, 0.92, 0.58, 0.84, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.72);
+  pushOrganicLobe(a, 0.52, 0.34, 0.28, 0.68, 0.46, 0.62, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.70);
+  pushOrganicLobe(a, -0.44, 0.38, -0.32, 0.66, 0.44, 0.60, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.68);
   return finalizeAccum(a);
 }
 
