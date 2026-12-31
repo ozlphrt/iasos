@@ -268,6 +268,50 @@ function AudioIcon({ muted }: { muted: boolean }) {
   );
 }
 
+function PlayIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+      <polygon points="6 4 20 12 6 20 6 4" />
+    </svg>
+  );
+}
+
+function PauseIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+      <rect x="6" y="4" width="4.5" height="16" rx="1" />
+      <rect x="13.5" y="4" width="4.5" height="16" rx="1" />
+    </svg>
+  );
+}
+
+function RestartIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <polyline points="3 3 3 8 8 8" />
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+      <rect x="5" y="5" width="14" height="14" rx="2" />
+    </svg>
+  );
+}
+
+function RouteIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="6" cy="18" r="2.5" />
+      <circle cx="18" cy="6" r="2.5" />
+      <path d="M8.5 18H13a3 3 0 0 0 3-3V9.5a2.5 2.5 0 0 0-2.5-2.5H11" />
+    </svg>
+  );
+}
+
 function CogIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -749,10 +793,9 @@ export function Hud() {
               aria-haspopup="menu"
               aria-expanded={lightingMenuOpen}
               aria-label={`Lighting preset: ${currentLightingCfg.label}`}
-              title="Switch time-of-day lighting"
+              title={`Lighting: ${currentLightingCfg.label}`}
             >
               <LightingIcon preset={lightingPreset} />
-              <span>{currentLightingCfg.shortLabel}</span>
               <span className={`mode-dropdown-caret${lightingMenuOpen ? ' open' : ''}`} aria-hidden="true">▾</span>
             </button>
             {lightingMenuOpen && (
@@ -804,10 +847,9 @@ export function Hud() {
                     aria-haspopup="menu"
                     aria-expanded={modeMenuOpen}
                     aria-label={`Camera mode: ${current.label}`}
-                    title="Switch camera mode"
+                    title={`Camera mode: ${current.label}`}
                   >
                     {renderIcon(cameraMode)}
-                    <span>{current.short}</span>
                     <span className={`mode-dropdown-caret${modeMenuOpen ? ' open' : ''}`} aria-hidden="true">▾</span>
                   </button>
                   {modeMenuOpen && (
@@ -864,13 +906,9 @@ export function Hud() {
             }
           >
             <AudioIcon muted={historianMuted} />
-            <span>
-              {historianMuted
-                ? 'Audio Off'
-                : historianAudioBlocked && isTourPlaying
-                  ? 'Tap Audio'
-                  : 'Audio On'}
-            </span>
+            {!historianMuted && historianAudioBlocked && isTourPlaying && (
+              <span className="audio-tap-dot" aria-hidden="true" />
+            )}
           </button>
 
           <button
@@ -880,6 +918,13 @@ export function Hud() {
               e.currentTarget.blur();
               launchGrandTour();
             }}
+            aria-label={
+              isTourPlaying
+                ? 'Pause Grand Tour'
+                : isTourPaused
+                  ? 'Resume Grand Tour'
+                  : 'Start Grand Tour'
+            }
             title={
               isTourPlaying
                 ? 'Pause narrated historian tour (Space)'
@@ -888,7 +933,7 @@ export function Hud() {
                   : 'Start narrated historian tour across ancient & Byzantine Iasos'
             }
           >
-            {isTourPlaying ? '⏸ Pause' : isTourPaused ? '▶ Resume' : '▶ Tour'}
+            {isTourPlaying ? <PauseIcon /> : <PlayIcon />}
           </button>
 
           {isTourPaused && (
@@ -899,22 +944,27 @@ export function Hud() {
               title="Restart tour from beginning"
               aria-label="Restart tour from beginning"
             >
-              ↺
+              <RestartIcon />
             </button>
           )}
 
           {savedFlightAvailable && (
             <button
               type="button"
-              className={`hud-btn hud-fly-btn ${isFlyingSaved ? 'active' : ''}`}
+              className={`hud-btn hud-icon-btn hud-saved-btn ${isFlyingSaved ? 'active' : ''}`}
               onClick={launchSavedFlight}
+              aria-label={
+                isFlyingSaved
+                  ? 'Stop flying saved drone path'
+                  : `Fly saved drone path (${savedFlightCount} points)`
+              }
               title={
                 isFlyingSaved
                   ? 'Stop flying saved drone path'
                   : `Fly saved drone path (${savedFlightCount} points)`
               }
             >
-              {isFlyingSaved ? '■ Stop' : '▶ My Path'}
+              {isFlyingSaved ? <StopIcon /> : <RouteIcon />}
             </button>
           )}
 
