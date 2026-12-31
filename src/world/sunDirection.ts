@@ -130,12 +130,12 @@ const PRESET_CONFIGS: Record<LightingPreset, LightingPresetConfig> = {
 };
 
 export function getLightingPresetConfig(preset: LightingPreset): LightingPresetConfig {
-  return PRESET_CONFIGS[preset] ?? PRESET_CONFIGS.late_afternoon;
+  return PRESET_CONFIGS[preset] ?? PRESET_CONFIGS.sunrise;
 }
 
 export function normalizeLightingPreset(value: unknown): LightingPreset {
   if (value === 'daylight' || value === 'sunrise' || value === 'late_afternoon' || value === 'full_moon') {
     return value;
   }
-  return 'late_afternoon';
+  return 'sunrise';
 }

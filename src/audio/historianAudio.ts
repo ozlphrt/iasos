@@ -2,6 +2,7 @@ import {
   HISTORIAN_TOUR_CHAPTERS,
   findChapterForFeature,
   getChapterIndexAtTime,
+  getSpokenChapterIndexAtTime,
 } from '../navigation/droneFlightPath.ts';
 import { useIasosStore } from '../state/useIasosStore.ts';
 
@@ -362,20 +363,33 @@ class HistorianAudioController {
     }
     this.paused = false;
 
-    const targetIdx = getChapterIndexAtTime(elapsedSec);
-    const ch = HISTORIAN_TOUR_CHAPTERS[targetIdx];
+    const spokenIdx = getSpokenChapterIndexAtTime(elapsedSec);
+    if (spokenIdx === -1) {
+      // Silent scenic transit between distant landmarks: never trigger narration early
+      const upcomingIdx = getChapterIndexAtTime(elapsedSec);
+      const upcoming = HISTORIAN_TOUR_CHAPTERS[upcomingIdx];
+      if (upcoming) {
+        const untilStart = upcoming.startSec - elapsedSec;
+        if (untilStart > 0 && untilStart < 8.5) {
+          this.preloadNextChapterMetadata(upcomingIdx - 1, untilStart < 4.0);
+        }
+      }
+      return;
+    }
+
+    const ch = HISTORIAN_TOUR_CHAPTERS[spokenIdx];
     if (!ch) return;
 
     // Warm next chapter metadata -> auto only during the final 8 s of the active clip
     const remainingSec = ch.endSec - elapsedSec;
     if (remainingSec < 8.5) {
-      this.preloadNextChapterMetadata(targetIdx, remainingSec < 4.0);
+      this.preloadNextChapterMetadata(spokenIdx, remainingSec < 4.0);
     }
 
-    if (targetIdx !== this.chapterIdx) {
-      this.chapterIdx = targetIdx;
-      useIasosStore.getState().setHistorianChapterIndex(targetIdx);
-      this.playChapter(targetIdx, 0);
+    if (spokenIdx !== this.chapterIdx) {
+      this.chapterIdx = spokenIdx;
+      useIasosStore.getState().setHistorianChapterIndex(spokenIdx);
+      this.playChapter(spokenIdx, 0);
       return;
     }
 
@@ -383,7 +397,7 @@ class HistorianAudioController {
     if (
       !this.muted &&
       this.userUnlocked &&
-      this.activeClipChapterIdx !== targetIdx &&
+      this.activeClipChapterIdx !== spokenIdx &&
       elapsedSec >= ch.startSec &&
       elapsedSec < ch.endSec - 1.5
     ) {
@@ -392,7 +406,7 @@ class HistorianAudioController {
       if (this.audio && this.audio.ended && this.loadedSrc === this.audioUrl(ch.audioFile)) {
         return;
       }
-      this.playChapter(targetIdx, offset < 1.2 ? 0 : offset);
+      this.playChapter(spokenIdx, offset < 1.2 ? 0 : offset);
     }
   }
 

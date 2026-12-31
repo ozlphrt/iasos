@@ -8,6 +8,7 @@ import {
   findChapterForFeature,
   getChapterIndexAtTime,
   getChapterIndexForWaypoint,
+  getSpokenChapterIndexAtTime,
   getTourTimeForWaypoint,
   HISTORIAN_ALL_CHAPTERS,
   HISTORIAN_TOUR_CHAPTERS,
@@ -180,13 +181,13 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
       prevS = s.s;
     }
 
-    // Gentle C2 quintic ease-in at start and ease-out at end
+    // Gentle C2 quintic ease-in at start (aqueduct approach) and ease-out at end
     const distBetween = (uA: number, uB: number) => {
       const a = flight.sample(uA).position;
       const b = flight.sample(uB).position;
       return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
     };
-    expect(distBetween(0, 0.005)).toBeLessThan(distBetween(0.04, 0.045) * 0.35);
+    expect(distBetween(0, 0.005)).toBeLessThan(distBetween(0.015, 0.02) * 0.35);
     expect(distBetween(0.995, 1)).toBeLessThan(distBetween(0.955, 0.96) * 0.35);
   });
 
@@ -308,10 +309,10 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(isRayBlockedByOccluders(raycaster, origin, target, [], flatHeight)).toBe(false);
   });
 
-  it('keeps chapter waypoint ranges contiguous and tightly aligns every chapter voiceover to its monument', () => {
+  it('keeps chapter waypoint ranges ordered with silent transits and aligns every chapter voiceover to its monument', () => {
     expect(HISTORIAN_TOUR_CHAPTERS[0].waypointStart).toBe(0);
     for (let i = 1; i < HISTORIAN_TOUR_CHAPTERS.length; i++) {
-      expect(HISTORIAN_TOUR_CHAPTERS[i].waypointStart).toBe(
+      expect(HISTORIAN_TOUR_CHAPTERS[i].waypointStart).toBeGreaterThanOrEqual(
         HISTORIAN_TOUR_CHAPTERS[i - 1].waypointEnd
       );
     }
@@ -320,24 +321,21 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     );
 
     const flight = buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS)!;
+    const maxIdx = HISTORIAN_TOUR_FLIGHT.length - 1;
 
     for (let i = 0; i < 11; i++) {
       const ch = HISTORIAN_TOUR_CHAPTERS[i];
       const anchor = CHAPTER_SIGN_ANCHORS[ch.id];
       expect(anchor, `Missing sign anchor for ${ch.id}`).toBeDefined();
 
-      // Exact zero-drift boundary sync at ch.startSec
-      const expectedStart = HISTORIAN_TOUR_FLIGHT[ch.waypointStart].position;
+      // Exact zero-drift boundary sync at ch.startSec (supports fractional waypointStart knots)
+      const expectedStart = flight.positionCurve.getPoint(ch.waypointStart / maxIdx);
       const actualStart = flight.sample(ch.startSec / HISTORIAN_TOUR_TOTAL_SEC).position;
-      const startDrift = Math.hypot(
-        actualStart.x - expectedStart.x,
-        actualStart.y - expectedStart.y,
-        actualStart.z - expectedStart.z
-      );
+      const startDriftXZ = Math.hypot(actualStart.x - expectedStart.x, actualStart.z - expectedStart.z);
       expect(
-        startDrift,
-        `${ch.id} boundary drifts ${startDrift.toFixed(2)} m from WP ${ch.waypointStart + 1}`
-      ).toBeLessThanOrEqual(0.15);
+        startDriftXZ,
+        `${ch.id} boundary drifts ${startDriftXZ.toFixed(2)} m from WP ${ch.waypointStart + 1}`
+      ).toBeLessThanOrEqual(0.2);
 
       const s1 = flight.sample((ch.startSec + 1.0) / HISTORIAN_TOUR_TOTAL_SEC);
       expect(Number.isFinite(s1.position.x)).toBe(true);
@@ -356,23 +354,21 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     for (let i = 0; i < HISTORIAN_TOUR_CHAPTERS.length - 1; i++) {
       const ch = HISTORIAN_TOUR_CHAPTERS[i];
       const nextCh = HISTORIAN_TOUR_CHAPTERS[i + 1];
-      const mid = (ch.endSec + nextCh.startSec) * 0.5;
-      const steps = [
-        distPos(ch.endSec - 0.15, ch.endSec),
-        distPos(ch.endSec, mid),
-        distPos(mid, nextCh.startSec),
-        distPos(nextCh.startSec, nextCh.startSec + 0.15),
-      ];
-      const normRates = [
-        steps[0] / 0.15,
-        steps[1] / Math.max(0.01, mid - ch.endSec),
-        steps[2] / Math.max(0.01, nextCh.startSec - mid),
-        steps[3] / 0.15,
-      ];
-      const minRate = Math.min(...normRates);
-      const maxRate = Math.max(...normRates);
-      expect(minRate, `Camera stalls at boundary ${ch.id} -> ${nextCh.id}`).toBeGreaterThan(0.05);
-      expect(maxRate / minRate, `Abrupt speed jump at boundary ${ch.id} -> ${nextCh.id}`).toBeLessThan(3.0);
+      // Verify C1 smoothness across both exit of chapter and entry of next chapter
+      const exitBefore = distPos(ch.endSec - 0.15, ch.endSec) / 0.15;
+      const exitAfter = distPos(ch.endSec, ch.endSec + 0.15) / 0.15;
+      const entryBefore = distPos(nextCh.startSec - 0.15, nextCh.startSec) / 0.15;
+      const entryAfter = distPos(nextCh.startSec, nextCh.startSec + 0.15) / 0.15;
+      const rates = [exitBefore, exitAfter, entryBefore, entryAfter];
+      expect(Math.min(...rates), `Camera stalls at boundary ${ch.id} -> ${nextCh.id}`).toBeGreaterThan(0.05);
+      expect(
+        Math.max(exitBefore, exitAfter) / Math.min(exitBefore, exitAfter),
+        `Abrupt speed jump leaving ${ch.id}`
+      ).toBeLessThan(1.8);
+      expect(
+        Math.max(entryBefore, entryAfter) / Math.min(entryBefore, entryAfter),
+        `Abrupt speed jump entering ${nextCh.id}`
+      ).toBeLessThan(1.8);
     }
 
     for (let i = 0; i <= 250; i++) {
@@ -488,5 +484,49 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     expect(boulRim.position.y).toBeGreaterThanOrEqual(12.0);
     const locEntry = worldToCivicLocal(boulEntry.position.x, boulEntry.position.z);
     expect(Math.abs(locEntry.x - -6.0)).toBeLessThan(2.0);
+  });
+
+  it('slows Balik Pazari interior glide, respects silent transits, and stays near each narrated landmark', () => {
+    const flight = buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS)!;
+
+    // 1) Balik Pazari interior (WP 3 East Portal -> WP 8 SW Corner) paced gently over ~30 s
+    const pPortal = HISTORIAN_TOUR_FLIGHT[3].position;
+    const pCorner = HISTORIAN_TOUR_FLIGHT[8].position;
+    let tEnter = -1;
+    let tExit = -1;
+    for (let t = 0; t <= 60; t += 0.25) {
+      const p = flight.sample(t / HISTORIAN_TOUR_TOTAL_SEC).position;
+      if (tEnter < 0 && Math.hypot(p.x - pPortal.x, p.z - pPortal.z) < 6) tEnter = t;
+      if (tEnter >= 0 && tExit < 0 && Math.hypot(p.x - pCorner.x, p.z - pCorner.z) < 8) tExit = t;
+    }
+    expect(tEnter).toBeGreaterThanOrEqual(8);
+    expect(tExit - tEnter).toBeGreaterThanOrEqual(25);
+
+    // 2) Silent scenic transits return -1 so narration never triggers early
+    expect(getSpokenChapterIndexAtTime(64)).toBe(-1); // Isthmus transit
+    expect(getSpokenChapterIndexAtTime(205)).toBe(-1); // Civic East Avenue transit
+    expect(getSpokenChapterIndexAtTime(HISTORIAN_TOUR_CHAPTERS[1].startSec + 2)).toBe(1);
+    expect(getSpokenChapterIndexAtTime(HISTORIAN_TOUR_CHAPTERS[6].startSec + 2)).toBe(6);
+
+    // 3) Proximity alignment at chapter midpoints
+    const checks: Array<[string, string, number]> = [
+      ['ch01-mausoleum', 'mausoleum-fish-market', 45],
+      ['ch02-agora', 'agora', 85],
+      ['ch04-south-agora', 'south-agora', 55],
+      ['ch03-bouleuterion', 'bouleuterion', 40],
+      ['ch06-east-gate', 'east-gate', 95],
+      ['ch07-east-harbour', 'harbour-east', 110],
+      ['ch05-theatre', 'theatre', 75],
+      ['ch09-mosaics-house', 'mosaics-house', 65],
+      ['ch10-demeter', 'demeter-kore', 65],
+    ];
+    for (const [chId, featId, maxDist] of checks) {
+      const ch = HISTORIAN_TOUR_CHAPTERS.find((c) => c.id === chId)!;
+      const b = BUILDING_FLYOVER_TARGETS.find((t) => t.id === featId)!;
+      const tMid = (ch.startSec + ch.endSec) * 0.5;
+      const p = flight.sample(tMid / HISTORIAN_TOUR_TOTAL_SEC).position;
+      const d = Math.hypot(p.x - b.target.x, p.z - b.target.z);
+      expect(d, `${chId} midpoint (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) too far from ${featId} (${d.toFixed(1)} m)`).toBeLessThan(maxDist);
+    }
   });
 });

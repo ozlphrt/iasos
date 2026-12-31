@@ -314,10 +314,10 @@ function settingsSnapshot(s: Partial<IasosState>) {
     qualityPreset: s.qualityPreset === 'low' || s.qualityPreset === 'high' ? s.qualityPreset : 'balanced' as const,
     lightingPreset:
       s.lightingPreset === 'daylight' ||
-      s.lightingPreset === 'sunrise' ||
+      s.lightingPreset === 'late_afternoon' ||
       s.lightingPreset === 'full_moon'
         ? s.lightingPreset
-        : ('late_afternoon' as const),
+        : ('sunrise' as const),
     shorelineMode: s.shorelineMode === 'uncertainty_band' || s.shorelineMode === 'minus_0_5m' ? s.shorelineMode : 'modern_approx' as const,
     showDevOverlay: s.showDevOverlay === true,
     showVegetation: s.showVegetation === true,
@@ -475,12 +475,12 @@ function loadDefaults() {
 const INITIAL_SETTINGS_STATE: Partial<IasosState> = {
   qualityPreset: 'balanced',
   lightingPreset: (() => {
-    if (typeof window === 'undefined') return 'late_afternoon' as LightingPreset;
+    if (typeof window === 'undefined') return 'sunrise' as LightingPreset;
     const raw = new URLSearchParams(window.location.search).get('lighting');
     if (raw === 'daylight' || raw === 'sunrise' || raw === 'late_afternoon' || raw === 'full_moon') {
       return raw;
     }
-    return 'late_afternoon' as LightingPreset;
+    return 'sunrise' as LightingPreset;
   })(),
   shorelineMode: 'modern_approx',
   showDevOverlay: false,

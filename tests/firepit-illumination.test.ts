@@ -26,7 +26,7 @@ describe('Firepit illumination registry, coherent flicker & lighting presets', (
     expect(moon.interiorGlow).toBe(1.0);
     expect(day.interiorGlow).toBe(0.0);
     expect(dusk.interiorGlow).toBeGreaterThan(dawn.interiorGlow);
-    expect(normalizeLightingPreset('unknown')).toBe('late_afternoon');
+    expect(normalizeLightingPreset('unknown')).toBe('sunrise');
     expect(normalizeLightingPreset('full_moon')).toBe('full_moon');
   });
 

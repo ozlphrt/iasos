@@ -301,12 +301,14 @@ const SKY_FRAG = /* glsl */ `
     float streak = sFbm2Fast(stretched * 1.45) * 0.74 + sNoise(stretched * 3.85 + vec2(4.1, -2.6)) * 0.26;
     float fineWisps = smoothstep(0.46, 0.84, streak);
     float mCirrus = fineWisps * smoothstep(0.02, 0.16, dir.y) * exp(-tC * 0.000024);
-    vec3 cirrusCol = mix(
+    vec3 dayCirrus = mix(
       mix(uMidColor, vec3(0.95, 0.95, 0.94), 0.72),
       mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.25, 0.45),
       smoothstep(0.0, 0.85, sunAmt) * 0.68 + 0.22
     );
-    return mix(col, cirrusCol, mCirrus * 0.46);
+    vec3 nightCirrus = mix(uMidColor * 0.72, uSunColor * 0.24, smoothstep(0.5, 0.98, sunAmt) * 0.5);
+    vec3 cirrusCol = mix(dayCirrus, nightCirrus, uIsNight);
+    return mix(col, cirrusCol, mCirrus * mix(0.46, 0.14, uIsNight));
   }
 
   void main() {
@@ -365,12 +367,14 @@ const SKY_FRAG = /* glsl */ `
           vec2 cirUv = (dir.xz * tCir + wind * 0.18) * 0.000042;
           vec4 cirTap = texture2D(uCloudNoise, vec2(cirUv.x * 1.15 - cirUv.y * 0.35, cirUv.x * 0.30 + cirUv.y * 1.05));
           float fineWisps = smoothstep(0.50, 0.84, cirTap.b * 0.78 + cirTap.g * 0.22);
-          float mCirrus = fineWisps * smoothstep(0.05, 0.22, dir.y) * (1.0 - smoothstep(0.65, 0.98, dir.y)) * 0.36;
-          vec3 cirrusCol = mix(
+          float mCirrus = fineWisps * smoothstep(0.05, 0.22, dir.y) * (1.0 - smoothstep(0.65, 0.98, dir.y)) * mix(0.36, 0.10, uIsNight);
+          vec3 dayCirrus = mix(
             mix(uMidColor, vec3(0.96, 0.95, 0.93), 0.74),
             mix(vec3(1.0, 0.96, 0.89), uSunColor * 1.22, 0.44),
             smoothstep(0.0, 0.85, sunAmt) * 0.65 + 0.22
           );
+          vec3 nightCirrus = mix(uMidColor * 0.72, uSunColor * 0.24, smoothstep(0.5, 0.98, sunAmt) * 0.5);
+          vec3 cirrusCol = mix(dayCirrus, nightCirrus, uIsNight);
           col = mix(col, cirrusCol, mCirrus);
         }
         float tB = raySphereDist(H_BASE + 980.0, projDy);
@@ -384,16 +388,23 @@ const SKY_FRAG = /* glsl */ `
           float shape = (tapA.r * 0.68 + tapB.g * 0.32) * covMod;
           float edge = smoothstep(0.46, 0.76, shape);
           float sunFactor = clamp(0.46 + (tapA.r - litTap) * 3.6 + pow(sunAmt, 2.4) * 0.40, 0.0, 1.0);
-          vec3 shadowCol = mix(uMidColor * 0.60, uHorizonColor * 0.70, 0.44);
-          vec3 midCol = mix(uMidColor * 0.90, vec3(0.95, 0.93, 0.90), 0.50);
-          vec3 litCol = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.26, 0.46);
+          vec3 dayShadow = mix(uMidColor * 0.60, uHorizonColor * 0.70, 0.44);
+          vec3 dayMid = mix(uMidColor * 0.90, vec3(0.95, 0.93, 0.90), 0.50);
+          vec3 dayLit = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.26, 0.46);
+          vec3 nightShadow = uZenithColor * 0.55;
+          vec3 nightMid = mix(uZenithColor * 0.85, uMidColor * 0.92, 0.55);
+          vec3 nightLit = mix(uMidColor * 1.15, uSunColor * 0.34, 0.42);
+          vec3 shadowCol = mix(dayShadow, nightShadow, uIsNight);
+          vec3 midCol = mix(dayMid, nightMid, uIsNight);
+          vec3 litCol = mix(dayLit, nightLit, uIsNight);
           vec3 cCol = mix(shadowCol, midCol, smoothstep(0.0, 0.50, sunFactor));
           cCol = mix(cCol, litCol, smoothstep(0.42, 1.0, sunFactor));
-          cCol += uSunColor * pow(sunAmt, 5.0) * (1.0 - edge * 0.55) * 0.25;
+          float rimPow = uIsNight > 0.5 ? 10.0 : 5.0;
+          cCol += uSunColor * pow(sunAmt, rimPow) * (1.0 - edge * 0.55) * mix(0.25, 0.06, uIsNight);
           float haze = 1.0 - exp(-tB * 0.000042);
           cCol = mix(cCol, uHorizonColor, haze * 0.64);
           float horizFade = smoothstep(0.055, 0.21, dir.y);
-          col = mix(col, cCol, edge * horizFade * (uIsNight > 0.5 ? 0.52 : 0.88));
+          col = mix(col, cCol, edge * horizFade * (uIsNight > 0.5 ? 0.36 : 0.88));
         }
       #else
         col = applyCirrusLayer(col, dir, sunDir, sunAmt);
@@ -418,9 +429,16 @@ const SKY_FRAG = /* glsl */ `
             float phase = 0.74 + min(mix(hgPhase(cosT, 0.72), hgPhase(cosT, -0.22), 0.30) * 4.2, 2.35);
 
             // Physically motivated warm sky/horizon bounce undersides (never bruised purple!)
-            vec3 shadowCol = mix(uMidColor * 0.56, uHorizonColor * 0.68, 0.42);
-            vec3 midAmbCol = mix(uMidColor * 0.88, vec3(0.95, 0.94, 0.91), 0.44);
-            vec3 litCol = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.32, 0.48);
+            vec3 dayShadowV = mix(uMidColor * 0.56, uHorizonColor * 0.68, 0.42);
+            vec3 dayMidV = mix(uMidColor * 0.88, vec3(0.95, 0.94, 0.91), 0.44);
+            vec3 dayLitV = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.32, 0.48);
+            vec3 nightShadowV = uZenithColor * 0.55;
+            vec3 nightMidV = mix(uZenithColor * 0.85, uMidColor * 0.92, 0.55);
+            vec3 nightLitV = mix(uMidColor * 1.15, uSunColor * 0.34, 0.42);
+            vec3 shadowCol = mix(dayShadowV, nightShadowV, uIsNight);
+            vec3 midAmbCol = mix(dayMidV, nightMidV, uIsNight);
+            vec3 litCol = mix(dayLitV, nightLitV, uIsNight);
+            float nightDim = mix(1.0, 0.24, uIsNight);
             float sunHorizonBoost = 0.28 + 0.72 * pow(sunAmt, 2.0);
 
             float transmittance = 1.0;
@@ -451,8 +469,8 @@ const SKY_FRAG = /* glsl */ `
                 float directLit = max(beer * powder, multiScatter * 0.74);
 
                 vec3 ambientCol = mix(shadowCol, midAmbCol, smoothstep(0.0, 0.78, hNorm));
-                vec3 underGlow = uHorizonColor * 0.22 * (1.0 - hNorm) * sunHorizonBoost;
-                vec3 cStep = ambientCol + underGlow + litCol * phase * directLit * 0.84;
+                vec3 underGlow = uHorizonColor * 0.22 * (1.0 - hNorm) * sunHorizonBoost * nightDim;
+                vec3 cStep = ambientCol + underGlow + litCol * phase * directLit * 0.84 * nightDim;
 
                 float stepAlpha = 1.0 - exp(-dens * dt * extK);
                 scattered += transmittance * cStep * stepAlpha;

@@ -60,6 +60,20 @@ export function findChapterForFeature(featureId: string): HistorianTourChapter |
   return HISTORIAN_ALL_CHAPTERS.find((ch) => ch.featureIds.includes(featureId));
 }
 
+/**
+ * Returns the chapter index actively speaking at `tSec`, or `-1` during silent scenic transits.
+ */
+export function getSpokenChapterIndexAtTime(
+  tSec: number,
+  chapters: HistorianTourChapter[] = HISTORIAN_TOUR_CHAPTERS
+): number {
+  if (chapters.length === 0) return -1;
+  for (let i = 0; i < chapters.length; i++) {
+    if (tSec >= chapters[i].startSec && tSec <= chapters[i].endSec) return i;
+  }
+  return -1;
+}
+
 export function getChapterIndexAtTime(
   tSec: number,
   chapters: HistorianTourChapter[] = HISTORIAN_TOUR_CHAPTERS
@@ -78,7 +92,7 @@ export function getChapterIndexForWaypoint(
   if (chapters.length === 0) return 0;
   for (let i = 0; i < chapters.length; i++) {
     const ch = chapters[i];
-    if (wpIdx >= ch.waypointStart && wpIdx < ch.waypointEnd) return i;
+    if (wpIdx <= ch.waypointEnd) return i;
   }
   return chapters.length - 1;
 }
@@ -89,11 +103,22 @@ export function getTourTimeForWaypoint(
 ): number {
   if (chapters.length === 0) return 0;
   const clampedWp = Math.max(0, wpIdx);
-  const chIdx = getChapterIndexForWaypoint(clampedWp, chapters);
-  const ch = chapters[chIdx];
-  const span = Math.max(1, ch.waypointEnd - ch.waypointStart);
-  const frac = Math.max(0, Math.min(1, (clampedWp - ch.waypointStart) / span));
-  return ch.startSec + frac * (ch.endSec - ch.startSec);
+  for (let i = 0; i < chapters.length; i++) {
+    const ch = chapters[i];
+    if (clampedWp < ch.waypointStart) {
+      if (i === 0) return ch.startSec;
+      const prev = chapters[i - 1];
+      const gapSpan = Math.max(1e-4, ch.waypointStart - prev.waypointEnd);
+      const frac = Math.max(0, Math.min(1, (clampedWp - prev.waypointEnd) / gapSpan));
+      return prev.endSec + frac * (ch.startSec - prev.endSec);
+    }
+    if (clampedWp <= ch.waypointEnd) {
+      const span = Math.max(1e-4, ch.waypointEnd - ch.waypointStart);
+      const frac = Math.max(0, Math.min(1, (clampedWp - ch.waypointStart) / span));
+      return ch.startSec + frac * (ch.endSec - ch.startSec);
+    }
+  }
+  return chapters[chapters.length - 1].endSec;
 }
 
 function round2(n: number): number {
@@ -791,15 +816,43 @@ export function buildTimedHistorianFlight(
   };
 
   // Arc-length parameterized PCHIP across [0 .. durationSec] -> normalized arc length [0 .. 1]
-  // Guarantees exact 0.000s chapter-boundary sync with uniform physical cruise speeds inside chapters
-  const ts: number[] = [0];
-  const ys: number[] = [0];
-  for (let i = 1; i < chapters.length; i++) {
-    ts.push(chapters[i].startSec);
-    ys.push(Math.max(0, Math.min(1, arcAtU(chapters[i].waypointStart / maxIdx))));
+  // Uses BOTH ch.startSec and ch.endSec so silent scenic transits smoothly bridge distant landmarks
+  // while every narration clip plays strictly while flying near/over its matching monument.
+  const rawKnots: Array<{ t: number; y: number }> = [{ t: 0, y: 0 }];
+  for (let i = 0; i < chapters.length; i++) {
+    const ch = chapters[i];
+    const yStart = Math.max(0, Math.min(1, arcAtU(ch.waypointStart / maxIdx)));
+    const yEnd = Math.max(0, Math.min(1, arcAtU(ch.waypointEnd / maxIdx)));
+    rawKnots.push({ t: ch.startSec, y: yStart });
+    // Luxurious slow indoor glide inside Balik Pazari porticoes (WP 3..8 = ~2.6 m/s over 30 s)
+    if (i === 0 && ch.id === 'ch01-mausoleum' && waypoints.length >= 10 && ch.waypointStart === 0 && ch.waypointEnd >= 9) {
+      rawKnots.push({ t: ch.startSec + 13.0, y: arcAtU(3 / maxIdx) });
+      rawKnots.push({ t: ch.startSec + 43.0, y: arcAtU(8 / maxIdx) });
+      rawKnots.push({ t: ch.startSec + 54.0, y: arcAtU(9 / maxIdx) });
+    }
+    rawKnots.push({ t: ch.endSec, y: yEnd });
   }
-  ts.push(durationSec);
-  ys.push(1);
+  rawKnots.push({ t: durationSec, y: 1 });
+  rawKnots.sort((a, b) => a.t - b.t);
+
+  const ts: number[] = [];
+  const ys: number[] = [];
+  for (const knot of rawKnots) {
+    if (ts.length === 0) {
+      ts.push(knot.t);
+      ys.push(knot.y);
+      continue;
+    }
+    const prevT = ts[ts.length - 1];
+    const prevY = ys[ys.length - 1];
+    const clampedY = Math.max(prevY, Math.min(1, knot.y));
+    if (knot.t <= prevT + 0.05) {
+      ys[ys.length - 1] = clampedY;
+    } else {
+      ts.push(knot.t);
+      ys.push(clampedY);
+    }
+  }
 
   const n = ts.length;
   const hs: number[] = new Array(n - 1);
@@ -835,6 +888,15 @@ export function buildTimedHistorianFlight(
     }
     const h = hs[lo];
     const q = Math.max(0, Math.min(1, (tSec - ts[lo]) / h));
+    if (lo === 0 && n > 2) {
+      // Exact monotonic quintic launch ramp on opening segment (mirrors landing settle at end)
+      const dy = ys[1] - ys[0];
+      const m1 = Math.min(h * ms[1], 2.0 * dy);
+      const q4 = q * q * q * q;
+      const a = m1 - 4 * dy;
+      const b = 5 * dy - m1;
+      return Math.max(0, Math.min(1, ys[0] + a * q4 * q + b * q4));
+    }
     if (lo === n - 2) {
       // Exact monotonic quintic landing settle on final chapter (preserves C1 entry, silky deceleration to 0)
       const dy = ys[lo + 1] - ys[lo];
