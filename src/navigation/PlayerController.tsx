@@ -509,7 +509,7 @@ export function PlayerController({
 
     const onMouseMove = (e: MouseEvent) => {
       const st = useIasosStore.getState();
-      if (!st.started || st.showMap) return;
+      if (!st.started || st.showMap || st.droneSplineDragging) return;
 
       if (st.cameraMode === 'orbit') {
         const drag = orbitDragRef.current;
@@ -560,7 +560,7 @@ export function PlayerController({
 
     const onMouseDown = (e: MouseEvent) => {
       const st = useIasosStore.getState();
-      if (!st.started || st.showMap) return;
+      if (!st.started || st.showMap || st.droneSplineDragging) return;
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       if (st.cameraMode === 'orbit') {
         if (st.selectedFeatureId !== null) return;

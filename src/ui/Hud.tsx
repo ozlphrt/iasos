@@ -189,16 +189,25 @@ export function Hud() {
   const showSettings = useIasosStore((s) => s.showSettings);
   const hasUncopiedChanges = useIasosStore((s) => getUncopiedSettingsMarks(s).any);
   const droneRecorderOpen = useIasosStore((s) => s.droneRecorderOpen);
+  const droneSplineEditOpen = useIasosStore((s) => s.droneSplineEditOpen);
+  const droneSplineEditHandle = useIasosStore((s) => s.droneSplineEditHandle);
+  const droneWaypointUndoCount = useIasosStore((s) => s.droneWaypointUndoStack.length);
   const droneFlightStatus = useIasosStore((s) => s.droneFlightStatus);
   const droneWaypoints = useIasosStore((s) => s.droneWaypoints);
   const droneFlightProgress = useIasosStore((s) => s.droneFlightProgress);
   const activeDroneWaypointIndex = useIasosStore((s) => s.activeDroneWaypointIndex);
   const historianTourActive = useIasosStore((s) => s.historianTourActive);
   const setDroneRecorderOpen = useIasosStore((s) => s.setDroneRecorderOpen);
+  const setDroneSplineEditOpen = useIasosStore((s) => s.setDroneSplineEditOpen);
+  const setDroneSplineEditHandle = useIasosStore((s) => s.setDroneSplineEditHandle);
+  const undoDroneWaypoints = useIasosStore((s) => s.undoDroneWaypoints);
+  const moveDroneWaypointPosition = useIasosStore((s) => s.moveDroneWaypointPosition);
+  const smoothDroneWaypoints = useIasosStore((s) => s.smoothDroneWaypoints);
   const requestDroneCapture = useIasosStore((s) => s.requestDroneCapture);
   const requestDroneUpdate = useIasosStore((s) => s.requestDroneUpdate);
   const requestDroneInsert = useIasosStore((s) => s.requestDroneInsert);
   const deleteDroneWaypoint = useIasosStore((s) => s.deleteDroneWaypoint);
+  const reorderDroneWaypoint = useIasosStore((s) => s.reorderDroneWaypoint);
   const jumpToDroneWaypoint = useIasosStore((s) => s.jumpToDroneWaypoint);
   const setDroneFlightStatus = useIasosStore((s) => s.setDroneFlightStatus);
   const replayDroneFlight = useIasosStore((s) => s.replayDroneFlight);
@@ -215,6 +224,215 @@ export function Hud() {
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const wpListRef = useRef<HTMLDivElement>(null);
+  const [wpDrag, setWpDrag] = useState<{ startIdx: number; dropIdx: number } | null>(null);
+  const wpDragRef = useRef<{
+    startIdx: number;
+    dropIdx: number;
+    startY: number;
+    currentY: number;
+    active: boolean;
+    pointerId: number;
+    timer: number | null;
+    raf: number | null;
+  } | null>(null);
+  const suppressWpClickRef = useRef(false);
+
+  const computeWpDropIdx = (clientY: number, startIdx: number): number => {
+    const listEl = wpListRef.current;
+    if (!listEl) return startIdx;
+    const rows = listEl.querySelectorAll<HTMLElement>('.drone-wp-row');
+    if (rows.length === 0) return startIdx;
+    let rawSlot = rows.length;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i].getBoundingClientRect();
+      if (clientY < r.top + r.height * 0.5) {
+        rawSlot = i;
+        break;
+      }
+    }
+    const target = rawSlot > startIdx ? rawSlot - 1 : rawSlot;
+    return Math.max(0, Math.min(rows.length - 1, target));
+  };
+
+  const cleanupWpDragListenersRef = useRef<(() => void) | null>(null);
+
+  const endWpDrag = (commit: boolean) => {
+    const d = wpDragRef.current;
+    if (!d) return;
+    if (d.timer !== null) window.clearTimeout(d.timer);
+    if (d.raf !== null) window.cancelAnimationFrame(d.raf);
+    cleanupWpDragListenersRef.current?.();
+    cleanupWpDragListenersRef.current = null;
+    wpDragRef.current = null;
+    setWpDrag(null);
+
+    if (d.active) {
+      suppressWpClickRef.current = true;
+      window.setTimeout(() => {
+        suppressWpClickRef.current = false;
+      }, 50);
+      if (commit && d.dropIdx !== d.startIdx) {
+        const movedWp = useIasosStore.getState().droneWaypoints[d.startIdx];
+        reorderDroneWaypoint(d.startIdx, d.dropIdx);
+        if (movedWp) {
+          setFlightNotice(`Moved ${movedWp.label} → #${String(d.dropIdx + 1).padStart(2, '0')}`);
+        }
+      }
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      endWpDrag(false);
+    };
+  }, []);
+
+  const activateWpDrag = () => {
+    const d = wpDragRef.current;
+    if (!d || d.active) return;
+    d.active = true;
+    suppressWpClickRef.current = true;
+    d.dropIdx = computeWpDropIdx(d.currentY, d.startIdx);
+    setWpDrag({ startIdx: d.startIdx, dropIdx: d.dropIdx });
+
+    const stepAutoScroll = () => {
+      const cur = wpDragRef.current;
+      const listEl = wpListRef.current;
+      if (!cur || !cur.active || !listEl) return;
+      const rect = listEl.getBoundingClientRect();
+      const edge = 32;
+      let delta = 0;
+      if (cur.currentY < rect.top + edge) {
+        delta = -Math.ceil(((rect.top + edge - cur.currentY) / edge) * 9);
+      } else if (cur.currentY > rect.bottom - edge) {
+        delta = Math.ceil(((cur.currentY - (rect.bottom - edge)) / edge) * 9);
+      }
+      if (delta !== 0) {
+        listEl.scrollTop += delta;
+        const nextDrop = computeWpDropIdx(cur.currentY, cur.startIdx);
+        if (nextDrop !== cur.dropIdx) {
+          cur.dropIdx = nextDrop;
+          setWpDrag({ startIdx: cur.startIdx, dropIdx: nextDrop });
+        }
+      }
+      cur.raf = window.requestAnimationFrame(stepAutoScroll);
+    };
+    d.raf = window.requestAnimationFrame(stepAutoScroll);
+  };
+
+  const onWpRowPointerDown = (idx: number) => (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    if (droneFlightStatus === 'playing' || droneWaypoints.length < 2) return;
+    if ((e.target as HTMLElement).closest('.drone-wp-act')) return;
+    if (e.pointerType === 'mouse') {
+      e.preventDefault();
+    }
+    suppressWpClickRef.current = false;
+    endWpDrag(false);
+
+    const onGrip = Boolean((e.target as HTMLElement).closest('.drone-wp-drag'));
+    const timer = window.setTimeout(() => {
+      activateWpDrag();
+    }, 160);
+
+    const dragObj: {
+      startIdx: number;
+      dropIdx: number;
+      startY: number;
+      currentY: number;
+      active: boolean;
+      pointerId: number;
+      timer: number | null;
+      raf: number | null;
+    } = {
+      startIdx: idx,
+      dropIdx: idx,
+      startY: e.clientY,
+      currentY: e.clientY,
+      active: false,
+      pointerId: e.pointerId,
+      timer,
+      raf: null,
+    };
+    wpDragRef.current = dragObj;
+
+    const matchPointer = (ev: PointerEvent) =>
+      ev.pointerType === 'mouse' || ev.pointerId === dragObj.pointerId;
+
+    const onMove = (ev: PointerEvent) => {
+      const cur = wpDragRef.current;
+      if (!cur || !matchPointer(ev)) return;
+      cur.currentY = ev.clientY;
+      if (!cur.active && Math.abs(ev.clientY - cur.startY) >= 5) {
+        if (cur.timer !== null) {
+          window.clearTimeout(cur.timer);
+          cur.timer = null;
+        }
+        activateWpDrag();
+      }
+      if (cur.active) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const nextDrop = computeWpDropIdx(ev.clientY, cur.startIdx);
+        if (nextDrop !== cur.dropIdx) {
+          cur.dropIdx = nextDrop;
+          setWpDrag({ startIdx: cur.startIdx, dropIdx: nextDrop });
+        }
+      }
+    };
+    const onUp = (ev: PointerEvent) => {
+      const cur = wpDragRef.current;
+      if (!cur || !matchPointer(ev)) return;
+      if (cur.active) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      endWpDrag(true);
+    };
+    const onMouseUpFallback = (ev: MouseEvent) => {
+      const cur = wpDragRef.current;
+      if (!cur || ev.button !== 0) return;
+      if (cur.active) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+      endWpDrag(true);
+    };
+    const onCancel = (ev: PointerEvent) => {
+      const cur = wpDragRef.current;
+      if (!cur || !matchPointer(ev)) return;
+      endWpDrag(false);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        endWpDrag(false);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: false, capture: true });
+    window.addEventListener('pointerup', onUp, { capture: true });
+    window.addEventListener('mouseup', onMouseUpFallback, { capture: true });
+    window.addEventListener('pointercancel', onCancel, { capture: true });
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    cleanupWpDragListenersRef.current = () => {
+      window.removeEventListener('pointermove', onMove, { capture: true });
+      window.removeEventListener('pointerup', onUp, { capture: true });
+      window.removeEventListener('mouseup', onMouseUpFallback, { capture: true });
+      window.removeEventListener('pointercancel', onCancel, { capture: true });
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+    };
+
+    if (onGrip) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (dragObj.timer !== null) {
+        window.clearTimeout(dragObj.timer);
+        dragObj.timer = null;
+      }
+      activateWpDrag();
+    }
+  };
 
   useEffect(() => {
     if (!modeMenuOpen) return;
@@ -237,12 +455,12 @@ export function Hud() {
   }, [modeMenuOpen]);
 
   useEffect(() => {
-    if (!droneRecorderOpen || !wpListRef.current) return;
+    if (!droneRecorderOpen || !wpListRef.current || wpDrag) return;
     const activeEl = wpListRef.current.querySelector('.drone-wp-row.active');
     if (activeEl instanceof HTMLElement) {
       activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
-  }, [activeDroneWaypointIndex, droneRecorderOpen]);
+  }, [activeDroneWaypointIndex, droneRecorderOpen, wpDrag]);
 
   useEffect(() => {
     if (droneFlightStatus !== 'playing' && activeFlyoverId !== null) {
@@ -636,25 +854,158 @@ export function Hud() {
             </button>
           </div>
 
+          <div className="drone-rec-actions">
+            <button
+              type="button"
+              className={`drone-rec-btn spline${droneSplineEditOpen ? ' active' : ''}`}
+              aria-pressed={droneSplineEditOpen}
+              disabled={droneWaypoints.length < 2 || droneFlightStatus === 'playing'}
+              title="Show and edit 3D camera motion spline and waypoint handles"
+              onClick={() => {
+                const next = !droneSplineEditOpen;
+                setDroneSplineEditOpen(next);
+                setFlightNotice(next ? '3D spline editor active' : '3D spline editor hidden');
+              }}
+            >
+              {droneSplineEditOpen ? 'Hide Spline' : 'Edit Spline'}
+            </button>
+          </div>
+
+          {droneSplineEditOpen && droneWaypoints.length >= 2 && (() => {
+            const safeIdx = Math.max(0, Math.min(activeDroneWaypointIndex, droneWaypoints.length - 1));
+            const curWp = droneWaypoints[safeIdx];
+            return (
+              <div className="drone-spline-bar" aria-label="Camera motion spline editor">
+                <div className="drone-spline-row">
+                  <div className="drone-spline-seg" role="group" aria-label="Gizmo handle">
+                    <button
+                      type="button"
+                      className={`drone-spline-btn${droneSplineEditHandle === 'position' ? ' active' : ''}`}
+                      onClick={() => setDroneSplineEditHandle('position')}
+                      title="Drag camera position node"
+                    >
+                      Pos
+                    </button>
+                    <button
+                      type="button"
+                      className={`drone-spline-btn${droneSplineEditHandle === 'target' ? ' active' : ''}`}
+                      onClick={() => setDroneSplineEditHandle('target')}
+                      title="Drag camera aim target"
+                    >
+                      Aim
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="drone-spline-btn"
+                    disabled={droneWaypoints.length < 3}
+                    onClick={() => {
+                      smoothDroneWaypoints(0.45, 1);
+                      setFlightNotice('Smoothed spline');
+                    }}
+                    title="Smooth interior waypoints and camera targets (keeps Start & Finish pinned)"
+                  >
+                    Smooth
+                  </button>
+                  <button
+                    type="button"
+                    className="drone-spline-btn"
+                    disabled={droneWaypointUndoCount === 0}
+                    onClick={() => {
+                      undoDroneWaypoints();
+                      setFlightNotice('Undid spline edit');
+                    }}
+                    title="Undo last spline edit"
+                  >
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    className="drone-spline-btn"
+                    onClick={() => {
+                      if (!curWp) return;
+                      moveDroneWaypointPosition(safeIdx, {
+                        ...curWp.position,
+                        y: curWp.position.y - 1,
+                      }, true);
+                    }}
+                    title="Lower active waypoint by 1 m"
+                  >
+                    -1m
+                  </button>
+                  <button
+                    type="button"
+                    className="drone-spline-btn"
+                    onClick={() => {
+                      if (!curWp) return;
+                      moveDroneWaypointPosition(safeIdx, {
+                        ...curWp.position,
+                        y: curWp.position.y + 1,
+                      }, true);
+                    }}
+                    title="Raise active waypoint by 1 m"
+                  >
+                    +1m
+                  </button>
+                </div>
+                {curWp && (
+                  <div className="drone-spline-readout">
+                    <span>
+                      #{String(safeIdx + 1).padStart(2, '0')} · {curWp.position.x.toFixed(1)}, {curWp.position.y.toFixed(1)}, {curWp.position.z.toFixed(1)}
+                    </span>
+                    <span className="drone-spline-hint">Click 3D node · Drag arrows</span>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {droneWaypoints.length > 0 && (
-            <div className="drone-wp-list" role="list" ref={wpListRef}>
+            <div className={`drone-wp-list${wpDrag ? ' is-dragging' : ''}`} role="list" ref={wpListRef}>
               {droneWaypoints.map((wp, idx) => {
                 const isActive = idx === activeDroneWaypointIndex;
+                const isDragging = wpDrag?.startIdx === idx;
+                const isDropBefore =
+                  wpDrag !== null && wpDrag.dropIdx < wpDrag.startIdx && idx === wpDrag.dropIdx;
+                const isDropAfter =
+                  wpDrag !== null && wpDrag.dropIdx > wpDrag.startIdx && idx === wpDrag.dropIdx;
+                const canDrag = droneFlightStatus !== 'playing' && droneWaypoints.length >= 2;
                 return (
                   <div
                     key={`${wp.id}-${idx}`}
-                    className={`drone-wp-row${isActive ? ' active' : ''}`}
+                    className={`drone-wp-row${isActive ? ' active' : ''}${isDragging ? ' dragging' : ''}${isDropBefore ? ' drop-before' : ''}${isDropAfter ? ' drop-after' : ''}`}
                     role="listitem"
+                    draggable={false}
+                    onPointerDown={onWpRowPointerDown(idx)}
                   >
+                    <span
+                      className={`drone-wp-drag${canDrag ? '' : ' disabled'}`}
+                      aria-hidden="true"
+                      title={canDrag ? 'Hold and drag to reorder' : undefined}
+                    >
+                      <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
+                        <circle cx="3" cy="2.5" r="1.25" />
+                        <circle cx="7" cy="2.5" r="1.25" />
+                        <circle cx="3" cy="7" r="1.25" />
+                        <circle cx="7" cy="7" r="1.25" />
+                        <circle cx="3" cy="11.5" r="1.25" />
+                        <circle cx="7" cy="11.5" r="1.25" />
+                      </svg>
+                    </span>
                     <button
                       type="button"
                       className="drone-wp-go"
+                      draggable={false}
                       aria-current={isActive ? 'step' : undefined}
                       onClick={() => {
+                        if (suppressWpClickRef.current) {
+                          suppressWpClickRef.current = false;
+                          return;
+                        }
                         jumpToDroneWaypoint(idx);
                         setFlightNotice(`Flying to ${wp.label}`);
                       }}
-                      title={`Fly to ${wp.label} (${wp.elevation.toFixed(1)} m)`}
+                      title={`Fly to ${wp.label} (${wp.elevation.toFixed(1)} m) · Hold & drag to reorder`}
                     >
                       <span className="drone-wp-num">{String(idx + 1).padStart(2, '0')}</span>
                       {wp.label}

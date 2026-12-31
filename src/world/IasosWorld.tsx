@@ -63,6 +63,7 @@ import { SceneLighting, markShadowMapDirty } from './SceneLighting.tsx';
 import { AtmosphericEffects } from './AtmosphericEffects.tsx';
 import { AtmosphericParticles } from './AtmosphericParticles.tsx';
 import { ActiveLandmarkSign3D } from './ActiveLandmarkSign3D.tsx';
+import { DroneSplineEditor3D } from './DroneSplineEditor3D.tsx';
 import { AgoraComplex } from './AgoraComplex.tsx';
 import { BakdakhinTombComplex } from './BakdakhinTombComplex.tsx';
 import { BouleuterionComplex } from './BouleuterionComplex.tsx';
@@ -632,6 +633,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
       <AtmosphericEffects lightingPreset={lightingPreset} qualityPreset={qualityPreset} />
       <AtmosphericParticles qualityPreset={qualityPreset} reducedMotion={reducedMotion} />
       <ActiveLandmarkSign3D />
+      <DroneSplineEditor3D colliders={colliders} surface={surface} />
 
       <mesh
         geometry={nearTerrainGeo}

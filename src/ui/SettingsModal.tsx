@@ -267,8 +267,8 @@ export function SettingsModal() {
               : 'Record Drone Path'}
           </button>
 
-          {/* Group 1: Display & Lighting (open by default) */}
-          <details className="asset-group" open>
+          {/* Group 1: Display & Lighting */}
+          <details className="asset-group">
             <summary>
               Display &amp; Lighting
               <DirtyMark show={dirtyDisplay} />
