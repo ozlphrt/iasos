@@ -28,6 +28,14 @@ export interface DecalPlacement {
   tone: 'dark-on-light' | 'light-on-dark';
   /** Human-readable surface description for documentation / comparison sheets. */
   surfaceLabel: string;
+  /** Optional font weight override (e.g. '700' for bolder flight-path mockups). */
+  fontWeight?: string;
+  /** Optional same-color stroke width (px in canvas space) to thicken serif strokes. */
+  strokeBoost?: number;
+  /** Optional fill multiplier (1.0..1.5) to scale lettering up to fill the target surface. */
+  fillScale?: number;
+  /** Optional stone-grain alpha erosion multiplier (default 1.0; lower = more solid). */
+  erosionStrength?: number;
 }
 
 export interface LandmarkDecalSpec {
@@ -66,7 +74,7 @@ function hash2(x: number, y: number, seed: number): number {
  * background fill, or glow. Procedural alpha erosion breaks up strokes so underlying masonry,
  * terracotta ribs, or marble veins stay clearly visible through every letter.
  */
-function buildDecalTexture(mode: '1' | '2' | '3' | '4' | '5', spec: DecalPlacement): THREE.CanvasTexture {
+export function buildDecalTexture(mode: '1' | '2' | '3' | '4' | '5', spec: DecalPlacement): THREE.CanvasTexture {
   const aspect = Math.max(1.2, Math.min(12, spec.size[0] / Math.max(0.25, spec.size[1])));
   const cw = aspect > 6 ? 1536 : 1024;
   const ch = Math.max(160, Math.round(cw / aspect));
@@ -109,14 +117,19 @@ function buildDecalTexture(mode: '1' | '2' | '3' | '4' | '5', spec: DecalPlaceme
     cy: number,
     tracking: number,
     align: 'center' | 'left',
-    fill: string
+    fill: string,
+    strokePx = 0
   ) => {
     ctx.fillStyle = fill;
+    ctx.strokeStyle = fill;
+    ctx.lineWidth = strokePx;
+    ctx.lineJoin = 'round';
     ctx.textBaseline = 'middle';
     const widths = [...text].map((c) => ctx.measureText(c).width);
     const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, text.length - 1) * tracking;
     let x = align === 'center' ? cx - total * 0.5 : cx;
     for (let i = 0; i < text.length; i++) {
+      if (strokePx > 0) ctx.strokeText(text[i], x, cy);
       ctx.fillText(text[i], x, cy);
       x += widths[i] + tracking;
     }
@@ -124,20 +137,30 @@ function buildDecalTexture(mode: '1' | '2' | '3' | '4' | '5', spec: DecalPlaceme
   };
 
   const upper = spec.title.toUpperCase();
+  const fillMult = Math.max(1.0, Math.min(1.5, spec.fillScale ?? 1.0));
+  const strokePx = Math.max(0, spec.strokeBoost ?? 0);
 
   if (mode === '1') {
     // Option 1: Painted Wall Lettering — classic Roman mineral-wash serif, tracked caps
     const serif = 'Georgia, "Palatino Linotype", "Times New Roman", serif';
-    const maxW = cw * 0.90;
-    const titlePx = fitFont(upper, serif, '500', Math.round(ch * (spec.subtitle ? 0.42 : 0.54)), maxW, 8);
-    ctx.font = `500 ${titlePx}px ${serif}`;
-    const ty = spec.subtitle ? ch * 0.42 : ch * 0.50;
-    drawTracked(upper, cw * 0.5, ty, Math.max(2, titlePx * 0.14), 'center', ink);
+    const fw = spec.fontWeight ?? '500';
+    const maxW = cw * (fillMult > 1.05 ? 0.96 : 0.90);
+    const rawH = spec.subtitle ? 0.42 * fillMult : 0.54 * fillMult;
+    const maxHFrac = Math.min(spec.subtitle ? 0.62 : 0.86, rawH);
+    const trackRatio = fillMult > 1.15 ? 0.09 : 0.14;
+    const darkInk = isLight ? ink : fillMult > 1.1 ? 'rgba(30, 22, 16, 0.98)' : ink;
+    const darkSubInk = isLight ? subInk : fillMult > 1.1 ? 'rgba(42, 31, 22, 0.95)' : subInk;
+    const titlePx = fitFont(upper, serif, fw, Math.round(ch * maxHFrac), maxW, Math.round(ch * maxHFrac * trackRatio));
+    ctx.font = `${fw} ${titlePx}px ${serif}`;
+    const ty = spec.subtitle ? ch * 0.39 : ch * 0.51;
+    drawTracked(upper, cw * 0.5, ty, Math.max(2, titlePx * trackRatio), 'center', darkInk, strokePx);
     if (spec.subtitle) {
       const subText = spec.subtitle.toUpperCase();
-      const subPx = fitFont(subText, serif, '400', Math.round(titlePx * 0.36), cw * 0.80, 4);
-      ctx.font = `400 ${subPx}px ${serif}`;
-      drawTracked(subText, cw * 0.5, ch * 0.74, Math.max(2, subPx * 0.18), 'center', subInk);
+      const subFw = spec.fontWeight ? '600' : '400';
+      const subMaxH = Math.round(titlePx * (fillMult > 1.15 ? 0.40 : 0.36));
+      const subPx = fitFont(subText, serif, subFw, subMaxH, cw * 0.94, Math.round(subMaxH * 0.14));
+      ctx.font = `${subFw} ${subPx}px ${serif}`;
+      drawTracked(subText, cw * 0.5, ch * 0.77, Math.max(2, subPx * 0.13), 'center', darkSubInk, strokePx * 0.5);
     }
   } else if (mode === '2') {
     // Option 2: Roof Lettering — large understated wide-tracked chalk/lime wash for aerial views
@@ -206,6 +229,7 @@ function buildDecalTexture(mode: '1' | '2' | '3' | '4' | '5', spec: DecalPlaceme
   }
 
   // Procedural stone-grain / rib / flagstone alpha erosion so underlying material texture shows through
+  const erosionMult = Math.max(0, Math.min(1.5, spec.erosionStrength ?? 1.0));
   ctx.save();
   ctx.globalCompositeOperation = 'destination-out';
   const seed = upper.length * 17 + Number(mode) * 101;
@@ -214,7 +238,7 @@ function buildDecalTexture(mode: '1' | '2' | '3' | '4' | '5', spec: DecalPlaceme
     const px = hash2(i, 1, seed) * cw;
     const py = hash2(i, 2, seed) * ch;
     const r = 1.5 + hash2(i, 3, seed) * (mode === '2' ? 9 : 5.5);
-    const a = 0.08 + hash2(i, 4, seed) * (mode === '2' ? 0.28 : 0.22);
+    const a = (0.08 + hash2(i, 4, seed) * (mode === '2' ? 0.28 : 0.22)) * erosionMult;
     ctx.fillStyle = `rgba(0,0,0,${a.toFixed(3)})`;
     ctx.beginPath();
     ctx.ellipse(px, py, r * 1.4, r * 0.7, hash2(i, 5, seed) * Math.PI, 0, Math.PI * 2);
@@ -248,7 +272,7 @@ function buildDecalTexture(mode: '1' | '2' | '3' | '4' | '5', spec: DecalPlaceme
 }
 
 /** Exact orientation helper for horizontal surface decals (zero Euler gimbal twist). */
-function flatRot(yawRad = 0): [number, number, number] {
+export function flatRot(yawRad = 0): [number, number, number] {
   const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
   const qFlat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
   qYaw.multiply(qFlat);
@@ -333,7 +357,7 @@ function villaFlat(lx: number, ly: number, lz: number, yawLocal = 0) {
 }
 
 /** Transforms a local-space placement inside a Y-rotated parent group into world position & Euler. */
-function transformLocalToWorld(
+export function transformLocalToWorld(
   origin: [number, number, number],
   parentRotY: number,
   localPos: [number, number, number],
@@ -1263,24 +1287,53 @@ export function buildAllLandmarkDecalSpecs(): LandmarkDecalSpec[] {
   ];
 }
 
+interface FlightDecalPayload {
+  pos: [number, number, number];
+  rot: [number, number, number];
+  size: [number, number];
+  title: string;
+  subtitle?: string;
+  indexCode?: string;
+  style: '1' | '2' | '3' | '4' | '5';
+  tone: 'dark-on-light' | 'light-on-dark';
+  opacity?: number;
+  fontWeight?: string;
+  strokeBoost?: number;
+  fillScale?: number;
+  erosionStrength?: number;
+}
+
 /**
  * Isolated URL-gated preview renderer for architectural surface-decal landmark label mockups.
- * Returns `null` with zero allocations whenever `?labelMockup=` is absent from the URL.
+ * Returns `null` with zero allocations whenever `?labelMockup=` and `?flightMockup=1` are absent.
  */
 export function LabelDecalMockupPreview() {
   const initial = useMemo(getInitialMockupParams, []);
+  const flightEnabled = useMemo(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('flightMockup') === '1',
+    []
+  );
   const [state, setState] = useState(initial);
+  const [flightDecal, setFlightDecal] = useState<FlightDecalPayload | null>(null);
 
   useEffect(() => {
-    if (initial.mode === null) return;
+    if (initial.mode === null && !flightEnabled) return;
     const handler = (ev: Event) => {
       const detail = (ev as CustomEvent<{ mode: LabelMockupMode; landmarkId: string }>).detail;
       if (!detail) return;
       setState({ mode: detail.mode, landmarkId: detail.landmarkId });
     };
+    const flightHandler = (ev: Event) => {
+      const detail = (ev as CustomEvent<FlightDecalPayload | null>).detail;
+      setFlightDecal(detail ?? null);
+    };
     window.addEventListener('iasos:mockup-state', handler);
-    return () => window.removeEventListener('iasos:mockup-state', handler);
-  }, [initial.mode]);
+    if (flightEnabled) window.addEventListener('iasos:flight-decal', flightHandler);
+    return () => {
+      window.removeEventListener('iasos:mockup-state', handler);
+      if (flightEnabled) window.removeEventListener('iasos:flight-decal', flightHandler);
+    };
+  }, [initial.mode, flightEnabled]);
 
   const specs = useMemo(
     () => (initial.mode === null ? [] : buildAllLandmarkDecalSpecs()),
@@ -1297,10 +1350,24 @@ export function LabelDecalMockupPreview() {
   }, [initial.mode, specs]);
 
   const activeLandmark = specs.find((s) => s.id === state.landmarkId) ?? specs[0];
-  const activeMode = state.mode;
-  const placement =
-    activeLandmark && activeMode && activeMode !== 'ref'
-      ? activeLandmark.options[activeMode]
+  const activeMode = flightDecal ? flightDecal.style : state.mode;
+  const placement: DecalPlacement | null = flightDecal
+    ? {
+        pos: flightDecal.pos,
+        rot: flightDecal.rot,
+        size: flightDecal.size,
+        title: flightDecal.title,
+        subtitle: flightDecal.subtitle,
+        indexCode: flightDecal.indexCode ?? '01',
+        tone: flightDecal.tone,
+        surfaceLabel: 'Flight-path target surface',
+        fontWeight: flightDecal.fontWeight,
+        strokeBoost: flightDecal.strokeBoost,
+        fillScale: flightDecal.fillScale,
+        erosionStrength: flightDecal.erosionStrength,
+      }
+    : activeLandmark && state.mode && state.mode !== 'ref'
+      ? activeLandmark.options[state.mode]
       : null;
 
   const texture = useMemo(() => {
@@ -1314,12 +1381,13 @@ export function LabelDecalMockupPreview() {
     };
   }, [texture]);
 
-  if (initial.mode === null || !placement || !texture || !activeMode || activeMode === 'ref') {
+  if ((initial.mode === null && !flightEnabled) || !placement || !texture || !activeMode || activeMode === 'ref') {
     return null;
   }
 
   const opacity =
-    activeMode === '1'
+    flightDecal?.opacity ??
+    (activeMode === '1'
       ? 0.72
       : activeMode === '2'
         ? 0.68
@@ -1327,11 +1395,11 @@ export function LabelDecalMockupPreview() {
           ? 0.70
           : activeMode === '4'
             ? 0.76
-            : 0.70;
+            : 0.70);
 
   return (
     <mesh
-      name={`label-decal-mockup-${activeLandmark.id}-opt${activeMode}`}
+      name={flightDecal ? `flight-decal-mockup-${activeMode}` : `label-decal-mockup-${activeLandmark?.id}-opt${activeMode}`}
       position={placement.pos}
       rotation={placement.rot}
       renderOrder={12}

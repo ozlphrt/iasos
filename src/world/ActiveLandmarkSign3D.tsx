@@ -7,6 +7,7 @@ import { FEATURE_BY_ID } from '../data/siteData.ts';
 import { createBeveledBoxGeometry } from './architecturalGeometries.ts';
 import { markShadowMapDirty } from './SceneLighting.tsx';
 import { sampleTerrainHeight } from './terrain.ts';
+import { ArchitecturalLandmarkDecals } from './ArchitecturalLandmarkDecals.tsx';
 
 export interface OccluderEntry {
   obj: THREE.Mesh;
@@ -451,7 +452,21 @@ export function resolveActiveLandmarkSign(
  * onto monuments below, and is automatically occluded per-pixel by walls, pillars,
  * arches, roofs, and terrain via the hardware depth buffer.
  */
+/**
+ * Production landmark labels use the approved semi-transparent architectural surface decals
+ * (`ArchitecturalLandmarkDecals`). The legacy Floating Obsidian Monolith is retained strictly
+ * for `?labelMockup=ref` visual comparison captures.
+ */
 export function ActiveLandmarkSign3D() {
+  const isLegacyRefMode = useMemo(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('labelMockup') === 'ref',
+    []
+  );
+  if (isLegacyRefMode) return <LegacyFloatingPlaque3D />;
+  return <ArchitecturalLandmarkDecals />;
+}
+
+function LegacyFloatingPlaque3D() {
   const historianTourActive = useIasosStore((s) => s.historianTourActive);
   const historianChapterIndex = useIasosStore((s) => s.historianChapterIndex);
   const historianFeatureAudioId = useIasosStore((s) => s.historianFeatureAudioId);
@@ -461,11 +476,12 @@ export function ActiveLandmarkSign3D() {
   const selectedFeatureId = useIasosStore((s) => s.selectedFeatureId);
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
 
-  // Isolated URL-gated mockup hook: 100% no-op unless `?labelMockup=` is present
+  // Isolated URL-gated mockup hook: 100% no-op unless `?labelMockup=` or `?flightMockup=1` is present
   const [mockupOverride, setMockupOverride] = useState<{ mode: string | null; landmarkId: string }>(() => {
     if (typeof window === 'undefined') return { mode: null, landmarkId: '' };
     const params = new URLSearchParams(window.location.search);
-    return { mode: params.get('labelMockup'), landmarkId: params.get('mockupLandmark') || 'ch01-mausoleum' };
+    const mode = params.get('flightMockup') === '1' ? 'flight' : params.get('labelMockup');
+    return { mode, landmarkId: params.get('mockupLandmark') || 'ch01-mausoleum' };
   });
   useEffect(() => {
     if (!mockupOverride.mode) return;

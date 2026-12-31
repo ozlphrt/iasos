@@ -161,7 +161,7 @@ export function PlayerController({
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const rawCam = params.get('cam');
-    const isMockup = params.has('labelMockup');
+    const isMockup = params.has('labelMockup') || params.get('flightMockup') === '1';
     const onMockupCam = (ev: Event) => {
       const arr = (ev as CustomEvent<number[]>).detail;
       if (!Array.isArray(arr) || arr.length !== 6 || !arr.every((n) => Number.isFinite(n))) return;
