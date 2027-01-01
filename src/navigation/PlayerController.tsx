@@ -26,6 +26,11 @@ import {
   HISTORIAN_TOUR_FLIGHT,
 } from './droneFlightPath.ts';
 import { historianAudio } from '../audio/historianAudio.ts';
+import {
+  stepVirtualLookAngles,
+  VIRTUAL_LOOK_PITCH_DEG_PER_SEC,
+  VIRTUAL_LOOK_YAW_DEG_PER_SEC,
+} from './touchLookMath.ts';
 import { sampleWalkFloorHeight } from '../world/terrain.ts';
 import { DEG2RAD, RAD2DEG, normalizeHeadingDeg } from '../world/coordinates.ts';
 import { FEATURES, WAYPOINTS } from '../data/siteData.ts';
@@ -1022,6 +1027,20 @@ export function PlayerController({
           Math.min(85, droneLookRef.current.pitchDeg - look.dy * sens * invY)
         );
       }
+      const vLook = activeSt.virtualLook;
+      if (!paused && (vLook.yaw !== 0 || vLook.pitch !== 0)) {
+        wpGlideRef.current = null;
+        droneLookRef.current = stepVirtualLookAngles(
+          droneLookRef.current.yawDeg,
+          droneLookRef.current.pitchDeg,
+          vLook,
+          dt,
+          VIRTUAL_LOOK_YAW_DEG_PER_SEC,
+          VIRTUAL_LOOK_PITCH_DEG_PER_SEC,
+          settings.orbitSensitivity,
+          settings.invertY
+        );
+      }
 
       const k = keysRef.current;
       let fwd = 0;
@@ -1339,6 +1358,21 @@ export function PlayerController({
         -85,
         Math.min(85, playerRef.current.pitchDeg - look.dy * sens * invY)
       );
+    }
+    const vLook = useIasosStore.getState().virtualLook;
+    if (!paused && (vLook.yaw !== 0 || vLook.pitch !== 0)) {
+      const nextLook = stepVirtualLookAngles(
+        playerRef.current.yawDeg,
+        playerRef.current.pitchDeg,
+        vLook,
+        dt,
+        VIRTUAL_LOOK_YAW_DEG_PER_SEC,
+        VIRTUAL_LOOK_PITCH_DEG_PER_SEC,
+        settings.sensitivity,
+        settings.invertY
+      );
+      playerRef.current.yawDeg = nextLook.yawDeg;
+      playerRef.current.pitchDeg = nextLook.pitchDeg;
     }
 
     if (!paused) {
