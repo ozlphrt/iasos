@@ -131,7 +131,7 @@ export function buildProductionLandmarkDecals(): ProductionLandmarkDecal[] {
       id: 'ch04-south-agora',
       pos: civicPos(27.0, 9.865, 38.74),
       rot: [0, CIVIC_ROT_Y + Math.PI, 0],
-      size: [20.4, 0.96],
+      size: [14.2, 0.94],
       title: 'South Agora Precinct',
       indexCode: '03',
       tone: 'dark-on-light',

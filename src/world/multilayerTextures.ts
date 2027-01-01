@@ -1493,29 +1493,26 @@ export function bakeCarianTheatreLimestone(
     const v = y * invSize;
     for (let x = 0; x < size; x++) {
       const u = x * invSize;
-      // Macro: isotropic quarry mineral clouds + faint warm-cool limestone drift (no directional stripes)
+      // R13: Soft isotropic quarry limestone drift (ZERO diagonal claw stripes or harsh repeating speckles!)
       const cloud = fastFbm2(u, v, 4, seed);
       const drift = fastPow2Noise(u * 2, v * 2, 1, seed + 17);
-      // Meso: subtle diagonal claw-chisel dressing texture + tiny calcite & grey inclusions
-      const dU = u * 0.866 + v * 0.5;
-      const dV = -u * 0.5 + v * 0.866;
-      const chisel = fastPow2Noise(dU * 16, dV * 64, 63, seed + 53) - 0.5;
       const mineral = fastRidged2(u, v, 8, seed + 97);
-      const fleck = fastPow2Noise(u * 32, v * 32, 31, seed + 131);
-      // Micro: crystalline limestone pores & fine matte mineral grit
+      // Blended isotropic micro-tooling (no directional diagonal alignment)
+      const tA = fastPow2Noise(u * 16, v * 16, 15, seed + 53) - 0.5;
+      const tB = fastPow2Noise(u * 32, v * 32, 31, seed + 79) - 0.5;
+      const chisel = (tA + tB) * 0.5;
+      // Subtle limestone pores & fine matte grit (muted contrast so blocks never speckle-tile at distance)
       const poreN = fastPow2Noise(u * 64, v * 64, 63, seed + 181);
       const grit = fastPow2Noise(u * 128, v * 128, 127, seed + 229) - 0.5;
-      const poreMask = poreN < (isDressed ? 0.085 : 0.125) ? 1.0 - poreN / (isDressed ? 0.085 : 0.125) : 0.0;
+      const poreMask = poreN < (isDressed ? 0.055 : 0.095) ? 1.0 - poreN / (isDressed ? 0.055 : 0.095) : 0.0;
 
-      const brightCalcite = fleck > 0.90 ? 0.045 : fleck < 0.08 ? -0.055 : 0.0;
       const lum =
         1.0 +
-        (cloud - 0.5) * 0.095 * cAmt * Math.max(0.35, vAmt) +
-        (mineral - 0.5) * 0.032 * sD +
-        chisel * (isDressed ? 0.022 : 0.036) * sD +
-        grit * 0.032 * sD +
-        brightCalcite -
-        poreMask * (0.055 + 0.025 * wAmt);
+        (cloud - 0.5) * 0.085 * cAmt * Math.max(0.35, vAmt) +
+        (mineral - 0.5) * 0.025 * sD +
+        chisel * (isDressed ? 0.016 : 0.026) * sD +
+        grit * 0.022 * sD -
+        poreMask * (0.032 + 0.018 * wAmt);
 
       const warmShift = (drift - 0.5) * 7.0 * Math.max(0.3, vAmt);
       const idx = (y * size + x) * 4;
@@ -1526,11 +1523,10 @@ export function bakeCarianTheatreLimestone(
 
       // Physically realistic matte stone roughness (zero glossy plastic!)
       const rT = clamp01(
-        0.48 +
-          (0.5 - cloud) * 0.24 +
-          poreMask * 0.34 +
-          (grit + 0.05) * 0.28 * sD -
-          (fleck > 0.90 ? 0.08 : 0.0)
+        0.52 +
+          (0.5 - cloud) * 0.22 +
+          poreMask * 0.28 +
+          (grit + 0.05) * 0.22 * sD
       );
       const rv = clampByte(rMin + rT * (rMax - rMin));
       rData[idx] = rv;

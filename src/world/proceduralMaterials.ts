@@ -2145,7 +2145,8 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.87, 0.86, 0.82), clamp(patina * 0.20 * wEff, 0.0, 0.22));
            roughnessFactor = clamp(roughnessFactor + wEff * 0.06 * patina, 0.14, 0.98);
            float _swCamD = length(cameraPosition - pos);
-           float nearWear = 1.0 - smoothstep(14.0, 30.0, _swCamD);
+           // R13: Wider wear distance fade eliminating harsh abrupt repeat banding across theatre cavea
+           float nearWear = 1.0 - smoothstep(10.0, 72.0, _swCamD);
            if (nearWear > 0.0 && wEff > 0.001) {
              vec2 p = vec2(hWall, pos.y + pos.z * 0.31) + seedOff + ${block} * vec2(13.2, 7.1);
              float crack = smoothstep(0.70, 0.94, wbRidged2(p * 0.92 + vec2(mottle * 0.35, -mottle * 0.25)));
@@ -3188,9 +3189,11 @@ function createAgoraCenterEmblemaKit(size = 2048, aniso = 8) {
     return 0;
   };
 
-  // Tessera grid: 4px pitch at 2048px (= ~2.4 cm cubes across 12.4 m square!)
-  const T = size >= 2048 ? 4 : 3;
+  // R12: Hand-laid opus tessellatum — irregular undulating courses outside (±22% width, ±15% height, ±7° jitter)
+  // and concentric curved/radial rings inside the central octagonal star & boss medallion!
+  const T = size >= 2048 ? 6 : 4;
   const gridG = Math.ceil(size / T);
+  const mortarPx = size >= 2048 ? 1.15 : 0.85;
 
   const hashInt = (x: number, y: number): number => {
     let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + 1509;
@@ -3198,71 +3201,134 @@ function createAgoraCenterEmblemaKit(size = 2048, aniso = 8) {
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   };
 
-  for (let gy = 0; gy < gridG; gy++) {
-    const py0 = gy * T;
-    const nyCenter = Math.min(0.9999, (py0 + T * 0.5) / size);
-    const pyMax = Math.min(size, py0 + T);
-    for (let gx = 0; gx < gridG; gx++) {
-      const px0 = gx * T;
-      const nxCenter = Math.min(0.9999, (px0 + T * 0.5) / size);
-      const pxMax = Math.min(size, px0 + T);
+  // Fill background with dusty warm lime-mortar (visible as natural irregular joints between hand-cut stones!)
+  for (let i = 0; i < size * size; i++) {
+    const idx = i * 4;
+    const j = (((i * 374761393) ^ (i >> 5)) & 15) - 7;
+    dA[idx] = Math.max(40, Math.min(220, MORTAR_R + j));
+    dA[idx + 1] = Math.max(40, Math.min(210, MORTAR_G + j));
+    dA[idx + 2] = Math.max(40, Math.min(200, MORTAR_B + j));
+    dA[idx + 3] = 255;
+    dR[idx] = dR[idx + 1] = dR[idx + 2] = MORTAR_ROUGH;
+    dR[idx + 3] = 255;
+    dH[idx] = dH[idx + 1] = dH[idx + 2] = MORTAR_H;
+    dH[idx + 3] = 255;
+  }
 
-      const motif = sampleMotif(nxCenter, nyCenter);
-      const pal = PALETTES[motif];
-      const h1 = hashInt(gx, gy);
-      const h2 = hashInt(gx + 911, gy + 353);
-      const h3 = hashInt(gx * 3 + 17, gy * 5 + 41);
+  const paintTessera = (
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    ang: number,
+    motif: number,
+    seedA: number,
+    seedB: number
+  ) => {
+    const pal = PALETTES[motif];
+    const h1 = hashInt(seedA, seedB);
+    const h2 = hashInt(seedA + 911, seedB + 353);
+    const h3 = hashInt(seedA * 3 + 17, seedB * 5 + 41);
+    const nxCenter = Math.max(0.0001, Math.min(0.9999, cx / size));
+    const nyCenter = Math.max(0.0001, Math.min(0.9999, cy / size));
+    const valMul = 0.90 + h1 * 0.20;
+    const warmShift = (h2 - 0.5) * 14;
+    const edgeDist = Math.min(nxCenter, 1 - nxCenter, nyCenter, 1 - nyCenter);
+    const edgeDust = Math.max(0, 1 - edgeDist / 0.18) * 0.08;
+    const wearWave =
+      0.95 + 0.05 * (Math.sin(nxCenter * 19.3 + nyCenter * 11.7) * Math.cos(nyCenter * 17.1 - nxCenter * 8.4));
+    const dustMix = edgeDust * (0.65 + 0.35 * h3);
+    const cr = Math.max(24, Math.min(242, Math.round((pal[0] * valMul + warmShift) * wearWave * (1 - dustMix) + 158 * dustMix)));
+    const cg = Math.max(24, Math.min(238, Math.round((pal[1] * valMul + warmShift * 0.35) * wearWave * (1 - dustMix) + 146 * dustMix)));
+    const cb = Math.max(24, Math.min(232, Math.round((pal[2] * valMul - warmShift * 0.65) * wearWave * (1 - dustMix) + 124 * dustMix)));
+    // R12: Matte hand-cut limestone/marble roughness 0.72..0.90 (bytes 184..230)
+    const roughCenter = Math.max(184, Math.min(230, Math.round(pal[3] + (h2 - 0.5) * 26 + dustMix * 16 - 4)));
+    const hCenter = Math.max(162, Math.min(228, Math.round(pal[4] + (h3 - 0.5) * 38)));
 
-      // Gentle per-cube natural mineral variation (individual hand-cut limestone/marble cubes)
-      const valMul = 0.925 + h1 * 0.15;
-      const warmShift = (h2 - 0.5) * 10;
-      // Subtle macro dust & center foot-traffic polish (no dark scribbles or streaks!)
-      const edgeDist = Math.min(nxCenter, 1 - nxCenter, nyCenter, 1 - nyCenter);
-      const edgeDust = Math.max(0, 1 - edgeDist / 0.18) * 0.08;
-      const wearWave =
-        0.96 + 0.04 * (Math.sin(nxCenter * 19.3 + nyCenter * 11.7) * Math.cos(nyCenter * 17.1 - nxCenter * 8.4));
-      const dustMix = edgeDust * (0.65 + 0.35 * h3);
-
-      const cr = Math.max(24, Math.min(242, Math.round((pal[0] * valMul + warmShift) * wearWave * (1 - dustMix) + 158 * dustMix)));
-      const cg = Math.max(24, Math.min(238, Math.round((pal[1] * valMul + warmShift * 0.35) * wearWave * (1 - dustMix) + 146 * dustMix)));
-      const cb = Math.max(24, Math.min(232, Math.round((pal[2] * valMul - warmShift * 0.65) * wearWave * (1 - dustMix) + 124 * dustMix)));
-
-      const roughCenter = Math.max(176, Math.min(232, Math.round(pal[3] + (h2 - 0.5) * 24 + dustMix * 16 - (1 - Math.min(1, Math.hypot(nxCenter - 0.5, nyCenter - 0.5) * 2.1)) * 12)));
-      const hCenter = Math.max(166, Math.min(224, Math.round(pal[4] + (h3 - 0.5) * 32)));
-
-      for (let py = py0; py < pyMax; py++) {
-        const isYSeam = py === pyMax - 1 && pyMax - py0 >= 3;
-        const rowOff = py * size;
-        for (let px = px0; px < pxMax; px++) {
-          const isXSeam = px === pxMax - 1 && pxMax - px0 >= 3;
-          const idx = (rowOff + px) * 4;
-          if (isXSeam || isYSeam) {
-            dA[idx] = MORTAR_R;
-            dA[idx + 1] = MORTAR_G;
-            dA[idx + 2] = MORTAR_B;
-            dA[idx + 3] = 255;
-            dR[idx] = dR[idx + 1] = dR[idx + 2] = MORTAR_ROUGH;
-            dR[idx + 3] = 255;
-            dH[idx] = dH[idx + 1] = dH[idx + 2] = MORTAR_H;
-            dH[idx + 3] = 255;
-          } else {
-            // Subtle inner corner bevel on each cube for raking sunlight sparkle
-            const isBevel = px === px0 || py === py0;
-            const bLift = isBevel ? -6 : 2;
-            const grain = ((hashInt(px, py) - 0.5) * 8) | 0;
-            dA[idx] = Math.max(0, Math.min(255, cr + grain + (isBevel ? -5 : 0)));
-            dA[idx + 1] = Math.max(0, Math.min(255, cg + grain + (isBevel ? -5 : 0)));
-            dA[idx + 2] = Math.max(0, Math.min(255, cb + grain + (isBevel ? -4 : 0)));
-            dA[idx + 3] = 255;
-            dR[idx] = dR[idx + 1] = dR[idx + 2] = Math.max(168, Math.min(240, roughCenter + (isBevel ? 8 : 0)));
-            dR[idx + 3] = 255;
-            dH[idx] = dH[idx + 1] = dH[idx + 2] = Math.max(130, Math.min(240, hCenter + bLift));
-            dH[idx + 3] = 255;
-          }
-        }
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const hw = Math.max(1.0, w * 0.5);
+    const hh = Math.max(1.0, h * 0.5);
+    const rad = Math.ceil(Math.hypot(hw, hh)) + 1;
+    const x0 = Math.max(0, Math.floor(cx - rad));
+    const x1 = Math.min(size - 1, Math.ceil(cx + rad));
+    const y0 = Math.max(0, Math.floor(cy - rad));
+    const y1 = Math.min(size - 1, Math.ceil(cy + rad));
+    for (let py = y0; py <= y1; py++) {
+      const dy = py - cy;
+      const rowOff = py * size;
+      for (let px = x0; px <= x1; px++) {
+        const dx = px - cx;
+        const lx = Math.abs(dx * ca + dy * sa);
+        const ly = Math.abs(-dx * sa + dy * ca);
+        if (lx > hw || ly > hh) continue;
+        // Slightly hand-chipped rounded corners
+        if (lx > hw - 0.65 && ly > hh - 0.65) continue;
+        const isBevel = lx > hw - 0.9 || ly > hh - 0.9;
+        const idx = (rowOff + px) * 4;
+        const grain = ((hashInt(px, py) - 0.5) * 9) | 0;
+        dA[idx] = Math.max(0, Math.min(255, cr + grain + (isBevel ? -7 : 1)));
+        dA[idx + 1] = Math.max(0, Math.min(255, cg + grain + (isBevel ? -7 : 1)));
+        dA[idx + 2] = Math.max(0, Math.min(255, cb + grain + (isBevel ? -6 : 1)));
+        dA[idx + 3] = 255;
+        dR[idx] = dR[idx + 1] = dR[idx + 2] = Math.max(184, Math.min(238, roughCenter + (isBevel ? 10 : 0)));
+        dR[idx + 3] = 255;
+        dH[idx] = dH[idx + 1] = dH[idx + 2] = Math.max(128, Math.min(244, hCenter + (isBevel ? -12 : 4)));
+        dH[idx + 3] = 255;
       }
     }
+  };
+
+  // Pass 1: Irregular undulating hand-laid courses outside the central circular medallion (r > rOuter * 0.96)
+  for (let gy = 0; gy < gridG; gy++) {
+    const rowWaveY = Math.sin(gy * 0.23) * T * 0.16;
+    let curX = (hashInt(gy * 7, 13) - 0.5) * T * 0.4;
+    let gx = 0;
+    while (curX < size + T) {
+      const hW = hashInt(gx + 31, gy + 59);
+      const hH = hashInt(gx + 97, gy + 17);
+      const hRot = hashInt(gx + 19, gy + 131);
+      const cellW = T * (0.78 + hW * 0.44); // ±22% width variation
+      const cellH = T * (0.85 + hH * 0.30); // ±15% height variation
+      const cx = curX + cellW * 0.5;
+      const cy = gy * T + T * 0.5 + rowWaveY + Math.sin(cx * 0.015 + gy * 0.3) * T * 0.12;
+      const nxC = Math.max(0.0001, Math.min(0.9999, cx / size));
+      const nyC = Math.max(0.0001, Math.min(0.9999, cy / size));
+      const distC = Math.hypot(nxC - 0.5, nyC - 0.5);
+      if (distC > rMid * 0.96) {
+        const motif = sampleMotif(nxC, nyC);
+        const ang = (hRot - 0.5) * 0.244; // ±7° hand-laid rotation
+        const gapX = mortarPx * (0.7 + hW * 0.7);
+        const gapY = mortarPx * (0.7 + hH * 0.7);
+        paintTessera(cx, cy, cellW - gapX, cellH - gapY, ang, motif, gx, gy);
+      }
+      curX += cellW;
+      gx++;
+    }
   }
+
+  // Pass 2: Concentric curved/radial opus tessellatum rings inside the central octagonal medallion
+  const centerPx = size * 0.5;
+  const maxRadPx = rMid * 0.98 * size;
+  for (let rPx = T * 0.6; rPx <= maxRadPx; rPx += T * 0.96) {
+    const circ = 2 * Math.PI * rPx;
+    const count = Math.max(6, Math.round(circ / (T * 0.98)));
+    for (let i = 0; i < count; i++) {
+      const hJ = hashInt(i + 43, Math.round(rPx));
+      const ang = ((i + 0.5 + (hJ - 0.5) * 0.12) / count) * Math.PI * 2;
+      const radJ = rPx + (hashInt(i, Math.round(rPx) + 71) - 0.5) * T * 0.16;
+      const cx = centerPx + Math.cos(ang) * radJ;
+      const cy = centerPx + Math.sin(ang) * radJ;
+      const nxC = Math.max(0.0001, Math.min(0.9999, cx / size));
+      const nyC = Math.max(0.0001, Math.min(0.9999, cy / size));
+      const motif = sampleMotif(nxC, nyC);
+      const tW = T * (0.82 + hJ * 0.30) - mortarPx * 0.85;
+      const tH = T * (0.86 + hashInt(i * 3, Math.round(rPx)) * 0.22) - mortarPx * 0.85;
+      paintTessera(cx, cy, tW, tH, ang + (hJ - 0.5) * 0.12, motif, i + 700, Math.round(rPx));
+    }
+  }
+  // Central keystone tessera
+  paintTessera(centerPx, centerPx, T * 1.15, T * 1.15, 0.08, 3, 999, 999);
 
   ctx.putImageData(imgA, 0, 0);
   rtx.putImageData(imgR, 0, 0);
@@ -3372,28 +3438,35 @@ function createMosaicFloorKit() {
   ctx.beginPath(); ctx.arc(mid, mid, 24, 0, Math.PI * 2); ctx.fillStyle = '#ddd4c1'; ctx.fill(); ctx.strokeStyle = '#33302c'; ctx.lineWidth = 5; ctx.stroke();
 
   const [cR, ctxR] = makeCanvas(size);
-  ctxR.fillStyle = 'rgb(112,112,112)';
+  ctxR.fillStyle = 'rgb(206,206,206)';
   ctxR.fillRect(0, 0, size, size);
   const step = 8;
-  ctx.strokeStyle = 'rgba(70,62,52,0.14)'; ctx.lineWidth = 1;
-  ctxH.strokeStyle = '#606060'; ctxH.lineWidth = 1;
-  ctxR.strokeStyle = 'rgb(232,232,232)'; ctxR.lineWidth = 1.5;
+  // R12: Hand-laid jittered tesserae with non-uniform mortar & matte roughness (0.72..0.90)
+  ctx.strokeStyle = 'rgba(104,94,80,0.28)'; ctx.lineWidth = 1.2;
+  ctxH.strokeStyle = '#686868'; ctxH.lineWidth = 1.2;
+  ctxR.strokeStyle = 'rgb(236,236,236)'; ctxR.lineWidth = 1.5;
   for (let g = 0; g <= size; g += step) {
-    ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, size); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(size, g); ctx.stroke();
-    ctxH.beginPath(); ctxH.moveTo(g, 0); ctxH.lineTo(g, size); ctxH.stroke();
-    ctxH.beginPath(); ctxH.moveTo(0, g); ctxH.lineTo(size, g); ctxH.stroke();
-    ctxR.beginPath(); ctxR.moveTo(g, 0); ctxR.lineTo(g, size); ctxR.stroke();
-    ctxR.beginPath(); ctxR.moveTo(0, g); ctxR.lineTo(size, g); ctxR.stroke();
+    const jx = (rand() - 0.5) * 1.6;
+    const jy = (rand() - 0.5) * 1.6;
+    ctx.beginPath(); ctx.moveTo(g + jx, 0); ctx.lineTo(g - jx, size); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, g + jy); ctx.lineTo(size, g - jy); ctx.stroke();
+    ctxH.beginPath(); ctxH.moveTo(g + jx, 0); ctxH.lineTo(g - jx, size); ctxH.stroke();
+    ctxH.beginPath(); ctxH.moveTo(0, g + jy); ctxH.lineTo(size, g - jy); ctxH.stroke();
+    ctxR.beginPath(); ctxR.moveTo(g + jx, 0); ctxR.lineTo(g - jx, size); ctxR.stroke();
+    ctxR.beginPath(); ctxR.moveTo(0, g + jy); ctxR.lineTo(size, g - jy); ctxR.stroke();
   }
-  for (let k = 0; k < 500; k++) {
-    const gx = Math.floor(rand() * (size / step)) * step;
-    const gy = Math.floor(rand() * (size / step)) * step;
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,250,240,0.08)' : 'rgba(40,32,24,0.07)';
-    ctx.fillRect(gx, gy, step, step);
-    const rv = Math.round(92 + rand() * 44);
+  for (let k = 0; k < 620; k++) {
+    const gx = Math.floor(rand() * (size / step)) * step + (rand() - 0.5) * 1.5;
+    const gy = Math.floor(rand() * (size / step)) * step + (rand() - 0.5) * 1.5;
+    ctx.save();
+    ctx.translate(gx + step * 0.5, gy + step * 0.5);
+    ctx.rotate((rand() - 0.5) * 0.16);
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,250,240,0.09)' : 'rgba(40,32,24,0.08)';
+    ctx.fillRect(-step * 0.45, -step * 0.45, step * (0.78 + rand() * 0.25), step * (0.78 + rand() * 0.25));
+    const rv = Math.round(184 + rand() * 44);
     ctxR.fillStyle = `rgb(${rv},${rv},${rv})`;
     ctxR.fillRect(gx, gy, step, step);
+    ctx.restore();
   }
   return {
     map: finalizeTexture(cAlb, true, 1, 1),
@@ -4261,12 +4334,12 @@ export function createMaterialKit(
     })),
     theatreSeatStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
       map: theatreDressed.map, roughnessMap: theatreDressed.roughnessMap, color: '#d4ccbc', vertexColors: true,
-      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.38,
+      roughness: 1.0, metalness: 0.0, envMapIntensity: 0.30,
     }), {
-      key: 'theatre-seat-stone-v1',
+      key: 'theatre-seat-stone-v2',
       stoneWear: true,
-      worldBox: { tileMeters: 1.9, normalMap: theatreDressed.normalMap, normalStrength: 0.72, patinaStrength: 0.08, minRoughness: 0.78, normalFadeRange },
-      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.72, strength: 0.54 },
+      worldBox: { tileMeters: 4.2, normalMap: theatreDressed.normalMap, normalStrength: 0.58, patinaStrength: 0.08, minRoughness: 0.80, normalFadeRange },
+      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 1.15, strength: 0.42 },
       bakedGI: { bounceColor: [0.94, 0.84, 0.66], strength: 0.12 },
       giVolume: true,
     })),

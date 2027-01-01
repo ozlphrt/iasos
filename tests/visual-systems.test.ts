@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createSeededRandom } from '../src/world/coordinates.ts';
 import { buildProductionLandmarkDecals } from '../src/world/ArchitecturalLandmarkDecals.tsx';
+import { buildDecalTexture } from '../src/world/LabelDecalMockupPreview.tsx';
 import {
   emitBrazierFlare,
   emitFootstepDust,
@@ -836,6 +837,83 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       cy0.trunkGeo.dispose();
       cy0.canopyGeo.dispose();
       cyLod.dispose();
+    }
+  });
+
+  it('keeps all 12 production landmark decal canvas aspect ratios within 2% of their 3D plane aspect ratios (R14)', () => {
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const canvases: Array<{ width: number; height: number }> = [];
+    (globalThis as { document?: unknown }).document = {
+      createElement: (tag: string) => {
+        if (tag !== 'canvas') return {};
+        const rec = {
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            save: () => {},
+            restore: () => {},
+            clearRect: () => {},
+            fillRect: () => {},
+            strokeRect: () => {},
+            fillText: () => {},
+            strokeText: () => {},
+            beginPath: () => {},
+            closePath: () => {},
+            moveTo: () => {},
+            lineTo: () => {},
+            arc: () => {},
+            ellipse: () => {},
+            clip: () => {},
+            fill: () => {},
+            stroke: () => {},
+            translate: () => {},
+            rotate: () => {},
+            scale: () => {},
+            createLinearGradient: () => ({ addColorStop: () => {} }),
+            createRadialGradient: () => ({ addColorStop: () => {} }),
+            measureText: (t: string) => ({ width: t.length * 10 }),
+            getImageData: (_x: number, _y: number, w: number, h: number) => ({
+              width: w,
+              height: h,
+              data: new Uint8ClampedArray(w * h * 4),
+            }),
+            putImageData: () => {},
+            font: '',
+            fillStyle: '',
+            strokeStyle: '',
+            lineWidth: 1,
+            lineJoin: 'round',
+            textBaseline: 'middle',
+            globalAlpha: 1,
+            globalCompositeOperation: 'source-over',
+          }),
+        };
+        canvases.push(rec);
+        return rec;
+      },
+    };
+    try {
+      const decals = buildProductionLandmarkDecals();
+      expect(decals.length).toBe(12);
+      const southAgora = decals.find((d) => d.id === 'ch04-south-agora');
+      expect(southAgora?.size).toEqual([14.2, 0.94]);
+
+      for (const d of decals) {
+        canvases.length = 0;
+        const tex = buildDecalTexture('1', d);
+        tex.dispose();
+        const c = canvases[0];
+        expect(c, `${d.id} canvas`).toBeTruthy();
+        const canvasAspect = c.width / c.height;
+        const planeAspect = d.size[0] / d.size[1];
+        const ratio = canvasAspect / planeAspect;
+        expect(
+          Math.abs(ratio - 1),
+          `${d.id}: canvas ${c.width}x${c.height} (${canvasAspect.toFixed(2)}) vs plane ${d.size[0]}x${d.size[1]} (${planeAspect.toFixed(2)})`
+        ).toBeLessThanOrEqual(0.02);
+      }
+    } finally {
+      (globalThis as { document?: unknown }).document = prevDoc;
     }
   });
 });
