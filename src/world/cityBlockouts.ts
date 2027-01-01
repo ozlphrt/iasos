@@ -54,6 +54,74 @@ function signedDistBox2D(
 }
 
 /**
+ * Exact rotated signed distance (meters) from world `(wx, wz)` to the Hillside Theatre
+ * footprint (negative strictly inside cavea seating bowl, stairs, diazoma, parodoi,
+ * orchestra, stage, or skene; positive outside outer masonry retaining wall).
+ * Theatre group sits at `(201, 27, 150)` rotated `-45°` around Y; semi-elliptical cavea
+ * reaches `r = 32.75 m` with `ellipseRatioZ = 1.20` (`rz = 39.30 m`).
+ */
+export function signedDistanceToTheatre(wx: number, wz: number): number {
+  const tl = invRotatePointAround(wx, wz, 201, 150, -Math.PI * 0.25);
+  const lx = tl.x - 201;
+  const lz = tl.z - 150;
+
+  let dCavea: number;
+  if (lz >= -2.0) {
+    const e = Math.hypot(lx / 35.0, Math.max(0, lz) / 42.0);
+    dCavea = (e - 1.0) * 35.0;
+  } else {
+    const clampedX = Math.max(-35.0, Math.min(35.0, lx));
+    dCavea = Math.hypot(lx - clampedX, -2.0 - lz);
+  }
+  const dSkene = signedDistBox2D(lx, lz, -19.5, 19.5, -18.5, 8.0);
+  const dParodos = signedDistBox2D(lx, lz, -35.5, 35.5, -4.5, 6.0);
+  return Math.min(dCavea, dSkene, dParodos);
+}
+
+/**
+ * Returns `true` when `(wx, wz)` falls inside the narrow unobstructed viewing apron
+ * directly in front of the Theatre's east-facing exterior skene wall decal (R4).
+ */
+function inTheatreSkeneDecalApron(wx: number, wz: number): boolean {
+  const tl = invRotatePointAround(wx, wz, 201, 150, -Math.PI * 0.25);
+  const lx = tl.x - 201;
+  const lz = tl.z - 150;
+  return Math.abs(lx) <= 15.5 && lz >= -36.0 && lz <= -13.0;
+}
+
+/**
+ * Deterministically pushes a candidate point radially outward from the Hillside Theatre
+ * center `(201, 150)` until `signedDistanceToTheatre >= targetClear`. Returns `null` if
+ * it cannot clear within a reasonable hillside search radius.
+ */
+function relocateOutsideTheatre(
+  wx: number,
+  wz: number,
+  targetClear: number
+): { x: number; z: number } | null {
+  let dx = wx - 201;
+  let dz = wz - 150;
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-4) {
+    dx = 1;
+    dz = 0;
+  } else {
+    dx /= len;
+    dz /= len;
+  }
+  let px = wx;
+  let pz = wz;
+  for (let step = 0; step < 42; step++) {
+    px += dx * 1.5;
+    pz += dz * 1.5;
+    if (signedDistanceToTheatre(px, pz) >= targetClear && !inTheatreSkeneDecalApron(px, pz)) {
+      return { x: px, z: pz };
+    }
+  }
+  return null;
+}
+
+/**
  * Signed distance (meters) from a world-space point to the nearest tight monumental
  * building footprint (negative inside, 0 on exterior wall, positive outside).
  * Accounts for the rotated civic core transform so vegetation & stones naturally
@@ -67,7 +135,7 @@ export function signedDistanceToMonuments(wx: number, wz: number): number {
   const dTripartite = signedDistBox2D(cl.x, cl.z, 61.5, 76.0, 2.5, 27.5);
   const dBoul = signedDistBox2D(cl.x, cl.z, -12.9, 12.9, 27.8, 46.6);
   const dSouthAgora = signedDistBox2D(cl.x, cl.z, 16.0, 38.0, 39.0, 89.0);
-  const dTheatre = signedDistBox2D(wx, wz, 169, 233, 120, 180);
+  const dTheatre = signedDistanceToTheatre(wx, wz);
   const vl = invRotatePointAround(wx, wz, 207, 517, VILLA_ROT_Y);
   const dVilla = signedDistBox2D(vl.x - 207, vl.z - 517, -10.3, 8.8, -11.5, 15.6);
   const dDemeter = signedDistBox2D(wx, wz, 155.8, 174.2, 568.3, 583.7);
@@ -676,25 +744,35 @@ export function getSeededTreePlacements(
     if (rand() > 0.42 + grovePocket * 0.58) continue;
 
     const monDist = signedDistanceToMonuments(x, z);
-    if (monDist < 3.2) continue;
-    if (monDist < 8.0) {
-      const s = monSmoothstep(3.2, 8.0, monDist);
-      if (rand() >= 0.35 + 0.65 * s) continue;
+    const inTheatreMargin = signedDistanceToTheatre(x, z) < 4.5 || inTheatreSkeneDecalApron(x, z);
+    if (!inTheatreMargin) {
+      if (monDist < 3.2) continue;
+      if (monDist < 8.0) {
+        const s = monSmoothstep(3.2, 8.0, monDist);
+        if (rand() >= 0.35 + 0.65 * s) continue;
+      }
+      if (Math.abs(x + 112) < 24 && Math.abs(z + 261) < 28) continue;
+      if (minDistanceToCityWalls(x, z) < 3.2) continue;
+      if (minDistanceToRoutes(x, z) < 2.2) continue;
+      if (overlapsAnyHouse(x, z, 2.2, houses)) continue;
     }
-    if (Math.abs(x + 112) < 24 && Math.abs(z + 261) < 28) continue;
-    if (minDistanceToCityWalls(x, z) < 3.2) continue;
-    if (minDistanceToRoutes(x, z) < 2.2) continue;
-    if (overlapsAnyHouse(x, z, 2.2, houses)) continue;
 
     // Natural Aegean hillside grove: 1–3 trees grouped loosely around pocket seed
     const clusterN = grovePocket > 0.56 ? 2 + Math.floor(rand() * 2) : 1;
     for (let c = 0; c < clusterN && trees.length < maxTrees; c++) {
       const ang = rand() * Math.PI * 2;
       const rad = c === 0 ? 0 : 4.2 + rand() * 6.5;
-      const tx = x + Math.cos(ang) * rad;
-      const tz = z + Math.sin(ang) * rad;
+      let tx = x + Math.cos(ang) * rad;
+      let tz = z + Math.sin(ang) * rad;
+      if (signedDistanceToTheatre(tx, tz) < 4.5 || inTheatreSkeneDecalApron(tx, tz)) {
+        const moved = relocateOutsideTheatre(tx, tz, 5.2);
+        if (!moved) continue;
+        tx = moved.x;
+        tz = moved.z;
+      }
       const ty = sampleTerrainHeight(tx, tz);
       if (ty < SEA_LEVEL_Y + 3.5 || ty > 72) continue;
+      if (signedDistanceToTheatre(tx, tz) < 4.5 || inTheatreSkeneDecalApron(tx, tz)) continue;
       if (signedDistanceToMonuments(tx, tz) < 3.2) continue;
       if (Math.abs(tx + 112) < 24 && Math.abs(tz + 261) < 28) continue;
       if (minDistanceToCityWalls(tx, tz) < 3.2) continue;
@@ -765,14 +843,17 @@ export function getSeededGroundClutter(
     if (y < SEA_LEVEL_Y + 1.05 || y > 72) continue;
     if (y < SEA_LEVEL_Y + 2.3 && rand() >= monSmoothstep(SEA_LEVEL_Y + 1.05, SEA_LEVEL_Y + 2.3, y)) continue;
     const monDist = signedDistanceToMonuments(x, z);
-    if (monDist < 0.65) continue;
-    if (monDist < 3.5) {
-      const s = monSmoothstep(0.65, 3.5, monDist);
-      if (rand() >= 0.45 + 0.55 * s) continue;
+    const inScrubTheatreMargin = signedDistanceToTheatre(x, z) < 2.2;
+    if (!inScrubTheatreMargin) {
+      if (monDist < 0.65) continue;
+      if (monDist < 3.5) {
+        const s = monSmoothstep(0.65, 3.5, monDist);
+        if (rand() >= 0.45 + 0.55 * s) continue;
+      }
+      if (minDistanceToCityWalls(x, z) < 1.1) continue;
+      if (minDistanceToRoutes(x, z) < 0.7) continue;
+      if (overlapsAnyHouse(x, z, 0.75, houses)) continue;
     }
-    if (minDistanceToCityWalls(x, z) < 1.1) continue;
-    if (minDistanceToRoutes(x, z) < 0.7) continue;
-    if (overlapsAnyHouse(x, z, 0.75, houses)) continue;
 
     // Match natural fallow/dry-grass clearings on flat coastal plains
     const clearingNoise = domainWarpedFbm2D(x * 0.0085, z * 0.0085, clutterSeed + 1217, 2, 0.5, 0.22);
@@ -785,10 +866,17 @@ export function getSeededGroundClutter(
     for (let c = 0; c < clusterSize && scrubCount < maxScrubs; c++) {
       const ang = rand() * Math.PI * 2;
       const rad = c === 0 ? 0 : 0.8 + rand() * 2.8;
-      const bx = x + Math.cos(ang) * rad;
-      const bz = z + Math.sin(ang) * rad;
+      let bx = x + Math.cos(ang) * rad;
+      let bz = z + Math.sin(ang) * rad;
+      if (signedDistanceToTheatre(bx, bz) < 2.2) {
+        const moved = relocateOutsideTheatre(bx, bz, 3.5);
+        if (!moved) continue;
+        bx = moved.x;
+        bz = moved.z;
+      }
       const by = sampleTerrainHeight(bx, bz);
       if (by < SEA_LEVEL_Y + 1.0 || by > 72) continue;
+      if (signedDistanceToTheatre(bx, bz) < 2.2) continue;
       if (signedDistanceToMonuments(bx, bz) < 0.65) continue;
       if (minDistanceToCityWalls(bx, bz) < 1.1) continue;
       if (minDistanceToRoutes(bx, bz) < 0.7) continue;
@@ -814,11 +902,18 @@ export function getSeededGroundClutter(
     let boulderCount = 0;
     for (let i = 0; i < boulderAttempts && boulderCount < maxBoulders; i++) {
       const onPeninsula = boulderRand() < 0.7;
-      const x = onPeninsula ? -65 + boulderRand() * 460 : -390 + boulderRand() * 880;
-      const z = onPeninsula ? -115 + boulderRand() * 770 : -340 + boulderRand() * 1080;
+      let x = onPeninsula ? -65 + boulderRand() * 460 : -390 + boulderRand() * 880;
+      let z = onPeninsula ? -115 + boulderRand() * 770 : -340 + boulderRand() * 1080;
+      if (signedDistanceToTheatre(x, z) < 2.8) {
+        const moved = relocateOutsideTheatre(x, z, 3.5);
+        if (!moved) continue;
+        x = moved.x;
+        z = moved.z;
+      }
       const y = sampleTerrainHeight(x, z);
       // Cluster scree/boulders on rocky hillsides and smaller lowland limestone rubble near monument walls
       if (y < SEA_LEVEL_Y + 3.2 || y > 68) continue;
+      if (signedDistanceToTheatre(x, z) < 2.8) continue;
       const monDist = signedDistanceToMonuments(x, z);
       if (monDist < 1.1) continue;
       if (monDist < 4.5) {

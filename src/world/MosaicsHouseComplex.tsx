@@ -15,7 +15,7 @@ import {
 } from './architecturalGeometries.ts';
 import { rngFrom } from './proceduralKit.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
-import { BeveledBox } from './BeveledBox.tsx';
+import { BeveledBox, mergeBeveledBoxes } from './BeveledBox.tsx';
 import { MOSAICS_BASE_Y } from './terrain.ts';
 import { rotatePointAround, VILLA_ROT_Y } from './civicTransform.ts';
 import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
@@ -189,9 +189,50 @@ export function MosaicsHouseComplex({
     []
   );
   const westWingRoofGeo = useMemo(
-    () => createWeatheredGableRoofGeometry(17.9, 4.0, 0.95, 0.30, 613),
+    () => createWeatheredGableRoofGeometry(9.3, 5.2, 0.95, 0.28, 613),
     []
   );
+  // R9: Continuous stone/timber peristyle architrave ring resting directly atop `periCols` capitals + exposed rafter tails
+  const periArchitraveGeo = useMemo(() => {
+    const cz = m.peristyleCenterZLocal;
+    const hx = m.peristyleW / 2 - 1.1; // 5.4 m
+    const hz = m.peristyleD / 2 - 1.1; // 4.9 m
+    return mergeBeveledBoxes([
+      { pos: [0, 3.98, cz - hz], size: [hx * 2 + 0.65, 0.28, 0.48] },
+      { pos: [0, 3.98, cz + hz], size: [hx * 2 + 0.65, 0.28, 0.48] },
+      { pos: [-hx, 3.98, cz], size: [0.48, 0.28, hz * 2 + 0.65] },
+      { pos: [hx, 3.98, cz], size: [0.48, 0.28, hz * 2 + 0.65] },
+    ], 0.02);
+  }, [m]);
+  const eaveRaftersGeo = useMemo(() => {
+    const parts: Array<{ pos: [number, number, number]; size: [number, number, number] }> = [];
+    // South & North eaves rafters linking outer walls to peristyle architraves
+    for (let x = m.minXLocal + 1.0; x <= m.maxXLocal - 0.8; x += 1.65) {
+      parts.push({ pos: [x, 4.02, 13.7], size: [0.14, 0.16, 2.8] });
+      parts.push({ pos: [x, 4.02, 2.95], size: [0.14, 0.16, 1.9] });
+    }
+    // West & East eaves rafters
+    for (let z = 4.6; z <= 13.6; z += 1.65) {
+      parts.push({ pos: [m.minXLocal + 1.4, 4.02, z], size: [2.8, 0.16, 0.14] });
+      parts.push({ pos: [m.maxXLocal - 1.4, 4.02, z], size: [2.8, 0.16, 0.14] });
+    }
+    return mergeBeveledBoxes(parts, 0.01);
+  }, [m]);
+  // R9: Sloped triangular plaster spandrel wedges closing the side walls beneath `northRoofGeo` (y = 3.96..5.30 m)
+  const northSpandrelGeo = useMemo(() => {
+    const shape = new THREE.Shape();
+    // northRoofGeo back (y=+1.32) is at z=-11.0, front (y=+0.14) is at z=+3.2
+    shape.moveTo(-11.0, 3.96);
+    shape.lineTo(3.2, 3.96);
+    shape.lineTo(3.2, 4.10);
+    shape.lineTo(-11.0, 5.18);
+    shape.closePath();
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.56, bevelEnabled: false });
+    g.translate(0, 0, -0.28);
+    g.rotateY(-Math.PI / 2); // +X -> +Z so shape.x maps to world z
+    g.computeVertexNormals();
+    return g;
+  }, []);
   const talusGeo = useMemo(() => createDisplacedBoulderGeometry(317), []);
   const brazierGeo = useMemo(() => createBronzeBrazierGeometry(), []);
   const coalBedGeo = useMemo(() => createBrazierCoalBedGeometry(), []);
@@ -203,12 +244,15 @@ export function MosaicsHouseComplex({
       southRoofGeo.dispose();
       sideRoofGeo.dispose();
       westWingRoofGeo.dispose();
+      periArchitraveGeo?.dispose();
+      eaveRaftersGeo?.dispose();
+      northSpandrelGeo.dispose();
       talusGeo.dispose();
       brazierGeo.dispose();
       coalBedGeo.dispose();
       amphoraGeo.dispose();
     };
-  }, [northRoofGeo, southRoofGeo, sideRoofGeo, westWingRoofGeo, talusGeo, brazierGeo, coalBedGeo, amphoraGeo]);
+  }, [northRoofGeo, southRoofGeo, sideRoofGeo, westWingRoofGeo, periArchitraveGeo, eaveRaftersGeo, northSpandrelGeo, talusGeo, brazierGeo, coalBedGeo, amphoraGeo]);
 
   // Deterministic weathered limestone talus fragments grounding the downhill retaining walls & plinth
   const talusRef = useRef<THREE.InstancedMesh>(null);
@@ -428,7 +472,7 @@ export function MosaicsHouseComplex({
         <BeveledBox args={[totalW + 0.65, 1.4, 0.65]} bevel={0.09} />
       </mesh>
 
-      {/* Baldıran 2026 Fig. 4 interior dividers between Rooms 5, 4, 3, and 2 (opening south into Room 1 pastas) */}
+      {/* Baldıran 2026 Fig. 4 interior dividers between Rooms 5, 4, 3, and 2 (extended to roof underside in Roman mode, R9) */}
       {[
         { x: r5MaxX, d: v.room5D },
         { x: r4MaxX, d: v.room4D },
@@ -436,12 +480,12 @@ export function MosaicsHouseComplex({
       ].map((div, di) => (
         <mesh
           key={`vi-div-${di}`}
-          position={[div.x, isRoman ? 1.56 : 0.72, m.northZLocal + 0.35 + div.d / 2]}
+          position={[div.x, isRoman ? 2.38 : 0.72, m.northZLocal + 0.35 + div.d / 2]}
           castShadow
           receiveShadow
           material={mat(kit.limestoneWall, 'B')}
         >
-          <BeveledBox args={[0.36, isRoman ? 2.8 : 1.12, div.d]} />
+          <BeveledBox args={[0.36, isRoman ? 4.44 : 1.12, div.d]} />
         </mesh>
       ))}
 
@@ -473,39 +517,55 @@ export function MosaicsHouseComplex({
         ))}
 
       {/* Upper weathered lime-plaster domestic walls & undulating terracotta Corinthian-tile roofs (D, hidden in Strict Evidence mode) */}
+      {/* R9: Outer walls raised to meet roof eaves + sloped side spandrels + peristyle architraves + rafter tails (ZERO floating-roof gaps!) */}
       {showD && (
         <group>
-          <mesh position={[(m.minXLocal - 1.0) / 2, 2.76, m.northZLocal]} castShadow receiveShadow material={mat(kit.plasterWarm, 'D')}>
-            <BeveledBox args={[-1.0 - m.minXLocal, 2.4, 0.58]} bevel={0.10} />
+          {/* North wall raised to y = 5.30 m meeting northRoofGeo back edge cleanly */}
+          <mesh position={[(m.minXLocal - 1.0) / 2, 3.43, m.northZLocal]} castShadow receiveShadow material={mat(kit.plasterWarm, 'D')}>
+            <BeveledBox args={[-1.0 - m.minXLocal, 3.74, 0.58]} bevel={0.08} />
           </mesh>
-          <mesh position={[(1.0 + m.maxXLocal) / 2, 2.76, m.northZLocal]} castShadow receiveShadow material={mat(kit.plasterWarm, 'D')}>
-            <BeveledBox args={[m.maxXLocal - 1.0, 2.4, 0.58]} bevel={0.10} />
+          <mesh position={[(1.0 + m.maxXLocal) / 2, 3.43, m.northZLocal]} castShadow receiveShadow material={mat(kit.plasterWarm, 'D')}>
+            <BeveledBox args={[m.maxXLocal - 1.0, 3.74, 0.58]} bevel={0.08} />
           </mesh>
-          <mesh position={[0, 3.22, m.northZLocal]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-            <BeveledBox args={[2.5, 1.48, 0.68]} bevel={0.09} />
+          {/* Solid north lintel spandrel sealing doorway top (y=2.5) to roof back (y=5.30) */}
+          <mesh position={[0, 3.90, m.northZLocal]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+            <BeveledBox args={[2.5, 2.80, 0.68]} bevel={0.07} />
           </mesh>
-          <mesh position={[m.minXLocal, 2.76, midZ]} castShadow receiveShadow material={mat(kit.plasterOchre, 'D')}>
-            <BeveledBox args={[0.58, 2.4, totalD - 0.65]} bevel={0.10} />
+          {/* West & East walls raised cleanly beneath sideRoofGeo outer edges (no poke-through) */}
+          <mesh position={[m.minXLocal, 3.31, midZ]} castShadow receiveShadow material={mat(kit.plasterOchre, 'D')}>
+            <BeveledBox args={[0.58, 3.50, totalD - 0.55]} bevel={0.08} />
           </mesh>
-          <mesh position={[m.maxXLocal, 2.76, midZ]} castShadow receiveShadow material={mat(kit.plasterOchre, 'D')}>
-            <BeveledBox args={[0.58, 2.4, totalD - 0.65]} bevel={0.10} />
+          <mesh position={[m.maxXLocal, 3.31, midZ]} castShadow receiveShadow material={mat(kit.plasterOchre, 'D')}>
+            <BeveledBox args={[0.58, 3.50, totalD - 0.55]} bevel={0.08} />
           </mesh>
-          <mesh position={[midX, 2.76, m.southZLocal]} castShadow receiveShadow material={mat(kit.plasterWarm, 'D')}>
-            <BeveledBox args={[totalW + 0.58, 2.4, 0.58]} bevel={0.10} />
+          {/* Sloped plaster spandrel wedges sealing sides beneath northRoofGeo */}
+          <mesh position={[m.minXLocal, 0, 0]} geometry={northSpandrelGeo} castShadow receiveShadow material={mat(kit.plasterOchre, 'D')} />
+          <mesh position={[m.maxXLocal, 0, 0]} geometry={northSpandrelGeo} castShadow receiveShadow material={mat(kit.plasterOchre, 'D')} />
+          {/* South wall raised cleanly beneath southRoofGeo back edge (top = 5.10 m < roof top 5.23 m) */}
+          <mesh position={[midX, 3.33, m.southZLocal]} castShadow receiveShadow material={mat(kit.plasterWarm, 'D')}>
+            <BeveledBox args={[totalW + 0.58, 3.54, 0.58]} bevel={0.08} />
           </mesh>
 
-          {/* Thin undulating sloped terracotta roof decks (ZERO vertical tile-walled backing slabs!) */}
-          <mesh position={[midX, 3.98, -3.9]} geometry={northRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
-          <mesh position={[midX, 3.98, 13.8]} rotation={[0, Math.PI, 0]} geometry={southRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
-          <mesh position={[m.minXLocal + 1.4, 3.98, m.peristyleCenterZLocal]} rotation={[0, Math.PI / 2, 0]} geometry={sideRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
-          <mesh position={[m.maxXLocal - 1.4, 3.98, m.peristyleCenterZLocal]} rotation={[0, -Math.PI / 2, 0]} geometry={sideRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          {/* Peristyle stone architrave ring resting directly atop column capitals + exposed cedar rafter tails */}
+          {periArchitraveGeo && (
+            <mesh geometry={periArchitraveGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')} />
+          )}
+          {eaveRaftersGeo && (
+            <mesh geometry={eaveRaftersGeo} receiveShadow material={mat(kit.timberDark, 'D')} />
+          )}
 
-          {/* Western upper-storey wing with weathered lime plaster & proper pitched gable roof */}
-          <mesh position={[m.minXLocal + 1.9, 5.25, -2.0]} castShadow receiveShadow material={mat(kit.plasterOchre, 'D')}>
-            <BeveledBox args={[3.6, 2.3, 17.5]} bevel={0.11} />
+          {/* Thin undulating sloped terracotta roof decks (seated directly onto raised walls & architraves!) */}
+          <mesh position={[midX, 4.02, -3.9]} geometry={northRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[midX, 4.02, 13.8]} rotation={[0, Math.PI, 0]} geometry={southRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[m.minXLocal + 1.4, 4.02, m.peristyleCenterZLocal]} rotation={[0, Math.PI / 2, 0]} geometry={sideRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+          <mesh position={[m.maxXLocal - 1.4, 4.02, m.peristyleCenterZLocal]} rotation={[0, -Math.PI / 2, 0]} geometry={sideRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
+
+          {/* R9 Interpretive western upper-storey wing seated cleanly over Room 5's solid perimeter & divider walls (depth 9.0 m, z=-11..-2) */}
+          <mesh position={[r5MinX + v.room5W / 2, 5.45, m.northZLocal + v.room5D / 2]} castShadow receiveShadow material={mat(kit.plasterOchre, 'D')}>
+            <BeveledBox args={[v.room5W, 2.35, v.room5D]} bevel={0.09} />
           </mesh>
           <mesh
-            position={[m.minXLocal + 1.9, 6.40, -2.0]}
+            position={[r5MinX + v.room5W / 2, 6.62, m.northZLocal + v.room5D / 2]}
             rotation={[0, Math.PI / 2, 0]}
             geometry={westWingRoofGeo}
             castShadow

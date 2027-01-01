@@ -1,5 +1,6 @@
 import { civicLocalToWorld, rotatePointAround, VILLA_ROT_Y } from './civicTransform.ts';
 import { getBrazierDesignMeta, type BrazierVariant } from './brazierDesigns.ts';
+import { sampleTerrainHeight } from './terrain.ts';
 
 export interface BrazierFlickerSample {
   intensity: number;
@@ -81,7 +82,6 @@ function makeCivicBrazier(
 
 const VILLA_BRAZIER_XZ = rotatePointAround(207.0, 520.0, 207.0, 517.0, VILLA_ROT_Y);
 const DOMESTIC_META = getBrazierDesignMeta('domestic');
-const HARBOUR_META = getBrazierDesignMeta('harbour');
 
 export const THEATRE_WORLD_ORIGIN = { x: 201, y: 27.0, z: 150, rotY: -Math.PI * 0.25 } as const;
 
@@ -113,10 +113,45 @@ const THEATRE_ELLIPSE_Z = 1.20;
 const THEATRE_REAR_R = 32.375;
 const THEATRE_REAR_THETA = (2.615 + 0.325) / THEATRE_REAR_R;
 
+const CIVIC_META = getBrazierDesignMeta('civic');
+
+function makeWorldBrazier(
+  id: string,
+  variant: BrazierVariant,
+  x: number,
+  y: number,
+  z: number,
+  scale: number,
+  radius: number,
+  weight: number,
+  isConjectural = false
+): WorldBrazierSpec {
+  const meta = getBrazierDesignMeta(variant);
+  return {
+    id,
+    variant,
+    x,
+    y,
+    z,
+    scale,
+    flameY: y + meta.flameOffsetY * scale,
+    radius,
+    weight,
+    phase: x * 0.37 + z * 0.53,
+    isConjectural,
+  };
+}
+
 export const THEATRE_LOCAL_BRAZIERS: ReadonlyArray<LocalBrazierSpec> = [
   // Pair 1: parodos / stage wing flanking ceremonial bronze tripods
   { id: 'theatre-parodos-w', variant: 'ceremonial', lx: -10.6, ly: 0.20, lz: -6.9, scale: 1.15, radius: 12.0, weight: 1.15 },
   { id: 'theatre-parodos-e', variant: 'ceremonial', lx: 10.6, ly: 0.20, lz: -6.9, scale: 1.15, radius: 12.0, weight: 1.15 },
+  // Pair 1b (R2): stage front left/right approved stone-pedestal braziers on logeion platform top (y = 1.325)
+  { id: 'theatre-stage-w', variant: 'civic', lx: -9.4, ly: 1.325, lz: -9.6, scale: 1.20, radius: 14.0, weight: 1.25 },
+  { id: 'theatre-stage-e', variant: 'civic', lx: 9.4, ly: 1.325, lz: -9.6, scale: 1.20, radius: 14.0, weight: 1.25 },
+  // Pair 1c (R2): stage skene entrance flank pair clear of doorways at 0, ±5.436
+  { id: 'theatre-skene-door-w', variant: 'civic', lx: -3.2, ly: 1.325, lz: -11.4, scale: 1.20, radius: 14.0, weight: 1.25 },
+  { id: 'theatre-skene-door-e', variant: 'civic', lx: 3.2, ly: 1.325, lz: -11.4, scale: 1.20, radius: 14.0, weight: 1.25 },
   // Pair 2: diazoma circulation flanks (dead center between flank stairs ±0.52π and first internal stairs ±0.347π)
   {
     id: 'theatre-diazoma-w',
@@ -178,17 +213,118 @@ function makeTheatreBrazier(b: LocalBrazierSpec): WorldBrazierSpec {
   };
 }
 
+/** R2: Prominent Council-Hall-style stone-pedestal braziers on both commercial quays. */
 export const DOCKSIDE_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
-  // Western Quay (3 utilitarian harbour fire-baskets along landward edge x = -66.2, safe from steps/cargo/vessels)
-  { id: 'dock-west-n', variant: 'harbour', x: -66.2, y: 1.35, z: 79.5, scale: 1.05, flameY: 1.35 + HARBOUR_META.flameOffsetY * 1.05, radius: 13.0, weight: 1.15, phase: -66.2 * 0.37 + 79.5 * 0.53 },
-  { id: 'dock-west-mid', variant: 'harbour', x: -66.2, y: 1.35, z: 105.5, scale: 1.05, flameY: 1.35 + HARBOUR_META.flameOffsetY * 1.05, radius: 13.0, weight: 1.15, phase: -66.2 * 0.37 + 105.5 * 0.53 },
-  { id: 'dock-west-s', variant: 'harbour', x: -66.2, y: 1.35, z: 140.5, scale: 1.05, flameY: 1.35 + HARBOUR_META.flameOffsetY * 1.05, radius: 13.0, weight: 1.15, phase: -66.2 * 0.37 + 140.5 * 0.53 },
-  // Eastern Quay (2 symmetrical utilitarian harbour fire-baskets along landward edge x = 380.2)
-  { id: 'dock-east-n', variant: 'harbour', x: 380.2, y: 1.35, z: 2.5, scale: 1.05, flameY: 1.35 + HARBOUR_META.flameOffsetY * 1.05, radius: 13.0, weight: 1.15, phase: 380.2 * 0.37 + 2.5 * 0.53 },
-  { id: 'dock-east-s', variant: 'harbour', x: 380.2, y: 1.35, z: 48.5, scale: 1.05, flameY: 1.35 + HARBOUR_META.flameOffsetY * 1.05, radius: 13.0, weight: 1.15, phase: 380.2 * 0.37 + 48.5 * 0.53 },
+  // Western Quay (3 braziers along landward edge x = -66.2, safe from steps/cargo/vessels)
+  makeWorldBrazier('dock-west-n', 'civic', -66.2, 1.35, 79.5, 1.25, 15.0, 1.25),
+  makeWorldBrazier('dock-west-mid', 'civic', -66.2, 1.35, 105.5, 1.25, 15.0, 1.25),
+  makeWorldBrazier('dock-west-s', 'civic', -66.2, 1.35, 140.5, 1.25, 15.0, 1.25),
+  // Eastern Quay (3 symmetrical braziers along landward edge x = 380.2)
+  makeWorldBrazier('dock-east-n', 'civic', 380.2, 1.35, 2.5, 1.25, 15.0, 1.25),
+  makeWorldBrazier('dock-east-mid', 'civic', 380.2, 1.35, 25.5, 1.25, 15.0, 1.25),
+  makeWorldBrazier('dock-east-s', 'civic', 380.2, 1.35, 48.5, 1.25, 15.0, 1.25),
 ];
 
-/** Canonical world coordinates of all Roman fire braziers across Iasos. */
+/** R2: EXACTLY FOUR matching stone-pedestal braziers symmetrically framing Balık Pazarı courtyard. */
+export const BALIK_PAZARI_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
+  makeWorldBrazier('balik-court-nw', 'civic', -122.5, 3.0, -274.5, 1.18, 14.0, 1.20),
+  makeWorldBrazier('balik-court-ne', 'civic', -101.5, 3.0, -274.5, 1.18, 14.0, 1.20),
+  makeWorldBrazier('balik-court-sw', 'civic', -122.5, 3.0, -247.5, 1.18, 14.0, 1.20),
+  makeWorldBrazier('balik-court-se', 'civic', -101.5, 3.0, -247.5, 1.18, 14.0, 1.20),
+];
+
+/** R2: 8 inner portico + 2 North Propylon exterior grounded stone-pedestal braziers. */
+export const AGORA_PORTICO_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
+  makeCivicBrazier('agora-ext-n-w', 'civic', 11.4, 4.50, -85.2, 1.18, 13.5, 1.20),
+  makeCivicBrazier('agora-ext-n-e', 'civic', 24.6, 4.50, -85.2, 1.18, 13.5, 1.20),
+  makeCivicBrazier('agora-port-n-w', 'civic', 0.0, 4.80, -70.2, 1.08, 12.0, 1.10),
+  makeCivicBrazier('agora-port-n-e', 'civic', 36.0, 4.80, -70.2, 1.08, 12.0, 1.10),
+  makeCivicBrazier('agora-port-s-w', 'civic', 0.0, 4.80, 18.2, 1.08, 12.0, 1.10),
+  makeCivicBrazier('agora-port-s-e', 'civic', 36.0, 4.80, 18.2, 1.08, 12.0, 1.10),
+  makeCivicBrazier('agora-port-w-n', 'civic', -14.8, 4.80, -48.0, 1.08, 12.0, 1.10),
+  makeCivicBrazier('agora-port-w-s', 'civic', -14.8, 4.80, -4.0, 1.08, 12.0, 1.10),
+  makeCivicBrazier('agora-port-e-n', 'civic', 51.0, 4.80, -48.0, 1.08, 12.0, 1.10),
+  makeCivicBrazier('agora-port-e-s', 'civic', 51.0, 4.80, -4.0, 1.08, 12.0, 1.10),
+];
+
+/** R2: 2 exterior north-entry + 4 interior court grounded stone-pedestal braziers for South Agora. */
+export const SOUTH_AGORA_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
+  makeCivicBrazier('s-agora-ext-n-w', 'civic', 23.8, 4.90, 37.8, 1.12, 13.0, 1.18),
+  makeCivicBrazier('s-agora-ext-n-e', 'civic', 30.2, 4.90, 37.8, 1.12, 13.0, 1.18),
+  makeCivicBrazier('s-agora-court-nw', 'civic', 22.0, 5.08, 46.0, 1.08, 12.5, 1.15),
+  makeCivicBrazier('s-agora-court-ne', 'civic', 32.0, 5.08, 46.0, 1.08, 12.5, 1.15),
+  makeCivicBrazier('s-agora-court-sw', 'civic', 22.0, 5.08, 52.5, 1.08, 12.5, 1.15),
+  makeCivicBrazier('s-agora-court-se', 'civic', 32.0, 5.08, 52.5, 1.08, 12.5, 1.15),
+];
+
+/** R2: 2 matched interior Bouleuterion braziers on open north floor (clear of cavea outer R = 10.70 m, doorway & niche). */
+export const BOULEUTERION_INTERIOR_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
+  makeCivicBrazier('boul-int-w', 'civic', -9.6, 4.83, 29.6, 1.05, 11.5, 1.15),
+  makeCivicBrazier('boul-int-e', 'civic', 9.6, 4.83, 29.6, 1.05, 11.5, 1.15),
+];
+
+/** R2: All 4 original Bouleuterion civic braziers (entrance pair + bema pair) moved into InstancedMesh batch. */
+export const BOULEUTERION_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
+  makeCivicBrazier('boul-nw', 'civic', -7.6, 4.8, 26.8, 1.0, 9.5, 0.95),
+  makeCivicBrazier('boul-ne', 'civic', -4.4, 4.8, 26.8, 1.0, 9.5, 0.95),
+  makeCivicBrazier('boul-sw', 'civic', -3.8, 4.83, 33.4, 1.12, 12.0, 1.20),
+  makeCivicBrazier('boul-se', 'civic', 3.8, 4.83, 33.4, 1.12, 12.0, 1.20),
+];
+
+/** R2: 2 grounded civic braziers flanking Demeter & Kore sanctuary entry (replacing outdoor candelabra). */
+export const DEMETER_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = (() => {
+  let demMaxH = -Infinity;
+  for (const dx of [-9.5, 0, 9.5]) {
+    for (const dz of [-8.0, 0, 8.0]) {
+      const h = sampleTerrainHeight(165 + dx, 576 + dz);
+      if (h > demMaxH) demMaxH = h;
+    }
+  }
+  const demY = demMaxH - 0.15 + 0.64;
+  return [
+    makeWorldBrazier('dem-brazier-w', 'civic', 161.5, demY, 581.0, 1.02, 12.0, 1.05, true),
+    makeWorldBrazier('dem-brazier-e', 'civic', 168.5, demY, 581.0, 1.02, 12.0, 1.05, true),
+  ];
+})();
+
+/** R3: Modest grounded path braziers staggered along both Western Harbour breakwater flagstone decks (y = 1.46). */
+export const BREAKWATER_PATH_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = (() => {
+  const out: WorldBrazierSpec[] = [
+    // East Mole flat flagstone deck (x = 33..104, z = 580, width = 3.6 m, top y = 1.46)
+    makeWorldBrazier('bw-east-0', 'civic', 47.0, 1.46, 578.85, 0.88, 12.0, 1.0, true),
+    makeWorldBrazier('bw-east-1', 'civic', 63.0, 1.46, 581.15, 0.88, 12.0, 1.0, true),
+    makeWorldBrazier('bw-east-2', 'civic', 79.0, 1.46, 578.85, 0.88, 12.0, 1.0, true),
+    makeWorldBrazier('bw-east-3', 'civic', 95.0, 1.46, 581.15, 0.88, 12.0, 1.0, true),
+  ];
+  // West Mole flat flagstone deck (-158, 554) -> (-27, 580)
+  const x0 = -158, z0 = 554, x1 = -27, z1 = 580;
+  const dx = x1 - x0, dz = z1 - z0;
+  const L = Math.hypot(dx, dz);
+  const nx = -dz / L, nz = dx / L;
+  const fracs = [0.16, 0.34, 0.52, 0.70, 0.86];
+  fracs.forEach((t, i) => {
+    const side = i % 2 === 0 ? 1 : -1;
+    const x = x0 + dx * t + nx * side * 1.10;
+    const z = z0 + dz * t + nz * side * 1.10;
+    out.push(makeWorldBrazier(`bw-west-${i}`, 'civic', Number(x.toFixed(2)), 1.46, Number(z.toFixed(2)), 0.88, 12.0, 1.0, true));
+  });
+  return out;
+})();
+
+/** All 51 approved civic stone-pedestal braziers rendered via ONE 6-draw-call InstancedMesh batch (`BatchedCivicBraziers`). */
+export const BATCHED_CIVIC_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
+  ...BALIK_PAZARI_BRAZIERS,
+  ...AGORA_PORTICO_BRAZIERS,
+  ...SOUTH_AGORA_BRAZIERS,
+  ...BOULEUTERION_INTERIOR_BRAZIERS,
+  ...BOULEUTERION_BRAZIERS,
+  ...DEMETER_BRAZIERS,
+  ...BREAKWATER_PATH_BRAZIERS,
+  ...DOCKSIDE_BRAZIERS,
+  ...THEATRE_LOCAL_BRAZIERS.map(makeTheatreBrazier).filter((b) => b.variant === 'civic'),
+];
+
+/** Canonical world coordinates of all 62 Roman fire braziers across Iasos (unique IDs). */
 export const ALL_WORLD_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
   // Roman Agora (6 ceremonial bronze tripod braziers, scale 1.38)
   makeCivicBrazier('agora-n-w', 'ceremonial', 14.8, 4.8, -78.5, 1.38, 12.5, 1.25),
@@ -197,11 +333,6 @@ export const ALL_WORLD_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
   makeCivicBrazier('agora-nk-e', 'ceremonial', 6.3, 4.68, -32.2, 1.38, 12.5, 1.2),
   makeCivicBrazier('agora-s-w', 'ceremonial', 14.8, 4.8, 25.4, 1.38, 12.5, 1.25),
   makeCivicBrazier('agora-s-e', 'ceremonial', 21.2, 4.8, 25.4, 1.38, 12.5, 1.25),
-  // Bouleuterion (4 civic limestone-plinth braziers, scale 1.0)
-  makeCivicBrazier('boul-nw', 'civic', -7.6, 4.8, 26.8, 1.0, 9.5, 0.95),
-  makeCivicBrazier('boul-ne', 'civic', -4.4, 4.8, 26.8, 1.0, 9.5, 0.95),
-  makeCivicBrazier('boul-sw', 'civic', -3.8, 4.83, 33.4, 1.0, 9.5, 0.95),
-  makeCivicBrazier('boul-se', 'civic', 3.8, 4.83, 33.4, 1.0, 9.5, 0.95),
   // House of the Mosaics / Villa I courtyard (1 domestic tripod-dish brazier, scale 1.0)
   {
     id: 'villa-i-court',
@@ -215,37 +346,37 @@ export const ALL_WORLD_BRAZIERS: ReadonlyArray<WorldBrazierSpec> = [
     weight: 0.95,
     phase: VILLA_BRAZIER_XZ.x * 0.37 + VILLA_BRAZIER_XZ.z * 0.53,
   },
-  // Western Harbour Molehead Towers (2 utilitarian harbour fire-basket beacons, scale 1.45)
+  // Western Harbour Molehead Towers (R3: larger paired civic stone-pedestal beacons, scale 2.15)
   {
     id: 'mole-east-tower',
-    variant: 'harbour',
+    variant: 'civic',
     x: 31.5 - 0.6,
     y: 1.45 + 8.28,
     z: 580 + 0.6,
-    scale: 1.45,
-    flameY: 1.45 + 8.28 + HARBOUR_META.flameOffsetY * 1.45,
-    radius: 14.0,
-    weight: 1.35,
+    scale: 2.15,
+    flameY: 1.45 + 8.28 + CIVIC_META.flameOffsetY * 2.15,
+    radius: 22.0,
+    weight: 1.65,
     phase: 30.9 * 0.37 + 580.6 * 0.53,
     isConjectural: true,
   },
   {
     id: 'mole-west-tower',
-    variant: 'harbour',
+    variant: 'civic',
     x: -25.5 + 0.6,
     y: 1.45 + 8.28,
     z: 580 - 0.6,
-    scale: 1.45,
-    flameY: 1.45 + 8.28 + HARBOUR_META.flameOffsetY * 1.45,
-    radius: 14.0,
-    weight: 1.35,
+    scale: 2.15,
+    flameY: 1.45 + 8.28 + CIVIC_META.flameOffsetY * 2.15,
+    radius: 22.0,
+    weight: 1.65,
     phase: -24.9 * 0.37 + 579.4 * 0.53,
     isConjectural: true,
   },
-  // Theatre (6 symmetrically paired ceremonial & civic braziers)
-  ...THEATRE_LOCAL_BRAZIERS.map(makeTheatreBrazier),
-  // Dockside quay fire-baskets (3 Western Quay + 2 symmetrical Eastern Quay)
-  ...DOCKSIDE_BRAZIERS,
+  // Theatre ceremonial parodos tripods (the 8 civic Theatre braziers live in BATCHED_CIVIC_BRAZIERS)
+  ...THEATRE_LOCAL_BRAZIERS.filter((b) => b.variant !== 'civic').map(makeTheatreBrazier),
+  // All 51 batched civic stone-pedestal braziers
+  ...BATCHED_CIVIC_BRAZIERS,
 ];
 
 export interface SelectedBrazier {

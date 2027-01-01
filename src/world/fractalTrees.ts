@@ -748,24 +748,31 @@ function buildOliveFarVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.24, 0.20, 0.16];
   const trunkColT: [number, number, number] = [0.36, 0.31, 0.25];
-  const colBot: [number, number, number] = [0.46, 0.52, 0.42];
-  const colMid: [number, number, number] = [0.64, 0.70, 0.58];
-  const colTop: [number, number, number] = [0.80, 0.85, 0.73];
+  // Calibrated for #7a8a6d dappledCanopyTex to match LOD0/LOD1 silvery-olive tone (R8)
+  const colBot: [number, number, number] = [0.46, 0.49, 0.44];
+  const colMid: [number, number, number] = [0.64, 0.68, 0.60];
+  const colTop: [number, number, number] = [0.80, 0.84, 0.74];
 
-  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.55, 0), 0.28, 0.17, 4, trunkColB, trunkColT);
+  pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.65, 0), 0.28, 0.17, 4, trunkColB, trunkColT);
   const baseAz = rand() * Math.PI * 2;
-  // 2 overlapping softly domed rounded crown clusters matching LOD0/LOD1 silvery-sage tone
+  // Rounded-vase 3-lobe silhouette matching LOD0/LOD1 crown height (~5.3–5.5 m) and span
   pushOrganicLobe(
     a,
-    Math.cos(baseAz) * 0.62, 2.75 + rand() * 0.22, Math.sin(baseAz) * 0.62,
-    2.02 + rand() * 0.24, 1.32, 1.88 + rand() * 0.22,
-    5, rand, colBot, colMid, colTop, 2.0, 0.36, 0.54
+    Math.cos(baseAz) * 0.68, 3.05 + rand() * 0.14, Math.sin(baseAz) * 0.68,
+    1.80 + rand() * 0.18, 1.38, 1.68 + rand() * 0.16,
+    5, rand, colBot, colMid, colTop, 2.2, 0.36, 0.64
   );
   pushOrganicLobe(
     a,
-    Math.cos(baseAz + 2.85) * 0.90, 2.48 + rand() * 0.24, Math.sin(baseAz + 2.85) * 0.90,
-    1.70 + rand() * 0.24, 1.18, 1.60 + rand() * 0.22,
-    5, rand, colBot, colMid, colTop, 2.0, 0.36, 0.54
+    Math.cos(baseAz + 2.95) * 0.86, 2.96 + rand() * 0.14, Math.sin(baseAz + 2.95) * 0.86,
+    1.72 + rand() * 0.16, 1.34, 1.64 + rand() * 0.16,
+    5, rand, colBot, colMid, colTop, 2.2, 0.36, 0.64
+  );
+  pushOrganicLobe(
+    a,
+    (rand() - 0.5) * 0.28, 4.10 + rand() * 0.12, (rand() - 0.5) * 0.28,
+    1.72 + rand() * 0.14, 1.42, 1.65 + rand() * 0.14,
+    5, rand, colBot, colMid, colTop, 2.45, 0.36, 0.66
   );
   return finalizeAccum(a);
 }
@@ -805,13 +812,14 @@ function buildCypressFarVariant(seed: number): THREE.BufferGeometry {
   const a = makeAccum();
   const trunkColB: [number, number, number] = [0.19, 0.15, 0.11];
   const trunkColT: [number, number, number] = [0.26, 0.20, 0.15];
-  const colBot: [number, number, number] = [0.20, 0.29, 0.19];
-  const colMid: [number, number, number] = [0.28, 0.40, 0.25];
-  const colTop: [number, number, number] = [0.38, 0.51, 0.31];
+  // Calibrated for #7a8a6d dappledCanopyTex to match LOD0 foliageCypress (#8aa67a) (R8)
+  const colBot: [number, number, number] = [0.34, 0.44, 0.30];
+  const colMid: [number, number, number] = [0.48, 0.60, 0.42];
+  const colTop: [number, number, number] = [0.60, 0.72, 0.52];
 
   pushWoodTube(a, new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.85, 0), 0.16, 0.09, 4, trunkColB, trunkColT);
-  pushOrganicLobe(a, (rand() - 0.5) * 0.12, 3.35, (rand() - 0.5) * 0.12, 0.66, 2.35, 0.62, 5, rand, colBot, colMid, colTop, 2.0, 0.38, 0.86);
-  pushOrganicLobe(a, (rand() - 0.5) * 0.14, 5.75, (rand() - 0.5) * 0.14, 0.44, 2.15, 0.42, 5, rand, colBot, colMid, colTop, 2.2, 0.38, 0.90);
+  pushOrganicLobe(a, (rand() - 0.5) * 0.12, 3.35, (rand() - 0.5) * 0.12, 0.88, 2.25, 0.82, 5, rand, colBot, colMid, colTop, 2.0, 0.38, 0.86);
+  pushOrganicLobe(a, (rand() - 0.5) * 0.14, 5.65, (rand() - 0.5) * 0.14, 0.60, 2.05, 0.56, 5, rand, colBot, colMid, colTop, 2.2, 0.38, 0.90);
   return finalizeAccum(a);
 }
 
@@ -821,9 +829,10 @@ function buildCypressFarVariant(seed: number): THREE.BufferGeometry {
 export function createScrubLodGeometry(seed = 303): THREE.BufferGeometry {
   const rand = createSeededRandom(seed + 419);
   const a = makeAccum();
-  const colBot: [number, number, number] = [0.42, 0.48, 0.36];
-  const colMid: [number, number, number] = [0.58, 0.64, 0.49];
-  const colTop: [number, number, number] = [0.74, 0.78, 0.62];
+  // Calibrated for #7a8a6d dappledCanopyTex to match LOD0 maquis bush AO (0.68..1.00) (R8)
+  const colBot: [number, number, number] = [0.64, 0.68, 0.58];
+  const colMid: [number, number, number] = [0.78, 0.82, 0.72];
+  const colTop: [number, number, number] = [0.92, 0.96, 0.86];
   pushOrganicLobe(a, 0, 0.46, 0, 0.92, 0.58, 0.84, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.72);
   pushOrganicLobe(a, 0.52, 0.34, 0.28, 0.68, 0.46, 0.62, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.70);
   pushOrganicLobe(a, -0.44, 0.38, -0.32, 0.66, 0.44, 0.60, 5, rand, colBot, colMid, colTop, 0.1, 0.6, 0.68);
@@ -860,15 +869,16 @@ function buildOliveMidLeafy(seed: number): FractalTreeGeometries {
     appendCylinderBranch(trunk, pFork, tip, 0.14, 0.06, 4);
     tips.push(tip);
 
-    // 2 wide intersecting cupped sprig cards framing each scaffold bough tip (8 cards)
+  // 2 wide intersecting cupped sprig cards framing each scaffold bough tip (8 cards)
     for (let k = 0; k < 2; k++) {
       const hNorm = Math.max(0, Math.min(1, (tip.y - 1.75) / 2.6));
-      const ao = 0.64 + hNorm * 0.24 + (rand() - 0.5) * 0.08;
+      // Matched AO range with LOD0 (0.50..0.88) now that LOD1 uses physical IBL fill (R8)
+      const ao = 0.50 + hNorm * 0.24 + (rand() - 0.5) * 0.08;
       const silv = rand() > 0.45 ? 0.04 : -0.02;
       tint.setRGB(
-        Math.max(0.58, Math.min(0.94, ao * (0.96 + silv * 0.5))),
-        Math.max(0.60, Math.min(0.96, ao * (1.00 + silv * 0.4))),
-        Math.max(0.54, Math.min(0.92, ao * (0.94 + silv * 0.8)))
+        Math.max(0.46, Math.min(0.88, ao * (0.96 + silv * 0.5))),
+        Math.max(0.48, Math.min(0.90, ao * (1.00 + silv * 0.4))),
+        Math.max(0.44, Math.min(0.86, ao * (0.94 + silv * 0.85)))
       );
       appendCuppedSprigCard(
         canopy,
@@ -895,12 +905,12 @@ function buildOliveMidLeafy(seed: number): FractalTreeGeometries {
     const az = baseAz + (i / 6) * Math.PI * 2 + (rand() - 0.5) * 0.45;
     const rad = i < 2 ? 0.20 + rand() * 0.30 : 0.72 + rand() * 0.52;
     const y = i < 2 ? 3.50 + rand() * 0.38 : 3.18 + rand() * 0.44;
-    const ao = 0.76 + rand() * 0.16;
+    const ao = 0.64 + rand() * 0.20;
     const silv = rand() > 0.4 ? 0.04 : -0.02;
     tint.setRGB(
-      Math.max(0.66, Math.min(0.95, ao * (0.96 + silv * 0.5))),
-      Math.max(0.68, Math.min(0.97, ao * (1.00 + silv * 0.4))),
-      Math.max(0.62, Math.min(0.93, ao * (0.94 + silv * 0.8)))
+      Math.max(0.50, Math.min(0.88, ao * (0.96 + silv * 0.5))),
+      Math.max(0.52, Math.min(0.90, ao * (1.00 + silv * 0.4))),
+      Math.max(0.48, Math.min(0.86, ao * (0.94 + silv * 0.85)))
     );
     appendCuppedSprigCard(
       canopy,

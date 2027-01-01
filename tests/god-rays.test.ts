@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  BALANCED_SUN_DISC_SAMPLE_INDICES,
   buildVolumetricShaftsGeometry,
   clipRayToBounds,
   computeEffectiveGodRaysConfig,
+  computeSolarGlareIntensity,
   computeSunScreenFade,
   DEFAULT_GOD_RAYS_PARAMS,
   normalizeGodRaysParams,
@@ -127,6 +129,8 @@ describe('Volumetric light shafts & depth-aware god rays', () => {
   it('provides 9-point occlusion kernel with smooth anti-flicker temporal filtering and off-frame fade', () => {
     expect(SUN_DISC_SAMPLE_OFFSETS.length).toBe(9);
     expect(SUN_DISC_SAMPLE_OFFSETS[0]).toEqual([0, 0]);
+    expect(BALANCED_SUN_DISC_SAMPLE_INDICES).toHaveLength(5);
+    expect(BALANCED_SUN_DISC_SAMPLE_INDICES[0]).toBe(0);
 
     const step1 = stepSunOcclusion(1.0, 0.0, 0.016, false);
     expect(step1).toBeGreaterThan(0.8);
@@ -136,5 +140,31 @@ describe('Volumetric light shafts & depth-aware god rays', () => {
     expect(computeSunScreenFade({ x: 0, y: 0, z: -1 }, { x: 0, y: 0, z: 1 }, 0, 0, -1)).toBe(0);
     expect(computeSunScreenFade({ x: 0, y: 0, z: -1 }, { x: 0, y: 0, z: -1 }, 0, 0, 0.5)).toBe(1);
     expect(computeSunScreenFade({ x: 0, y: 0, z: -1 }, { x: 0, y: 0, z: -1 }, 1.25, 0, 0.5)).toBe(0);
+  });
+
+  it('strictly disables sun shafts and solar glare in full_moon and gates glare by view & occlusion', () => {
+    for (const quality of ['low', 'balanced', 'high'] as const) {
+      const moonCfg = computeEffectiveGodRaysConfig(DEFAULT_GOD_RAYS_PARAMS, quality, 'full_moon');
+      expect(moonCfg.enabled).toBe(false);
+      expect(moonCfg.volumetricEnabled).toBe(false);
+      expect(moonCfg.screenSpaceEnabled).toBe(false);
+      expect(moonCfg.weight).toBe(0);
+      expect(moonCfg.exposure).toBe(0);
+    }
+
+    // Zero in Moonlight regardless of view angle or occlusion
+    expect(computeSolarGlareIntensity(1.0, 1.0, true, 1.0, 1.5)).toBe(0);
+    // Zero when looking away from sun
+    expect(computeSolarGlareIntensity(-0.5, 1.0, false, 1.0, 1.5)).toBe(0);
+    expect(computeSolarGlareIntensity(0.1, 1.0, false, 1.0, 1.5)).toBe(0);
+    // Zero when fully occluded behind solid wall
+    expect(computeSolarGlareIntensity(1.0, 0.0, false, 1.0, 1.5)).toBe(0);
+
+    // Partial peeking produces intermediate glare; unobstructed direct sun is stronger
+    const partial = computeSolarGlareIntensity(0.98, 0.4, false, 1.0, 1.5);
+    const full = computeSolarGlareIntensity(0.98, 1.0, false, 1.0, 1.5);
+    expect(partial).toBeGreaterThan(0);
+    expect(full).toBeGreaterThan(partial);
+    expect(full).toBeLessThanOrEqual(1.6);
   });
 });

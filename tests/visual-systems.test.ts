@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createSeededRandom } from '../src/world/coordinates.ts';
+import { buildProductionLandmarkDecals } from '../src/world/ArchitecturalLandmarkDecals.tsx';
+import { buildDecalTexture } from '../src/world/LabelDecalMockupPreview.tsx';
 import {
   emitBrazierFlare,
   emitFootstepDust,
@@ -10,9 +12,17 @@ import {
   TransientParticlePool,
 } from '../src/world/particlePool.ts';
 import {
+  computeClusterThresholdStagger,
   filterVisibleTiles,
   groupInstancesIntoSpatialTiles,
+  resolveClusterLodWithHysteresis,
 } from '../src/world/vegetationTiles.ts';
+import {
+  createCypressLodGeometries,
+  createFractalCypressGeometry,
+  createFractalOliveTreeGeometries,
+  createOliveLodGeometries,
+} from '../src/world/fractalTrees.ts';
 import { twoScaleNoise2D } from '../src/world/seededNoise.ts';
 import {
   createAshlarKit,
@@ -348,6 +358,28 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       expect(kitHigh.theatreCurvedWall.roughnessMap).toBeTruthy();
       expect(kitHigh.theatreCurvedWall.map!.colorSpace).toBe(THREE.SRGBColorSpace);
       expect(kitHigh.theatreCurvedWall.roughnessMap!.colorSpace).toBe(THREE.NoColorSpace);
+
+      // R6: Warm sunlit Carian limestone gate masonry stone (no near-black corner quoins)
+      expect(kitHigh.gateMasonryStone).toBeTruthy();
+      expect(kitHigh.gateMasonryStone.vertexColors).toBe(true);
+      expect(kitHigh.gateMasonryStone.metalness).toBe(0);
+      const gmCol = kitHigh.gateMasonryStone.color;
+      const gmLuma = 0.2126 * gmCol.r + 0.7152 * gmCol.g + 0.0722 * gmCol.b;
+      expect(gmLuma).toBeGreaterThan(0.7);
+
+      // R7: Fine cm-scale stone tesserae Agora central mosaic resolution
+      expect((kitHigh.agoraCenterEmblema.map!.image as { width: number }).width).toBe(2048);
+      expect((kitLow.agoraCenterEmblema.map!.image as { width: number }).width).toBe(1024);
+
+      // R8: Zero night-glow emissive on mid/far foliage LOD materials
+      for (const fMat of [
+        kitHigh.foliageOliveMid,
+        kitHigh.foliageCypressMid,
+        kitHigh.foliageHillCrown,
+        kitHigh.foliageDistantCrown,
+      ]) {
+        expect(fMat.emissiveIntensity).toBe(0);
+      }
 
       // Distinct coordinated maps on procedural assets (no more Plaster007 sharing!)
       expect(kitHigh.fracturedRock.map).not.toBe(kitHigh.housePlaster.map);
@@ -753,5 +785,135 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
     expect(chunk).toContain('_atHeightFactor');
     expect(chunk).toContain('_atMie');
     expect(chunk).toContain('_atValley');
+  });
+
+  it('places the Balık Pazarı decal on the unobstructed east exterior ashlar wall (R3)', () => {
+    const decals = buildProductionLandmarkDecals();
+    const balik = decals.find((d) => d.id === 'ch01-mausoleum')!;
+    expect(balik).toBeDefined();
+    expect(balik.pos[0]).toBeCloseTo(-91.75, 2);
+    expect(balik.rot[1]).toBeCloseTo(Math.PI / 2, 4);
+    expect(balik.surfaceLabel.toLowerCase()).toContain('east exterior');
+    expect(decals.length).toBe(12);
+  });
+
+  it('maintains symmetric hysteresis and matched LOD0/LOD2 tree silhouettes (R8)', () => {
+    // Stagger determinism & bounds
+    const sA = computeClusterThresholdStagger(3, -4);
+    const sB = computeClusterThresholdStagger(3, -4);
+    expect(sA).toBe(sB);
+    expect(sA).toBeGreaterThanOrEqual(0.86);
+    expect(sA).toBeLessThanOrEqual(1.14);
+
+    // Deadband prevents oscillation around 0 <-> 1 (140 px) and 1 <-> 2 (32 px)
+    expect(resolveClusterLodWithHysteresis(130, 0, 140, 32, 1.0, 0.18)).toBe(0);
+    expect(resolveClusterLodWithHysteresis(150, 1, 140, 32, 1.0, 0.18)).toBe(1);
+    expect(resolveClusterLodWithHysteresis(170, 1, 140, 32, 1.0, 0.18)).toBe(0);
+    expect(resolveClusterLodWithHysteresis(28, 1, 140, 32, 1.0, 0.18)).toBe(1);
+    expect(resolveClusterLodWithHysteresis(36, 2, 140, 32, 1.0, 0.18)).toBe(2);
+    expect(resolveClusterLodWithHysteresis(40, 2, 140, 32, 1.0, 0.18)).toBe(1);
+
+    // Silhouette height parity between LOD0 and LOD2
+    const maxY = (geo: THREE.BufferGeometry) => {
+      geo.computeBoundingBox();
+      return geo.boundingBox!.max.y;
+    };
+    const olive0 = createFractalOliveTreeGeometries(101);
+    const oliveLod = createOliveLodGeometries(101);
+    const cy0 = createFractalCypressGeometry(202);
+    const cyLod = createCypressLodGeometries(202);
+    try {
+      const o0H = Math.max(maxY(olive0.trunkGeo), maxY(olive0.canopyGeo));
+      const o2H = maxY(oliveLod.farGeos[0]);
+      expect(Math.abs(o2H - o0H), `Olive LOD2 maxY=${o2H.toFixed(2)} vs LOD0=${o0H.toFixed(2)}`).toBeLessThanOrEqual(0.65);
+
+      const c0H = Math.max(maxY(cy0.trunkGeo), maxY(cy0.canopyGeo));
+      const c2H = maxY(cyLod.farGeos[0]);
+      expect(Math.abs(c2H - c0H), `Cypress LOD2 maxY=${c2H.toFixed(2)} vs LOD0=${c0H.toFixed(2)}`).toBeLessThanOrEqual(0.65);
+    } finally {
+      olive0.trunkGeo.dispose();
+      olive0.canopyGeo.dispose();
+      oliveLod.dispose();
+      cy0.trunkGeo.dispose();
+      cy0.canopyGeo.dispose();
+      cyLod.dispose();
+    }
+  });
+
+  it('keeps all 12 production landmark decal canvas aspect ratios within 2% of their 3D plane aspect ratios (R14)', () => {
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const canvases: Array<{ width: number; height: number }> = [];
+    (globalThis as { document?: unknown }).document = {
+      createElement: (tag: string) => {
+        if (tag !== 'canvas') return {};
+        const rec = {
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            save: () => {},
+            restore: () => {},
+            clearRect: () => {},
+            fillRect: () => {},
+            strokeRect: () => {},
+            fillText: () => {},
+            strokeText: () => {},
+            beginPath: () => {},
+            closePath: () => {},
+            moveTo: () => {},
+            lineTo: () => {},
+            arc: () => {},
+            ellipse: () => {},
+            clip: () => {},
+            fill: () => {},
+            stroke: () => {},
+            translate: () => {},
+            rotate: () => {},
+            scale: () => {},
+            createLinearGradient: () => ({ addColorStop: () => {} }),
+            createRadialGradient: () => ({ addColorStop: () => {} }),
+            measureText: (t: string) => ({ width: t.length * 10 }),
+            getImageData: (_x: number, _y: number, w: number, h: number) => ({
+              width: w,
+              height: h,
+              data: new Uint8ClampedArray(w * h * 4),
+            }),
+            putImageData: () => {},
+            font: '',
+            fillStyle: '',
+            strokeStyle: '',
+            lineWidth: 1,
+            lineJoin: 'round',
+            textBaseline: 'middle',
+            globalAlpha: 1,
+            globalCompositeOperation: 'source-over',
+          }),
+        };
+        canvases.push(rec);
+        return rec;
+      },
+    };
+    try {
+      const decals = buildProductionLandmarkDecals();
+      expect(decals.length).toBe(12);
+      const southAgora = decals.find((d) => d.id === 'ch04-south-agora');
+      expect(southAgora?.size).toEqual([14.2, 0.94]);
+
+      for (const d of decals) {
+        canvases.length = 0;
+        const tex = buildDecalTexture('1', d);
+        tex.dispose();
+        const c = canvases[0];
+        expect(c, `${d.id} canvas`).toBeTruthy();
+        const canvasAspect = c.width / c.height;
+        const planeAspect = d.size[0] / d.size[1];
+        const ratio = canvasAspect / planeAspect;
+        expect(
+          Math.abs(ratio - 1),
+          `${d.id}: canvas ${c.width}x${c.height} (${canvasAspect.toFixed(2)}) vs plane ${d.size[0]}x${d.size[1]} (${planeAspect.toFixed(2)})`
+        ).toBeLessThanOrEqual(0.02);
+      }
+    } finally {
+      (globalThis as { document?: unknown }).document = prevDoc;
+    }
   });
 });

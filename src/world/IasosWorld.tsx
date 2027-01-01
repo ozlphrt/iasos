@@ -64,6 +64,13 @@ import { AtmosphericEffects } from './AtmosphericEffects.tsx';
 import { AtmosphericParticles } from './AtmosphericParticles.tsx';
 import { ActiveLandmarkSign3D } from './ActiveLandmarkSign3D.tsx';
 import { FirelightManager } from './FirelightManager.tsx';
+import { BatchedCivicBraziers } from './BatchedCivicBraziers.tsx';
+import { BATCHED_CIVIC_BRAZIERS } from './brazierRegistry.ts';
+import { HistoricalLightingFixtures } from './HistoricalLightingFixtures.tsx';
+import {
+  buildHistoricalLightingFixtures,
+  fixturesToFirelightEmitters,
+} from './lightingFixtureRegistry.ts';
 import { LabelDecalMockupPreview } from './LabelDecalMockupPreview.tsx';
 import { DroneSplineEditor3D } from './DroneSplineEditor3D.tsx';
 import { AgoraComplex } from './AgoraComplex.tsx';
@@ -289,6 +296,10 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   const isRoman = historicalLayer === 'roman_150ce';
   const isStrict = evidenceOverlay === 'strict';
   const showD = !isStrict && isRoman;
+  const activeBatchedBraziers = useMemo(
+    () => (isStrict ? BATCHED_CIVIC_BRAZIERS.filter((b) => !b.isConjectural) : BATCHED_CIVIC_BRAZIERS),
+    [isStrict]
+  );
 
   const handleBuildingTap = (id: string, delta?: number) => {
     const st = useIasosStore.getState();
@@ -314,6 +325,11 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
 
   // Generic, unattested courtyard houses (confidence D): rebuilt only when proceduralRules change
   const houses = useMemo(() => getSeededHousePlacements(proceduralRules), [proceduralRules]);
+  const historicalFixtures = useMemo(() => buildHistoricalLightingFixtures(houses), [houses]);
+  const extraFirelightEmitters = useMemo(
+    () => fixturesToFirelightEmitters(historicalFixtures),
+    [historicalFixtures]
+  );
   const oneStoreyHouses = useMemo(() => houses.filter((h) => !h.twoStorey), [houses]);
   const twoStoreyHouses = useMemo(() => houses.filter((h) => h.twoStorey), [houses]);
 
@@ -375,6 +391,53 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
     d.scale.set(c.scaleX, c.scaleY, c.scaleZ);
   });
 
+  // R11: Single InstancedMesh pool (~380 small flattened limestone pebbles, castShadow=false) tucked along exterior wall footings
+  const footingPebbles = useMemo(() => {
+    const rand = createSeededRandom(proceduralRules.seed + 8821);
+    const out: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number }> = [];
+    const pushPeb = (x: number, z: number) => {
+      if (out.length >= 380) return;
+      const y = sampleTerrainHeight(x, z);
+      if (y < SEA_LEVEL_Y + 0.65 || y > 56) return;
+      if (minDistanceToRoutes(x, z) < 0.65) return;
+      const s = 0.14 + rand() * 0.22;
+      out.push({ x, y: y + s * 0.10, z, sx: s * (0.9 + rand() * 0.5), sy: s * (0.28 + rand() * 0.22), sz: s * (0.8 + rand() * 0.5), ry: rand() * Math.PI * 2 });
+    };
+    for (const seg of PENINSULA_WALL_SEGMENTS) {
+      const dx = seg.x2 - seg.x1, dz = seg.z2 - seg.z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 2) continue;
+      const nx = -dz / len, nz = dx / len;
+      const steps = Math.max(1, Math.floor(len / 8.5));
+      for (let i = 0; i <= steps; i++) {
+        const t = (i + rand() * 0.5) / steps;
+        if (t < 0.04 || t > 0.96) continue;
+        const side = rand() < 0.5 ? -1 : 1;
+        pushPeb(seg.x1 + dx * t + nx * side * (1.08 + rand() * 0.75), seg.z1 + dz * t + nz * side * (1.08 + rand() * 0.75));
+      }
+    }
+    for (const [x0, x1, z0, z1] of [[-134, -90, -286, -236], [-55, -45, 124, 148], [158, 172, 569, 583], [196, 216, 505, 533]] as Array<[number, number, number, number]>) {
+      for (let x = x0; x <= x1; x += 5.5) {
+        if (rand() < 0.6) pushPeb(x + (rand() - 0.5) * 1.4, z0 - 0.35 - rand() * 0.75);
+        if (rand() < 0.6) pushPeb(x + (rand() - 0.5) * 1.4, z1 + 0.35 + rand() * 0.75);
+      }
+    }
+    for (const h of houses) {
+      if (out.length >= 380) break;
+      const a = rand() * Math.PI * 2;
+      const r = Math.hypot(h.sizeX, h.sizeZ) * 0.48 + 0.42 + rand() * 0.45;
+      pushPeb(h.x + Math.cos(a) * r, h.z + Math.sin(a) * r);
+    }
+    return out;
+  }, [proceduralRules.seed, houses]);
+
+  const footingPebbleRef = useInstancedLayout(showTerrainRocks ? footingPebbles.length : 0, (d, i) => {
+    const p = footingPebbles[i];
+    d.position.set(p.x, p.y, p.z);
+    d.rotation.set(0, p.ry, 0);
+    d.scale.set(p.sx, p.sy, p.sz);
+  });
+
   // Instanced Mediterranean dry-grass & phrygana tufts (wall/monument/house-base fringe prioritized first)
   const grassTuftsAll = useMemo(() => {
     const rand = createSeededRandom(proceduralRules.seed + 2544);
@@ -409,21 +472,23 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
       }
     }
 
-    // 2. Deterministic clumps hugging exterior bases of major monuments (world-space boxes/rings)
+    // 2. Deterministic clumps hugging exterior bases of major monuments (world-space boxes/rings, R11 expanded)
     const monBoxes: Array<[number, number, number, number]> = [
       [-134, -90, -286, -236], // Balik Pazari
       [-84, -72, -315, -281],  // Roman Aqueduct Fragment
       [-55, -45, 124, 148],    // Harbour Warehouse
       [158, 172, 569, 583],    // Demeter & Kore
+      [266, 286, 11, 25],      // Zeus Megistos precinct exterior
+      [196, 216, 505, 533],    // Villa I exterior
     ];
     for (const [x0, x1, z0, z1] of monBoxes) {
-      for (let x = x0; x <= x1; x += 6.5) {
-        if (rand() < 0.65) pushIfValid(x + (rand() - 0.5) * 2.2, z0 - 0.5 - rand() * 1.1, 0.68, 1.4, true);
-        if (rand() < 0.65) pushIfValid(x + (rand() - 0.5) * 2.2, z1 + 0.5 + rand() * 1.1, 0.68, 1.4, true);
+      for (let x = x0; x <= x1; x += 6.0) {
+        if (rand() < 0.72) pushIfValid(x + (rand() - 0.5) * 2.0, z0 - 0.45 - rand() * 1.1, 0.68, 1.4, true);
+        if (rand() < 0.72) pushIfValid(x + (rand() - 0.5) * 2.0, z1 + 0.45 + rand() * 1.1, 0.68, 1.4, true);
       }
-      for (let z = z0; z <= z1; z += 6.5) {
-        if (rand() < 0.65) pushIfValid(x0 - 0.5 - rand() * 1.1, z + (rand() - 0.5) * 2.2, 0.68, 1.4, true);
-        if (rand() < 0.65) pushIfValid(x1 + 0.5 + rand() * 1.1, z + (rand() - 0.5) * 2.2, 0.68, 1.4, true);
+      for (let z = z0; z <= z1; z += 6.0) {
+        if (rand() < 0.72) pushIfValid(x0 - 0.45 - rand() * 1.1, z + (rand() - 0.5) * 2.0, 0.68, 1.4, true);
+        if (rand() < 0.72) pushIfValid(x1 + 0.45 + rand() * 1.1, z + (rand() - 0.5) * 2.0, 0.68, 1.4, true);
       }
     }
 
@@ -651,6 +716,27 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
       gl.info.autoReset = true;
     };
   }, [gl]);
+  // Lightweight QA inspection handle strictly gated on ?qa=1 (zero production overhead when unused)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('qa') !== '1') return;
+    const win = window as Window & { __IASOS_QA__?: unknown };
+    win.__IASOS_QA__ = {
+      store: useIasosStore,
+      getRendererInfo: () => ({
+        calls: gl.info.render.calls,
+        triangles: gl.info.render.triangles,
+        geometries: gl.info.memory.geometries,
+        textures: gl.info.memory.textures,
+        programs: gl.info.programs?.length ?? 0,
+      }),
+      getScene: () => scene,
+      getCamera: () => camera,
+    };
+    return () => {
+      delete win.__IASOS_QA__;
+    };
+  }, [gl, scene, camera]);
   useFrame((_state, delta) => {
     if (!firstFrameFiredRef.current && precompiledRef.current) {
       firstFrameCountRef.current += 1;
@@ -695,6 +781,21 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
         qualityPreset={qualityPreset}
         isRoman={isRoman}
         isStrict={isStrict}
+        extraEmitters={extraFirelightEmitters}
+      />
+      {isRoman && (
+        <BatchedCivicBraziers
+          key={activeBatchedBraziers.length}
+          braziers={activeBatchedBraziers}
+          kit={kit}
+        />
+      )}
+      <HistoricalLightingFixtures
+        fixtures={historicalFixtures}
+        kit={kit}
+        lightingPreset={lightingPreset}
+        isRoman={isRoman}
+        isStrict={isStrict}
       />
 
       <AtmosphericEffects lightingPreset={lightingPreset} qualityPreset={qualityPreset} />
@@ -723,7 +824,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
       <CityPathways kit={kit} />
 
       {showDevOverlay && (
-        <gridHelper args={[160, 16, '#38bdf8', '#94a3b8']} position={[18, 4.54, -26]} />
+        <gridHelper name="dev-grid-overlay" args={[160, 16, '#38bdf8', '#94a3b8']} position={[18, 4.54, -26]} />
       )}
 
       {/* Map-registered 28.9° CW Civic Core (Agora, North Propylon, Tripartite Building, Bouleuterion & elongated South Agora) */}
@@ -840,9 +941,12 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
                 <mesh position={[1.95, 1.5, -2.95]} castShadow material={mat(kit.limestoneWall, 'C')}>
                   <BeveledBox args={[0.9, 3.0, 1.2]} />
                 </mesh>
-                <mesh position={[0, 3.12, -0.1]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-                  <BeveledBox args={[5.1, 0.24, 7.05]} />
-                </mesh>
+                {/* R4: Segmented dressed stone roof/cap blocks replacing monolithic woodgrain slab */}
+                {[-1.7, 0, 1.7].map((bx, bi) => (
+                  <mesh key={`zeus-cap-${ni}-${bi}`} position={[bx, 3.12, -0.1]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                    <BeveledBox args={[1.66, 0.24, 7.05]} bevel={0.04} />
+                  </mesh>
+                ))}
               </group>
             ))}
           </group>
@@ -902,9 +1006,12 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
                   <mesh position={[2.42, 1.4, 0.1]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
                     <BeveledBox args={[0.55, 2.8, 3.8]} bevel={0.08} />
                   </mesh>
-                  <mesh position={[0, 2.94, 0.1]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-                    <BeveledBox args={[5.8, 0.30, 4.9]} bevel={0.09} />
-                  </mesh>
+                  {/* R4: Segmented dressed stone roof/cap blocks */}
+                  {[-1.92, 0, 1.92].map((bx, bi) => (
+                    <mesh key={`dem-cap-${bi}`} position={[bx, 2.94, 0.1]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                      <BeveledBox args={[1.88, 0.30, 4.9]} bevel={0.05} />
+                    </mesh>
+                  ))}
                 </group>
                 {/* Exterior carved limestone votive altar */}
                 <group position={[0, 0.64, 2.4]}>
@@ -980,6 +1087,13 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
             kit={kit}
             qualityPreset={qualityPreset}
             noiseSeed={proceduralRules.seed}
+          />
+        )}
+        {showTerrainRocks && footingPebbles.length > 0 && (
+          <instancedMesh
+            ref={footingPebbleRef}
+            args={[displacedBoulderGeo, kit.boulderRock, footingPebbles.length]}
+            receiveShadow
           />
         )}
         {showTerrainRocks && (

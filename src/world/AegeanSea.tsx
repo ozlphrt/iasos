@@ -182,6 +182,7 @@ const FRAG = /* glsl */ `
   uniform vec3 uShallowColor;
   uniform vec3 uSkyColor;
   uniform vec3 uFogColor;
+  uniform float uFireScale;
   varying vec3 vWorldPos;
 
   // Sin-free Dave Hoskins hash — eliminates diagonal periodic interference across the Aegean
@@ -369,6 +370,26 @@ const FRAG = /* glsl */ `
     float spec = (pow(ndh, 360.0) * 0.90 + pow(ndh, 42.0) * 0.12) * specFade;
     col += uSunColor * spec;
 
+    // R3: Two cheap analytic warm specular beacon water glints for paired Western Harbour molehead towers (night/dusk only)
+    if (uFireScale > 0.45 && dist < 950.0 && abs(vWorldPos.z - 580.0) < 185.0 && abs(vWorldPos.x - 3.0) < 215.0) {
+      vec3 b1 = vec3(30.9, 12.4, 580.6);
+      vec3 b2 = vec3(-24.9, 12.4, 579.4);
+      vec3 d1 = b1 - vWorldPos;
+      float r1 = length(d1);
+      if (r1 < 180.0) {
+        vec3 hb1 = normalize(d1 / max(r1, 0.001) + V);
+        float s1 = pow(max(dot(N, hb1), 0.0), 42.0) * 0.85 + pow(max(dot(N, hb1), 0.0), 10.0) * 0.18;
+        col += vec3(1.0, 0.54, 0.16) * s1 * (1.0 - smoothstep(12.0, 180.0, r1)) * uFireScale * 0.72;
+      }
+      vec3 d2 = b2 - vWorldPos;
+      float r2 = length(d2);
+      if (r2 < 180.0) {
+        vec3 hb2 = normalize(d2 / max(r2, 0.001) + V);
+        float s2 = pow(max(dot(N, hb2), 0.0), 42.0) * 0.85 + pow(max(dot(N, hb2), 0.0), 10.0) * 0.18;
+        col += vec3(1.0, 0.54, 0.16) * s2 * (1.0 - smoothstep(12.0, 180.0, r2)) * uFireScale * 0.72;
+      }
+    }
+
     // Organic two-scale fBM-broken coastal sea-lap + gentle swash ribbon softening steeper beaches
     float waveLap = sin(vWorldPos.x * 0.19 - vWorldPos.z * 0.17 + uTime * 1.8) * 0.08;
     float surfNoise0 = wFbm(p0 * 0.34);
@@ -508,6 +529,7 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
       uShallowColor: { value: new THREE.Color('#2c9492') },
       uSkyColor: { value: new THREE.Color('#6fa9db') },
       uFogColor: { value: new THREE.Color('#bdd4e5') },
+      uFireScale: { value: 0.2 },
     }),
     [demTexture]
   );
@@ -549,6 +571,7 @@ export function AegeanSea({ qualityPreset, lightingPreset, shorelineMode }: Aege
       qualityPreset === 'low' ? 0 : qualityPreset === 'balanced' ? 1 : 2;
     const cfg = getLightingPresetConfig(lightingPreset);
     m.uniforms.uSunDir.value.set(cfg.sunPos[0], cfg.sunPos[1], cfg.sunPos[2]).normalize();
+    m.uniforms.uFireScale.value = cfg.fireScale;
     if (lightingPreset === 'late_afternoon') {
       m.uniforms.uSunColor.value.set('#ffd093');
       m.uniforms.uSkyColor.value.set('#b89b8a');

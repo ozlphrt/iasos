@@ -15,6 +15,7 @@ interface FirelightManagerProps {
   qualityPreset: QualityPreset;
   isRoman: boolean;
   isStrict: boolean;
+  extraEmitters?: ReadonlyArray<WorldBrazierSpec>;
 }
 
 const POOL_COLORS = ['#ff9638', '#ff8e30', '#ff892b'] as const;
@@ -33,6 +34,7 @@ export function FirelightManager({
   qualityPreset,
   isRoman,
   isStrict,
+  extraEmitters,
 }: FirelightManagerProps) {
   const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const presetCfg = getLightingPresetConfig(lightingPreset);
@@ -83,6 +85,18 @@ export function FirelightManager({
       const dz = spec.z - cz;
       const dSq = dx * dx + dy * dy + dz * dz;
       list.push({ spec, dSq, dist: Math.sqrt(dSq) });
+    }
+    if (extraEmitters) {
+      for (let i = 0; i < extraEmitters.length; i++) {
+        const spec = extraEmitters[i];
+        if (isStrict && spec.isConjectural) continue;
+        const dx = spec.x - cx;
+        const dy = spec.flameY - cy;
+        const dz = spec.z - cz;
+        const dSq = dx * dx + dy * dy + dz * dz;
+        if (dSq > 95 * 95) continue;
+        list.push({ spec, dSq, dist: Math.sqrt(dSq) });
+      }
     }
     list.sort((a, b) => a.dSq - b.dSq);
 

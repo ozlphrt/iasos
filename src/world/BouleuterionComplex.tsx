@@ -19,12 +19,11 @@ import {
   createRadialArcTileCoursesGeometry,
   createShedRoofGeometry,
 } from './architecturalGeometries.ts';
-import { RomanBrazier } from './RomanBrazier.tsx';
 import { BeveledBox, mergeBeveledBoxes } from './BeveledBox.tsx';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import type { Confidence } from '../data/schemas.ts';
-import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
+import { type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 
 interface BouleuterionProps {
   kit: MaterialKit;
@@ -60,7 +59,6 @@ export function BouleuterionComplex({
   showDevOverlay,
   onSelect,
 }: BouleuterionProps) {
-  const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const glassMat = qualityPreset === 'high' ? kit.romanGlassTransmissive : kit.romanGlass;
   const mat = (normal: THREE.Material, conf: Confidence) =>
     evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
@@ -167,17 +165,41 @@ export function BouleuterionComplex({
       ),
     [walls, m.baseY]
   );
-  const upperWallsGeo = useMemo(
-    () =>
-      mergeBeveledBoxes([
-        ...walls.map((w) => ({
-          pos: [w.cx, m.baseY + w.lowerHeight + upperH / 2, w.cz] as [number, number, number],
-          size: [w.sizeX, upperH, w.sizeZ] as [number, number, number],
-        })),
-        { pos: [m.doorCenterX, m.baseY + 3.935, m.facadeZ], size: [m.doorWidthA - 0.02, 2.43, 0.74] },
-      ]),
-    [walls, m.baseY, m.doorCenterX, m.doorWidthA, m.facadeZ]
-  );
+  // R10: Segment upper E/W side walls cleanly around the 6 gallery windows (z = 32.0, 36.5, 41.0; w = 1.55, y = baseY+3.07..4.43)
+  const upperWallsGeo = useMemo(() => {
+    const boxes: Array<{ pos: [number, number, number]; size: [number, number, number] }> = [];
+    const winZs = [32.0, 36.5, 41.0];
+    const winHW = 0.775;
+    const winY0 = m.baseY + 3.075;
+    const winY1 = m.baseY + 4.425;
+    const wallY0 = m.baseY + m.lowerWallHeight;
+    const wallY1 = wallY0 + upperH;
+    for (const w of walls) {
+      if (w.id === 'boul-west-wall' || w.id === 'boul-east-wall') {
+        const zMin = w.cz - w.sizeZ * 0.5;
+        const zMax = w.cz + w.sizeZ * 0.5;
+        // Solid wall below windows & above windows
+        boxes.push({ pos: [w.cx, (wallY0 + winY0) * 0.5, w.cz], size: [w.sizeX, winY0 - wallY0, w.sizeZ] });
+        boxes.push({ pos: [w.cx, (winY1 + wallY1) * 0.5, w.cz], size: [w.sizeX, wallY1 - winY1, w.sizeZ] });
+        // Vertical masonry piers between window openings
+        let cur = zMin;
+        for (const wz of winZs) {
+          const pEnd = wz - winHW;
+          if (pEnd > cur + 0.05) {
+            boxes.push({ pos: [w.cx, (winY0 + winY1) * 0.5, (cur + pEnd) * 0.5], size: [w.sizeX, winY1 - winY0, pEnd - cur] });
+          }
+          cur = wz + winHW;
+        }
+        if (zMax > cur + 0.05) {
+          boxes.push({ pos: [w.cx, (winY0 + winY1) * 0.5, (cur + zMax) * 0.5], size: [w.sizeX, winY1 - winY0, zMax - cur] });
+        }
+      } else {
+        boxes.push({ pos: [w.cx, m.baseY + w.lowerHeight + upperH / 2, w.cz], size: [w.sizeX, upperH, w.sizeZ] });
+      }
+    }
+    boxes.push({ pos: [m.doorCenterX, m.baseY + 3.935, m.facadeZ], size: [m.doorWidthA - 0.02, 2.43, 0.74] });
+    return mergeBeveledBoxes(boxes);
+  }, [walls, m.baseY, m.lowerWallHeight, m.doorCenterX, m.doorWidthA, m.facadeZ, upperH]);
   const upperCorniceTrimGeo = useMemo(
     () =>
       mergeBeveledBoxes([
@@ -304,33 +326,22 @@ export function BouleuterionComplex({
       <mesh position={[0, m.baseY + 0.174, CAVEA_CENTER_Z]} geometry={orchRedRingGeo} receiveShadow material={mat(kit.polychromeArcMarble, 'B')} />
       <mesh position={[0, m.baseY + 0.194, CAVEA_CENTER_Z]} geometry={orchInnerStageGeo} receiveShadow material={mat(kit.agoraArcMarble, 'B')} />
 
-      {/* #1 Beveled speaker's bema body (B — matte block-jointed pale dressed limestone) + #14 flanking emissive bronze braziers */}
+      {/* #1 Beveled speaker's bema body (B — matte block-jointed pale dressed limestone); 6 civic braziers rendered via BatchedCivicBraziers */}
       <mesh position={[0, m.baseY + 0.48, m.orchestraZ - 2.3]} geometry={bemaBlockGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'B')} />
-      {isRoman &&
-        [
-          [-7.6, 4.80, 26.8],
-          [-4.4, 4.80, 26.8],
-          [-3.8, m.baseY + 0.18, 33.4],
-          [3.8, m.baseY + 0.18, 33.4],
-        ].map(([bx, by, bz], bi) => (
-          <RomanBrazier
-            key={`boul-br-${bi}`}
-            position={[bx, by, bz]}
-            variant="civic"
-            kit={kit}
-            withLight={false}
-            lightIntensity={2.6}
-            lightDistance={9}
-            reducedMotion={reducedMotion}
-          />
-        ))}
       {showD && (
         <group name="bouleuterion-decree-stele" position={[-4.6, m.baseY + 0.18, 33.0]}>
           <mesh position={[0, 0.14, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')}>
             <BeveledBox args={[0.88, 0.28, 0.56]} />
           </mesh>
-          <mesh position={[0, 0.88, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+          <mesh position={[0, 0.88, 0]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
             <BeveledBox args={[0.62, 1.24, 0.22]} />
+          </mesh>
+          {/* R7: Interpretive carved classical pedimented cap on decree stele */}
+          <mesh position={[0, 1.56, 0]} castShadow receiveShadow material={mat(kit.carvedReliefStone, 'D')}>
+            <BeveledBox args={[0.72, 0.14, 0.28]} />
+          </mesh>
+          <mesh position={[0, 1.66, 0]} castShadow material={mat(kit.dressedPaleStone, 'D')}>
+            <BeveledBox args={[0.42, 0.08, 0.24]} />
           </mesh>
         </group>
       )}
@@ -419,10 +430,19 @@ export function BouleuterionComplex({
         <mesh geometry={lowerWallsGeo} castShadow receiveShadow material={mat(isRoman ? kit.limestoneWall : kit.limestoneDark, 'A')} />
       )}
 
-      {/* Sculpted NE facade niche c = 1.516 m */}
+      {/* R10: Sculpted NE facade niche c = 1.516 m as real 3D recessed stone alcove (no black sticker) */}
       <group position={[m.nicheCenterX, m.baseY + 1.25, m.facadeZ - 0.42]}>
-        <mesh material={kit.darkRecess}>
+        <mesh position={[0, 0, 0.14]} receiveShadow material={mat(kit.limestoneWallShaded, 'B')}>
           <boxGeometry args={[m.nicheWidthC, 1.68, 0.08]} />
+        </mesh>
+        <mesh position={[-m.nicheWidthC * 0.5 + 0.04, 0, 0.02]} receiveShadow material={mat(kit.limestoneWallShaded, 'B')}>
+          <boxGeometry args={[0.08, 1.68, 0.30]} />
+        </mesh>
+        <mesh position={[m.nicheWidthC * 0.5 - 0.04, 0, 0.02]} receiveShadow material={mat(kit.limestoneWallShaded, 'B')}>
+          <boxGeometry args={[0.08, 1.68, 0.30]} />
+        </mesh>
+        <mesh position={[0, -0.82, 0.02]} receiveShadow material={mat(kit.dressedPaleStone, 'B')}>
+          <boxGeometry args={[m.nicheWidthC + 0.08, 0.08, 0.36]} />
         </mesh>
         {nicheTrimGeo && <mesh geometry={nicheTrimGeo} castShadow material={mat(kit.limestoneTrim, 'B')} />}
         <mesh position={[0, 0.94, -0.08]} geometry={nicheHoodGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />

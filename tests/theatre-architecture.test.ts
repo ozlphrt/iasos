@@ -6,6 +6,15 @@ import {
 } from '../src/world/theatreArchitecture.ts';
 import { THEATRE_METRICS, THEATRE_SURVEY_METRICS } from '../src/world/TheatreComplex.tsx';
 import { bakeCarianTheatreLimestone } from '../src/world/multilayerTextures.ts';
+import { buildProductionLandmarkDecals } from '../src/world/ArchitecturalLandmarkDecals.tsx';
+import {
+  DEFAULT_PROCEDURAL_RULES,
+  getSeededGroundClutter,
+  getSeededTreePlacements,
+  signedDistanceToTheatre,
+} from '../src/world/cityBlockouts.ts';
+import { buildRockLedges } from '../src/world/rockLedges.ts';
+import { buildPeninsulaTerrainGeometry } from '../src/world/terrain.ts';
 
 function assertFiniteBuffer(geo: THREE.BufferGeometry, attrName: string) {
   const attr = geo.getAttribute(attrName) as THREE.BufferAttribute;
@@ -205,6 +214,54 @@ describe('Authentic ancient stone theatre architecture (TH-01..11 & Texier Pl. 1
     } finally {
       (globalThis as { document?: unknown }).document = prevDoc;
       (globalThis as { ImageData?: unknown }).ImageData = prevImg;
+    }
+  });
+
+  it('places the Theatre decal on the east-facing exterior skene wall (R4) and clears cavea/stage of trees, clutter, and ledges (R5)', () => {
+    // R4: Theatre decal on exterior face (z_local = -13.96, facing East-NE away from cavea)
+    const decals = buildProductionLandmarkDecals();
+    const theatreDecal = decals.find((d) => d.id === 'ch05-theatre')!;
+    expect(theatreDecal).toBeDefined();
+    expect(theatreDecal.rot[1]).toBeCloseTo(-Math.PI * 0.25 + Math.PI, 4);
+    expect(theatreDecal.surfaceLabel.toLowerCase()).toContain('exterior');
+    // Exterior skene face lies strictly north-east of the orchestra center (201, 150)
+    expect(theatreDecal.pos[0]).toBeGreaterThan(205);
+    expect(theatreDecal.pos[2]).toBeLessThan(145);
+
+    // R5: Exact rotated SDF is negative inside cavea/orchestra/skene and clears trees, scrubs, boulders & rock ledges
+    expect(signedDistanceToTheatre(201, 150)).toBeLessThan(-10);
+    // Upper SW cavea edge (previously clipped by undersized AABB!)
+    expect(signedDistanceToTheatre(178, 174)).toBeLessThan(0);
+
+    const trees = getSeededTreePlacements(DEFAULT_PROCEDURAL_RULES);
+    for (const t of trees) {
+      expect(
+        signedDistanceToTheatre(t.x, t.z),
+        `Tree at (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) intrudes on theatre clearance`
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+
+    const clutter = getSeededGroundClutter(DEFAULT_PROCEDURAL_RULES);
+    for (const c of clutter) {
+      const minD = c.kind === 'boulder' ? 2.8 : 2.2;
+      expect(
+        signedDistanceToTheatre(c.x, c.z),
+        `${c.kind} at (${c.x.toFixed(1)}, ${c.z.toFixed(1)}) intrudes on theatre`
+      ).toBeGreaterThanOrEqual(minD);
+    }
+
+    const terrain = buildPeninsulaTerrainGeometry(112, 132);
+    const { geometry, colliders } = buildRockLedges(terrain);
+    try {
+      for (const col of colliders) {
+        expect(
+          signedDistanceToTheatre(col.cx, col.cz),
+          `Rock ledge ${col.id} at (${col.cx.toFixed(1)}, ${col.cz.toFixed(1)}) intrudes on theatre`
+        ).toBeGreaterThanOrEqual(5.0);
+      }
+    } finally {
+      terrain.dispose();
+      geometry.dispose();
     }
   });
 });

@@ -246,7 +246,17 @@ class StoneMeshAccumulator {
       n[0], n[1], n[2],
       n[0], n[1], n[2]
     );
-    this.uvs.push(ua0, vaU, ub0, vbU, uc0, vcU, ud0, vdU);
+    // R13: Fixed seed-invariant per-quad UV offset/quarter-turn rotation to eliminate repeating tile seams
+    // (independent of `colorSeed` so geometry buffers stay bit-for-bit invariant across seeds!)
+    const qHash = Math.imul((base + 17) ^ Math.round(a[0] * 13 + a[2] * 31), 2654435761) >>> 0;
+    const ou = ((qHash & 1023) / 1023) * 3.7;
+    const ov = (((qHash >>> 10) & 1023) / 1023) * 3.7;
+    const rot = (qHash >>> 20) & 1;
+    if (rot) {
+      this.uvs.push(vaU + ou, ua0 + ov, vbU + ou, ub0 + ov, vcU + ou, uc0 + ov, vdU + ou, ud0 + ov);
+    } else {
+      this.uvs.push(ua0 + ou, vaU + ov, ub0 + ou, vbU + ov, uc0 + ou, vcU + ov, ud0 + ou, vdU + ov);
+    }
     this.colors.push(
       color[0], color[1], color[2],
       color[0], color[1], color[2],

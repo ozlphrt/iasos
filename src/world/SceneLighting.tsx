@@ -20,7 +20,9 @@ import {
 } from './proceduralMaterials.ts';
 import { bakeGiVolumes } from './globalIllumination.ts';
 import {
+  BALANCED_SUN_DISC_SAMPLE_INDICES,
   computeEffectiveGodRaysConfig,
+  computeSolarGlareIntensity,
   computeSunScreenFade,
   stepSunOcclusion,
   SUN_DISC_SAMPLE_OFFSETS,
@@ -88,33 +90,47 @@ function createSeamlessCloudNoiseTexture(size = 512): THREE.DataTexture {
     const d = hashP(ix + 1, iy + 1, pX, pY, seed);
     return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
   };
+  // R15: Seamless periodic 2D Worley-billow generator for organic rounded cumulus domes (no smeared linear streaks)
+  const worleyP = (u: number, v: number, cells: number, seed: number): number => {
+    const x = u * cells;
+    const y = v * cells;
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    let minSq = 9.0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = ix + dx;
+        const cy = iy + dy;
+        const px = cx + 0.12 + 0.76 * hashP(cx, cy, cells, cells, seed);
+        const py = cy + 0.12 + 0.76 * hashP(cx, cy, cells, cells, seed + 59);
+        const ddx = px - x;
+        const ddy = py - y;
+        const dSq = ddx * ddx + ddy * ddy;
+        if (dSq < minSq) minSq = dSq;
+      }
+    }
+    return 1.0 - Math.min(1.0, Math.sqrt(minSq));
+  };
   const data = new Uint8Array(size * size * 4);
   for (let py = 0; py < size; py++) {
     const v = py / size;
     for (let px = 0; px < size; px++) {
       const u = px / size;
-      // R: 4-octave billowy cumulus base
-      const n0 = noiseP(u, v, 4, 4, 11);
-      const n1 = noiseP(u, v, 8, 8, 23);
-      const n2 = noiseP(u, v, 16, 16, 37);
-      const n3 = noiseP(u, v, 32, 32, 53);
-      const cum =
-        n0 * 0.46 +
-        (1 - Math.abs(n1 * 2 - 1)) * 0.28 +
-        n2 * 0.17 +
-        n3 * 0.09;
-      // G: 3-octave fine edge breakup
-      const det =
-        noiseP(u, v, 8, 8, 71) * 0.50 +
-        noiseP(u, v, 16, 16, 89) * 0.32 +
-        noiseP(u, v, 32, 32, 107) * 0.18;
-      // B: delicate anisotropic cirrus wisps
+      // R: multi-octave Worley-billow cumulus domes (organic puffy Mediterranean fair-weather clouds)
+      const w4 = worleyP(u, v, 4, 11);
+      const w8 = worleyP(u, v, 8, 23);
+      const w16 = worleyP(u, v, 16, 37);
+      const n4 = noiseP(u, v, 4, 4, 41);
+      const cum = w4 * 0.48 + w8 * 0.30 + w16 * 0.14 + n4 * 0.08;
+      // G: billow edge erosion detail
+      const det = w8 * 0.45 + w16 * 0.35 + noiseP(u, v, 32, 32, 107) * 0.20;
+      // B: subtle organic high-altitude cirrus wisps (gentle diagonal stretch, no harsh bars)
       const cir =
-        noiseP(u, v, 4, 10, 131) * 0.52 +
-        noiseP(u, v, 8, 20, 149) * 0.30 +
-        noiseP(u, v, 16, 40, 163) * 0.18;
-      // A: broad fair-weather coverage modulation
-      const cov = noiseP(u, v, 2, 2, 179) * 0.58 + noiseP(u, v, 4, 4, 197) * 0.42;
+        noiseP(u, v, 5, 8, 131) * 0.50 +
+        noiseP(u, v, 10, 16, 149) * 0.32 +
+        noiseP(u, v, 20, 32, 163) * 0.18;
+      // A: broad fair-weather coverage + optical-thickness shading proxy
+      const cov = noiseP(u, v, 2, 2, 179) * 0.55 + worleyP(u, v, 3, 197) * 0.45;
       const idx = (py * size + px) * 4;
       data[idx] = Math.max(0, Math.min(255, Math.round(cum * 255)));
       data[idx + 1] = Math.max(0, Math.min(255, Math.round(det * 255)));
@@ -352,59 +368,63 @@ const SKY_FRAG = /* glsl */ `
       col += uSunColor * pow(sunAmt, 8.0) * 0.16;
       col += uSunColor * pow(sunAmt, 42.0) * 0.24;
       col += uSunColor * pow(sunAmt, 420.0) * 0.48;
-      col += vec3(1.0, 0.98, 0.92) * smoothstep(0.99962, 0.99994, sunAmt) * 1.45;
+      col += vec3(1.0, 0.98, 0.92) * smoothstep(0.99962, 0.99994, sunAmt) * 1.85;
     }
 
     if (dir.y > 0.010) {
       vec2 wind = vec2(uTime * 9.5, -uTime * 4.8);
 
       #ifndef VOLUMETRIC_CLOUDS
-        // Pre-baked seamless 512x512 RGBA cloud noise: 4 texture taps replace 17 per-pixel procedural noise loops!
-        // Raised effective projection ceiling prevents harsh radial corner streaking near the horizon.
-        float projDy = max(dir.y, 0.065);
+        // R15: Pre-baked Worley-billow 512x512 RGBA cloud noise — EXACT same 4 texture taps (zero extra GPU cost!)
+        // Smooth horizon-dome projection prevents smeared elongated clouds near the horizon.
+        float projDy = dir.y + 0.14 * pow(1.0 - clamp(dir.y, 0.0, 1.0), 2.0);
+        float sunElev = clamp(sunDir.y, 0.0, 1.0);
+        float lowSun = 1.0 - smoothstep(0.10, 0.42, sunElev);
         float tCir = raySphereDist(H_CIRRUS + 1800.0, projDy);
         if (tCir > 0.0) {
-          vec2 cirUv = (dir.xz * tCir + wind * 0.18) * 0.000042;
-          vec4 cirTap = texture2D(uCloudNoise, vec2(cirUv.x * 1.15 - cirUv.y * 0.35, cirUv.x * 0.30 + cirUv.y * 1.05));
-          float fineWisps = smoothstep(0.50, 0.84, cirTap.b * 0.78 + cirTap.g * 0.22);
-          float mCirrus = fineWisps * smoothstep(0.05, 0.22, dir.y) * (1.0 - smoothstep(0.65, 0.98, dir.y)) * mix(0.36, 0.10, uIsNight);
-          vec3 dayCirrus = mix(
-            mix(uMidColor, vec3(0.96, 0.95, 0.93), 0.74),
-            mix(vec3(1.0, 0.96, 0.89), uSunColor * 1.22, 0.44),
-            smoothstep(0.0, 0.85, sunAmt) * 0.65 + 0.22
-          );
-          vec3 nightCirrus = mix(uMidColor * 0.72, uSunColor * 0.24, smoothstep(0.5, 0.98, sunAmt) * 0.5);
-          vec3 cirrusCol = mix(dayCirrus, nightCirrus, uIsNight);
-          col = mix(col, cirrusCol, mCirrus);
+          vec2 cirUv = (dir.xz * tCir + wind * 0.16) * 0.000038;
+          vec4 cirTap = texture2D(uCloudNoise, vec2(cirUv.x * 1.10 - cirUv.y * 0.28, cirUv.x * 0.24 + cirUv.y * 1.02));
+          float fineWisps = smoothstep(0.54, 0.86, cirTap.b * 0.74 + cirTap.g * 0.26);
+          float mCirrus = fineWisps * smoothstep(0.06, 0.24, dir.y) * (1.0 - smoothstep(0.68, 0.98, dir.y)) * mix(0.28, 0.08, uIsNight);
+          vec3 dayCirLit = mix(vec3(0.88, 0.87, 0.84), vec3(0.90, 0.64, 0.44), lowSun);
+          vec3 dayCirrus = mix(mix(uMidColor, dayCirLit, 0.65), dayCirLit, smoothstep(0.0, 0.85, sunAmt) * 0.45 + 0.25);
+          vec3 nightCirrus = mix(uMidColor * 0.70, uSunColor * 0.22, smoothstep(0.5, 0.98, sunAmt) * 0.45);
+          col = mix(col, mix(dayCirrus, nightCirrus, uIsNight), mCirrus);
         }
         float tB = raySphereDist(H_BASE + 980.0, projDy);
         if (tB > 0.0) {
-          vec2 uvC = (dir.xz * tB + wind * 0.48) * 0.000086;
+          vec2 uvC = (dir.xz * tB + wind * 0.44) * 0.000074;
           vec4 tapA = texture2D(uCloudNoise, uvC);
-          vec4 tapB = texture2D(uCloudNoise, uvC * 1.93 + vec2(0.37, 0.61) + (tapA.rg - 0.5) * 0.14);
-          vec2 sunStep = sunDir.xz * 0.045;
+          vec4 tapB = texture2D(uCloudNoise, uvC * 1.88 + vec2(0.37, 0.61) + (tapA.rg - 0.5) * 0.12);
+          vec2 sunStep = sunDir.xz * 0.042;
           float litTap = texture2D(uCloudNoise, uvC + sunStep).r;
-          float covMod = mix(0.76, 1.16, tapA.a);
-          float shape = (tapA.r * 0.68 + tapB.g * 0.32) * covMod;
-          float edge = smoothstep(0.46, 0.76, shape);
-          float sunFactor = clamp(0.46 + (tapA.r - litTap) * 3.6 + pow(sunAmt, 2.4) * 0.40, 0.0, 1.0);
-          vec3 dayShadow = mix(uMidColor * 0.60, uHorizonColor * 0.70, 0.44);
-          vec3 dayMid = mix(uMidColor * 0.90, vec3(0.95, 0.93, 0.90), 0.50);
-          vec3 dayLit = mix(vec3(1.0, 0.97, 0.91), uSunColor * 1.26, 0.46);
+          // Crisp Worley-billow cumulus domes eroded cleanly at margins
+          float baseCum = tapA.r * mix(0.74, 1.14, tapA.a);
+          float shape = baseCum - (1.0 - tapB.g) * 0.26;
+          float edge = smoothstep(0.36, 0.68, shape);
+          float thickness = clamp((shape - 0.30) * 1.8, 0.0, 1.0);
+          float sunFactor = clamp(0.44 + (tapA.r - litTap) * 3.1 - thickness * 0.18 + pow(sunAmt, 2.2) * 0.32, 0.0, 1.0);
+          // Linear-space shading calibrated by sun elevation before ACES (ZERO clipped white blobs!)
+          vec3 dayShadow = mix(uMidColor * 0.54, vec3(0.34, 0.42, 0.54), 0.48);
+          dayShadow = mix(dayShadow, vec3(0.28, 0.26, 0.32), lowSun * 0.55);
+          vec3 dayMid = mix(mix(uMidColor * 0.82, vec3(0.76, 0.77, 0.78), 0.52), vec3(0.68, 0.52, 0.46), lowSun * 0.52);
+          vec3 dayLit = mix(vec3(0.90, 0.89, 0.85), vec3(0.92, 0.60, 0.38), lowSun);
           vec3 nightShadow = uZenithColor * 0.55;
-          vec3 nightMid = mix(uZenithColor * 0.85, uMidColor * 0.92, 0.55);
-          vec3 nightLit = mix(uMidColor * 1.15, uSunColor * 0.34, 0.42);
+          vec3 nightMid = mix(uZenithColor * 0.82, uMidColor * 0.88, 0.50);
+          vec3 nightLit = mix(uMidColor * 1.08, uSunColor * 0.28, 0.38);
           vec3 shadowCol = mix(dayShadow, nightShadow, uIsNight);
           vec3 midCol = mix(dayMid, nightMid, uIsNight);
           vec3 litCol = mix(dayLit, nightLit, uIsNight);
-          vec3 cCol = mix(shadowCol, midCol, smoothstep(0.0, 0.50, sunFactor));
-          cCol = mix(cCol, litCol, smoothstep(0.42, 1.0, sunFactor));
-          float rimPow = uIsNight > 0.5 ? 10.0 : 5.0;
-          cCol += uSunColor * pow(sunAmt, rimPow) * (1.0 - edge * 0.55) * mix(0.25, 0.06, uIsNight);
-          float haze = 1.0 - exp(-tB * 0.000042);
-          cCol = mix(cCol, uHorizonColor, haze * 0.64);
-          float horizFade = smoothstep(0.055, 0.21, dir.y);
-          col = mix(col, cCol, edge * horizFade * (uIsNight > 0.5 ? 0.36 : 0.88));
+          vec3 cCol = mix(shadowCol, midCol, smoothstep(0.0, 0.52, sunFactor));
+          cCol = mix(cCol, litCol, smoothstep(0.46, 1.0, sunFactor));
+          // Gentle capped forward scatter rim (prevents bright sunrise/afternoon blowout)
+          float rimPow = uIsNight > 0.5 ? 10.0 : 5.5;
+          cCol += min(vec3(0.18), dayLit * pow(sunAmt, rimPow) * (1.0 - edge * 0.55) * mix(0.20, 0.05, uIsNight));
+          float haze = 1.0 - exp(-tB * 0.000046);
+          cCol = mix(cCol, uHorizonColor, haze * 0.68);
+          float horizFade = smoothstep(0.055, 0.23, dir.y);
+          float maxAlpha = uIsNight > 0.5 ? 0.28 : mix(0.84, 0.74, lowSun * 0.4);
+          col = mix(col, cCol, edge * horizFade * maxAlpha);
         }
       #else
         col = applyCirrusLayer(col, dir, sunDir, sunAmt);
@@ -491,6 +511,54 @@ const SKY_FRAG = /* glsl */ `
       #endif
     }
 
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+const SOLAR_GLARE_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SOLAR_GLARE_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uGlareIntensity;
+  uniform float uOcclusion;
+  uniform float uTime;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float r = length(p);
+    if (r > 0.98) discard;
+
+    float ang = atan(p.y, p.x);
+
+    // Layer 1: Tight incandescent HDR solar disc core & controlled inner bloom
+    float core = exp(-r * 36.0) * 1.25 + exp(-r * 15.0) * 0.52;
+
+    // Layer 2: Warm atmospheric Mie aureole & squint veiling glare
+    float edgeMask = pow(max(0.0, 1.0 - r), 3.0);
+    float veil = exp(-r * 4.0) * 0.34 + edgeMask * 0.12;
+
+    // Layer 3: Subtle organic radial diffraction/crepuscular fan spokes (boosted on partial occlusion)
+    float s1 = 0.5 + 0.5 * sin(ang * 6.0 + uTime * 0.08 + sin(ang * 3.0 - 0.7) * 0.45);
+    float s2 = 0.5 + 0.5 * sin(ang * 11.0 - uTime * 0.05 + 1.4);
+    float s3 = 0.5 + 0.5 * cos(ang * 17.0 + uTime * 0.03);
+    float spokePattern = pow(s1 * 0.55 + s2 * 0.30 + s3 * 0.15, 2.2);
+    float rayWindow = smoothstep(0.03, 0.13, r) * (1.0 - smoothstep(0.30, 0.90, r));
+    float partialBoost = 1.0 + 0.85 * sin(clamp(uOcclusion, 0.0, 1.0) * 3.14159265);
+    float rays = spokePattern * rayWindow * exp(-r * 2.5) * 0.24 * partialBoost;
+
+    // Smooth outer taper guarantees zero visible quad boundary
+    float outerFade = 1.0 - smoothstep(0.66, 0.97, r);
+    vec3 coreCol = mix(uColor, vec3(1.0, 0.98, 0.93), 0.72);
+    vec3 col = (coreCol * core + uColor * (veil + rays)) * outerFade * uGlareIntensity;
+    float lum = max(col.r, max(col.g, col.b));
+    if (lum < 0.001) discard;
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -616,6 +684,8 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   }, [gl, qualityPreset, lightingPreset, historicalLayer, evidenceOverlay, worldReady]);
   const sunMeshRef = useRef<THREE.Mesh>(null);
   const sunMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const glareMeshRef = useRef<THREE.Mesh>(null);
+  const glareMatRef = useRef<THREE.ShaderMaterial>(null);
 
   useEffect(() => {
     if (dirLightRef.current && dirTargetRef.current) {
@@ -647,6 +717,25 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
   const lastRayCamRef = useRef(new THREE.Vector3(Infinity, Infinity, Infinity));
   const lastRaySunRef = useRef(new THREE.Vector3(Infinity, Infinity, Infinity));
   const rayAgeRef = useRef(1);
+
+  const glareUniforms = useMemo(
+    () => ({
+      uColor: { value: new THREE.Color('#ffc478') },
+      uGlareIntensity: { value: 0 },
+      uOcclusion: { value: 1 },
+      uTime: { value: 0 },
+    }),
+    []
+  );
+  const glareColor = useMemo(
+    () =>
+      lightingPreset === 'sunrise'
+        ? '#ffae68'
+        : isAfternoon
+          ? '#ffc478'
+          : '#fff1d4',
+    [lightingPreset, isAfternoon]
+  );
 
   useEffect(() => {
     onSunMeshReady?.(sunMeshRef.current);
@@ -790,20 +879,27 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
       const movedDistSq = camera.position.distanceToSquared(lastCamPosRef.current);
       const movedSinceRaySq = camera.position.distanceToSquared(lastRayCamRef.current);
       const sunChanged = sunDir.distanceToSquared(lastRaySunRef.current) > 1e-4;
+      const isInitialFrame = !Number.isFinite(lastCamPosRef.current.x);
       rayAgeRef.current += delta;
 
-      const composerActive = qualityPreset === 'high' || (qualityPreset === 'balanced' && dofEnabled);
-      if (fade > 0.08 && godRaysCfg.screenSpaceEnabled && composerActive) {
-        // Throttle building raycasts (0.45 s) & use single center ray on Balanced to cut CPU stalls
-        if ((rayAgeRef.current >= 0.45 && (movedSinceRaySq > 2.25 || sunChanged)) || rayAgeRef.current > 1.25) {
+      let raycastUpdated = false;
+      if (!isNight && fade > 0.02 && godRaysCfg.enabled) {
+        // Decoupled from EffectComposer so Balanced gets native throttled occlusion + glare
+        const needsRay =
+          !Number.isFinite(lastRayCamRef.current.x) ||
+          movedDistSq > 1.0 ||
+          (rayAgeRef.current >= 0.18 && (movedSinceRaySq > 0.25 || sunChanged)) ||
+          rayAgeRef.current > 0.65;
+        if (needsRay) {
           lastRayCamRef.current.copy(camera.position);
           lastRaySunRef.current.copy(sunDir);
           rayAgeRef.current = 0;
+          raycastUpdated = true;
 
           if (!raycasterRef.current) {
             raycasterRef.current = new THREE.Raycaster();
-            raycasterRef.current.near = 0.45;
-            raycasterRef.current.far = 360;
+            raycasterRef.current.near = 0.25;
+            raycasterRef.current.far = 420;
           }
           const nearTheatre = Math.hypot(camera.position.x - 201, camera.position.z - 150) < 95;
           const occluders: THREE.Object3D[] = [];
@@ -823,11 +919,13 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
           scratchSunRight.normalize();
           scratchSunUp.crossVectors(scratchSunRight, sunDir).normalize();
 
-          const sampleCount = qualityPreset === 'high' ? SUN_DISC_SAMPLE_OFFSETS.length : 1;
+          const sampleIndices =
+            qualityPreset === 'high'
+              ? [0, 1, 2, 3, 4, 5, 6, 7, 8]
+              : BALANCED_SUN_DISC_SAMPLE_INDICES;
           let unblockedCount = 0;
-          let centerBlocked = false;
-          for (let oi = 0; oi < sampleCount; oi++) {
-            const [ox, oy] = SUN_DISC_SAMPLE_OFFSETS[oi];
+          for (let si = 0; si < sampleIndices.length; si++) {
+            const [ox, oy] = SUN_DISC_SAMPLE_OFFSETS[sampleIndices[si]];
             scratchRayDir
               .copy(sunDir)
               .addScaledVector(scratchSunRight, ox)
@@ -848,29 +946,24 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
                 }
               }
             }
-            if (oi === 0 && blocked) {
-              centerBlocked = true;
-              break; // Early-out: center ray blocked means sun emitter is hidden
-            }
             if (!blocked) unblockedCount += 1;
           }
-          occTargetRef.current = centerBlocked
-            ? 0
-            : unblockedCount / sampleCount;
+          occTargetRef.current = unblockedCount / sampleIndices.length;
         }
       } else {
         occTargetRef.current = 0;
       }
 
+      const teleported = isInitialFrame || movedDistSq > 1.0 || (raycastUpdated && isInitialFrame);
       occSmoothRef.current = stepSunOcclusion(
         occSmoothRef.current,
         occTargetRef.current,
         delta,
-        movedDistSq > 1.0
+        teleported
       );
       lastCamPosRef.current.copy(camera.position);
 
-      const effectiveFade = godRaysCfg.screenSpaceEnabled ? fade * occSmoothRef.current : 0;
+      const effectiveFade = !isNight && godRaysCfg.screenSpaceEnabled ? fade * occSmoothRef.current : 0;
       if (effectiveFade <= 0.015) {
         sunMat.color.setRGB(0, 0, 0);
         sunMat.opacity = 0;
@@ -879,6 +972,39 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
         sunMat.color.copy(sunCoreColor).multiplyScalar(effectiveFade);
         sunMat.opacity = effectiveFade;
         if (sunMeshRef.current) sunMeshRef.current.visible = true;
+      }
+
+      // Balanced-native 1-quad linear-HDR solar glare & crepuscular fan billboard
+      const glareMesh = glareMeshRef.current;
+      const glareMat = glareMatRef.current;
+      if (glareMesh && glareMat) {
+        const composerActive =
+          qualityPreset === 'high' ||
+          (qualityPreset === 'balanced' && dofEnabled && cameraMode === 'drone');
+        const presetWeight =
+          lightingPreset === 'sunrise' ? 0.92 : isAfternoon ? 0.88 : 0.62;
+        const viewSunDot = scratchFwd.dot(sunDir);
+        const glareIntensity =
+          godRaysCfg.enabled && !isNight
+            ? computeSolarGlareIntensity(
+                viewSunDot,
+                occSmoothRef.current,
+                isNight,
+                presetWeight * (composerActive ? 0.55 : 1.0),
+                godRaysParams.scatteringIntensity
+              )
+            : 0;
+        if (glareIntensity <= 0.002) {
+          glareMesh.visible = false;
+        } else {
+          glareMesh.visible = true;
+          glareMesh.position.copy(camera.position).addScaledVector(sunDir, 240);
+          glareMesh.quaternion.copy(camera.quaternion);
+          glareMat.uniforms.uColor.value.set(glareColor);
+          glareMat.uniforms.uGlareIntensity.value = glareIntensity;
+          glareMat.uniforms.uOcclusion.value = occSmoothRef.current;
+          if (!reducedMotion) glareMat.uniforms.uTime.value += delta;
+        }
       }
     }
   });
@@ -915,6 +1041,30 @@ export function SceneLighting({ lightingPreset, qualityPreset, onSunMeshReady }:
           transparent
           opacity={1}
           depthTest
+          depthWrite={false}
+          toneMapped={false}
+          fog={false}
+        />
+      </mesh>
+
+      {/* R10 Balanced-native 1-quad linear-HDR Solar Glare & Crepuscular Ray Billboard */}
+      <mesh
+        ref={glareMeshRef}
+        name="solar-glare-billboard"
+        scale={260}
+        frustumCulled={false}
+        renderOrder={650}
+        visible={false}
+      >
+        <planeGeometry args={[2, 2]} />
+        <shaderMaterial
+          ref={glareMatRef}
+          vertexShader={SOLAR_GLARE_VERT}
+          fragmentShader={SOLAR_GLARE_FRAG}
+          uniforms={glareUniforms}
+          blending={THREE.AdditiveBlending}
+          transparent
+          depthTest={false}
           depthWrite={false}
           toneMapped={false}
           fog={false}

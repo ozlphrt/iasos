@@ -75,9 +75,10 @@ function hash2(x: number, y: number, seed: number): number {
  * terracotta ribs, or marble veins stay clearly visible through every letter.
  */
 export function buildDecalTexture(mode: '1' | '2' | '3' | '4' | '5', spec: DecalPlacement): THREE.CanvasTexture {
-  const aspect = Math.max(1.2, Math.min(12, spec.size[0] / Math.max(0.25, spec.size[1])));
-  const cw = aspect > 6 ? 1536 : 1024;
-  const ch = Math.max(160, Math.round(cw / aspect));
+  // R14: Exact 1:1 canvas-to-plane aspect ratio (no clamping!) so lettering never stretches horizontally
+  const aspect = spec.size[0] / Math.max(0.05, spec.size[1]);
+  const cw = aspect > 10 ? 2048 : aspect > 6 ? 1536 : 1024;
+  const ch = Math.max(64, Math.round(cw / aspect));
   const canvas = document.createElement('canvas');
   canvas.width = cw;
   canvas.height = ch;

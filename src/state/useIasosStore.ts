@@ -72,6 +72,11 @@ export interface VirtualMove {
   vertical?: number;
 }
 
+export interface VirtualLook {
+  yaw: number;
+  pitch: number;
+}
+
 export type DroneFlightStatus = 'idle' | 'recording' | 'playing' | 'paused' | 'finished';
 
 export interface DroneCaptureRequest {
@@ -150,6 +155,7 @@ export interface IasosState {
   poseVersion: number;
   playerPose: PlayerPose;
   virtualMove: VirtualMove;
+  virtualLook: VirtualLook;
   lookDelta: { dx: number; dy: number };
   settings: UserSettings;
   proceduralRules: ProceduralRules;
@@ -221,6 +227,7 @@ export interface IasosState {
   teleportToWaypoint: (wp: WaypointRecord, enterWalk?: boolean) => void;
   resetToNearestSafeWaypoint: () => void;
   setVirtualMove: (mv: VirtualMove) => void;
+  setVirtualLook: (vl: VirtualLook) => void;
   addLookDelta: (dx: number, dy: number) => void;
   consumeLookDelta: () => { dx: number; dy: number };
   updateSettings: (patch: Partial<UserSettings>) => void;
@@ -554,6 +561,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
     district: DEFAULT_WP.district,
   },
   virtualMove: { forward: 0, right: 0, vertical: 0 },
+  virtualLook: { yaw: 0, pitch: 0 },
   lookDelta: { dx: 0, dy: 0 },
   qualityPreset: INITIAL_SETTINGS_STATE.qualityPreset!,
   lightingPreset: INITIAL_SETTINGS_STATE.lightingPreset!,
@@ -795,6 +803,7 @@ export const useIasosStore = create<IasosState>((set, get) => ({
   },
 
   setVirtualMove: (mv) => set({ virtualMove: mv }),
+  setVirtualLook: (vl) => set({ virtualLook: vl }),
   addLookDelta: (dx, dy) =>
     set((s) => ({ lookDelta: { dx: s.lookDelta.dx + dx, dy: s.lookDelta.dy + dy } })),
   consumeLookDelta: () => {

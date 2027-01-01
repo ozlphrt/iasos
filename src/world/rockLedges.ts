@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ObbCollider } from '../navigation/collisionEngine.ts';
 import { ROUTES } from '../data/siteData.ts';
-import { BUILDABLE_ZONES, EXCLUSION_ZONES, distancePointToSegment, minDistanceToCityWalls, overlapsRect } from './cityBlockouts.ts';
+import { BUILDABLE_ZONES, EXCLUSION_ZONES, distancePointToSegment, minDistanceToCityWalls, overlapsRect, signedDistanceToTheatre } from './cityBlockouts.ts';
 import { createSeededRandom } from './coordinates.ts';
 import { valueNoise2D } from './seededNoise.ts';
 import { sampleTerrainHeight } from './terrain.ts';
@@ -9,6 +9,7 @@ import { sampleTerrainHeight } from './terrain.ts';
 // Photo-guided relief on the peninsula. These are inferred exposures, not surveyed features.
 const protectedAreas = [...BUILDABLE_ZONES, ...EXCLUSION_ZONES.filter(z => z.id !== 'excl-acropolis')];
 function clearOfStructures(x: number, z: number) {
+  if (signedDistanceToTheatre(x, z) < 5.0) return false;
   if (protectedAreas.some(r => overlapsRect(x - 6, x + 6, z - 6, z + 6, r))) return false;
   if (minDistanceToCityWalls(x, z) < 7) return false;
   return !ROUTES.some(r => r.points.some((p, i) => {

@@ -26,6 +26,11 @@ import {
   HISTORIAN_TOUR_FLIGHT,
 } from './droneFlightPath.ts';
 import { historianAudio } from '../audio/historianAudio.ts';
+import {
+  stepVirtualLookAngles,
+  VIRTUAL_LOOK_PITCH_DEG_PER_SEC,
+  VIRTUAL_LOOK_YAW_DEG_PER_SEC,
+} from './touchLookMath.ts';
 import { sampleWalkFloorHeight } from '../world/terrain.ts';
 import { DEG2RAD, RAD2DEG, normalizeHeadingDeg } from '../world/coordinates.ts';
 import { FEATURES, WAYPOINTS } from '../data/siteData.ts';
@@ -164,6 +169,7 @@ export function PlayerController({
     const params = new URLSearchParams(window.location.search);
     const rawCam = params.get('cam');
     const isMockup = params.has('labelMockup') || params.get('flightMockup') === '1';
+    const isQa = params.get('qa') === '1';
     const onMockupCam = (ev: Event) => {
       const arr = (ev as CustomEvent<number[]>).detail;
       if (!Array.isArray(arr) || arr.length !== 6 || !arr.every((n) => Number.isFinite(n))) return;
@@ -180,11 +186,44 @@ export function PlayerController({
         droneFlightStatus: 'idle',
       });
     };
+    const onQaWalk = (ev: Event) => {
+      const arr = (ev as CustomEvent<number[]>).detail;
+      if (!Array.isArray(arr) || arr.length !== 4 || !arr.every((n) => Number.isFinite(n))) return;
+      const [x, z, yawDeg, pitchDeg] = arr;
+      const gy = Math.max(0.35, sampleWalkFloorHeight(x, z));
+      prevModeRef.current = 'walk';
+      useIasosStore.setState((state) => ({
+        started: true,
+        cameraMode: 'walk',
+        showMap: false,
+        historianTourActive: false,
+        droneFlightStatus: 'idle',
+        poseVersion: state.poseVersion + 1,
+        playerPose: {
+          ...state.playerPose,
+          x,
+          y: gy,
+          z,
+          yawDeg,
+          pitchDeg,
+        },
+      }));
+    };
     if (isMockup) window.addEventListener('iasos:mockup-cam', onMockupCam);
+    if (isQa) {
+      window.addEventListener('iasos:qa-cam', onMockupCam);
+      window.addEventListener('iasos:qa-walk', onQaWalk);
+    }
     if (rawCam) {
       const parts = rawCam.split(',').map(Number);
       if (parts.length !== 6 || !parts.every((n) => Number.isFinite(n))) {
-        return isMockup ? () => window.removeEventListener('iasos:mockup-cam', onMockupCam) : undefined;
+        return () => {
+          if (isMockup) window.removeEventListener('iasos:mockup-cam', onMockupCam);
+          if (isQa) {
+            window.removeEventListener('iasos:qa-cam', onMockupCam);
+            window.removeEventListener('iasos:qa-walk', onQaWalk);
+          }
+        };
       }
       const [cx, cy, cz, tx, ty, tz] = parts;
       dronePosRef.current.set(cx, cy, cz);
@@ -199,10 +238,20 @@ export function PlayerController({
         historianTourActive: false,
         droneFlightStatus: 'idle',
       });
-      return isMockup ? () => window.removeEventListener('iasos:mockup-cam', onMockupCam) : undefined;
+      return () => {
+        if (isMockup) window.removeEventListener('iasos:mockup-cam', onMockupCam);
+        if (isQa) {
+          window.removeEventListener('iasos:qa-cam', onMockupCam);
+          window.removeEventListener('iasos:qa-walk', onQaWalk);
+        }
+      };
     }
     return () => {
       if (isMockup) window.removeEventListener('iasos:mockup-cam', onMockupCam);
+      if (isQa) {
+        window.removeEventListener('iasos:qa-cam', onMockupCam);
+        window.removeEventListener('iasos:qa-walk', onQaWalk);
+      }
       historianAudio.stopAll();
     };
   }, []);
@@ -1022,6 +1071,20 @@ export function PlayerController({
           Math.min(85, droneLookRef.current.pitchDeg - look.dy * sens * invY)
         );
       }
+      const vLook = activeSt.virtualLook;
+      if (!paused && (vLook.yaw !== 0 || vLook.pitch !== 0)) {
+        wpGlideRef.current = null;
+        droneLookRef.current = stepVirtualLookAngles(
+          droneLookRef.current.yawDeg,
+          droneLookRef.current.pitchDeg,
+          vLook,
+          dt,
+          VIRTUAL_LOOK_YAW_DEG_PER_SEC,
+          VIRTUAL_LOOK_PITCH_DEG_PER_SEC,
+          settings.orbitSensitivity,
+          settings.invertY
+        );
+      }
 
       const k = keysRef.current;
       let fwd = 0;
@@ -1339,6 +1402,21 @@ export function PlayerController({
         -85,
         Math.min(85, playerRef.current.pitchDeg - look.dy * sens * invY)
       );
+    }
+    const vLook = useIasosStore.getState().virtualLook;
+    if (!paused && (vLook.yaw !== 0 || vLook.pitch !== 0)) {
+      const nextLook = stepVirtualLookAngles(
+        playerRef.current.yawDeg,
+        playerRef.current.pitchDeg,
+        vLook,
+        dt,
+        VIRTUAL_LOOK_YAW_DEG_PER_SEC,
+        VIRTUAL_LOOK_PITCH_DEG_PER_SEC,
+        settings.sensitivity,
+        settings.invertY
+      );
+      playerRef.current.yawDeg = nextLook.yawDeg;
+      playerRef.current.pitchDeg = nextLook.pitchDeg;
     }
 
     if (!paused) {

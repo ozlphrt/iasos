@@ -82,10 +82,9 @@ export function pickHouseVariant(h: {
   return r < 0.4 ? 0 : r < 0.75 ? 1 : 4;
 }
 
-/** Deterministic ~45% domestic occupancy for dusk/night oil-lamp & candlelight interior glow. */
-export function isHouseOccupied(h: { id: string }): boolean {
-  const r = (hashString(`${h.id}:oil`) % 10007) / 10007;
-  return r < 0.46;
+/** R9: 100% of domestic houses show warm oil-lamp interior glow during dusk/dawn/full_moon. */
+export function isHouseOccupied(_h: { id: string }): boolean {
+  return true;
 }
 
 // Linear-space tint multipliers (materials carry the base hue/texture)
@@ -520,28 +519,52 @@ function addOpeningFurniture(B: Builders, ctx: HouseCtx, f: FaceFrame, o: Openin
   const h = o.y1 - o.y0;
   const xc = (o.lx0 + o.lx1) / 2;
   const yc = (o.y0 + o.y1) / 2;
-  // dark interior panel just inside the reveal
+  // R10: Lightweight enclosed warm-umber interior room alcove shell (real 3D depth visible in daylight!)
+  const alcDepth = o.door ? 0.85 : 0.48;
+  const backD = -T - alcDepth;
+  const interiorShade: V3 = [0.40, 0.34, 0.28];
+  const floorShade: V3 = [0.34, 0.29, 0.23];
+  const ceilingShade: V3 = [0.28, 0.24, 0.19];
+  const nIn = f.N;
+  const uNeg: V3 = [-f.U[0], 0, -f.U[2]];
+  // Back wall facing outward
+  B.plaster.setColor(...interiorShade);
+  B.plaster.quad(frameAt(f, o.lx0, o.y0, backD), frameAt(f, o.lx1, o.y0, backD), frameAt(f, o.lx1, o.y1, backD), frameAt(f, o.lx0, o.y1, backD), nIn);
+  // Left & right reveals inside opening + alcove
+  B.plaster.quad(frameAt(f, o.lx0, o.y0, -0.02), frameAt(f, o.lx0, o.y0, backD), frameAt(f, o.lx0, o.y1, backD), frameAt(f, o.lx0, o.y1, -0.02), f.U);
+  B.plaster.quad(frameAt(f, o.lx1, o.y0, backD), frameAt(f, o.lx1, o.y0, -0.02), frameAt(f, o.lx1, o.y1, -0.02), frameAt(f, o.lx1, o.y1, backD), uNeg);
+  // Floor & ceiling inside alcove
+  B.plaster.setColor(...floorShade);
+  B.plaster.quad(frameAt(f, o.lx0, o.y0, backD), frameAt(f, o.lx1, o.y0, backD), frameAt(f, o.lx1, o.y0, -0.02), frameAt(f, o.lx0, o.y0, -0.02), FRAME_Y);
+  B.plaster.setColor(...ceilingShade);
+  B.plaster.quad(frameAt(f, o.lx0, o.y1, -0.02), frameAt(f, o.lx1, o.y1, -0.02), frameAt(f, o.lx1, o.y1, backD), frameAt(f, o.lx0, o.y1, backD), [0, -1, 0]);
+  // Nighttime oil-lamp glow backing pushed deep inside alcove (discarded in daylight by houseLitRecess shader)
   B.recess.setColor(...C_DARK);
   B.recess.quad(
-    frameAt(f, o.lx0, o.y0, -T + 0.03),
-    frameAt(f, o.lx1, o.y0, -T + 0.03),
-    frameAt(f, o.lx1, o.y1, -T + 0.03),
-    frameAt(f, o.lx0, o.y1, -T + 0.03),
+    frameAt(f, o.lx0, o.y0, backD + 0.04),
+    frameAt(f, o.lx1, o.y0, backD + 0.04),
+    frameAt(f, o.lx1, o.y1, backD + 0.04),
+    frameAt(f, o.lx0, o.y1, backD + 0.04),
     f.N
   );
   if (o.door) {
-    // Plank door leaf, recessed 0.2 m with slightly uneven plank heights
+    // R10: Angle door slightly ajar (~28°) inward on half the variants so recessed room depth reads immediately
+    const isAjar = ctx.spec.index % 2 === 0;
     const planks = 4;
     const pw = (w - 0.06) / planks;
     for (let i = 0; i < planks; i++) {
       const ph = h - 0.04 - rng() * 0.04 * ctx.irr;
+      const frac = (i + 0.5) / planks;
+      const doorShiftD = isAjar ? -0.22 - frac * w * 0.44 : -0.22;
+      const doorLx = isAjar ? o.lx0 + 0.03 + frac * (w - 0.06) * 0.88 : o.lx0 + 0.03 + pw * (i + 0.5);
       B.timber.setColor(...tint(C_TIMBER, rng, 0.14, 0.05));
-      frameBox(B.timber, f, o.lx0 + 0.03 + pw * (i + 0.5), o.y0 + ph / 2 + 0.01, -0.22, pw / 2 - 0.004, ph / 2, 0.035, rng, 0.003 * ctx.irr);
+      frameBox(B.timber, f, doorLx, o.y0 + ph / 2 + 0.01, doorShiftD, pw / 2 - 0.004, ph / 2, 0.035, rng, 0.003 * ctx.irr);
     }
-    // cross-battens
-    for (const by of [o.y0 + 0.35, o.y1 - 0.4]) {
-      B.timber.setColor(...tint(C_TIMBER_DARK, rng, 0.1));
-      frameBox(B.timber, f, xc, by, -0.17, w / 2 - 0.05, 0.05, 0.02, rng, 0.002);
+    if (!isAjar) {
+      for (const by of [o.y0 + 0.35, o.y1 - 0.4]) {
+        B.timber.setColor(...tint(C_TIMBER_DARK, rng, 0.1));
+        frameBox(B.timber, f, xc, by, -0.17, w / 2 - 0.05, 0.05, 0.02, rng, 0.002);
+      }
     }
     // timber jamb posts
     for (const sx of [-1, 1]) {
@@ -568,12 +591,10 @@ function addOpeningFurniture(B: Builders, ctx: HouseCtx, f: FaceFrame, o: Openin
       B.timber.setColor(...tint(C_TIMBER, rng, 0.08));
       frameBox(B.timber, f, o.lx0 + (w * i) / bars, yc, -0.14, 0.016, h / 2, 0.016, rng, 0.002);
     }
-    // Recessed horizontal timber cross-rail & warm cedar inner shutters (softens dark window voids)
-    B.timber.setColor(...tint(C_TIMBER_DARK, rng, 0.08));
-    frameBox(B.timber, f, xc, yc, -0.16, w / 2 - 0.02, 0.022, 0.022, rng, 0.002);
+    // R10: Hinged exterior shutters folded open flanking the window reveal (real visible opening!)
     B.timber.setColor(...tint(C_TIMBER, rng, 0.10));
-    frameBox(B.timber, f, o.lx0 + w * 0.22, yc, -0.22, w * 0.18, h * 0.46, 0.024, rng, 0.003);
-    frameBox(B.timber, f, o.lx1 - w * 0.22, yc, -0.22, w * 0.18, h * 0.46, 0.024, rng, 0.003);
+    frameBox(B.timber, f, o.lx0 - w * 0.20, yc, 0.04, w * 0.16, h * 0.46, 0.024, rng, 0.003);
+    frameBox(B.timber, f, o.lx1 + w * 0.20, yc, 0.04, w * 0.16, h * 0.46, 0.024, rng, 0.003);
   }
 }
 
@@ -1047,12 +1068,29 @@ function buildThresholdSpillGeometry(ctx: HouseCtx): THREE.BufferGeometry {
 function buildFarLitWindowsGeometry(ctx: HouseCtx): THREE.BufferGeometry {
   const b = new MeshBuilder();
   b.setColor(1, 1, 1);
-  // Subtle warm slit quads on front openings of occupied distant hillside houses
+  // Front openings (courtyard-facing)
   for (const o of ctx.faces[0].openings) {
     const cx = -W / 2 + T + (o.lx0 + o.lx1) / 2;
-    const w = Math.max(0.28, (o.lx1 - o.lx0) * (o.door ? 0.55 : 0.85));
-    const h = Math.max(0.32, (o.y1 - o.y0) * (o.door ? 0.65 : 0.88));
-    b.box(cx, (o.y0 + o.y1) / 2, Z_FRONT + 0.045, w, h, 0.02, 0, { skip: '-y' });
+    const w = Math.max(0.32, (o.lx1 - o.lx0) * (o.door ? 0.65 : 0.90));
+    const h = Math.max(0.36, (o.y1 - o.y0) * (o.door ? 0.72 : 0.92));
+    b.box(cx, (o.y0 + o.y1) / 2, Z_FRONT + 0.045, w, h, 0.025, 0, { skip: '-y' });
+  }
+  // Multi-face far oil-lamp window quads on rear (Z_BACK) and side (±W/2) walls
+  // so 100% of houses read warmly illuminated from every peninsula viewing angle (R9).
+  const isTwoStorey = ctx.spec.kind === 'double';
+  const yLow = ctx.hs + Math.min(1.85, (ctx.H - ctx.hs) * 0.56);
+  const yHigh = isTwoStorey ? ctx.hs + (ctx.H - ctx.hs) * 0.74 : 0;
+  // Back wall (-Z)
+  for (const bx of [-W * 0.24, W * 0.24]) {
+    b.box(bx, yLow, Z_BACK - 0.045, 0.78, 0.88, 0.025, 0, { skip: '-y' });
+    if (isTwoStorey) b.box(bx, yHigh, Z_BACK - 0.045, 0.74, 0.84, 0.025, 0, { skip: '-y' });
+  }
+  // Side walls (±X)
+  for (const sx of [-1, 1]) {
+    b.box(sx * (W / 2 + 0.045), yLow, Z_MID, 0.025, 0.86, 0.78, 0, { skip: '-y' });
+    if (isTwoStorey) {
+      b.box(sx * (W / 2 + 0.045), yHigh, Z_MID, 0.025, 0.82, 0.74, 0, { skip: '-y' });
+    }
   }
   return b.build();
 }
