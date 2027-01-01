@@ -155,7 +155,7 @@ const SHAFT_FRAG = /* glsl */ `
       uIntensity;
 
     // Gentle soft cap preserves crisp marble & architectural contrast (zero washout)
-    alpha = clamp(alpha, 0.0, 0.24);
+    alpha = clamp(alpha, 0.0, 0.30);
     if (alpha < 0.0015) discard;
     gl_FragColor = vec4(uColor * alpha, 1.0);
   }
@@ -399,7 +399,54 @@ function buildIasosLightApertures(): LightApertureSpec[] {
     });
   }
 
-  // 8. Dappled Olive-Grove Canopy Shafts (subtle warm shafts along hillside & civic approaches)
+  // 8. Balik Pazari (Mainland Mausoleum) East Entry Portal (clipped strictly to courtyard walls & floor)
+  {
+    const bpOriginX = -112.0;
+    const bpOriginZ = -261.0;
+    const bpFloorY = 3.00;
+    const bpWestWall: ClipPlane = { point: [bpOriginX - 19.3, bpFloorY, bpOriginZ], normal: [1, 0, 0] };
+    const bpNorthWall: ClipPlane = { point: [bpOriginX, bpFloorY, bpOriginZ - 19.1], normal: [0, 0, 1] };
+    const bpSouthWall: ClipPlane = { point: [bpOriginX, bpFloorY, bpOriginZ + 19.1], normal: [0, 0, -1] };
+    apertures.push({
+      id: 'balik-east-portal',
+      center: [bpOriginX + 19.8, 5.10, bpOriginZ],
+      uAxis: [0, 0, 1],
+      vAxis: [0, 1, 0],
+      width: 3.30,
+      height: 3.90,
+      inwardNormal: [-1, 0, 0],
+      floorY: bpFloorY,
+      maxLength: 20.0,
+      intensityScale: 1.45,
+      dappled: 0,
+      clipPlanes: [bpWestWall, bpNorthWall, bpSouthWall],
+      seed: 192.4,
+    });
+  }
+
+  // 9. East Gate Archway (2.23 m wide historic gate opening, clipped to road floor & passage length)
+  {
+    const egFloorY = sampleTerrainHeight(286, 20.0) + 0.12;
+    const egNorthJamb: ClipPlane = { point: [286, egFloorY, 18.9], normal: [0, 0, 1] };
+    const egSouthJamb: ClipPlane = { point: [286, egFloorY, 21.1], normal: [0, 0, -1] };
+    apertures.push({
+      id: 'east-gate-arch-in',
+      center: [286, egFloorY + 1.85, 20.0],
+      uAxis: [0, 0, 1],
+      vAxis: [0, 1, 0],
+      width: 2.15,
+      height: 3.45,
+      inwardNormal: [-1, 0, 0],
+      floorY: egFloorY,
+      maxLength: 14.0,
+      intensityScale: 1.05,
+      dappled: 0,
+      clipPlanes: [egNorthJamb, egSouthJamb],
+      seed: 198.7,
+    });
+  }
+
+  // 10. Dappled Olive-Grove Canopy Shafts (subtle warm shafts along hillside & civic approaches)
   const canopyPoints: ReadonlyArray<[number, number, number]> = [
     [138, 128, 19],
     [164, 178, 18],
@@ -480,7 +527,7 @@ export function VolumetricLightShafts({ lightingPreset, qualityPreset }: Volumet
     );
     m.uniforms.uSunDir.value.copy(sunDir);
     m.uniforms.uIntensity.value =
-      (isAfternoon ? 0.088 : 0.056) * godRaysParams.scatteringIntensity;
+      (isSunrise ? 0.19 : isAfternoon ? 0.18 : 0.12) * godRaysParams.scatteringIntensity;
     m.uniforms.uBeamSoftness.value = godRaysParams.beamSoftness;
     m.uniforms.uDensity.value = godRaysParams.atmosphericDensity;
     m.uniforms.uFalloff.value = godRaysParams.falloff;

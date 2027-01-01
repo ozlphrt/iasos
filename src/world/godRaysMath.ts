@@ -106,7 +106,7 @@ export function computeEffectiveGodRaysConfig(
           : 'high'
       : p.samplingQuality;
 
-  if (tier === 'off') {
+  if (tier === 'off' || isNight) {
     return {
       enabled: false,
       volumetricEnabled: false,
@@ -129,12 +129,12 @@ export function computeEffectiveGodRaysConfig(
   const density = clamp(0.62 + 0.28 * p.atmosphericDensity, 0.50, 0.96);
   const decay = clamp(0.955 - 0.032 * p.falloff + 0.014 * (p.beamSoftness - 1.0), 0.84, 0.965);
   const weight = clamp(
-    (isNight ? 0.10 : isSunrise ? 0.24 : isAfternoon ? 0.22 : 0.15) * p.scatteringIntensity,
+    (isSunrise ? 0.24 : isAfternoon ? 0.22 : 0.15) * p.scatteringIntensity,
     0,
     0.42
   );
   const exposure = clamp(
-    (isNight ? 0.14 : isSunrise ? 0.30 : isAfternoon ? 0.28 : 0.20) * p.scatteringIntensity,
+    (isSunrise ? 0.30 : isAfternoon ? 0.28 : 0.20) * p.scatteringIntensity,
     0,
     0.48
   );
@@ -196,6 +196,35 @@ export const SUN_DISC_SAMPLE_OFFSETS: ReadonlyArray<[number, number]> = [
   [DIAG_R, -DIAG_R],
   [-DIAG_R, -DIAG_R],
 ];
+
+/** Fast 5-point Balanced occlusion kernel (center + 4 cardinal rim samples) for partial edge peeking. */
+export const BALANCED_SUN_DISC_SAMPLE_INDICES: readonly number[] = [0, 1, 2, 3, 4];
+
+/**
+ * Computes direct linear-HDR solar glare intensity for the Balanced-native sun glare billboard.
+ * Returns exactly 0 in Moonlight, when looking away from the sun, or when fully occluded.
+ */
+export function computeSolarGlareIntensity(
+  viewSunDot: number,
+  occlusionFraction: number,
+  isNight: boolean,
+  presetWeight: number,
+  scatteringIntensity = DEFAULT_GOD_RAYS_PARAMS.scatteringIntensity
+): number {
+  if (
+    isNight ||
+    occlusionFraction <= 0.001 ||
+    viewSunDot <= 0.15 ||
+    presetWeight <= 0 ||
+    scatteringIntensity <= 0.001
+  ) {
+    return 0;
+  }
+  const alignment = smoothstep(0.18, 0.96, viewSunDot);
+  const vis = clamp(occlusionFraction, 0, 1);
+  const scatterScale = clamp(scatteringIntensity / 1.5, 0, 1.8);
+  return clamp(alignment * vis * presetWeight * scatterScale, 0, 1.6);
+}
 
 /** Exponential temporal filter (tau = 0.14 s) with instant snap on camera teleport. */
 export function stepSunOcclusion(
