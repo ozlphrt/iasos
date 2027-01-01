@@ -33,7 +33,6 @@ import {
 } from './romanVessels.ts';
 import { VesselWakeRibbon } from './boatWake.ts';
 import { RomanBrazier } from './RomanBrazier.tsx';
-import { DOCKSIDE_BRAZIERS } from './brazierRegistry.ts';
 import { BeveledBox, mergeBeveledBoxes } from './BeveledBox.tsx';
 import { PENINSULA_WALL_SEGMENTS, distancePointToSegment } from './cityBlockouts.ts';
 import { MeshBuilder, rngFrom, tint, type V3 } from './proceduralKit.ts';
@@ -446,7 +445,7 @@ function AncientHarbourMoleTower({
 
     // 8. Chipped mooring-ring corbel & rooftop beacon plinth
     addBlock(-3.76, 1.15, 0, 0.52, 0.72, 0.94, pick(plinthPalette, 1.06), 0.06, 0.055, 0.024);
-    addBlock(-0.6, 8.0, 0.6, 1.58, 0.58, 1.58, pick(palette, 0.96), 0.06, 0.05, 0.022);
+    addBlock(-0.6, 8.0, 0.6, 2.10, 0.58, 2.10, pick(palette, 0.96), 0.06, 0.05, 0.022);
 
     const towerStoneGeo = mb.build();
     const shaft = createBeveledBoxGeometry(6.72, 6.0, 6.72, 0.14, 2);
@@ -565,11 +564,11 @@ function AncientHarbourMoleTower({
           <torusGeometry args={[0.34, 0.085, 12, 28]} />
         </mesh>
       </group>
-      {/* Roman navigation brazier crowning the watch deck (pooled dynamic light handled by FirelightManager) */}
+      {/* Roman navigation brazier crowning the watch deck (R3: larger paired civic stone-pedestal beacon) */}
       <RomanBrazier
         position={[-0.6, 8.28, 0.6]}
-        scale={1.45}
-        variant="harbour"
+        scale={2.15}
+        variant="civic"
         kit={kit}
         withLight={false}
         reducedMotion={reducedMotion}
@@ -3233,22 +3232,7 @@ export function FortificationsAndHarbours({
         {isRoman && (
           <instancedMesh ref={harbourBollardRef} args={[harbourBollardGeo, undefined, harbourBollardItems.length]} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
         )}
-        {/* Utilitarian dockside harbour fire-basket braziers (0 dynamic point lights on Balanced) */}
-        {isRoman && (
-          <group name="dockside-braziers">
-            {DOCKSIDE_BRAZIERS.map((b) => (
-              <RomanBrazier
-                key={b.id}
-                position={[b.x, b.y, b.z]}
-                scale={b.scale}
-                variant="harbour"
-                kit={kit}
-                withLight={false}
-                reducedMotion={reducedMotion}
-              />
-            ))}
-          </group>
-        )}
+        {/* Dockside civic stone-pedestal braziers (6 total) are now rendered via BatchedCivicBraziers in 6 shared draw calls */}
         {/* Molehead navigation braziers now crown the twin ancient towers (or east tip in Strict Mode) */}
 
         {/* #30 World Dressing: instanced amphora shipping clusters, slatted Roman cargo crates & tarred hemp ropes across W. & E. Harbour quays */}

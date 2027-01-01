@@ -64,6 +64,8 @@ import { AtmosphericEffects } from './AtmosphericEffects.tsx';
 import { AtmosphericParticles } from './AtmosphericParticles.tsx';
 import { ActiveLandmarkSign3D } from './ActiveLandmarkSign3D.tsx';
 import { FirelightManager } from './FirelightManager.tsx';
+import { BatchedCivicBraziers } from './BatchedCivicBraziers.tsx';
+import { BATCHED_CIVIC_BRAZIERS } from './brazierRegistry.ts';
 import { HistoricalLightingFixtures } from './HistoricalLightingFixtures.tsx';
 import {
   buildHistoricalLightingFixtures,
@@ -294,6 +296,10 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
   const isRoman = historicalLayer === 'roman_150ce';
   const isStrict = evidenceOverlay === 'strict';
   const showD = !isStrict && isRoman;
+  const activeBatchedBraziers = useMemo(
+    () => (isStrict ? BATCHED_CIVIC_BRAZIERS.filter((b) => !b.isConjectural) : BATCHED_CIVIC_BRAZIERS),
+    [isStrict]
+  );
 
   const handleBuildingTap = (id: string, delta?: number) => {
     const st = useIasosStore.getState();
@@ -661,6 +667,27 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
       gl.info.autoReset = true;
     };
   }, [gl]);
+  // Lightweight QA inspection handle strictly gated on ?qa=1 (zero production overhead when unused)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('qa') !== '1') return;
+    const win = window as Window & { __IASOS_QA__?: unknown };
+    win.__IASOS_QA__ = {
+      store: useIasosStore,
+      getRendererInfo: () => ({
+        calls: gl.info.render.calls,
+        triangles: gl.info.render.triangles,
+        geometries: gl.info.memory.geometries,
+        textures: gl.info.memory.textures,
+        programs: gl.info.programs?.length ?? 0,
+      }),
+      getScene: () => scene,
+      getCamera: () => camera,
+    };
+    return () => {
+      delete win.__IASOS_QA__;
+    };
+  }, [gl, scene, camera]);
   useFrame((_state, delta) => {
     if (!firstFrameFiredRef.current && precompiledRef.current) {
       firstFrameCountRef.current += 1;
@@ -707,6 +734,13 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
         isStrict={isStrict}
         extraEmitters={extraFirelightEmitters}
       />
+      {isRoman && (
+        <BatchedCivicBraziers
+          key={activeBatchedBraziers.length}
+          braziers={activeBatchedBraziers}
+          kit={kit}
+        />
+      )}
       <HistoricalLightingFixtures
         fixtures={historicalFixtures}
         kit={kit}

@@ -319,10 +319,10 @@ export function TheatreComplex({
         </group>
       )}
 
-      {/* Six symmetrically paired ceremonial & civic braziers (0 dynamic point lights on Balanced) */}
+      {/* Ceremonial parodos tripods rendered individually; 8 civic Theatre braziers batched in BatchedCivicBraziers */}
       {isRoman && !isWedgeOnly && (
         <group name="theatre-braziers">
-          {THEATRE_LOCAL_BRAZIERS.map((b) => (
+          {THEATRE_LOCAL_BRAZIERS.filter((b) => b.variant !== 'civic').map((b) => (
             <RomanBrazier
               key={b.id}
               position={[b.lx, b.ly, b.lz]}

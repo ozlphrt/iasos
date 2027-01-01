@@ -19,12 +19,11 @@ import {
   createRadialArcTileCoursesGeometry,
   createShedRoofGeometry,
 } from './architecturalGeometries.ts';
-import { RomanBrazier } from './RomanBrazier.tsx';
 import { BeveledBox, mergeBeveledBoxes } from './BeveledBox.tsx';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import type { Confidence } from '../data/schemas.ts';
-import { useIasosStore, type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
+import { type LightingPreset, type QualityPreset } from '../state/useIasosStore.ts';
 
 interface BouleuterionProps {
   kit: MaterialKit;
@@ -60,7 +59,6 @@ export function BouleuterionComplex({
   showDevOverlay,
   onSelect,
 }: BouleuterionProps) {
-  const reducedMotion = useIasosStore((s) => s.settings.reducedMotion);
   const glassMat = qualityPreset === 'high' ? kit.romanGlassTransmissive : kit.romanGlass;
   const mat = (normal: THREE.Material, conf: Confidence) =>
     evidenceOverlay === 'confidence' ? pickConfidenceMaterial(kit, conf) : normal;
@@ -304,26 +302,8 @@ export function BouleuterionComplex({
       <mesh position={[0, m.baseY + 0.174, CAVEA_CENTER_Z]} geometry={orchRedRingGeo} receiveShadow material={mat(kit.polychromeArcMarble, 'B')} />
       <mesh position={[0, m.baseY + 0.194, CAVEA_CENTER_Z]} geometry={orchInnerStageGeo} receiveShadow material={mat(kit.agoraArcMarble, 'B')} />
 
-      {/* #1 Beveled speaker's bema body (B — matte block-jointed pale dressed limestone) + #14 flanking emissive bronze braziers */}
+      {/* #1 Beveled speaker's bema body (B — matte block-jointed pale dressed limestone); 6 civic braziers rendered via BatchedCivicBraziers */}
       <mesh position={[0, m.baseY + 0.48, m.orchestraZ - 2.3]} geometry={bemaBlockGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'B')} />
-      {isRoman &&
-        [
-          [-7.6, 4.80, 26.8],
-          [-4.4, 4.80, 26.8],
-          [-3.8, m.baseY + 0.18, 33.4],
-          [3.8, m.baseY + 0.18, 33.4],
-        ].map(([bx, by, bz], bi) => (
-          <RomanBrazier
-            key={`boul-br-${bi}`}
-            position={[bx, by, bz]}
-            variant="civic"
-            kit={kit}
-            withLight={false}
-            lightIntensity={2.6}
-            lightDistance={9}
-            reducedMotion={reducedMotion}
-          />
-        ))}
       {showD && (
         <group name="bouleuterion-decree-stele" position={[-4.6, m.baseY + 0.18, 33.0]}>
           <mesh position={[0, 0.14, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')}>

@@ -1,5 +1,5 @@
 import { CIVIC_ROT_Y, civicLocalToWorld, rotatePointAround, VILLA_ROT_Y } from './civicTransform.ts';
-import type { HousePlacement } from './cityBlockouts.ts';
+import { PENINSULA_WALL_SEGMENTS, type HousePlacement } from './cityBlockouts.ts';
 import { theatreLocalToWorld, THEATRE_WORLD_ORIGIN, type WorldBrazierSpec } from './brazierRegistry.ts';
 import { getHistoricalFixtureGeometry, type HistoricalFixtureFamily } from './lightingFixtureDesigns.ts';
 import { MOSAICS_HOUSE_METRICS } from './MosaicsHouseComplex.tsx';
@@ -186,206 +186,156 @@ export function buildHistoricalLightingFixtures(
   const out: HistoricalFixtureSpec[] = [];
 
   // ---------------------------------------------------------------------------
-  // 1. ROMAN AGORA & NORTH PROPYLON (42 fixtures across all 4 families)
+  // 1. ROMAN AGORA & NORTH PROPYLON (wall-mounted fixtures ONLY; outdoor candelabra replaced by 8 civic braziers)
   // ---------------------------------------------------------------------------
-  // 14 stately 3-arm bronze candelabra along the 4 inner colonnade walkways
-  const agoraCandPos: Array<[number, number]> = [
-    [-11.2, -62], [-11.2, -32], [-11.2, -2],
-    [47.2, -62], [47.2, -38], [47.2, -16], [47.2, 6],
-    [2.0, -71.5], [18.0, -71.5], [34.0, -71.5],
-    [2.0, 18.8], [34.0, 18.8],
-    [10.0, -48], [26.0, -48],
-  ];
-  agoraCandPos.forEach(([lx, lz], i) => {
-    addCivicFixture(out, `agora-cand-${i}`, 'candelabrum_stand', 'agora', lx, 4.78, lz, (i * 0.7) % (Math.PI * 2), 1.08);
-  });
-
-  // 14 hanging bronze lamps on Agora inner stoa walls & North Propylon
+  // Inner stoa wall faces from AGORA_METRICS:
+  //   North: z = -79.80 (+Z), South: z = +27.30 (-Z), West: x = -19.55 (+X), East: x = +55.70 (-X)
+  //   Tabernae openings on E/W walls sit at z = -56, -42, -10, +4 (avoided with >= 3 m margin).
   const agoraHangSpecs: Array<[number, number, number, number]> = [
-    // North stoa wall facing South (+Z_local => rotY = 0)
-    [-8, 7.35, -79.4, 0], [8, 7.35, -79.4, 0], [28, 7.35, -79.4, 0], [42, 7.35, -79.4, 0],
-    // East stoa wall facing West (-X_local => rotY = -π/2)
-    [55.3, 7.35, -56, -Math.PI / 2], [55.3, 7.35, -36, -Math.PI / 2], [55.3, 7.35, -16, -Math.PI / 2], [55.3, 7.35, 4, -Math.PI / 2],
-    // West stoa wall facing East (+X_local => rotY = +π/2)
-    [-19.1, 7.35, -56, Math.PI / 2], [-19.1, 7.35, -32, Math.PI / 2], [-19.1, 7.35, -8, Math.PI / 2],
-    // South stoa wall facing North (-Z_local => rotY = π)
-    [-4, 7.35, 26.8, Math.PI], [40, 7.35, 26.8, Math.PI],
-    // North Propylon outer face north side
-    [18.0, 7.35, -86.2, Math.PI],
+    // North stoa inner wall facing South (+Z_local => rotY = 0)
+    [-8, 7.35, -79.80, 0], [8, 7.35, -79.80, 0], [28, 7.35, -79.80, 0], [42, 7.35, -79.80, 0],
+    // East stoa inner wall facing West (-X_local => rotY = -π/2), clear of tabernae doors
+    [55.70, 7.35, -62, -Math.PI / 2], [55.70, 7.35, -35, -Math.PI / 2], [55.70, 7.35, -17, -Math.PI / 2], [55.70, 7.35, 11, -Math.PI / 2],
+    // West stoa inner wall facing East (+X_local => rotY = +π/2), clear of tabernae doors
+    [-19.55, 7.35, -62, Math.PI / 2], [-19.55, 7.35, -35, Math.PI / 2], [-19.55, 7.35, -17, Math.PI / 2],
+    // South stoa inner wall facing North (-Z_local => rotY = π) on solid wall east of portal
+    [25.5, 7.35, 27.30, Math.PI], [42.0, 7.35, 27.30, Math.PI],
+    // Matched exterior North Stoa lamps flanking the North Propylon portal (replaces floating z=-86.2 lamp!)
+    [12.2, 7.15, -80.50, Math.PI],
+    [23.8, 7.15, -80.50, Math.PI],
   ];
   agoraHangSpecs.forEach(([lx, ly, lz, rot], i) => {
     addCivicFixture(out, `agora-hang-${i}`, 'hanging_bronze_lamp', 'agora', lx, ly, lz, rot, 1.15);
   });
 
-  // 10 terracotta oil lamps on carved wall shelves inside Agora stoa piers
+  // 10 terracotta oil lamps on carved wall shelves inside Agora stoa inner walls
   const agoraClaySpecs: Array<[number, number, number, number]> = [
-    [-14, 6.25, -79.4, 0], [0, 6.25, -79.4, 0], [36, 6.25, -79.4, 0], [50, 6.25, -79.4, 0],
-    [55.3, 6.25, -46, -Math.PI / 2], [55.3, 6.25, -26, -Math.PI / 2], [55.3, 6.25, -6, -Math.PI / 2],
-    [-19.1, 6.25, -44, Math.PI / 2], [-19.1, 6.25, -20, Math.PI / 2],
-    [22, 6.25, 26.8, Math.PI],
+    [-14, 6.25, -79.80, 0], [0, 6.25, -79.80, 0], [36, 6.25, -79.80, 0], [50, 6.25, -79.80, 0],
+    [55.70, 6.25, -49, -Math.PI / 2], [55.70, 6.25, -21, -Math.PI / 2], [55.70, 6.25, -3, -Math.PI / 2],
+    [-19.55, 6.25, -49, Math.PI / 2], [-19.55, 6.25, -21, Math.PI / 2],
+    [33.5, 6.25, 27.30, Math.PI],
   ];
   agoraClaySpecs.forEach(([lx, ly, lz, rot], i) => {
     addCivicFixture(out, `agora-clay-${i}`, 'terracotta_lamp', 'agora', lx, ly, lz, rot, 1.15);
   });
 
-  // 4 paired wall torches framing North Propylon & South Exit arches
-  addCivicFixture(out, 'agora-torch-nw', 'wall_torch', 'agora', 14.0, 6.95, -80.98, Math.PI, 1.15);
-  addCivicFixture(out, 'agora-torch-ne', 'wall_torch', 'agora', 22.0, 6.95, -80.98, Math.PI, 1.15);
-  addCivicFixture(out, 'agora-torch-sw', 'wall_torch', 'agora', 14.0, 6.95, 28.05, 0, 1.15);
-  addCivicFixture(out, 'agora-torch-se', 'wall_torch', 'agora', 22.0, 6.95, 28.05, 0, 1.15);
+  // 4 paired wall torches mounted flush on solid North & South Agora exterior walls flanking portals
+  addCivicFixture(out, 'agora-torch-nw', 'wall_torch', 'agora', 13.3, 6.95, -80.50, Math.PI, 1.15);
+  addCivicFixture(out, 'agora-torch-ne', 'wall_torch', 'agora', 22.7, 6.95, -80.50, Math.PI, 1.15);
+  addCivicFixture(out, 'agora-torch-sw', 'wall_torch', 'agora', 14.0, 6.95, 28.00, 0, 1.15);
+  addCivicFixture(out, 'agora-torch-se', 'wall_torch', 'agora', 22.0, 6.95, 28.00, 0, 1.15);
 
   // ---------------------------------------------------------------------------
-  // 2. SOUTH AGORA & BOULEUTERION (20 fixtures)
+  // 2. SOUTH AGORA (0 hanging lamps/candelabra — no perimeter enclosure walls; replaced by 4 civic braziers)
+  //    BOULEUTERION (4 wall-mounted hanging bronze lamps flush on interior walls; weak candelabra replaced by civic braziers)
   // ---------------------------------------------------------------------------
-  const southAgoraCand: Array<[number, number]> = [
-    [20.5, 44], [33.5, 44], [20.5, 64], [33.5, 64], [20.5, 82], [33.5, 82],
-  ];
-  southAgoraCand.forEach(([lx, lz], i) => {
-    addCivicFixture(out, `s-agora-cand-${i}`, 'candelabrum_stand', 'south-agora', lx, 4.78, lz, i * 1.1, 1.05);
-  });
-  const southAgoraHang: Array<[number, number, number, number]> = [
-    [16.2, 7.1, 50, Math.PI / 2], [16.2, 7.1, 68, Math.PI / 2], [16.2, 7.1, 84, Math.PI / 2],
-    [37.8, 7.1, 50, -Math.PI / 2], [37.8, 7.1, 68, -Math.PI / 2], [37.8, 7.1, 84, -Math.PI / 2],
-  ];
-  southAgoraHang.forEach(([lx, ly, lz, rot], i) => {
-    addCivicFixture(out, `s-agora-hang-${i}`, 'hanging_bronze_lamp', 'south-agora', lx, ly, lz, rot, 1.1);
-  });
-
-  // Bouleuterion (4 candelabra + 4 hanging bronze lamps)
-  addCivicFixture(out, 'boul-cand-nw', 'candelabrum_stand', 'bouleuterion', -9.2, 4.78, 30.2, 0.4, 1.04);
-  addCivicFixture(out, 'boul-cand-ne', 'candelabrum_stand', 'bouleuterion', 9.2, 4.78, 30.2, 2.5, 1.04);
-  addCivicFixture(out, 'boul-cand-sw', 'candelabrum_stand', 'bouleuterion', -9.2, 4.78, 42.5, 1.2, 1.04);
-  addCivicFixture(out, 'boul-cand-se', 'candelabrum_stand', 'bouleuterion', 9.2, 4.78, 42.5, 4.0, 1.04);
-  addCivicFixture(out, 'boul-hang-w', 'hanging_bronze_lamp', 'bouleuterion', -12.6, 7.0, 36.0, Math.PI / 2, 1.1);
-  addCivicFixture(out, 'boul-hang-e', 'hanging_bronze_lamp', 'bouleuterion', 12.6, 7.0, 36.0, -Math.PI / 2, 1.1);
-  addCivicFixture(out, 'boul-hang-sw', 'hanging_bronze_lamp', 'bouleuterion', -6.8, 7.0, 47.0, 0, 1.1);
-  addCivicFixture(out, 'boul-hang-se', 'hanging_bronze_lamp', 'bouleuterion', 6.8, 7.0, 47.0, 0, 1.1);
+  // Bouleuterion interior faces: x = ±(25.644/2 - 0.78) = ±12.042, south back wall z = 46.5 - 0.78 = 45.72 facing -Z (rotY = π)
+  addCivicFixture(out, 'boul-hang-w', 'hanging_bronze_lamp', 'bouleuterion', -12.04, 7.0, 36.0, Math.PI / 2, 1.1);
+  addCivicFixture(out, 'boul-hang-e', 'hanging_bronze_lamp', 'bouleuterion', 12.04, 7.0, 36.0, -Math.PI / 2, 1.1);
+  addCivicFixture(out, 'boul-hang-sw', 'hanging_bronze_lamp', 'bouleuterion', -6.8, 7.0, 45.72, Math.PI, 1.1);
+  addCivicFixture(out, 'boul-hang-se', 'hanging_bronze_lamp', 'bouleuterion', 6.8, 7.0, 45.72, Math.PI, 1.1);
 
   // ---------------------------------------------------------------------------
-  // 3. BALIK PAZARI / MAINLAND MAUSOLEUM (18 fixtures: courtyard + East Portal)
+  // 3. BALIK PAZARI / MAINLAND MAUSOLEUM (outdoor candelabra removed -> replaced by EXACTLY 4 civic braziers)
   // ---------------------------------------------------------------------------
-  // 6 candelabra around the marble courtyard & temple podium flanks
-  const mausBaseY = 3.0;
-  const mausCandOffsets: Array<[number, number]> = [
-    [-124.5, -245.5], [-124.5, -276.5],
-    [-99.5, -245.5], [-99.5, -276.5],
-    [-108.0, -254.0], [-108.0, -268.0],
-  ];
-  mausCandOffsets.forEach(([mx, mz], i) => {
-    out.push(makeFixture(`balik-cand-${i}`, 'candelabrum_stand', 'balik-pazari', mx, mausBaseY, mz, i * 0.9, 1.12));
-  });
-  // 8 hanging bronze lamps inside the 4 covered porticoes
+  // 8 hanging bronze lamps flush on shaded interior portico walls (±19.41 X, ±23.41 Z from (-112, -261))
   const mausHang: Array<[number, number, number]> = [
-    [-120, -284.3, 0], [-104, -284.3, 0],
-    [-120, -237.7, Math.PI], [-104, -237.7, Math.PI],
-    [-131.3, -251, Math.PI / 2], [-131.3, -271, Math.PI / 2],
-    [-92.7, -251, -Math.PI / 2], [-92.7, -271, -Math.PI / 2],
+    [-120, -284.41, 0], [-104, -284.41, 0],
+    [-120, -237.59, Math.PI], [-104, -237.59, Math.PI],
+    [-131.41, -251, Math.PI / 2], [-131.41, -271, Math.PI / 2],
+    [-92.59, -251, -Math.PI / 2], [-92.59, -271, -Math.PI / 2],
   ];
   mausHang.forEach(([mx, mz, rot], i) => {
     out.push(makeFixture(`balik-hang-${i}`, 'hanging_bronze_lamp', 'balik-pazari', mx, 5.45, mz, rot, 1.15));
   });
-  // 4 paired wall torches flanking the East Portal & exterior east decal wall
-  out.push(makeFixture('balik-torch-pn', 'wall_torch', 'balik-pazari', -91.78, 5.15, -263.4, Math.PI / 2, 1.18));
-  out.push(makeFixture('balik-torch-ps', 'wall_torch', 'balik-pazari', -91.78, 5.15, -258.6, Math.PI / 2, 1.18));
-  out.push(makeFixture('balik-torch-dn', 'wall_torch', 'balik-pazari', -91.78, 5.15, -281.8, Math.PI / 2, 1.12));
-  out.push(makeFixture('balik-torch-ds', 'wall_torch', 'balik-pazari', -91.78, 5.15, -265.8, Math.PI / 2, 1.12));
+  // 4 paired wall torches flush on east exterior wall (x = -91.81) & East Portal piers (x = -91.425)
+  out.push(makeFixture('balik-torch-pn', 'wall_torch', 'balik-pazari', -91.425, 5.15, -263.35, Math.PI / 2, 1.18));
+  out.push(makeFixture('balik-torch-ps', 'wall_torch', 'balik-pazari', -91.425, 5.15, -258.65, Math.PI / 2, 1.18));
+  out.push(makeFixture('balik-torch-dn', 'wall_torch', 'balik-pazari', -91.81, 5.15, -281.8, Math.PI / 2, 1.12));
+  out.push(makeFixture('balik-torch-ds', 'wall_torch', 'balik-pazari', -91.81, 5.15, -265.8, Math.PI / 2, 1.12));
 
   // ---------------------------------------------------------------------------
-  // 4. HOUSE OF THE MOSAICS / VILLA I (14 fixtures including Q1 & Q2 hero anchors)
+  // 4. HOUSE OF THE MOSAICS / VILLA I (14 sheltered/wall-mounted fixtures)
   // ---------------------------------------------------------------------------
-  // Q1 hero terracotta lamps on Villa I north exterior wall & peristyle walls (clear of decal)
-  addVillaFixture(out, 'villa-clay-hero-n', 'terracotta_lamp', 4.4, 1.55, -11.34, Math.PI, 1.25);
-  addVillaFixture(out, 'villa-clay-n-w', 'terracotta_lamp', -4.4, 1.55, -11.34, Math.PI, 1.15);
-  addVillaFixture(out, 'villa-clay-peri-e1', 'terracotta_lamp', 7.9, 1.60, 4.0, -Math.PI / 2, 1.1);
-  addVillaFixture(out, 'villa-clay-peri-e2', 'terracotta_lamp', 7.9, 1.60, 10.5, -Math.PI / 2, 1.1);
-  addVillaFixture(out, 'villa-clay-peri-w1', 'terracotta_lamp', -9.4, 1.60, 4.0, Math.PI / 2, 1.1);
-  addVillaFixture(out, 'villa-clay-peri-w2', 'terracotta_lamp', -9.4, 1.60, 10.5, Math.PI / 2, 1.1);
-  // Q2 hero hanging bronze lamps flanking Villa I north entrance (below decal) & inner pastas
-  addVillaFixture(out, 'villa-hang-hero-n', 'hanging_bronze_lamp', 3.0, 2.05, -11.34, Math.PI, 1.22);
-  addVillaFixture(out, 'villa-hang-n-w', 'hanging_bronze_lamp', -5.4, 2.05, -11.34, Math.PI, 1.15);
-  addVillaFixture(out, 'villa-hang-pastas-w', 'hanging_bronze_lamp', -4.2, 2.65, 2.4, 0, 1.1);
-  addVillaFixture(out, 'villa-hang-pastas-e', 'hanging_bronze_lamp', 3.4, 2.65, 2.4, 0, 1.1);
-  addVillaFixture(out, 'villa-hang-s-w', 'hanging_bronze_lamp', -4.5, 2.55, 14.7, Math.PI, 1.1);
-  addVillaFixture(out, 'villa-hang-s-e', 'hanging_bronze_lamp', 3.5, 2.55, 14.7, Math.PI, 1.1);
-  // 2 bronze candelabra framing Villa I peristyle court
-  addVillaFixture(out, 'villa-cand-w', 'candelabrum_stand', -4.8, 0.18, 8.2, 0.8, 1.02);
-  addVillaFixture(out, 'villa-cand-e', 'candelabrum_stand', 3.8, 0.18, 8.2, 2.4, 1.02);
+  // Exterior north wall face: lz = -11.0 - 0.325 = -11.325; inner E/W faces: lx = 7.925 / -9.475
+  addVillaFixture(out, 'villa-clay-hero-n', 'terracotta_lamp', 4.4, 1.55, -11.325, Math.PI, 1.25);
+  addVillaFixture(out, 'villa-clay-n-w', 'terracotta_lamp', -4.4, 1.55, -11.325, Math.PI, 1.15);
+  addVillaFixture(out, 'villa-clay-peri-e1', 'terracotta_lamp', 7.925, 1.60, 4.0, -Math.PI / 2, 1.1);
+  addVillaFixture(out, 'villa-clay-peri-e2', 'terracotta_lamp', 7.925, 1.60, 10.5, -Math.PI / 2, 1.1);
+  addVillaFixture(out, 'villa-clay-peri-w1', 'terracotta_lamp', -9.475, 1.60, 4.0, Math.PI / 2, 1.1);
+  addVillaFixture(out, 'villa-clay-peri-w2', 'terracotta_lamp', -9.475, 1.60, 10.5, Math.PI / 2, 1.1);
+  // Hanging bronze lamps flanking north entrance, interior Room 2/5 divider south wall ends, and south inner wall
+  addVillaFixture(out, 'villa-hang-hero-n', 'hanging_bronze_lamp', 3.0, 2.05, -11.325, Math.PI, 1.22);
+  addVillaFixture(out, 'villa-hang-n-w', 'hanging_bronze_lamp', -5.4, 2.05, -11.325, Math.PI, 1.15);
+  addVillaFixture(out, 'villa-hang-pastas-w', 'hanging_bronze_lamp', -7.15, 1.35, -1.82, 0, 1.08);
+  addVillaFixture(out, 'villa-hang-pastas-e', 'hanging_bronze_lamp', 5.65, 1.35, -3.41, 0, 1.08);
+  addVillaFixture(out, 'villa-hang-s-w', 'hanging_bronze_lamp', -4.5, 2.55, 14.715, Math.PI, 1.1);
+  addVillaFixture(out, 'villa-hang-s-e', 'hanging_bronze_lamp', 3.5, 2.55, 14.715, Math.PI, 1.1);
+  // 2 slender bronze candelabra restricted STRICTLY to sheltered interior northern pastas
+  addVillaFixture(out, 'villa-cand-w', 'candelabrum_stand', -4.8, 0.16, -1.2, 0.8, 1.02);
+  addVillaFixture(out, 'villa-cand-e', 'candelabrum_stand', 3.8, 0.16, -1.2, 2.4, 1.02);
 
   // ---------------------------------------------------------------------------
-  // 5. EAST GATE, ISTHMUS GATE & FORTIFICATIONS (16 wall torches)
+  // 5. EAST GATE & WESTERN HARBOUR (Isthmus Gate floating torches REMOVED — low ruined walls)
   // ---------------------------------------------------------------------------
   const egY = sampleTerrainHeight(286, 20.0);
-  // Paired Q4 hero wall torches flanking the East Gate exterior (+X) & interior (-X) jambs
-  out.push(makeFixture('eg-torch-en', 'wall_torch', 'east-gate', 287.02, egY + 2.15, 17.95, Math.PI / 2, 1.18));
-  out.push(makeFixture('eg-torch-es', 'wall_torch', 'east-gate', 287.02, egY + 2.15, 22.05, Math.PI / 2, 1.18));
-  out.push(makeFixture('eg-torch-wn', 'wall_torch', 'east-gate', 284.98, egY + 2.15, 17.95, -Math.PI / 2, 1.18));
-  out.push(makeFixture('eg-torch-ws', 'wall_torch', 'east-gate', 284.98, egY + 2.15, 22.05, -Math.PI / 2, 1.18));
-  // Tower T.01 & T.02 outer eastern approach flanks
-  out.push(makeFixture('eg-torch-t1', 'wall_torch', 'east-gate', 289.25, sampleTerrainHeight(286, 13.8) + 2.5, 13.8, Math.PI / 2, 1.15));
-  out.push(makeFixture('eg-torch-t2', 'wall_torch', 'east-gate', 289.35, sampleTerrainHeight(286, 26.5) + 2.5, 26.5, Math.PI / 2, 1.15));
+  // Paired wall torches flush on East Gate curtain jamb faces (x = 286 ± 1.0)
+  out.push(makeFixture('eg-torch-en', 'wall_torch', 'east-gate', 287.00, egY + 2.15, 17.95, Math.PI / 2, 1.18));
+  out.push(makeFixture('eg-torch-es', 'wall_torch', 'east-gate', 287.00, egY + 2.15, 22.05, Math.PI / 2, 1.18));
+  out.push(makeFixture('eg-torch-wn', 'wall_torch', 'east-gate', 285.00, egY + 2.15, 17.95, -Math.PI / 2, 1.18));
+  out.push(makeFixture('eg-torch-ws', 'wall_torch', 'east-gate', 285.00, egY + 2.15, 22.05, -Math.PI / 2, 1.18));
+  // Tower T.01 (half=3.2) & T.02 (halfX=3.3) outer eastern faces
+  out.push(makeFixture('eg-torch-t1', 'wall_torch', 'east-gate', 289.20, sampleTerrainHeight(286, 13.8) + 2.5, 13.8, Math.PI / 2, 1.15));
+  out.push(makeFixture('eg-torch-t2', 'wall_torch', 'east-gate', 289.30, sampleTerrainHeight(286, 26.5) + 2.5, 26.5, Math.PI / 2, 1.15));
 
-  // Isthmus Gate ruined jambs (anchored along rotated gate axis at 18, -142, rotY = -0.22π)
-  const igBase = sampleTerrainHeight(18, -142);
-  const igRot = -Math.PI * 0.22;
-  const igOffs: Array<[number, number, number]> = [
-    [-7.8, -6.5, Math.PI], [7.8, -6.5, Math.PI],
-    [-7.8, 6.5, 0], [7.8, 6.5, 0],
-  ];
-  igOffs.forEach(([lx, lz, localRot], i) => {
-    const wp = rotatePointAround(18 + lx, -142 + lz, 18, -142, igRot);
-    out.push(makeFixture(`isthmus-torch-${i}`, 'wall_torch', 'isthmus-gate', wp.x, igBase + 2.1, wp.z, igRot + localRot, 1.15));
-  });
-
-  // Western Harbour Molehead Towers & Waterfront Warehouse (6 wall torches + 4 hanging bronze lamps)
-  out.push(makeFixture('mole-e-torch-n', 'wall_torch', 'harbour-west', 28.05, 5.2, 578.5, -Math.PI / 2, 1.18, true));
-  out.push(makeFixture('mole-e-torch-s', 'wall_torch', 'harbour-west', 28.05, 5.2, 581.5, -Math.PI / 2, 1.18, true));
-  out.push(makeFixture('mole-w-torch-n', 'wall_torch', 'harbour-west', -22.05, 5.2, 578.5, Math.PI / 2, 1.18, true));
-  out.push(makeFixture('mole-w-torch-s', 'wall_torch', 'harbour-west', -22.05, 5.2, 581.5, Math.PI / 2, 1.18, true));
-  out.push(makeFixture('wh-torch-n', 'wall_torch', 'harbour-west', -54.52, 3.6, 127.0, -Math.PI / 2, 1.12, true));
-  out.push(makeFixture('wh-torch-s', 'wall_torch', 'harbour-west', -54.52, 3.6, 145.0, -Math.PI / 2, 1.12, true));
-  [-130.0, -134.0, -138.0, -142.0].forEach((mz, i) => {
-    out.push(makeFixture(`wh-hang-${i}`, 'hanging_bronze_lamp', 'harbour-west', -54.52, 3.85, -mz, -Math.PI / 2, 1.12, true));
+  // Western Harbour Molehead Towers (shaft half = 3.36 => 31.5-3.36=28.14, -25.5+3.36=-22.14) & Waterfront Warehouse (west face -54.40)
+  out.push(makeFixture('mole-e-torch-n', 'wall_torch', 'harbour-west', 28.14, 5.2, 578.5, -Math.PI / 2, 1.18, true));
+  out.push(makeFixture('mole-e-torch-s', 'wall_torch', 'harbour-west', 28.14, 5.2, 581.5, -Math.PI / 2, 1.18, true));
+  out.push(makeFixture('mole-w-torch-n', 'wall_torch', 'harbour-west', -22.14, 5.2, 578.5, Math.PI / 2, 1.18, true));
+  out.push(makeFixture('mole-w-torch-s', 'wall_torch', 'harbour-west', -22.14, 5.2, 581.5, Math.PI / 2, 1.18, true));
+  out.push(makeFixture('wh-torch-n', 'wall_torch', 'harbour-west', -54.40, 3.6, 127.0, -Math.PI / 2, 1.12, true));
+  out.push(makeFixture('wh-torch-s', 'wall_torch', 'harbour-west', -54.40, 3.6, 145.0, -Math.PI / 2, 1.12, true));
+  // Hanging bronze lamps centered between warehouse doors (doors at z = 130, 136, 142)
+  [127.6, 133.0, 139.0, 144.4].forEach((mz, i) => {
+    out.push(makeFixture(`wh-hang-${i}`, 'hanging_bronze_lamp', 'harbour-west', -54.40, 3.85, mz, -Math.PI / 2, 1.12, true));
   });
 
   // ---------------------------------------------------------------------------
-  // 6. HILLSIDE THEATRE (6 wall torches on parodos & east exterior skene wall!)
+  // 6. HILLSIDE THEATRE (all 6 torches flush on solid skene wall piers — floating parodos torches relocated!)
   // ---------------------------------------------------------------------------
-  addTheatreFixture(out, 'theatre-torch-skene-l', 'wall_torch', -8.8, 4.95, -13.98, Math.PI, 1.18);
-  addTheatreFixture(out, 'theatre-torch-skene-m1', 'wall_torch', -2.7, 4.95, -13.98, Math.PI, 1.18);
-  addTheatreFixture(out, 'theatre-torch-skene-m2', 'wall_torch', 2.7, 4.95, -13.98, Math.PI, 1.18);
-  addTheatreFixture(out, 'theatre-torch-skene-r', 'wall_torch', 8.8, 4.95, -13.98, Math.PI, 1.18);
-  addTheatreFixture(out, 'theatre-torch-par-w', 'wall_torch', -14.2, 3.25, -4.45, Math.PI, 1.15);
-  addTheatreFixture(out, 'theatre-torch-par-e', 'wall_torch', 14.2, 3.25, -4.45, Math.PI, 1.15);
+  // Skene wall is at group z=-10.8, mesh z=-2.2 => lz=-13.0, thick=1.812 => east face -13.906, stage face -12.094
+  addTheatreFixture(out, 'theatre-torch-skene-l', 'wall_torch', -8.8, 4.95, -13.906, Math.PI, 1.18);
+  addTheatreFixture(out, 'theatre-torch-skene-m1', 'wall_torch', -2.7, 4.95, -13.906, Math.PI, 1.18);
+  addTheatreFixture(out, 'theatre-torch-skene-m2', 'wall_torch', 2.7, 4.95, -13.906, Math.PI, 1.18);
+  addTheatreFixture(out, 'theatre-torch-skene-r', 'wall_torch', 8.8, 4.95, -13.906, Math.PI, 1.18);
+  addTheatreFixture(out, 'theatre-torch-stage-w', 'wall_torch', -8.2, 3.45, -12.094, 0, 1.15);
+  addTheatreFixture(out, 'theatre-torch-stage-e', 'wall_torch', 8.2, 3.45, -12.094, 0, 1.15);
 
   // ---------------------------------------------------------------------------
-  // 7. SANCTUARY OF DEMETER & KORE (2 bronze candelabra)
+  // 7. SANCTUARY OF DEMETER & KORE (outdoor candelabra removed -> replaced by 2 civic braziers in brazierRegistry.ts)
   // ---------------------------------------------------------------------------
-  let demMaxH = -Infinity;
-  for (const dx of [-9.5, 0, 9.5]) {
-    for (const dz of [-8.0, 0, 8.0]) {
-      const h = sampleTerrainHeight(165 + dx, 576 + dz);
-      if (h > demMaxH) demMaxH = h;
-    }
-  }
-  const demY = demMaxH - 0.15;
-  out.push(makeFixture('dem-cand-w', 'candelabrum_stand', 'demeter-kore', 161.2, demY, 583.0, 0.3, 1.08, true));
-  out.push(makeFixture('dem-cand-e', 'candelabrum_stand', 'demeter-kore', 168.8, demY, 583.0, 2.8, 1.08, true));
 
   // ---------------------------------------------------------------------------
-  // 8. ACROPOLIS / SE TERRACE FORTIFICATION TORCHES (4 torches)
+  // 8. ACROPOLIS / FORTIFICATION WALL TORCHES (snapped programmatically onto actual PENINSULA_WALL_SEGMENTS faces)
   // ---------------------------------------------------------------------------
-  const bastionPts: Array<[number, number, number]> = [
-    [306, -22, Math.PI * 0.4],
-    [334, 54, Math.PI * 0.3],
-    [154, -96, Math.PI],
-    [86, -101, Math.PI],
-  ];
-  bastionPts.forEach(([bx, bz, rot], i) => {
-    out.push(makeFixture(`wall-torch-${i}`, 'wall_torch', 'fortifications', bx, sampleTerrainHeight(bx, bz) + 3.2, bz, rot, 1.18, true));
+  const targetSegIndices = [0, 3, 7, 11].filter((idx) => idx < PENINSULA_WALL_SEGMENTS.length);
+  targetSegIndices.forEach((segIdx, i) => {
+    const seg = PENINSULA_WALL_SEGMENTS[segIdx];
+    const mx = (seg.x1 + seg.x2) * 0.5;
+    const mz = (seg.z1 + seg.z2) * 0.5;
+    const dx = seg.x2 - seg.x1;
+    const dz = seg.z2 - seg.z1;
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = -dz / len;
+    const nz = dx / len;
+    const wx = mx + nx * 1.00;
+    const wz = mz + nz * 1.00;
+    const rotY = Math.atan2(nx, nz);
+    out.push(makeFixture(`wall-torch-${i}`, 'wall_torch', 'fortifications', wx, sampleTerrainHeight(wx, wz) + 2.15, wz, rotY, 1.15, true));
   });
 
   // ---------------------------------------------------------------------------
-  // 9. DOMESTIC RESIDENTIAL QUARTERS (56 terracotta oil lamps mounted flush on house front walls!)
+  // 9. DOMESTIC RESIDENTIAL QUARTERS (56 terracotta oil lamps mounted flush on solid front wall corners!)
   // ---------------------------------------------------------------------------
   const houseStep = Math.max(1, Math.floor(houses.length / 56));
   let domesticCount = 0;
@@ -396,14 +346,14 @@ export function buildHistoricalLightingFixtures(
     const sx = (turn ? h.sizeZ : h.sizeX) / HOUSE_DIMS.W;
     const sz = (turn ? h.sizeX : h.sizeZ) / HOUSE_DIMS.D;
     const variantIdx = pickHouseVariant(h);
-    // House front body wall sits at local z = +0.96 (`Z_FRONT`); offset by scaled size + 0.02 m
-    const localX = (variantIdx % 2 === 0 ? 1.15 : -1.15) * sx;
-    const localZ = 0.96 * sz + 0.02;
+    // Solid front wall corner strip (always clear of central door & flanking windows) flush at Z_FRONT = +0.96
+    const localX = (variantIdx % 2 === 0 ? 2.95 : -2.95) * sx;
+    const localZ = 0.96 * sz;
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     const wx = h.x + (localX * c + localZ * s);
     const wz = h.z + (-localX * s + localZ * c);
-    const wy = h.maxCornerY + 0.35 + Math.min(1.95, h.wallHeight * 0.52);
+    const wy = h.maxCornerY + 0.35 + Math.min(1.85, h.wallHeight * 0.48);
     out.push(
       makeFixture(
         `house-lamp-${h.id}`,
