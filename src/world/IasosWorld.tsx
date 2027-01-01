@@ -824,7 +824,7 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
       <CityPathways kit={kit} />
 
       {showDevOverlay && (
-        <gridHelper args={[160, 16, '#38bdf8', '#94a3b8']} position={[18, 4.54, -26]} />
+        <gridHelper name="dev-grid-overlay" args={[160, 16, '#38bdf8', '#94a3b8']} position={[18, 4.54, -26]} />
       )}
 
       {/* Map-registered 28.9° CW Civic Core (Agora, North Propylon, Tripartite Building, Bouleuterion & elongated South Agora) */}

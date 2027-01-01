@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
 import { PerformanceMonitor } from '@react-three/drei';
 import { Bloom, DepthOfField, EffectComposer, GodRays, N8AO, Noise, ToneMapping, Vignette } from '@react-three/postprocessing';
-import { BlendFunction, ToneMappingMode } from 'postprocessing';
+import { BlendFunction, ToneMappingMode, type EffectComposer as PostprocessingComposer } from 'postprocessing';
 import * as THREE from 'three';
 import { IasosWorld } from './world/IasosWorld.tsx';
 import { AtmosphericMist } from './world/AtmosphericMist.tsx';
@@ -24,6 +24,54 @@ import {
   runStartupAssetBuild,
   type StartupProgressState,
 } from './world/startupPreloader.ts';
+import {
+  canvasToPngBlob,
+  HIDDEN_CAPTURE_OBJECT_NAMES,
+  registerCanvasCaptureHandler,
+} from './utils/screenshotCapture.ts';
+
+function ScreenshotBridge({
+  composerRef,
+  useComposer,
+}: {
+  composerRef: MutableRefObject<PostprocessingComposer | null>;
+  useComposer: boolean;
+}) {
+  const { gl, scene, camera } = useThree();
+
+  useEffect(() => {
+    return registerCanvasCaptureHandler(async () => {
+      const hiddenObjects: THREE.Object3D[] = [];
+      scene.traverse((obj) => {
+        if (
+          obj.visible &&
+          (HIDDEN_CAPTURE_OBJECT_NAMES.has(obj.name) || obj.type === 'GridHelper')
+        ) {
+          obj.visible = false;
+          hiddenObjects.push(obj);
+        }
+      });
+
+      let blobPromise: Promise<Blob | null>;
+      try {
+        if (useComposer && composerRef.current) {
+          composerRef.current.render(0);
+        } else {
+          gl.render(scene, camera);
+        }
+        blobPromise = canvasToPngBlob(gl.domElement);
+      } finally {
+        for (let i = 0; i < hiddenObjects.length; i++) {
+          hiddenObjects[i].visible = true;
+        }
+      }
+
+      return await blobPromise;
+    });
+  }, [gl, scene, camera, composerRef, useComposer]);
+
+  return null;
+}
 
 export function App() {
   const started = useIasosStore((s) => s.started);
@@ -47,6 +95,7 @@ export function App() {
   const [startupProgress, setStartupProgress] = useState<StartupProgressState>(() =>
     createInitialStartupProgress()
   );
+  const composerRef = useRef<PostprocessingComposer | null>(null);
   const startupStartedAtRef = useRef(0);
   const lastPerfChangeRef = useRef(0);
 
@@ -205,6 +254,7 @@ export function App() {
           )}
           <AtmosphericMist />
           <BenchmarkRunner />
+          <ScreenshotBridge composerRef={composerRef} useComposer={useComposer} />
 
           {/* Adaptive quality: step down when sustained fps < 26, step back up when stable > 56 (4s cooldown prevents mid-pan oscillation) */}
           {perfMonitorArmed && (
@@ -231,6 +281,7 @@ export function App() {
 
           {useComposer && (
             <EffectComposer
+              ref={composerRef}
               key={composerKey}
               multisampling={qualityPreset === 'high' ? 4 : 2}
             >

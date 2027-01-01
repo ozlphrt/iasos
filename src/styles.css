@@ -807,6 +807,37 @@ button,
     padding: 0 6px;
   }
 }
+@media (max-width: 420px) {
+  .hud-controls {
+    gap: 3px;
+  }
+  .hud-audio-btn,
+  .hud-fly-btn,
+  .hud-icon-btn {
+    width: 35px;
+    min-width: 35px;
+    height: 36px;
+    min-height: 36px;
+  }
+  .mode-dropdown-trigger {
+    min-width: 42px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 5px;
+  }
+}
+.photo-shutter-flash {
+  position: fixed;
+  inset: 0;
+  background: #fff;
+  pointer-events: none;
+  z-index: 60;
+  animation: shutter-flash 200ms ease-out forwards;
+}
+@keyframes shutter-flash {
+  0% { opacity: 0.48; }
+  100% { opacity: 0; }
+}
 .mode-dropdown-trigger.active {
   background: var(--accent);
   border-color: var(--accent);
