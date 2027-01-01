@@ -356,7 +356,7 @@ export function buildTerrainTopoClearanceTexture(size = 512): THREE.DataTexture 
  * verge intensity [0..1] within ~0..3.8 m outside ALL city walls, ALL monuments, harbour
  * warehouse, and ALL seeded terrace houses — strictly zeroed on paved road decks.
  */
-export function buildWallFootMaskTexture(size = 512): THREE.DataTexture {
+export function buildWallFootMaskTexture(size = 1024): THREE.DataTexture {
   if (cachedWallFootTex && cachedWallFootSize === size) return cachedWallFootTex;
 
   const total = size * size;
@@ -387,8 +387,9 @@ export function buildWallFootMaskTexture(size = 512): THREE.DataTexture {
     for (let ix = 0; ix < size; ix++) {
       const wx = TERRAIN_MIN_X + ((ix + 0.5) / size) * spanX;
       let wf = wallFootFactor(wx, wz);
+      let shadeBias = 0;
 
-      // Include all seeded residential house exteriors
+      // Include all seeded residential house exteriors + north-side moss/shade bias
       if (wf < 0.99) {
         for (let hi = 0; hi < houseBoxes.length; hi++) {
           const b = houseBoxes[hi];
@@ -400,20 +401,31 @@ export function buildWallFootMaskTexture(size = 512): THREE.DataTexture {
           const d = rectSignedDist(lx, lz, -b.hw, b.hw, -b.hd, b.hd);
           if (d >= -0.25 && d <= 3.6) {
             const hf = smoothstep(-0.25, 0.25, d) * (1 - smoothstep(0.7, 3.3, d));
-            if (hf > wf) wf = hf;
+            if (hf > wf) {
+              wf = hf;
+              // North/sheltered side (lz < 0) receives stronger damp moss bias in G channel
+              shadeBias = Math.max(shadeBias, clamp01(0.35 + (lz < 0 ? 0.55 : 0.0)));
+            }
           }
         }
       }
 
       if (wf > 0.005) {
         const dRoute = routeSignedDistanceFast(wx, wz);
-        wf *= smoothstep(-0.1, 0.55, dRoute);
+        const routeMask = smoothstep(-0.1, 0.55, dRoute);
+        wf *= routeMask;
+        // Deterministic sheltered north/damp bias sampled from terrain elevation gradient
+        if (shadeBias < 0.01) {
+          const hN = sampleTerrainHeight(wx, wz - 2.0);
+          const hS = sampleTerrainHeight(wx, wz + 2.0);
+          shadeBias = clamp01(0.42 + (hS - hN) * 0.25);
+        }
+        shadeBias *= routeMask;
       }
 
-      const v = Math.round(clamp01(wf) * 255);
       const idx = (row + ix) * 4;
-      data[idx] = v;
-      data[idx + 1] = 0;
+      data[idx] = Math.round(clamp01(wf) * 255);
+      data[idx + 1] = Math.round(clamp01(shadeBias * wf) * 255);
       data[idx + 2] = 0;
       data[idx + 3] = 255;
     }

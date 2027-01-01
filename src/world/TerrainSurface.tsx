@@ -194,7 +194,7 @@ export function useTriplanarTerrainMaterial(
     const bakeSize = qualityPreset === 'low' ? 512 : qualityPreset === 'high' ? 2048 : 1024;
     const baker = createMaquisFieldBaker(gl, bakeSize);
     baker.bake(enhNoiseSeed.value);
-    const wallFootTex = buildWallFootMaskTexture(512);
+    const wallFootTex = buildWallFootMaskTexture(1024);
     const mbFieldU = { value: baker.texture };
     const mbRectU = { value: baker.rect };
     const mbOnU = { value: showVegetation ? 1 : 0 };
@@ -730,15 +730,24 @@ export function useTriplanarTerrainMaterial(
            // Apply waterline darkening
            _tFinalCol *= mix(1.0, 0.56, _tWetBand);
 
-           // Undisturbed green grass/moss verge & contact darkening hugging walls, monuments & houses
-           float _wfRaw = texture2D(uWallFootTex, clamp(_mbUv, 0.004, 0.996)).r * _mbInRect;
+           // R11: Multi-scale noise-warped wall-foot verge (gravel grit, soil accumulation, contact darkening & G-weighted sheltered moss)
+           vec2 _wfWarp = (vec2(tNoise(_tP * 0.58 + vec2(1.7, -3.3)), tNoise(_tP * 0.58 + vec2(-4.2, 2.9))) - 0.5) * 0.0045;
+           vec2 _wfSample = texture2D(uWallFootTex, clamp(_mbUv + _wfWarp, 0.004, 0.996)).rg;
+           float _wfRaw = _wfSample.r * _mbInRect;
+           float _wfMossBias = _wfSample.g * _mbInRect;
            float _wfElevOk = smoothstep(0.55, 1.15, _tElev) * (1.0 - _tWetBand);
            float _wfClump = smoothstep(0.14, 0.84, tNoise(_tP * 0.44 + vec2(2.3, -4.1)) * 0.55 + tNoise(_tP * 1.25 + vec2(4.7, -3.1)) * 0.45);
+           float _wfGrit = tNoise(_tP * 3.8 + vec2(7.1, -5.3));
            float _wfAmt = clamp(_wfRaw * (0.48 + 0.72 * _wfClump), 0.0, 1.0) * _wfElevOk * (uMbOn > 0.5 ? 1.0 : 0.35);
            if (_wfRaw > 0.005) {
-             vec3 _wfGrassCol = mix(vec3(0.105, 0.165, 0.072), vec3(0.165, 0.205, 0.095), _wfClump);
-             _tFinalCol *= mix(1.0, 0.64, _wfRaw * _wfRaw * 0.82 * _wfElevOk);
-             _tFinalCol = mix(_tFinalCol, _wfGrassCol, _wfAmt * 0.78);
+             vec3 _wfSoilCol = mix(vec3(0.24, 0.21, 0.17), vec3(0.32, 0.29, 0.24), _wfGrit);
+             vec3 _wfGrassCol = mix(vec3(0.095, 0.155, 0.068), vec3(0.155, 0.195, 0.090), _wfClump);
+             float _wfMossMask = clamp((_wfMossBias * 0.78 + _wfClump * 0.42) * _wfElevOk, 0.0, 0.92);
+             // Contact AO darkening right at wall-to-ground seam
+             _tFinalCol *= mix(1.0, 0.58, _wfRaw * _wfRaw * 0.86 * _wfElevOk);
+             // Accumulate fine limestone gravel/soil skirt before blending sheltered moss & grass
+             _tFinalCol = mix(_tFinalCol, _wfSoilCol, _wfRaw * (0.28 + 0.22 * _wfGrit) * _wfElevOk);
+             _tFinalCol = mix(_tFinalCol, _wfGrassCol, _wfAmt * (0.48 + 0.38 * _wfMossMask));
            }
 
            // Animated seabed caustics

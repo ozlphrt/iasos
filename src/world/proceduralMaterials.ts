@@ -1899,10 +1899,13 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
          vec3 _bdN = normalize(vBoxWNorm);
          float _bdVert = 1.0 - smoothstep(0.45, 0.85, abs(_bdN.y));
          float _bdH = abs(_bdN.x) > abs(_bdN.z) ? vBoxWPos.z : vBoxWPos.x;
-         float _bdNoise = snTwoScale(vec2(_bdH * 1.1, vBoxWPos.y * 0.24), uNoiseSeed + 313.0, 0.16 * uPatternScale, 0.55 * uPatternScale, 0.42);
+         // R11: Irregular splash/moss height modulation blending stone bases organically into earth & gravel
+         float _bdNoise = snTwoScale(vec2(_bdH * 1.15, vBoxWPos.y * 0.28), uNoiseSeed + 313.0, 0.18 * uPatternScale, 0.62 * uPatternScale, 0.46);
+         float _bdSplash = snTwoScale(vec2(_bdH * 0.72 + 4.3, vBoxWPos.y * 0.45), uNoiseSeed + 577.0, 0.28, 0.95, 0.42);
          float _bdWeff = wbSat(uWeathering, 0.65);
-         float _bdMask = clamp(smoothstep(0.44, 0.86, _bdNoise) * uDampStrength * _bdVert * _bdWeff, 0.0, 0.85);
-         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.89, 0.87, 0.83), _bdMask);
+         float _bdMask = clamp(smoothstep(0.40, 0.84, _bdNoise * 0.72 + _bdSplash * 0.36) * uDampStrength * _bdVert * _bdWeff, 0.0, 0.88);
+         vec3 _bdTint = mix(vec3(0.84, 0.81, 0.75), vec3(0.76, 0.79, 0.69), smoothstep(0.55, 0.88, _bdSplash));
+         diffuseColor.rgb *= mix(vec3(1.0), _bdTint, _bdMask);
        }`
     );
 
