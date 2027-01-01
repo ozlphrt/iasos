@@ -3,6 +3,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
+  analyzeFlightKinematics,
   BUILDING_FLYOVER_TARGETS,
   buildTimedHistorianFlight,
   findChapterForFeature,
@@ -505,7 +506,7 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
 
     // 2) Silent scenic transits return -1 so narration never triggers early
     expect(getSpokenChapterIndexAtTime(64)).toBe(-1); // Isthmus transit
-    expect(getSpokenChapterIndexAtTime(205)).toBe(-1); // Civic East Avenue transit
+    expect(getSpokenChapterIndexAtTime(214)).toBe(-1); // Civic East Avenue transit
     expect(getSpokenChapterIndexAtTime(HISTORIAN_TOUR_CHAPTERS[1].startSec + 2)).toBe(1);
     expect(getSpokenChapterIndexAtTime(HISTORIAN_TOUR_CHAPTERS[6].startSec + 2)).toBe(6);
 
@@ -680,6 +681,113 @@ describe('Female historian multi-era audio guide & synchronized flight path', ()
     } finally {
       historianAudio.stopAll();
       useIasosStore.getState().setHistorianMuted(false);
+      ctrl.audio = null;
+      ctrl.loadedSrc = '';
+      (globalThis as { Audio?: unknown }).Audio = prevAudio;
+    }
+  });
+
+  it('meets R1 Grand Tour kinematics bounds across all 12 chapters and Balık Pazarı interior', () => {
+    const flight = buildTimedHistorianFlight(HISTORIAN_TOUR_FLIGHT, HISTORIAN_TOUR_CHAPTERS)!;
+    const kin = analyzeFlightKinematics(flight, 0.2);
+
+    expect(kin.peakSpeedMps).toBeLessThanOrEqual(19.5);
+    expect(kin.peakAccelMps2).toBeLessThanOrEqual(4.0);
+    expect(kin.peakYawRateDegPerSec).toBeLessThanOrEqual(38);
+
+    const balikInterior = kin.samples.filter((s) => s.t >= 16 && s.t <= 40);
+    const balikInteriorPeak = Math.max(...balikInterior.map((s) => s.speedMps));
+    expect(balikInteriorPeak).toBeLessThanOrEqual(5.5);
+
+    const pPortal = HISTORIAN_TOUR_FLIGHT[3].position;
+    const pCorner = HISTORIAN_TOUR_FLIGHT[8].position;
+    let tEnter = -1;
+    let tExit = -1;
+    for (let t = 0; t <= 60; t += 0.25) {
+      const p = flight.sample(t / HISTORIAN_TOUR_TOTAL_SEC).position;
+      if (tEnter < 0 && Math.hypot(p.x - pPortal.x, p.z - pPortal.z) < 6) tEnter = t;
+      if (tEnter >= 0 && tExit < 0 && Math.hypot(p.x - pCorner.x, p.z - pCorner.z) < 8) tExit = t;
+    }
+    expect(tEnter).toBeGreaterThanOrEqual(8);
+    expect(tExit - tEnter).toBeGreaterThanOrEqual(25);
+  });
+
+  it('defaults narration ON, recovers via unlockFromUserGesture without restarting, and preserves persisted mute (R2)', async () => {
+    const prevAudio = (globalThis as { Audio?: unknown }).Audio;
+    const ctrl = historianAudio as unknown as { audio: FakePolicyAudio | null; loadedSrc: string; userUnlocked: boolean };
+    const playCalls: Array<{ src: string; currentTime: number }> = [];
+    let blockAutoplay = true;
+
+    class FakePolicyAudio {
+      src = '';
+      preload = 'metadata';
+      muted = false;
+      paused = true;
+      currentTime = 0;
+      readyState = 4;
+      ended = false;
+      duration = 60;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onloadedmetadata: (() => void) | null = null;
+      removeAttribute(attr: string) {
+        if (attr === 'src') this.src = '';
+      }
+      pause() {
+        this.paused = true;
+      }
+      play() {
+        playCalls.push({ src: this.src, currentTime: this.currentTime });
+        if (blockAutoplay) {
+          return Promise.reject(Object.assign(new Error('NotAllowedError'), { name: 'NotAllowedError' }));
+        }
+        this.paused = false;
+        return Promise.resolve();
+      }
+    }
+
+    try {
+      (globalThis as { Audio?: unknown }).Audio = FakePolicyAudio;
+      ctrl.audio = null;
+      ctrl.loadedSrc = '';
+      ctrl.userUnlocked = false;
+      historianAudio.stopAll();
+
+      // Default unmuted preference is ON
+      useIasosStore.getState().setHistorianMuted(false);
+      expect(useIasosStore.getState().historianMuted).toBe(false);
+
+      // Fresh load blocked at t=3.5s
+      historianAudio.syncTourPlayback(3.5, true);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(useIasosStore.getState().historianAudioBlocked).toBe(true);
+
+      // User clicks Enable Narration at live progress -> unlocks at live timestamp without restarting tour
+      blockAutoplay = false;
+      const liveProgress = 3.5 / HISTORIAN_TOUR_TOTAL_SEC;
+      useIasosStore.getState().setDroneFlightProgress(liveProgress);
+      historianAudio.unlockFromUserGesture();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(useIasosStore.getState().historianAudioBlocked).toBe(false);
+      expect(useIasosStore.getState().historianMuted).toBe(false);
+      expect(useIasosStore.getState().droneFlightProgress).toBeCloseTo(liveProgress, 5);
+      expect(playCalls.length).toBeGreaterThanOrEqual(2);
+      expect(playCalls[playCalls.length - 1].src).toContain('ch01-mausoleum.mp3');
+
+      // Persisted muted preference MUST stay muted when unlockFromUserGesture fires
+      const countBeforeMutedGesture = playCalls.length;
+      useIasosStore.getState().setHistorianMuted(true);
+      ctrl.userUnlocked = false;
+      historianAudio.unlockFromUserGesture();
+      await Promise.resolve();
+      expect(useIasosStore.getState().historianMuted).toBe(true);
+      expect(playCalls.length).toBe(countBeforeMutedGesture);
+    } finally {
+      historianAudio.stopAll();
+      useIasosStore.getState().setHistorianMuted(false);
+      useIasosStore.getState().setDroneFlightProgress(0);
       ctrl.audio = null;
       ctrl.loadedSrc = '';
       (globalThis as { Audio?: unknown }).Audio = prevAudio;

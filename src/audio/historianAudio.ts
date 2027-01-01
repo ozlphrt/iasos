@@ -122,8 +122,12 @@ class HistorianAudioController {
   }
 
   private onFirstGesture = (ev?: Event) => {
-    // Let the Audio button's own onClick handle unlocking without pointerdown clearing `blocked` first
-    if (typeof Element !== 'undefined' && ev?.target instanceof Element && ev.target.closest('.hud-audio-btn')) {
+    // Let dedicated audio/tour buttons handle unlocking synchronously in their own onClick handlers
+    if (
+      typeof Element !== 'undefined' &&
+      ev?.target instanceof Element &&
+      ev.target.closest('.hud-audio-btn, .hud-fly-btn, .hud-restart-btn, .enable-narration-btn')
+    ) {
       return;
     }
     this.unbindGestureListeners();
@@ -322,15 +326,31 @@ class HistorianAudioController {
     }
   }
 
+  /** Returns true if playback was blocked by browser autoplay policy (not muted). */
+  isBlocked(): boolean {
+    return this.blocked;
+  }
+
   /** Must be called synchronously inside a user click/tap/keydown handler. */
   unlockFromUserGesture() {
     this.unbindGestureListeners();
     this.userUnlocked = true;
     this.blocked = false;
     useIasosStore.getState().setHistorianAudioBlocked(false);
-    this.ensureElement();
-    if (this.mode === 'tour' && !this.paused && !this.muted) {
+    this.muted = useIasosStore.getState().historianMuted;
+    const a = this.ensureElement();
+    if (!a || this.muted) return;
+    if (this.mode === 'tour' && !this.paused) {
       this.resumeSpokenChapterIfActive();
+    } else if (this.mode === 'idle') {
+      // Unlock HTMLAudioElement silently on gesture without starting unwanted narration
+      const ch0 = HISTORIAN_TOUR_CHAPTERS[0];
+      if (ch0 && !this.loadedSrc) {
+        const url = this.audioUrl(ch0.audioFile);
+        a.preload = 'metadata';
+        a.src = url;
+        this.loadedSrc = url;
+      }
     }
   }
 

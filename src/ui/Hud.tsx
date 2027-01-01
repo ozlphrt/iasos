@@ -939,7 +939,7 @@ export function Hud() {
           {isTourPaused && (
             <button
               type="button"
-              className="hud-btn hud-icon-btn"
+              className="hud-btn hud-icon-btn hud-restart-btn"
               onClick={restartGrandTour}
               title="Restart tour from beginning"
               aria-label="Restart tour from beginning"
@@ -992,6 +992,23 @@ export function Hud() {
           </button>
         </div>
       </header>
+
+      {!historianMuted && historianAudioBlocked && isTourPlaying && (
+        <div className="narration-prompt-bar" role="status" aria-live="polite">
+          <button
+            type="button"
+            className="hud-btn enable-narration-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              historianAudio.unlockFromUserGesture();
+            }}
+            aria-label="Enable Narration"
+          >
+            <AudioIcon muted={false} />
+            <span>Enable Narration</span>
+          </button>
+        </div>
+      )}
 
       {buildingsOpen && !((cameraMode === 'drone' || cameraMode === 'orbit') && droneRecorderOpen) && (
         <nav className="building-fly-menu" aria-label="Fly to building">
