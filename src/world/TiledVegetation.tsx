@@ -11,7 +11,13 @@ import {
 import type { MaterialKit } from './proceduralMaterials.ts';
 import type { QualityPreset } from '../state/useIasosStore.ts';
 import { useIasosStore } from '../state/useIasosStore.ts';
-import { groupInstancesIntoSpatialTiles, VEG_TILE_SIZE } from './vegetationTiles.ts';
+import {
+  computeClusterThresholdStagger,
+  groupInstancesIntoSpatialTiles,
+  resolveClusterLodWithHysteresis,
+  VEG_CLUSTER_TILE_SIZE,
+  VEG_TILE_SIZE,
+} from './vegetationTiles.ts';
 import { twoScaleNoise2D } from './seededNoise.ts';
 import { markShadowMapDirty } from './SceneLighting.tsx';
 
@@ -41,11 +47,11 @@ const GRASS_CULL_DIST_SQ = 115 * 115;
 // Shadow-casting range strictly capped to near viewer (~45 m, max ~2 active tiles on balanced)
 const TREE_SHADOW_DIST_SQ = 45 * 45;
 const SCRUB_SHADOW_DIST_SQ = 32 * 32;
-// 4-tier screen-space projected pixel-height LOD thresholds (±18% hysteresis prevents popping)
-const TREE_LOD0_PX = 155;
-const TREE_LOD1_PX = 34;
-const SCRUB_LOD0_PX = 40;
-const SCRUB_CULL_PX = 14;
+// 4-tier screen-space projected pixel-height LOD thresholds (±18% symmetric hysteresis + ±14% per-cluster stagger)
+const TREE_LOD0_PX = 140;
+const TREE_LOD1_PX = 32;
+const SCRUB_LOD0_PX = 38;
+const SCRUB_CULL_PX = 5.5;
 
 const SCRUB_PALETTE: ReadonlyArray<[number, number, number]> = [
   [0.78, 0.84, 0.70], // silvery olive-sage
@@ -186,15 +192,15 @@ export function TiledVegetation({
   }, [oliveLod, cypressLod, scrubLodGeo]);
 
   const oliveTiles = useMemo(
-    () => groupInstancesIntoSpatialTiles(olives, VEG_TILE_SIZE, 10, 12),
+    () => groupInstancesIntoSpatialTiles(olives, VEG_CLUSTER_TILE_SIZE, 10, 12),
     [olives]
   );
   const cypressTiles = useMemo(
-    () => groupInstancesIntoSpatialTiles(cypresses, VEG_TILE_SIZE, 10, 14),
+    () => groupInstancesIntoSpatialTiles(cypresses, VEG_CLUSTER_TILE_SIZE, 10, 14),
     [cypresses]
   );
   const scrubTiles = useMemo(
-    () => groupInstancesIntoSpatialTiles(scrubs, VEG_TILE_SIZE, 8, 6),
+    () => groupInstancesIntoSpatialTiles(scrubs, VEG_CLUSTER_TILE_SIZE, 8, 6),
     [scrubs]
   );
   const grassTiles = useMemo(
@@ -202,58 +208,71 @@ export function TiledVegetation({
     [grassTufts]
   );
 
-  // Track refs for zero-allocation frustum culling & projected-size LOD in useFrame
-  const entriesRef = useRef<
-    Map<
-      string,
-      {
-        group: THREE.Group;
+  // Single logical ClusterEntry per tile (atomic LOD0/LOD1/LOD2 switching + zero hysteresis race bugs)
+  interface ClusterEntry {
+    bounds: THREE.Box3;
+    center: THREE.Vector3;
+    radius: number;
+    kind: 'olive' | 'cypress' | 'scrub' | 'grass';
+    nominalH: number;
+    stagger: number;
+    cullDistSq: number;
+    shadowDistSq: number;
+    lod0: Array<THREE.Group | null>;
+    lod1: Array<THREE.Group | null>;
+    lod2: Array<THREE.Group | null>;
+    currentLod: 0 | 1 | 2 | undefined;
+  }
+
+  const clustersRef = useRef<Map<string, ClusterEntry>>(new Map());
+
+  const makeSlotRegister =
+    (
+      clusterKey: string,
+      meta: {
         bounds: THREE.Box3;
         center: THREE.Vector3;
-        cullDistSq: number;
-        shadowDistSq: number;
-        isScrub: boolean;
-        lodGroup?: boolean;
-        lodLevel?: 0 | 1 | 2;
-        nominalH?: number;
-        tileHash?: number;
-      }
-    >
-  >(new Map());
-
-  const makeRegister =
-    (
-      key: string,
-      bounds: THREE.Box3,
-      center: THREE.Vector3,
-      cullDistSq = 0,
-      shadowDistSq = 0,
-      isScrub = false,
-      lodLevel?: 0 | 1 | 2,
-      nominalH = 0,
-      tileHash = 0
+        radius: number;
+        kind: ClusterEntry['kind'];
+        nominalH: number;
+        stagger: number;
+        cullDistSq?: number;
+        shadowDistSq?: number;
+      },
+      lod: 0 | 1 | 2,
+      slotIdx: number
     ) =>
     (group: THREE.Group | null) => {
+      const map = clustersRef.current;
+      let entry = map.get(clusterKey);
       if (group) {
-        entriesRef.current.set(key, {
-          group,
-          bounds,
-          center,
-          cullDistSq,
-          shadowDistSq,
-          isScrub,
-          lodGroup: lodLevel !== undefined,
-          lodLevel,
-          nominalH,
-          tileHash,
-        });
-      } else {
-        entriesRef.current.delete(key);
+        if (!entry) {
+          entry = {
+            bounds: meta.bounds,
+            center: meta.center,
+            radius: meta.radius,
+            kind: meta.kind,
+            nominalH: meta.nominalH,
+            stagger: meta.stagger,
+            cullDistSq: meta.cullDistSq ?? 0,
+            shadowDistSq: meta.shadowDistSq ?? 0,
+            lod0: [],
+            lod1: [],
+            lod2: [],
+            currentLod: undefined,
+          };
+          map.set(clusterKey, entry);
+        }
+        const arr = lod === 0 ? entry.lod0 : lod === 1 ? entry.lod1 : entry.lod2;
+        arr[slotIdx] = group;
+      } else if (entry) {
+        const arr = lod === 0 ? entry.lod0 : lod === 1 ? entry.lod1 : entry.lod2;
+        arr[slotIdx] = null;
+        const anyAlive =
+          entry.lod0.some(Boolean) || entry.lod1.some(Boolean) || entry.lod2.some(Boolean);
+        if (!anyAlive) map.delete(clusterKey);
       }
     };
-
-  const tileLodStateRef = useRef<Map<string, 0 | 1 | 2>>(new Map());
-  const scrubLodStateRef = useRef<Map<string, 0 | 1 | 2>>(new Map());
 
   // Reused scratch math objects (zero per-frame allocations)
   const frustum = useMemo(() => new THREE.Frustum(), []);
@@ -274,97 +293,95 @@ export function TiledVegetation({
     const fovRad = ((camera as THREE.PerspectiveCamera).fov || 62) * (Math.PI / 180);
     const focalPx = (Math.max(1, size.height) * 0.5) / Math.tan(fovRad * 0.5);
 
-    const tileLodMap = tileLodStateRef.current;
-    const scrubLodMap = scrubLodStateRef.current;
+    const hideAll = (arr: Array<THREE.Group | null>) => {
+      for (let i = 0; i < arr.length; i++) {
+        const g = arr[i];
+        if (g) g.visible = false;
+      }
+    };
+    const setGroupVis = (arr: Array<THREE.Group | null>, vis: boolean) => {
+      for (let i = 0; i < arr.length; i++) {
+        const g = arr[i];
+        if (g) g.visible = vis;
+      }
+    };
 
-    for (const [key, entry] of entriesRef.current) {
-      const dx = entry.center.x - camPos.x;
-      const dy = entry.center.y - camPos.y;
-      const dz = entry.center.z - camPos.z;
+    for (const cluster of clustersRef.current.values()) {
+      const dx = cluster.center.x - camPos.x;
+      const dy = cluster.center.y - camPos.y;
+      const dz = cluster.center.z - camPos.z;
       const distSq = dx * dx + dy * dy + dz * dz;
 
-      if (entry.cullDistSq > 0 && distSq > entry.cullDistSq * cullScale) {
-        entry.group.visible = false;
-        continue;
-      }
-      if (!frustum.intersectsBox(entry.bounds)) {
-        entry.group.visible = false;
+      if (
+        (cluster.cullDistSq > 0 && distSq > cluster.cullDistSq * cullScale) ||
+        !frustum.intersectsBox(cluster.bounds)
+      ) {
+        hideAll(cluster.lod0);
+        hideAll(cluster.lod1);
+        hideAll(cluster.lod2);
         continue;
       }
 
-      if (entry.isScrub && entry.lodGroup && entry.lodLevel !== undefined) {
-        // Key format: "sc0-<tileKey>" / "sc1-<tileKey>" -> share hysteresis per "<tileKey>"
-        const baseKey = key.slice(4);
-        const boxDist = Math.max(1, entry.bounds.distanceToPoint(camPos));
-        const projPx = (1.35 / boxDist) * focalPx;
-        const prev = scrubLodMap.get(baseKey);
-        const t0 = prev === 0 ? SCRUB_LOD0_PX * 0.82 : SCRUB_LOD0_PX * 1.18;
-        const t1 = prev === 1 ? SCRUB_CULL_PX * 0.82 : SCRUB_CULL_PX * 1.18;
-        const desired: 0 | 1 | 2 = projPx > t0 ? 0 : projPx > t1 ? 1 : 2;
-        scrubLodMap.set(baseKey, desired);
+      if (cluster.kind === 'grass') {
+        setGroupVis(cluster.lod0, true);
+        continue;
+      }
 
-        const vis = entry.lodLevel === desired;
-        entry.group.visible = vis;
-        if (vis && entry.shadowDistSq > 0 && entry.lodLevel === 0) {
-          const mesh = entry.group.children[0] as THREE.Mesh | undefined;
+      // Smooth Euclidean distance relative to cluster core (eliminates sharp AABB-corner LOD jumps)
+      const dist = Math.max(1, Math.sqrt(distSq) - cluster.radius * 0.40);
+      const projPx = (cluster.nominalH / dist) * focalPx;
+
+      let desired: 0 | 1 | 2;
+      if (cluster.kind === 'scrub') {
+        desired = resolveClusterLodWithHysteresis(
+          projPx,
+          cluster.currentLod,
+          SCRUB_LOD0_PX,
+          SCRUB_CULL_PX,
+          cluster.stagger,
+          0.18
+        );
+      } else if (qualityPreset === 'high') {
+        desired = resolveClusterLodWithHysteresis(
+          projPx,
+          cluster.currentLod,
+          95,
+          24,
+          cluster.stagger,
+          0.14
+        );
+      } else {
+        desired = resolveClusterLodWithHysteresis(
+          projPx,
+          cluster.currentLod,
+          TREE_LOD0_PX,
+          TREE_LOD1_PX,
+          cluster.stagger,
+          0.18
+        );
+      }
+      cluster.currentLod = desired;
+
+      // Atomic visibility update across trunk + canopy inside this cluster
+      setGroupVis(cluster.lod0, desired === 0);
+      setGroupVis(cluster.lod1, desired === 1);
+      setGroupVis(cluster.lod2, desired === 2);
+
+      if (desired === 0 && cluster.shadowDistSq > 0) {
+        const allowed = cluster.kind === 'scrub' ? scrubShadowsAllowed : treeShadowsAllowed;
+        const lim = cluster.shadowDistSq * shadowScale;
+        for (let i = 0; i < cluster.lod0.length; i++) {
+          const g = cluster.lod0[i];
+          const mesh = g?.children[0] as THREE.Mesh | undefined;
           if (mesh) {
-            const lim = entry.shadowDistSq * shadowScale;
-            const want = scrubShadowsAllowed && distSq < (mesh.castShadow ? lim * 1.1 : lim * 0.9);
+            const want = allowed && distSq < (mesh.castShadow ? lim * 1.1 : lim * 0.9);
             if (mesh.castShadow !== want) {
               mesh.castShadow = want;
               markShadowMapDirty();
             }
           }
         }
-        continue;
       }
-
-      if (entry.lodGroup && entry.lodLevel !== undefined && entry.nominalH) {
-        // Key format: "<species><part><lod>-<tileKey>" -> share hysteresis per "<species>-<tileKey>"
-        const baseKey = key.slice(0, 1) + key.slice(3);
-        const boxDist = Math.max(1, entry.bounds.distanceToPoint(camPos));
-        const projPx = (entry.nominalH / boxDist) * focalPx;
-        const prev = tileLodMap.get(baseKey);
-        let desired: 0 | 1 | 2;
-        if (qualityPreset === 'high') {
-          desired = projPx > 95 ? 0 : projPx > 24 ? 1 : 2;
-        } else {
-          // ±18% hysteresis around TREE_LOD0_PX and TREE_LOD1_PX
-          const t0 = prev === 0 ? TREE_LOD0_PX * 0.82 : TREE_LOD0_PX * 1.18;
-          const t1 = prev === 1 ? TREE_LOD1_PX * 0.82 : TREE_LOD1_PX * 1.18;
-          desired = projPx > t0 ? 0 : projPx > t1 ? 1 : 2;
-        }
-        tileLodMap.set(baseKey, desired);
-
-        // Preserve 100% of original hillside vegetation density (no horizon tile thinning!)
-        const vis = entry.lodLevel === desired;
-        entry.group.visible = vis;
-        if (vis && entry.shadowDistSq > 0 && entry.lodLevel === 0) {
-          const mesh = entry.group.children[0] as THREE.Mesh | undefined;
-          if (mesh) {
-            const lim = entry.shadowDistSq * shadowScale;
-            const want = treeShadowsAllowed && distSq < (mesh.castShadow ? lim * 1.1 : lim * 0.9);
-            if (mesh.castShadow !== want) {
-              mesh.castShadow = want;
-              markShadowMapDirty();
-            }
-          }
-        }
-        continue;
-      }
-
-      if (entry.shadowDistSq > 0) {
-        const mesh = entry.group.children[0] as THREE.Mesh | undefined;
-        if (mesh) {
-          const allowed = entry.isScrub ? scrubShadowsAllowed : treeShadowsAllowed;
-          const want = allowed && distSq < entry.shadowDistSq * shadowScale;
-          if (mesh.castShadow !== want) {
-            mesh.castShadow = want;
-            markShadowMapDirty();
-          }
-        }
-      }
-      entry.group.visible = true;
     }
   });
 
@@ -416,9 +433,19 @@ export function TiledVegetation({
       {oliveTiles.map((tile) => {
         const th = Math.abs(tile.tileX + tile.tileZ);
         const vi = th & 1;
+        const meta = {
+          bounds: tile.bounds,
+          center: tile.center,
+          radius: tile.radius,
+          kind: 'olive' as const,
+          nominalH: 5.5,
+          stagger: computeClusterThresholdStagger(tile.tileX, tile.tileZ),
+          shadowDistSq: TREE_SHADOW_DIST_SQ,
+        };
+        const ck = `olive-${tile.key}`;
         return (
           <group key={`olive-tile-${tile.key}`}>
-            {/* LOD0 Hero (>135 px, detailed trunk/branches/sprigs + dynamic shadow) */}
+            {/* LOD0 Hero (>140 px, detailed trunk/branches/sprigs + dynamic shadow) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
@@ -430,7 +457,7 @@ export function TiledVegetation({
               tintBase={baseTint}
               tintSpread={0.07}
               configure={configOlive}
-              register={makeRegister(`ot0-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ, false, 0, 5.5, th)}
+              register={makeSlotRegister(ck, meta, 0, 0)}
             />
             <TileInstancedLayer
               items={tile.items}
@@ -445,9 +472,9 @@ export function TiledVegetation({
               tintSpread={0.10}
               palette={OLIVE_PALETTE}
               configure={configOlive}
-              register={makeRegister(`oc0-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ, false, 0, 5.5, th)}
+              register={makeSlotRegister(ck, meta, 0, 1)}
             />
-            {/* LOD1 Nearby hills (34–135 px, feathery cupped olive-sprig cards on lightweight Lambert, NO shadows) */}
+            {/* LOD1 Nearby hills (32–140 px, feathery cupped olive-sprig cards on un-emissive Lambert, NO shadows) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
@@ -459,7 +486,7 @@ export function TiledVegetation({
               tintBase={baseTint}
               tintSpread={0.07}
               configure={configOlive}
-              register={makeRegister(`ot1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 5.5, th)}
+              register={makeSlotRegister(ck, meta, 1, 0)}
             />
             <TileInstancedLayer
               items={tile.items}
@@ -470,12 +497,12 @@ export function TiledVegetation({
               castShadow={false}
               noiseSeed={noiseSeed + 11}
               tintBase={baseTint}
-              tintSpread={0.12}
+              tintSpread={0.10}
               palette={OLIVE_PALETTE}
               configure={configOlive}
-              register={makeRegister(`oc1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 5.5, th)}
+              register={makeSlotRegister(ck, meta, 1, 1)}
             />
-            {/* LOD2 Distant hills (<16 px, 1 draw call, ultra-low-poly asymmetric opaque Lambert) */}
+            {/* LOD2 Distant hills (<32 px, 1 draw call, rounded-vase olive silhouette matched to LOD0) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
@@ -485,10 +512,10 @@ export function TiledVegetation({
               castShadow={false}
               noiseSeed={noiseSeed + 11}
               tintBase={baseTint}
-              tintSpread={0.12}
+              tintSpread={0.10}
               palette={OLIVE_PALETTE}
               configure={configOlive}
-              register={makeRegister(`of2-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 2, 5.5, th)}
+              register={makeSlotRegister(ck, meta, 2, 0)}
             />
           </group>
         );
@@ -497,9 +524,19 @@ export function TiledVegetation({
       {cypressTiles.map((tile) => {
         const th = Math.abs(tile.tileX + tile.tileZ);
         const vi = th & 1;
+        const meta = {
+          bounds: tile.bounds,
+          center: tile.center,
+          radius: tile.radius,
+          kind: 'cypress' as const,
+          nominalH: 8.0,
+          stagger: computeClusterThresholdStagger(tile.tileX + 57, tile.tileZ - 31),
+          shadowDistSq: TREE_SHADOW_DIST_SQ,
+        };
+        const ck = `cypress-${tile.key}`;
         return (
           <group key={`cypress-tile-${tile.key}`}>
-            {/* LOD0 Hero (>135 px) */}
+            {/* LOD0 Hero (>140 px) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
@@ -511,7 +548,7 @@ export function TiledVegetation({
               tintBase={baseTint}
               tintSpread={0.06}
               configure={configCypress}
-              register={makeRegister(`ct0-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ, false, 0, 8.0, th)}
+              register={makeSlotRegister(ck, meta, 0, 0)}
             />
             <TileInstancedLayer
               items={tile.items}
@@ -525,9 +562,9 @@ export function TiledVegetation({
               tintBase={baseTint}
               tintSpread={0.12}
               configure={configCypress}
-              register={makeRegister(`cc0-${tile.key}`, tile.bounds, tile.center, 0, TREE_SHADOW_DIST_SQ, false, 0, 8.0, th)}
+              register={makeSlotRegister(ck, meta, 0, 1)}
             />
-            {/* LOD1 Nearby hills (34–135 px, feathery crossed cypress cards on lightweight Lambert, NO shadows) */}
+            {/* LOD1 Nearby hills (32–140 px, feathery crossed cypress cards on un-emissive Lambert, NO shadows) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
@@ -539,7 +576,7 @@ export function TiledVegetation({
               tintBase={baseTint}
               tintSpread={0.06}
               configure={configCypress}
-              register={makeRegister(`ct1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 8.0, th)}
+              register={makeSlotRegister(ck, meta, 1, 0)}
             />
             <TileInstancedLayer
               items={tile.items}
@@ -550,11 +587,11 @@ export function TiledVegetation({
               castShadow={false}
               noiseSeed={noiseSeed + 17}
               tintBase={baseTint}
-              tintSpread={0.14}
+              tintSpread={0.12}
               configure={configCypress}
-              register={makeRegister(`cc1-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 1, 8.0, th)}
+              register={makeSlotRegister(ck, meta, 1, 1)}
             />
-            {/* LOD2 Distant hills (<16 px, 1 draw call, ultra-low-poly asymmetric spire opaque Lambert) */}
+            {/* LOD2 Distant hills (<32 px, 1 draw call, cypress spire silhouette matched to LOD0) */}
             <TileInstancedLayer
               items={tile.items}
               bounds={tile.bounds}
@@ -564,65 +601,88 @@ export function TiledVegetation({
               castShadow={false}
               noiseSeed={noiseSeed + 17}
               tintBase={baseTint}
-              tintSpread={0.14}
+              tintSpread={0.12}
               configure={configCypress}
-              register={makeRegister(`cf2-${tile.key}`, tile.bounds, tile.center, 0, 0, false, 2, 8.0, th)}
+              register={makeSlotRegister(ck, meta, 2, 0)}
             />
           </group>
         );
       })}
 
-      {scrubTiles.map((tile) => (
-        <group key={`scrub-tile-${tile.key}`}>
-          <TileInstancedLayer
-            items={tile.items}
-            bounds={tile.bounds}
-            center={tile.center}
-            geometry={maquisGeo}
-            material={kit.foliageScrub}
-            customDepthMaterial={kit.scrubDepthMat}
-            castShadow={castTreeShadows}
-            receiveShadow
-            noiseSeed={noiseSeed + 29}
-            tintBase={baseTint}
-            tintSpread={0.12}
-            palette={SCRUB_PALETTE}
-            configure={configScrub}
-            register={makeRegister(`sc0-${tile.key}`, tile.bounds, tile.center, 0, SCRUB_SHADOW_DIST_SQ, true, 0, 1.35)}
-          />
-          <TileInstancedLayer
-            items={tile.items}
-            bounds={tile.bounds}
-            center={tile.center}
-            geometry={scrubLodGeo}
-            material={kit.foliageHillCrown}
-            castShadow={false}
-            receiveShadow={false}
-            noiseSeed={noiseSeed + 29}
-            tintBase={baseTint}
-            tintSpread={0.14}
-            palette={SCRUB_PALETTE}
-            configure={configScrub}
-            register={makeRegister(`sc1-${tile.key}`, tile.bounds, tile.center, 0, 0, true, 1, 1.35)}
-          />
-        </group>
-      ))}
+      {scrubTiles.map((tile) => {
+        const meta = {
+          bounds: tile.bounds,
+          center: tile.center,
+          radius: tile.radius,
+          kind: 'scrub' as const,
+          nominalH: 1.35,
+          stagger: computeClusterThresholdStagger(tile.tileX - 19, tile.tileZ + 43),
+          shadowDistSq: SCRUB_SHADOW_DIST_SQ,
+        };
+        const ck = `scrub-${tile.key}`;
+        return (
+          <group key={`scrub-tile-${tile.key}`}>
+            <TileInstancedLayer
+              items={tile.items}
+              bounds={tile.bounds}
+              center={tile.center}
+              geometry={maquisGeo}
+              material={kit.foliageScrub}
+              customDepthMaterial={kit.scrubDepthMat}
+              castShadow={castTreeShadows}
+              receiveShadow
+              noiseSeed={noiseSeed + 29}
+              tintBase={baseTint}
+              tintSpread={0.12}
+              palette={SCRUB_PALETTE}
+              configure={configScrub}
+              register={makeSlotRegister(ck, meta, 0, 0)}
+            />
+            <TileInstancedLayer
+              items={tile.items}
+              bounds={tile.bounds}
+              center={tile.center}
+              geometry={scrubLodGeo}
+              material={kit.foliageHillCrown}
+              castShadow={false}
+              receiveShadow={false}
+              noiseSeed={noiseSeed + 29}
+              tintBase={baseTint}
+              tintSpread={0.12}
+              palette={SCRUB_PALETTE}
+              configure={configScrub}
+              register={makeSlotRegister(ck, meta, 1, 0)}
+            />
+          </group>
+        );
+      })}
 
-      {grassTiles.map((tile) => (
-        <TileInstancedLayer
-          key={`grass-tile-${tile.key}`}
-          items={tile.items}
-          bounds={tile.bounds}
-          center={tile.center}
-          geometry={grassTuftGeo}
-          material={kit.grassTuft}
-          noiseSeed={noiseSeed + 43}
-          tintBase={baseTint}
-          tintSpread={0.13}
-          configure={configGrass}
-          register={makeRegister(`gr-${tile.key}`, tile.bounds, tile.center, GRASS_CULL_DIST_SQ)}
-        />
-      ))}
+      {grassTiles.map((tile) => {
+        const meta = {
+          bounds: tile.bounds,
+          center: tile.center,
+          radius: tile.radius,
+          kind: 'grass' as const,
+          nominalH: 0.4,
+          stagger: 1.0,
+          cullDistSq: GRASS_CULL_DIST_SQ,
+        };
+        return (
+          <TileInstancedLayer
+            key={`grass-tile-${tile.key}`}
+            items={tile.items}
+            bounds={tile.bounds}
+            center={tile.center}
+            geometry={grassTuftGeo}
+            material={kit.grassTuft}
+            noiseSeed={noiseSeed + 43}
+            tintBase={baseTint}
+            tintSpread={0.13}
+            configure={configGrass}
+            register={makeSlotRegister(`grass-${tile.key}`, meta, 0, 0)}
+          />
+        );
+      })}
     </group>
   );
 }

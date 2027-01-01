@@ -11,9 +11,17 @@ import {
   TransientParticlePool,
 } from '../src/world/particlePool.ts';
 import {
+  computeClusterThresholdStagger,
   filterVisibleTiles,
   groupInstancesIntoSpatialTiles,
+  resolveClusterLodWithHysteresis,
 } from '../src/world/vegetationTiles.ts';
+import {
+  createCypressLodGeometries,
+  createFractalCypressGeometry,
+  createFractalOliveTreeGeometries,
+  createOliveLodGeometries,
+} from '../src/world/fractalTrees.ts';
 import { twoScaleNoise2D } from '../src/world/seededNoise.ts';
 import {
   createAshlarKit,
@@ -361,6 +369,16 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       // R7: Fine cm-scale stone tesserae Agora central mosaic resolution
       expect((kitHigh.agoraCenterEmblema.map!.image as { width: number }).width).toBe(2048);
       expect((kitLow.agoraCenterEmblema.map!.image as { width: number }).width).toBe(1024);
+
+      // R8: Zero night-glow emissive on mid/far foliage LOD materials
+      for (const fMat of [
+        kitHigh.foliageOliveMid,
+        kitHigh.foliageCypressMid,
+        kitHigh.foliageHillCrown,
+        kitHigh.foliageDistantCrown,
+      ]) {
+        expect(fMat.emissiveIntensity).toBe(0);
+      }
 
       // Distinct coordinated maps on procedural assets (no more Plaster007 sharing!)
       expect(kitHigh.fracturedRock.map).not.toBe(kitHigh.housePlaster.map);
@@ -776,5 +794,48 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
     expect(balik.rot[1]).toBeCloseTo(Math.PI / 2, 4);
     expect(balik.surfaceLabel.toLowerCase()).toContain('east exterior');
     expect(decals.length).toBe(12);
+  });
+
+  it('maintains symmetric hysteresis and matched LOD0/LOD2 tree silhouettes (R8)', () => {
+    // Stagger determinism & bounds
+    const sA = computeClusterThresholdStagger(3, -4);
+    const sB = computeClusterThresholdStagger(3, -4);
+    expect(sA).toBe(sB);
+    expect(sA).toBeGreaterThanOrEqual(0.86);
+    expect(sA).toBeLessThanOrEqual(1.14);
+
+    // Deadband prevents oscillation around 0 <-> 1 (140 px) and 1 <-> 2 (32 px)
+    expect(resolveClusterLodWithHysteresis(130, 0, 140, 32, 1.0, 0.18)).toBe(0);
+    expect(resolveClusterLodWithHysteresis(150, 1, 140, 32, 1.0, 0.18)).toBe(1);
+    expect(resolveClusterLodWithHysteresis(170, 1, 140, 32, 1.0, 0.18)).toBe(0);
+    expect(resolveClusterLodWithHysteresis(28, 1, 140, 32, 1.0, 0.18)).toBe(1);
+    expect(resolveClusterLodWithHysteresis(36, 2, 140, 32, 1.0, 0.18)).toBe(2);
+    expect(resolveClusterLodWithHysteresis(40, 2, 140, 32, 1.0, 0.18)).toBe(1);
+
+    // Silhouette height parity between LOD0 and LOD2
+    const maxY = (geo: THREE.BufferGeometry) => {
+      geo.computeBoundingBox();
+      return geo.boundingBox!.max.y;
+    };
+    const olive0 = createFractalOliveTreeGeometries(101);
+    const oliveLod = createOliveLodGeometries(101);
+    const cy0 = createFractalCypressGeometry(202);
+    const cyLod = createCypressLodGeometries(202);
+    try {
+      const o0H = Math.max(maxY(olive0.trunkGeo), maxY(olive0.canopyGeo));
+      const o2H = maxY(oliveLod.farGeos[0]);
+      expect(Math.abs(o2H - o0H), `Olive LOD2 maxY=${o2H.toFixed(2)} vs LOD0=${o0H.toFixed(2)}`).toBeLessThanOrEqual(0.65);
+
+      const c0H = Math.max(maxY(cy0.trunkGeo), maxY(cy0.canopyGeo));
+      const c2H = maxY(cyLod.farGeos[0]);
+      expect(Math.abs(c2H - c0H), `Cypress LOD2 maxY=${c2H.toFixed(2)} vs LOD0=${c0H.toFixed(2)}`).toBeLessThanOrEqual(0.65);
+    } finally {
+      olive0.trunkGeo.dispose();
+      olive0.canopyGeo.dispose();
+      oliveLod.dispose();
+      cy0.trunkGeo.dispose();
+      cy0.canopyGeo.dispose();
+      cyLod.dispose();
+    }
   });
 });

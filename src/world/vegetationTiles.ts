@@ -1,6 +1,51 @@
 import * as THREE from 'three';
 
 export const VEG_TILE_SIZE = 90;
+/** Smaller cluster tile size breaks up synchronized hillside LOD transitions without quadtree overhead (R8). */
+export const VEG_CLUSTER_TILE_SIZE = 56;
+
+/**
+ * Deterministic per-cluster threshold stagger in [0.86, 1.14] (±14%) so adjacent
+ * vegetation clusters transition gradually across approach distances instead of popping in unison.
+ */
+export function computeClusterThresholdStagger(tileX: number, tileZ: number): number {
+  let h = Math.imul(tileX, 374761393) + Math.imul(tileZ, 668265263) + 1901;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  const u = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  return 0.86 + u * 0.28;
+}
+
+/**
+ * Pure symmetric hysteresis resolver for 3-tier vegetation LOD (`0` hero, `1` mid, `2` far/culled).
+ * Guarantees strict deadband across both `0 <-> 1` and `1 <-> 2` boundaries.
+ */
+export function resolveClusterLodWithHysteresis(
+  projPx: number,
+  prevLod: 0 | 1 | 2 | undefined,
+  lod0Px: number,
+  lod1Px: number,
+  stagger = 1.0,
+  hysteresis = 0.18
+): 0 | 1 | 2 {
+  const t0Base = lod0Px * stagger;
+  const t1Base = lod1Px * stagger;
+  const h = Math.max(0, Math.min(0.45, hysteresis));
+  if (prevLod === 0) {
+    if (projPx >= t0Base * (1 - h)) return 0;
+    return projPx >= t1Base * (1 - h) ? 1 : 2;
+  }
+  if (prevLod === 1) {
+    if (projPx > t0Base * (1 + h)) return 0;
+    if (projPx < t1Base * (1 - h)) return 2;
+    return 1;
+  }
+  if (prevLod === 2) {
+    if (projPx > t0Base * (1 + h)) return 0;
+    if (projPx > t1Base * (1 + h)) return 1;
+    return 2;
+  }
+  return projPx > t0Base ? 0 : projPx > t1Base ? 1 : 2;
+}
 
 export interface SpatialTile<T> {
   key: string;
