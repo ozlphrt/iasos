@@ -4058,9 +4058,9 @@ export function createMaterialKit(
           float hotspot;
           if (vIsInstanced > 0.5) {
             // MeshBuilder recess quads lack per-opening UVs; shade via world height + deterministic per-house variation
-            float roomVar = 0.72 + 0.28 * sin(vWorldPhase * 1.9);
-            hotspot = clamp(0.32 + 0.38 * ySubtle * roomVar, 0.25, 0.85);
-            warmth = clamp((0.52 + 0.42 * ySubtle) * roomVar, 0.38, 1.0);
+            float roomVar = 0.65 + 0.40 * (0.5 + 0.5 * sin(vWorldPhase * 1.9));
+            hotspot = clamp(0.38 + 0.42 * ySubtle * roomVar, 0.30, 0.92);
+            warmth = clamp((0.58 + 0.40 * ySubtle) * roomVar, 0.46, 1.0);
           } else {
             // Plane doorways (Villa I) carry clean [0..1] UVs for soft oil-lamp hotspot + jamb/lintel shading
             float lx = abs(vUv.x - 0.5) * 2.0;
@@ -4070,9 +4070,9 @@ export function createMaterialKit(
             hotspot = exp(-pow((vUv.y - 0.28) * 2.4, 2.0) - pow(lx * 1.4, 2.0));
             warmth = clamp((0.34 + 0.48 * hotspot + 0.14 * ySubtle) * sideShade * topShade, 0.08, 1.0);
           }
-          vec3 shadowRoom = vec3(0.065, 0.042, 0.024);
-          vec3 lampAmber = vec3(0.66, 0.30, 0.08);
-          vec3 lampCore = vec3(1.02, 0.58, 0.20);
+          vec3 shadowRoom = vec3(0.08, 0.05, 0.028);
+          vec3 lampAmber = vec3(0.74, 0.34, 0.09);
+          vec3 lampCore = vec3(1.06, 0.62, 0.22);
           vec3 oilCol = mix(shadowRoom, mix(lampAmber, lampCore, hotspot * 0.72), warmth) * flicker;
           vec3 col = mix(vec3(0.06, 0.048, 0.04), oilCol, clamp(g * 0.95, 0.0, 1.0));
           gl_FragColor = vec4(col, 1.0);

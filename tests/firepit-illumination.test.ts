@@ -21,6 +21,18 @@ import {
   LIGHTING_PRESET_ORDER,
   normalizeLightingPreset,
 } from '../src/world/sunDirection.ts';
+import {
+  disposeHistoricalFixtureGeometries,
+  getHistoricalFixtureGeometry,
+  type HistoricalFixtureFamily,
+} from '../src/world/lightingFixtureDesigns.ts';
+import {
+  buildHistoricalLightingFixtures,
+  summarizeFixtureInventory,
+} from '../src/world/lightingFixtureRegistry.ts';
+import { DEFAULT_PROCEDURAL_RULES, getSeededHousePlacements } from '../src/world/cityBlockouts.ts';
+import { buildHouseVariantGeometry, isHouseOccupied } from '../src/world/proceduralHouse.ts';
+import { DEFAULT_GEO_PARAMS } from '../src/world/geoParams.ts';
 
 describe('Firepit illumination registry, coherent flicker & lighting presets', () => {
   it('defines all 4 lighting presets with monotonic night-to-day firelight and interior glow scales', () => {
@@ -198,5 +210,66 @@ describe('Firepit illumination registry, coherent flicker & lighting presets', (
     const eastS = DOCKSIDE_BRAZIERS.find((b) => b.id === 'dock-east-s')!;
     expect(eastN.x).toBe(eastS.x);
     expect(eastN.z + eastS.z).toBeCloseTo(51.0, 2);
+  });
+
+  it('builds all 4 mockup historical fixture families, places >=150 world fixtures, and illuminates 100% of houses (R9)', () => {
+    const families: HistoricalFixtureFamily[] = [
+      'terracotta_lamp',
+      'hanging_bronze_lamp',
+      'candelabrum_stand',
+      'wall_torch',
+    ];
+    try {
+      for (const fam of families) {
+        const a = getHistoricalFixtureGeometry(fam);
+        const b = getHistoricalFixtureGeometry(fam);
+        expect(a).toBe(b);
+        expect(a.flameOffsets.length).toBeGreaterThanOrEqual(1);
+        for (const geo of [a.stoneGeo, a.clayGeo, a.bronzeGeo, a.ironGeo, a.woodGeo]) {
+          if (!geo) continue;
+          const pos = geo.getAttribute('position').array as Float32Array;
+          expect(pos.length).toBeGreaterThan(0);
+          for (let i = 0; i < pos.length; i++) {
+            expect(Number.isFinite(pos[i]), `${fam} non-finite vertex`).toBe(true);
+          }
+        }
+      }
+      expect(getHistoricalFixtureGeometry('candelabrum_stand').flameOffsets.length).toBe(3);
+
+      const houses = getSeededHousePlacements(DEFAULT_PROCEDURAL_RULES);
+      expect(houses.length).toBeGreaterThan(20);
+      for (const h of houses) {
+        expect(isHouseOccupied(h), `House ${h.id} must be lit in full_moon`).toBe(true);
+      }
+
+      // Far-LOD lit windows cover multiple faces (front, back, and sides)
+      const hv = buildHouseVariantGeometry(0, DEFAULT_GEO_PARAMS, 1500);
+      try {
+        hv.far.litWindows.computeBoundingBox();
+        const bb = hv.far.litWindows.boundingBox!;
+        expect(bb.max.x - bb.min.x).toBeGreaterThan(6.0);
+        expect(bb.max.z - bb.min.z).toBeGreaterThan(3.5);
+      } finally {
+        Object.values(hv.near).forEach((g) => g.dispose());
+        hv.far.body.dispose();
+        hv.far.roof.dispose();
+        hv.far.litWindows.dispose();
+      }
+
+      const fixtures = buildHistoricalLightingFixtures(houses);
+      const summary = summarizeFixtureInventory(fixtures);
+      expect(summary.total).toBeGreaterThanOrEqual(150);
+      for (const fam of families) {
+        expect(summary.byFamily[fam], `Family ${fam} count`).toBeGreaterThan(0);
+      }
+      for (const f of fixtures) {
+        expect(Number.isFinite(f.x) && Number.isFinite(f.y) && Number.isFinite(f.z)).toBe(true);
+        expect(f.spillRadius).toBeGreaterThan(0);
+        const nLen = Math.hypot(f.spillNormal[0], f.spillNormal[1], f.spillNormal[2]);
+        expect(nLen).toBeCloseTo(1, 3);
+      }
+    } finally {
+      disposeHistoricalFixtureGeometries();
+    }
   });
 });

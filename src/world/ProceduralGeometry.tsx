@@ -144,7 +144,9 @@ export function ProceduralHouses({ kit, overlay, houses, seed, geo, qualityPrese
   return (
     <>
       <LodInstances name="procedural-house-plinths" items={plinthItems} variants={plinthVariants} nearDist={nearD} farDist={1e9} />
-      <LodInstances name="procedural-houses" items={unlitItems} variants={unlitVariants} nearDist={nearD} farDist={1e9} />
+      {unlitItems.length > 0 && (
+        <LodInstances name="procedural-houses" items={unlitItems} variants={unlitVariants} nearDist={nearD} farDist={1e9} />
+      )}
       <LodInstances name="procedural-houses-lit" items={litItems} variants={litVariants} nearDist={nearD} farDist={1e9} />
     </>
   );

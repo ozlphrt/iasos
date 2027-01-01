@@ -82,10 +82,9 @@ export function pickHouseVariant(h: {
   return r < 0.4 ? 0 : r < 0.75 ? 1 : 4;
 }
 
-/** Deterministic ~45% domestic occupancy for dusk/night oil-lamp & candlelight interior glow. */
-export function isHouseOccupied(h: { id: string }): boolean {
-  const r = (hashString(`${h.id}:oil`) % 10007) / 10007;
-  return r < 0.46;
+/** R9: 100% of domestic houses show warm oil-lamp interior glow during dusk/dawn/full_moon. */
+export function isHouseOccupied(_h: { id: string }): boolean {
+  return true;
 }
 
 // Linear-space tint multipliers (materials carry the base hue/texture)
@@ -1047,12 +1046,29 @@ function buildThresholdSpillGeometry(ctx: HouseCtx): THREE.BufferGeometry {
 function buildFarLitWindowsGeometry(ctx: HouseCtx): THREE.BufferGeometry {
   const b = new MeshBuilder();
   b.setColor(1, 1, 1);
-  // Subtle warm slit quads on front openings of occupied distant hillside houses
+  // Front openings (courtyard-facing)
   for (const o of ctx.faces[0].openings) {
     const cx = -W / 2 + T + (o.lx0 + o.lx1) / 2;
-    const w = Math.max(0.28, (o.lx1 - o.lx0) * (o.door ? 0.55 : 0.85));
-    const h = Math.max(0.32, (o.y1 - o.y0) * (o.door ? 0.65 : 0.88));
-    b.box(cx, (o.y0 + o.y1) / 2, Z_FRONT + 0.045, w, h, 0.02, 0, { skip: '-y' });
+    const w = Math.max(0.32, (o.lx1 - o.lx0) * (o.door ? 0.65 : 0.90));
+    const h = Math.max(0.36, (o.y1 - o.y0) * (o.door ? 0.72 : 0.92));
+    b.box(cx, (o.y0 + o.y1) / 2, Z_FRONT + 0.045, w, h, 0.025, 0, { skip: '-y' });
+  }
+  // Multi-face far oil-lamp window quads on rear (Z_BACK) and side (±W/2) walls
+  // so 100% of houses read warmly illuminated from every peninsula viewing angle (R9).
+  const isTwoStorey = ctx.spec.kind === 'double';
+  const yLow = ctx.hs + Math.min(1.85, (ctx.H - ctx.hs) * 0.56);
+  const yHigh = isTwoStorey ? ctx.hs + (ctx.H - ctx.hs) * 0.74 : 0;
+  // Back wall (-Z)
+  for (const bx of [-W * 0.24, W * 0.24]) {
+    b.box(bx, yLow, Z_BACK - 0.045, 0.78, 0.88, 0.025, 0, { skip: '-y' });
+    if (isTwoStorey) b.box(bx, yHigh, Z_BACK - 0.045, 0.74, 0.84, 0.025, 0, { skip: '-y' });
+  }
+  // Side walls (±X)
+  for (const sx of [-1, 1]) {
+    b.box(sx * (W / 2 + 0.045), yLow, Z_MID, 0.025, 0.86, 0.78, 0, { skip: '-y' });
+    if (isTwoStorey) {
+      b.box(sx * (W / 2 + 0.045), yHigh, Z_MID, 0.025, 0.82, 0.74, 0, { skip: '-y' });
+    }
   }
   return b.build();
 }

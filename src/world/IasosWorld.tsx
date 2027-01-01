@@ -64,6 +64,11 @@ import { AtmosphericEffects } from './AtmosphericEffects.tsx';
 import { AtmosphericParticles } from './AtmosphericParticles.tsx';
 import { ActiveLandmarkSign3D } from './ActiveLandmarkSign3D.tsx';
 import { FirelightManager } from './FirelightManager.tsx';
+import { HistoricalLightingFixtures } from './HistoricalLightingFixtures.tsx';
+import {
+  buildHistoricalLightingFixtures,
+  fixturesToFirelightEmitters,
+} from './lightingFixtureRegistry.ts';
 import { LabelDecalMockupPreview } from './LabelDecalMockupPreview.tsx';
 import { DroneSplineEditor3D } from './DroneSplineEditor3D.tsx';
 import { AgoraComplex } from './AgoraComplex.tsx';
@@ -314,6 +319,11 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
 
   // Generic, unattested courtyard houses (confidence D): rebuilt only when proceduralRules change
   const houses = useMemo(() => getSeededHousePlacements(proceduralRules), [proceduralRules]);
+  const historicalFixtures = useMemo(() => buildHistoricalLightingFixtures(houses), [houses]);
+  const extraFirelightEmitters = useMemo(
+    () => fixturesToFirelightEmitters(historicalFixtures),
+    [historicalFixtures]
+  );
   const oneStoreyHouses = useMemo(() => houses.filter((h) => !h.twoStorey), [houses]);
   const twoStoreyHouses = useMemo(() => houses.filter((h) => h.twoStorey), [houses]);
 
@@ -693,6 +703,14 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
       <FirelightManager
         lightingPreset={lightingPreset}
         qualityPreset={qualityPreset}
+        isRoman={isRoman}
+        isStrict={isStrict}
+        extraEmitters={extraFirelightEmitters}
+      />
+      <HistoricalLightingFixtures
+        fixtures={historicalFixtures}
+        kit={kit}
+        lightingPreset={lightingPreset}
         isRoman={isRoman}
         isStrict={isStrict}
       />
