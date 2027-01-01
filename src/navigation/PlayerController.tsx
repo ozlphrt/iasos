@@ -169,6 +169,7 @@ export function PlayerController({
     const params = new URLSearchParams(window.location.search);
     const rawCam = params.get('cam');
     const isMockup = params.has('labelMockup') || params.get('flightMockup') === '1';
+    const isQa = params.get('qa') === '1';
     const onMockupCam = (ev: Event) => {
       const arr = (ev as CustomEvent<number[]>).detail;
       if (!Array.isArray(arr) || arr.length !== 6 || !arr.every((n) => Number.isFinite(n))) return;
@@ -185,11 +186,44 @@ export function PlayerController({
         droneFlightStatus: 'idle',
       });
     };
+    const onQaWalk = (ev: Event) => {
+      const arr = (ev as CustomEvent<number[]>).detail;
+      if (!Array.isArray(arr) || arr.length !== 4 || !arr.every((n) => Number.isFinite(n))) return;
+      const [x, z, yawDeg, pitchDeg] = arr;
+      const gy = Math.max(0.35, sampleWalkFloorHeight(x, z));
+      prevModeRef.current = 'walk';
+      useIasosStore.setState((state) => ({
+        started: true,
+        cameraMode: 'walk',
+        showMap: false,
+        historianTourActive: false,
+        droneFlightStatus: 'idle',
+        poseVersion: state.poseVersion + 1,
+        playerPose: {
+          ...state.playerPose,
+          x,
+          y: gy,
+          z,
+          yawDeg,
+          pitchDeg,
+        },
+      }));
+    };
     if (isMockup) window.addEventListener('iasos:mockup-cam', onMockupCam);
+    if (isQa) {
+      window.addEventListener('iasos:qa-cam', onMockupCam);
+      window.addEventListener('iasos:qa-walk', onQaWalk);
+    }
     if (rawCam) {
       const parts = rawCam.split(',').map(Number);
       if (parts.length !== 6 || !parts.every((n) => Number.isFinite(n))) {
-        return isMockup ? () => window.removeEventListener('iasos:mockup-cam', onMockupCam) : undefined;
+        return () => {
+          if (isMockup) window.removeEventListener('iasos:mockup-cam', onMockupCam);
+          if (isQa) {
+            window.removeEventListener('iasos:qa-cam', onMockupCam);
+            window.removeEventListener('iasos:qa-walk', onQaWalk);
+          }
+        };
       }
       const [cx, cy, cz, tx, ty, tz] = parts;
       dronePosRef.current.set(cx, cy, cz);
@@ -204,10 +238,20 @@ export function PlayerController({
         historianTourActive: false,
         droneFlightStatus: 'idle',
       });
-      return isMockup ? () => window.removeEventListener('iasos:mockup-cam', onMockupCam) : undefined;
+      return () => {
+        if (isMockup) window.removeEventListener('iasos:mockup-cam', onMockupCam);
+        if (isQa) {
+          window.removeEventListener('iasos:qa-cam', onMockupCam);
+          window.removeEventListener('iasos:qa-walk', onQaWalk);
+        }
+      };
     }
     return () => {
       if (isMockup) window.removeEventListener('iasos:mockup-cam', onMockupCam);
+      if (isQa) {
+        window.removeEventListener('iasos:qa-cam', onMockupCam);
+        window.removeEventListener('iasos:qa-walk', onQaWalk);
+      }
       historianAudio.stopAll();
     };
   }, []);
