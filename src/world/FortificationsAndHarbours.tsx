@@ -263,17 +263,17 @@ function AncientHarbourMoleTower({
     const AZ: V3 = [0, 0, 1];
     const mb = new MeshBuilder();
     const palette: V3[] = [
-      [0.54, 0.51, 0.46],
-      [0.60, 0.56, 0.49],
-      [0.66, 0.62, 0.54],
-      [0.58, 0.55, 0.48],
-      [0.50, 0.48, 0.43],
+      [0.90, 0.86, 0.79],
+      [0.95, 0.91, 0.83],
+      [0.99, 0.95, 0.87],
+      [0.88, 0.84, 0.77],
+      [0.86, 0.83, 0.76],
     ];
     const plinthPalette: V3[] = [
-      [0.42, 0.40, 0.36],
-      [0.47, 0.44, 0.39],
-      [0.39, 0.38, 0.34],
-      [0.45, 0.43, 0.38],
+      [0.78, 0.74, 0.67],
+      [0.83, 0.79, 0.72],
+      [0.76, 0.72, 0.66],
+      [0.81, 0.77, 0.70],
     ];
     const pick = (pal: V3[], mult = 1): V3 => {
       const base = pal[Math.floor(r() * pal.length)];
@@ -472,7 +472,7 @@ function AncientHarbourMoleTower({
       {/* Soft-beveled square ashlar tower shaft (dead-level horizontal courses via fixed ashMetric) */}
       <mesh position={[0, 4.42, 0]} geometry={geos.shaft} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')} />
       {/* Single merged chipped stonework layer: rugged plinth blocks, 3D quoins, cornice, parapet, merlons & window frames */}
-      <mesh geometry={geos.towerStoneGeo} castShadow receiveShadow material={mat(kit.masonryLimestone, 'D')} />
+      <mesh geometry={geos.towerStoneGeo} castShadow receiveShadow material={mat(kit.gateMasonryStone, 'D')} />
       {/* Watch deck floor */}
       <mesh position={[0, 7.66, 0]} geometry={geos.deck} receiveShadow material={mat(kit.quayStone, 'D')} />
       {/* Channel-facing (local -X) recessed stone embrasures with timber frames, bronze guard bars & warm lantern backing */}
@@ -605,15 +605,15 @@ function EastGateTowers({
     const AZ: V3 = [0, 0, 1];
     const mb = new MeshBuilder();
     const palette: V3[] = [
-      [0.54, 0.51, 0.46],
-      [0.60, 0.56, 0.49],
-      [0.65, 0.61, 0.53],
-      [0.50, 0.48, 0.43],
+      [0.90, 0.86, 0.79],
+      [0.95, 0.91, 0.83],
+      [0.99, 0.95, 0.87],
+      [0.86, 0.83, 0.76],
     ];
     const darkPalette: V3[] = [
-      [0.42, 0.40, 0.36],
-      [0.46, 0.44, 0.39],
-      [0.39, 0.38, 0.34],
+      [0.78, 0.74, 0.67],
+      [0.83, 0.79, 0.72],
+      [0.74, 0.71, 0.65],
     ];
     const pick = (pal: V3[], mult = 1): V3 => {
       const b = pal[Math.floor(r() * pal.length)];
@@ -745,7 +745,7 @@ function EastGateTowers({
       </group>
 
       {/* Merged 3D chipped quoins, segmented coping courses & battered foundation stones */}
-      <mesh geometry={eastGateMasonryGeo} castShadow receiveShadow material={mat(kit.masonryLimestone, 'B')} />
+      <mesh geometry={eastGateMasonryGeo} castShadow receiveShadow material={mat(kit.gateMasonryStone, 'B')} />
     </group>
   );
 }
@@ -1282,16 +1282,16 @@ function IsthmusGateRuins({
           }
           const damp = Math.max(0, 1 - Math.max(0, yb + 0.15) / 1.55);
           const isCap = yt > localTop - 0.18;
-          // Cool weathered Carian limestone matching peninsula walls (no orange cast!)
+          // Sunlit weathered Carian limestone matching peninsula walls (no dark charcoal cast)
           const roll = rng();
           const baseCol: V3 =
             roll < 0.36
-              ? [0.58, 0.60, 0.61]
+              ? [0.80, 0.78, 0.73]
               : roll < 0.72
-                ? [0.67, 0.68, 0.66]
-                : [0.74, 0.73, 0.70];
-          const col = tint(baseCol, rng, 0.16, 0.04);
-          const kDark = (1 - damp * 0.34) * (isCap ? 0.92 : 1.0);
+                ? [0.87, 0.84, 0.78]
+                : [0.94, 0.90, 0.83];
+          const col = tint(baseCol, rng, 0.12, 0.03);
+          const kDark = (1 - damp * 0.16) * (isCap ? 0.95 : 1.0);
           b.setColor(col[0] * kDark, col[1] * kDark, col[2] * kDark * (1.0 - damp * 0.02));
           const cx = x0 + t[0] * sMid + n[0] * ((rng() - 0.5) * 0.07);
           const cz = z0 + t[2] * sMid + n[2] * ((rng() - 0.5) * 0.07);
@@ -1454,7 +1454,7 @@ function IsthmusGateRuins({
         geometry={wallsGeo}
         castShadow
         receiveShadow
-        material={mat(kit.masonryLimestone, 'B')}
+        material={mat(kit.gateMasonryStone, 'B')}
       />
       {rockVariants.map((rv, v) =>
         rubbleBuckets[v].length > 0 ? (
@@ -2374,8 +2374,8 @@ export function FortificationsAndHarbours({
     const AY: V3 = [0, 1, 0];
     const AZ: V3 = [0, 0, 1];
     const addBlock = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, toneShift = 0, bev = 0.036, chip = 0.028) => {
-      const sh = 0.78 + rng() * 0.28 + toneShift;
-      mb.color = tint([sh * 1.02, sh * 0.99, sh * 0.93], rng, 0.08);
+      const sh = Math.max(0.82, Math.min(1.02, 0.88 + rng() * 0.12 + toneShift * 0.5));
+      mb.color = tint([sh * 1.01, sh * 0.98, sh * 0.92], rng, 0.06);
       mb.chippedObox([cx, cy, cz], AX, AY, AZ, sx * 0.5, sy * 0.5, sz * 0.5, {
         bevel: Math.min(bev, sx * 0.22, sy * 0.28, sz * 0.22),
         chip: Math.min(chip, sx * 0.16, sy * 0.22, sz * 0.16),
@@ -3393,7 +3393,7 @@ export function FortificationsAndHarbours({
           </mesh>
 
           {/* Merged chipped ancient masonry (plinths, abaci, coffered ceiling, entablature, podium slabs, curbs, stairs, quoins) */}
-          <mesh geometry={mausStoneworkGeo} castShadow receiveShadow material={mat(kit.masonryLimestone, 'C')} />
+          <mesh geometry={mausStoneworkGeo} castShadow receiveShadow material={mat(kit.gateMasonryStone, 'C')} />
 
           {/* Instanced weathered pale Carian limestone footing stones clustered tightly along walls & corners */}
           <instancedMesh

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createSeededRandom } from '../src/world/coordinates.ts';
+import { buildProductionLandmarkDecals } from '../src/world/ArchitecturalLandmarkDecals.tsx';
 import {
   emitBrazierFlare,
   emitFootstepDust,
@@ -348,6 +349,18 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
       expect(kitHigh.theatreCurvedWall.roughnessMap).toBeTruthy();
       expect(kitHigh.theatreCurvedWall.map!.colorSpace).toBe(THREE.SRGBColorSpace);
       expect(kitHigh.theatreCurvedWall.roughnessMap!.colorSpace).toBe(THREE.NoColorSpace);
+
+      // R6: Warm sunlit Carian limestone gate masonry stone (no near-black corner quoins)
+      expect(kitHigh.gateMasonryStone).toBeTruthy();
+      expect(kitHigh.gateMasonryStone.vertexColors).toBe(true);
+      expect(kitHigh.gateMasonryStone.metalness).toBe(0);
+      const gmCol = kitHigh.gateMasonryStone.color;
+      const gmLuma = 0.2126 * gmCol.r + 0.7152 * gmCol.g + 0.0722 * gmCol.b;
+      expect(gmLuma).toBeGreaterThan(0.7);
+
+      // R7: Fine cm-scale stone tesserae Agora central mosaic resolution
+      expect((kitHigh.agoraCenterEmblema.map!.image as { width: number }).width).toBe(2048);
+      expect((kitLow.agoraCenterEmblema.map!.image as { width: number }).width).toBe(1024);
 
       // Distinct coordinated maps on procedural assets (no more Plaster007 sharing!)
       expect(kitHigh.fracturedRock.map).not.toBe(kitHigh.housePlaster.map);
@@ -753,5 +766,15 @@ describe('Visual engineering systems (particles, tiles, rules, noise, textures, 
     expect(chunk).toContain('_atHeightFactor');
     expect(chunk).toContain('_atMie');
     expect(chunk).toContain('_atValley');
+  });
+
+  it('places the Balık Pazarı decal on the unobstructed east exterior ashlar wall (R3)', () => {
+    const decals = buildProductionLandmarkDecals();
+    const balik = decals.find((d) => d.id === 'ch01-mausoleum')!;
+    expect(balik).toBeDefined();
+    expect(balik.pos[0]).toBeCloseTo(-91.75, 2);
+    expect(balik.rot[1]).toBeCloseTo(Math.PI / 2, 4);
+    expect(balik.surfaceLabel.toLowerCase()).toContain('east exterior');
+    expect(decals.length).toBe(12);
   });
 });

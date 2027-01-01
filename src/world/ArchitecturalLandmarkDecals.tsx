@@ -90,22 +90,22 @@ export function buildProductionLandmarkDecals(): ProductionLandmarkDecal[] {
   );
 
   return [
-    // 1D — Mainland Mausoleum (Balık Pazarı): south temple podium face
+    // 1D — Mainland Mausoleum (Balık Pazarı): unobstructed outer east ashlar enclosure wall (north of East Portal)
     {
       id: 'ch01-mausoleum',
-      pos: [-112.0, 4.08, -257.02],
-      rot: [0, 0, 0],
-      size: [10.35, 1.38],
+      pos: [-91.75, 5.20, -273.8],
+      rot: [0, Math.PI / 2, 0],
+      size: [14.8, 2.05],
       title: 'Mainland Mausoleum',
       subtitle: 'Balik Pazari · 2nd c. CE',
       indexCode: '01',
       tone: 'dark-on-light',
-      surfaceLabel: 'South temple podium face',
+      surfaceLabel: 'East exterior ashlar wall',
       fontWeight: '700',
-      strokeBoost: 1.8,
-      fillScale: 1.32,
-      erosionStrength: 0.50,
-      opacity: 0.86,
+      strokeBoost: 2.3,
+      fillScale: 1.35,
+      erosionStrength: 0.42,
+      opacity: 0.90,
       requires: 'roman',
     },
     // 2B — Roman Agora: north exterior ashlar wall (west of North Propylon)
@@ -197,22 +197,22 @@ export function buildProductionLandmarkDecals(): ProductionLandmarkDecal[] {
       opacity: 0.88,
       requires: 'always',
     },
-    // 7A — The Hillside Theatre: upper skene stone wall facing cavea
+    // 7A — The Hillside Theatre: east-facing exterior face of upper skene stone wall
     {
       id: 'ch05-theatre',
-      pos: theatrePos(0.0, 6.95, -12.04),
-      rot: [0, -Math.PI * 0.25, 0],
+      pos: theatrePos(0.0, 6.95, -13.96),
+      rot: [0, -Math.PI * 0.25 + Math.PI, 0],
       size: [21.5, 2.75],
       title: 'Hillside Theatre',
       subtitle: 'Hellenistic – Roman Cavea',
       indexCode: '07',
       tone: 'dark-on-light',
-      surfaceLabel: 'Upper skene stone wall',
+      surfaceLabel: 'Upper skene east exterior wall',
       fontWeight: '700',
-      strokeBoost: 1.8,
+      strokeBoost: 2.1,
       fillScale: 1.32,
-      erosionStrength: 0.50,
-      opacity: 0.86,
+      erosionStrength: 0.44,
+      opacity: 0.88,
       requires: 'showD',
     },
     // 8C — House of the Mosaics (Villa I): full-width upper band above north doorway
