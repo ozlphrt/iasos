@@ -16,6 +16,7 @@ import {
   createBrazierCoalBedGeometry,
   createBronzeBrazierGeometry,
   createClassicalCapitalGeometry,
+  createClassicalFramedPedimentGeometry,
   createClassicalStatueGeometry,
   createCorinthianCapitalGeometry,
   createEntasisColumnShaftGeometry,
@@ -277,6 +278,16 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       ),
     [m.outerMinX, m.westMarbleDadoH, baseY]
   );
+  // R7: Tile-proportional UV strip for carved classical relief frieze crowning West Stoa dado (prevents horizontal stretch)
+  const westDadoReliefGeo = useMemo(() => {
+    const g = new THREE.BoxGeometry(10.4, 0.28, 0.04);
+    const uv = g.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setX(i, uv.getX(i) * 8.0);
+    }
+    uv.needsUpdate = true;
+    return g;
+  }, []);
   const tabernaeTrimGeo = useMemo(
     () =>
       mergeBeveledBoxes(
@@ -356,6 +367,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       backWallsInteriorGeo?.dispose();
       tabernaeRecessGeo?.dispose();
       westDadoGeo?.dispose();
+      westDadoReliefGeo.dispose();
       tabernaeTrimGeo?.dispose();
       entablatureTrimGeo?.dispose();
       entablatureFriezeGeo?.dispose();
@@ -391,8 +403,10 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
   const shedERoofGeo = useMemo(() => createShedRoofGeometry(ewEntLen - 0.1, eEntD + 0.6, 1.35, 0.12), [ewEntLen, eEntD]);
   const shedWRoofGeo = useMemo(() => createShedRoofGeometry(ewEntLen - 0.1, wEntD + 0.6, 1.35, 0.12), [ewEntLen, wEntD]);
   const amphoraGeo = useMemo(() => createAmphoraGeometry(), []);
-  const propPedGeo = useMemo(() => createPedimentTriangleGeometry(12.2, 1.9, 0.6), []);
-  const propRoofGeo = useMemo(() => createPitchedGableRoofGeometry(12.4, 4.6, 2.0, 0.35), []);
+  // R6: Framed North Propylon pediment with recessed tympanum, solid rear closure & projecting geison mouldings
+  // Matched to N-S gable ridge: roof ends just behind the stone pediment front frame so tympanum & rosette show cleanly!
+  const propPedGeo = useMemo(() => createClassicalFramedPedimentGeometry(12.6, 2.04, 0.72, 0.30), []);
+  const propRoofGeo = useMemo(() => createPitchedGableRoofGeometry(3.85, 12.6, 2.06, 0.25), []);
   const tripRoofGeo = useMemo(() => createPitchedGableRoofGeometry(m.tripartiteD + 0.8, m.tripartiteW + 0.8, 2.1, 0.3), [m.tripartiteD, m.tripartiteW]);
 
   useEffect(() => {
@@ -804,10 +818,20 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
             <mesh geometry={backWallsInteriorGeo} receiveShadow material={mat(kit.limestoneWallShaded, 'B')} />
           )}
 
-          {/* AG-08: 1.30 m marble wainscoting dado flush against West back wall (batched) */}
+          {/* AG-08: 1.30 m marble wainscoting dado flush against West back wall (batched) + subtle carved upper relief fascia (interpretive R7) */}
           {westDadoGeo && (
-            <mesh geometry={westDadoGeo} receiveShadow material={mat(kit.limestoneTrim, 'B')} />
+            <mesh geometry={westDadoGeo} receiveShadow material={mat(kit.dressedPaleStone, 'B')} />
           )}
+          {[-56, -42, -10, 4].map((dz) => (
+            <mesh
+              key={`west-dado-relief-${dz}`}
+              position={[m.outerMinX + 0.75, baseY + 0.30 + m.westMarbleDadoH + 0.14, dz]}
+              rotation={[0, Math.PI / 2, 0]}
+              geometry={westDadoReliefGeo}
+              receiveShadow
+              material={mat(kit.carvedReliefStone, 'D')}
+            />
+          ))}
 
           {/* Recessed civic tabernae doorways with #13 alpha-masked bronze transom grilles (trims & recesses batched) */}
           {tabernaeTrimGeo && (
@@ -900,8 +924,29 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
             <mesh position={[0, 5.82, -0.2]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')}>
               <BeveledBox args={[13.0, 0.26, 4.1]} />
             </mesh>
-            <mesh position={[0, 5.95, -1.9]} geometry={propPedGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
-            <mesh position={[0, 5.95, -0.2]} geometry={propRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
+            {/* R6/R7: Framed North & South classical pediments proud of N-S gable roof + interpretive tympanum rosette & acroteria */}
+            <mesh position={[0, 5.95, -2.55]} rotation={[0, Math.PI, 0]} geometry={propPedGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
+            <mesh position={[0, 5.95, 2.15]} geometry={propPedGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'C')} />
+            {/* Interpretive 3D carved stone patera/shield boss inside recessed tympanum */}
+            <group position={[0, 6.72, -2.72]}>
+              <mesh castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                <torusGeometry args={[0.38, 0.065, 10, 24]} />
+              </mesh>
+              <mesh scale={[1, 1, 0.35]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                <sphereGeometry args={[0.20, 14, 10]} />
+              </mesh>
+            </group>
+            {/* Three modest acroteria plinth blocks */}
+            <mesh position={[0, 8.16, -2.52]} castShadow material={mat(kit.dressedPaleStone, 'D')}>
+              <BeveledBox args={[0.52, 0.36, 0.48]} />
+            </mesh>
+            <mesh position={[-6.42, 6.26, -2.52]} castShadow material={mat(kit.dressedPaleStone, 'D')}>
+              <BeveledBox args={[0.38, 0.34, 0.42]} />
+            </mesh>
+            <mesh position={[6.42, 6.26, -2.52]} castShadow material={mat(kit.dressedPaleStone, 'D')}>
+              <BeveledBox args={[0.38, 0.34, 0.42]} />
+            </mesh>
+            <mesh position={[0, 5.95, -0.2]} rotation={[0, Math.PI / 2, 0]} geometry={propRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'C')} />
           </group>
 
           {showDressing && (

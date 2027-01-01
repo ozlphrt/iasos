@@ -5,7 +5,7 @@ import type { HistoricalLayer, Confidence } from '../data/schemas.ts';
 import type { MaterialKit } from './proceduralMaterials.ts';
 import { pickConfidenceMaterial } from './proceduralMaterials.ts';
 import {
-  createPedimentTriangleGeometry,
+  createClassicalFramedPedimentGeometry,
   createPitchedGableRoofGeometry,
   createShedRoofGeometry,
 } from './architecturalGeometries.ts';
@@ -68,8 +68,9 @@ export function SouthAgoraComplex({
 
   const portNSGeo = useMemo(() => createShedRoofGeometry(22.0, 3.8, 0.85, 0.10), []);
   const portEWGeo = useMemo(() => createShedRoofGeometry(42.6, 3.8, 0.85, 0.10), []);
-  const templeRoofGeo = useMemo(() => createPitchedGableRoofGeometry(16.8, 8.4, 2.0, 0.4), []);
-  const templePedGeo = useMemo(() => createPedimentTriangleGeometry(8.0, 1.85, 0.5), []);
+  const templeRoofGeo = useMemo(() => createPitchedGableRoofGeometry(16.1, 8.2, 1.92, 0.25), []);
+  // R6: Framed classical temple pediment proud of roof eaves so recessed tympanum & rosette show cleanly
+  const templePedGeo = useMemo(() => createClassicalFramedPedimentGeometry(8.2, 1.92, 0.72, 0.26), []);
 
   useEffect(() => {
     return () => {
@@ -128,16 +129,23 @@ export function SouthAgoraComplex({
       ]),
     []
   );
-  // Proper 3-stepped temple approach stair flush from court (+0.18) up to podium top (+1.26)
-  const templeStairGeo = useMemo(
-    () =>
-      mergeBeveledBoxes([
-        { pos: [0, 0.36, -9.45], size: [4.8, 0.36, 0.56] },
-        { pos: [0, 0.54, -9.02], size: [4.6, 0.72, 0.52] },
-        { pos: [0, 0.72, -8.62], size: [4.4, 1.08, 0.48] },
-      ]),
-    []
-  );
+  // R4: Segmented dressed-stone stair blocks replacing smooth monolithic woodgrain slabs (court +0.18 -> podium +1.26)
+  const templeStairGeo = useMemo(() => {
+    const blocks: Array<{ pos: [number, number, number]; size: [number, number, number] }> = [];
+    const tiers: Array<[number, number, number, number, number]> = [
+      [0.36, -9.45, 4.8, 0.36, 0.56],
+      [0.54, -9.02, 4.6, 0.72, 0.52],
+      [0.72, -8.62, 4.4, 1.08, 0.48],
+    ];
+    for (const [cy, cz, w, h, d] of tiers) {
+      const n = 4;
+      const bw = w / n;
+      for (let i = 0; i < n; i++) {
+        blocks.push({ pos: [-w * 0.5 + bw * (i + 0.5), cy, cz], size: [bw - 0.025, h, d] });
+      }
+    }
+    return mergeBeveledBoxes(blocks);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -219,7 +227,7 @@ export function SouthAgoraComplex({
           <BeveledBox args={[8.0, 1.08, 17.0]} />
         </mesh>
         {templeStairGeo && (
-          <mesh geometry={templeStairGeo} castShadow receiveShadow material={mat(kit.limestoneTrim, 'B')} />
+          <mesh geometry={templeStairGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'B')} />
         )}
 
         {cellaWallsGeo && (
@@ -240,8 +248,17 @@ export function SouthAgoraComplex({
 
         {showD && (
           <group>
-            <mesh position={[0, 4.5, -8.1]} geometry={templePedGeo} castShadow material={mat(kit.limestoneTrim, 'D')} />
-            <mesh position={[0, 4.5, 8.1]} geometry={templePedGeo} castShadow material={mat(kit.limestoneTrim, 'D')} />
+            <mesh position={[0, 4.5, -8.35]} rotation={[0, Math.PI, 0]} geometry={templePedGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')} />
+            <mesh position={[0, 4.5, 8.35]} geometry={templePedGeo} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')} />
+            {/* Interpretive 3D carved stone patera/shield boss inside recessed tympanum */}
+            <group position={[0, 5.24, -8.56]}>
+              <mesh castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                <torusGeometry args={[0.28, 0.05, 10, 22]} />
+              </mesh>
+              <mesh scale={[1, 1, 0.35]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                <sphereGeometry args={[0.15, 12, 10]} />
+              </mesh>
+            </group>
             <mesh position={[0, 4.5, 0]} rotation={[0, Math.PI / 2, 0]} geometry={templeRoofGeo} castShadow receiveShadow material={mat(kit.terracottaRoof, 'D')} />
           </group>
         )}

@@ -282,6 +282,63 @@ export function createPedimentTriangleGeometry(
 }
 
 /**
+ * R6: Properly framed classical pediment with recessed triangular tympanum, solid rear closure,
+ * projecting horizontal geison cornice, and projecting left/right raking geison mouldings.
+ * Faces +/-Z with bottom at y = 0, centered in X and Z.
+ */
+export function createClassicalFramedPedimentGeometry(
+  widthX: number,
+  heightY: number,
+  depthZ = 1.0,
+  frameDepth = 0.28
+): THREE.BufferGeometry {
+  const hx = widthX * 0.5;
+  const geisonH = Math.max(0.14, Math.min(0.28, heightY * 0.14));
+  const rakingW = Math.max(0.16, Math.min(0.32, heightY * 0.15));
+  const tympDepth = Math.max(0.20, depthZ - frameDepth * 0.5);
+  const parts: THREE.BufferGeometry[] = [];
+
+  // 1. Solid recessed triangular tympanum backing spanning full rear depth so oblique angles never show gaps
+  const tymp = createPedimentTriangleGeometry(widthX - 0.12, heightY - 0.06, tympDepth);
+  tymp.translate(0, 0.04, -frameDepth * 0.25);
+  parts.push(tymp.index ? tymp.toNonIndexed() : tymp);
+
+  // 2. Projecting horizontal geison cornice beam across full pediment width
+  const horiz = new RoundedBoxGeometry(widthX + 0.36, geisonH, depthZ + 0.18, 2, Math.min(0.04, geisonH * 0.2));
+  horiz.translate(0, geisonH * 0.5, 0.05);
+  parts.push(horiz.index ? horiz.toNonIndexed() : horiz);
+
+  // 3. Projecting left & right raking geison mouldings matching true roof pitch
+  const slopeRun = hx + 0.12;
+  const slopeRise = heightY - geisonH * 0.4;
+  const slopeLen = Math.hypot(slopeRun, slopeRise) + 0.18;
+  const slopeAng = Math.atan2(slopeRise, slopeRun);
+  for (const sgn of [-1, 1]) {
+    const beam = new RoundedBoxGeometry(slopeLen, rakingW, depthZ + 0.22, 2, Math.min(0.04, rakingW * 0.18));
+    beam.rotateZ(-sgn * slopeAng);
+    beam.translate(sgn * (slopeRun * 0.5), geisonH * 0.45 + slopeRise * 0.5 + rakingW * 0.32, 0.06);
+    parts.push(beam.index ? beam.toNonIndexed() : beam);
+  }
+
+  const normalized = parts.map((g) => {
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    if (!g.getAttribute('uv')) {
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+    }
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    }
+    return g;
+  });
+  const merged = mergeGeometries(normalized, false);
+  parts.forEach((p) => p.dispose());
+  normalized.forEach((p) => { if (!parts.includes(p)) p.dispose(); });
+  if (!merged) throw new Error('Failed to merge classical framed pediment geometry');
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/**
  * True extruded semicircular Roman stone arch bay (centered in X and Z, base at y = 0).
  * Used for the 1st c. CE Northern Aqueduct (E15) and Mainland Mausoleum arcaded enclosure (E15).
  */

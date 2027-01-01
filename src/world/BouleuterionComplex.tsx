@@ -309,8 +309,15 @@ export function BouleuterionComplex({
           <mesh position={[0, 0.14, 0]} castShadow receiveShadow material={mat(kit.limestoneDark, 'D')}>
             <BeveledBox args={[0.88, 0.28, 0.56]} />
           </mesh>
-          <mesh position={[0, 0.88, 0]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
+          <mesh position={[0, 0.88, 0]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
             <BeveledBox args={[0.62, 1.24, 0.22]} />
+          </mesh>
+          {/* R7: Interpretive carved classical pedimented cap on decree stele */}
+          <mesh position={[0, 1.56, 0]} castShadow receiveShadow material={mat(kit.carvedReliefStone, 'D')}>
+            <BeveledBox args={[0.72, 0.14, 0.28]} />
+          </mesh>
+          <mesh position={[0, 1.66, 0]} castShadow material={mat(kit.dressedPaleStone, 'D')}>
+            <BeveledBox args={[0.42, 0.08, 0.24]} />
           </mesh>
         </group>
       )}

@@ -1748,3 +1748,192 @@ export function bakeRomanTegulaImbrexRoof(opts: MultilayerBakeOpts): MultilayerP
   ctxH.putImageData(imgH, 0, 0);
   return finalizePbrSet(cAlb, cRough, cH, 1.65 * sD, aniso);
 }
+
+/**
+ * 11. Worked Carian Limestone (R4) — isotropic pale cream-buff dressed stone replacing woodgrain `Travertine009`.
+ * ZERO horizontal bedding stripes or glossy finish: multi-directional claw-chisel & point-chisel micro-tooling,
+ * fine crystalline mineral grain, delicate calcite flecks, matte limestone roughness (0.78–0.94).
+ */
+export function bakeWorkedCarianStone(opts: MultilayerBakeOpts): MultilayerPbrMaps {
+  const { size, seed, aniso, contrast, colorVariation, surfaceDetail, weathering } = calibrateOpts(opts);
+  const [cAlb, ctxA] = makeCanvas(size);
+  const [cRough, ctxR] = makeCanvas(size);
+  const [cH, ctxH] = makeCanvas(size);
+  const imgA = ctxA.createImageData(size, size);
+  const imgR = ctxR.createImageData(size, size);
+  const imgH = ctxH.createImageData(size, size);
+
+  const sD = clamp(surfaceDetail, 0.35, 1.6);
+  const cAmt = clamp(contrast, 0.5, 1.5);
+  const vAmt = clamp(colorVariation, 0.1, 1.4);
+  const wAmt = clamp(weathering, 0.0, 1.5);
+  const aData = imgA.data;
+  const rData = imgR.data;
+  const hData = imgH.data;
+  const invSize = 1 / size;
+
+  for (let y = 0; y < size; y++) {
+    const v = y * invSize;
+    for (let x = 0; x < size; x++) {
+      const u = x * invSize;
+      // Macro: broad isotropic quarry mineral clouds + faint warm-cool limestone drift (NO linear banding)
+      const cloud = fastFbm2(u, v, 4, seed);
+      const drift = fastFbm2(u, v, 8, seed + 29);
+      const domainWarp = (fastPow2Noise(u * 4, v * 4, 3, seed + 47) - 0.5) * 0.06;
+      const mineral = fastRidged2(u + domainWarp, v - domainWarp * 0.7, 8, seed + 83);
+      // Meso: multi-directional claw-chisel & point-chisel dressing blended isotropically
+      const chA = fastPow2Noise((u * 0.8 + v * 0.6) * 32, (-u * 0.6 + v * 0.8) * 16, 31, seed + 113) - 0.5;
+      const chB = fastPow2Noise((u * 0.6 - v * 0.8) * 16, (u * 0.8 + v * 0.6) * 32, 31, seed + 149) - 0.5;
+      const chisel = (chA + chB) * 0.5;
+      // Micro: fine mineral pitting & crystalline limestone grit
+      const pitN = fastPow2Noise(u * 64, v * 64, 63, seed + 193);
+      const pitMask = pitN < 0.08 ? 1.0 - pitN / 0.08 : 0.0;
+      const fleck = fastPow2Noise(u * 32, v * 32, 31, seed + 227);
+      const grit = fastPow2Noise(u * 128, v * 128, 127, seed + 257) - 0.5;
+
+      const calcite = fleck > 0.91 ? 0.04 : fleck < 0.09 ? -0.045 : 0.0;
+      const lum =
+        1.0 +
+        (cloud - 0.5) * 0.11 * cAmt * vAmt +
+        (mineral - 0.5) * 0.04 * sD +
+        chisel * 0.032 * sD +
+        grit * 0.03 * sD +
+        calcite -
+        pitMask * (0.065 + 0.025 * wAmt);
+
+      const warmShift = (drift - 0.5) * 9.0 * vAmt;
+      const idx = (y * size + x) * 4;
+      aData[idx] = clampByte(214 * lum + warmShift);
+      aData[idx + 1] = clampByte(206 * lum + warmShift * 0.5);
+      aData[idx + 2] = clampByte(190 * lum - warmShift * 0.6);
+      aData[idx + 3] = 255;
+
+      // Matte limestone roughness: 0.78..0.94 (bytes 199..240)
+      const rT = clamp01(0.45 + (0.5 - cloud) * 0.25 + pitMask * 0.36 + Math.abs(chisel) * 0.20 + grit * 0.22);
+      const rv = clampByte(199 + rT * 41);
+      rData[idx] = rv;
+      rData[idx + 1] = rv;
+      rData[idx + 2] = rv;
+      rData[idx + 3] = 255;
+
+      const hb = clampByte(168 + (cloud - 0.5) * 24 + (mineral - 0.5) * 18 + chisel * 28 * sD + grit * 20 * sD - pitMask * 56);
+      hData[idx] = hb;
+      hData[idx + 1] = hb;
+      hData[idx + 2] = hb;
+      hData[idx + 3] = 255;
+    }
+  }
+
+  ctxA.putImageData(imgA, 0, 0);
+  ctxR.putImageData(imgR, 0, 0);
+  ctxH.putImageData(imgH, 0, 0);
+  return finalizePbrSet(cAlb, cRough, cH, 1.35 * sD, aniso);
+}
+
+/**
+ * 12. Classical Carian-Ionian Carved Relief Atlas (R7 — interpretive architectural ornament, ZERO fake text).
+ * Seamless horizontal relief frieze: upper bead-and-reel/egg-and-dart band, central alternating rosette patera
+ * bosses & stylized acanthus/palmette vegetal scroll, lower molded cyma fillet.
+ */
+export function bakeClassicalReliefAtlas(opts: MultilayerBakeOpts): MultilayerPbrMaps {
+  const { size, seed, aniso, surfaceDetail, weathering } = calibrateOpts(opts);
+  const [cAlb, ctxA] = makeCanvas(size);
+  const [cRough, ctxR] = makeCanvas(size);
+  const [cH, ctxH] = makeCanvas(size);
+  const imgA = ctxA.createImageData(size, size);
+  const imgR = ctxR.createImageData(size, size);
+  const imgH = ctxH.createImageData(size, size);
+
+  const sD = clamp(surfaceDetail, 0.4, 1.5);
+  const wAmt = clamp(weathering, 0.0, 1.4);
+  const aData = imgA.data;
+  const rData = imgR.data;
+  const hData = imgH.data;
+  const invSize = 1 / size;
+
+  for (let y = 0; y < size; y++) {
+    const v = y * invSize;
+    for (let x = 0; x < size; x++) {
+      const u = x * invSize;
+      // Seamless base stone grain
+      const cloud = fastFbm2(u, v, 4, seed + 11);
+      const grit = fastPow2Noise(u * 64, v * 64, 63, seed + 61) - 0.5;
+      const poreN = fastPow2Noise(u * 64, v * 64, 63, seed + 109);
+      const pore = poreN < 0.06 ? (1.0 - poreN / 0.06) * 0.25 : 0.0;
+
+      // Sculpted relief height profile in [0..1]
+      let rel = 0.28;
+      // Top fascia & egg-and-dart molding (v in 0.0..0.24)
+      if (v < 0.07) {
+        rel = 0.86;
+      } else if (v < 0.21) {
+        const eggV = (v - 0.07) / 0.14;
+        const eggPhase = (u * 12.0) % 1.0;
+        const dx = (eggPhase - 0.5) * 2.0;
+        const dy = (eggV - 0.5) * 2.0;
+        const egg = Math.max(0, 1.0 - (dx * dx * 1.45 + dy * dy * 1.1));
+        const dart = Math.max(0, 1.0 - Math.abs(Math.abs(dx) - 0.86) * 9.0) * (1.0 - eggV * 0.4);
+        rel = 0.30 + Math.max(egg * 0.58, dart * 0.42);
+      } else if (v < 0.25) {
+        // Bead-and-reel divider
+        const bPhase = (u * 24.0) % 1.0;
+        const bx = (bPhase - 0.5) * 2.0;
+        const by = ((v - 0.21) / 0.04 - 0.5) * 2.0;
+        rel = 0.34 + Math.max(0, 1.0 - (bx * bx * 1.2 + by * by)) * 0.46;
+      } else if (v < 0.82) {
+        // Central sculptural frieze: alternating 8-petal rosette boss & stylized palmette fan
+        const cellU = (u * 4.0) % 1.0;
+        const cellIdx = Math.floor(u * 4.0);
+        const cx = (cellU - 0.5) * 2.0;
+        const cy = ((v - 0.25) / 0.57 - 0.5) * 2.0;
+        const r = Math.hypot(cx, cy);
+        const ang = Math.atan2(cy, cx);
+        if (cellIdx % 2 === 0) {
+          // Rosette / patera medallion
+          const ring = Math.exp(-Math.pow((r - 0.62) * 8.0, 2.0)) * 0.38;
+          const petals = Math.max(0, Math.cos(ang * 8.0)) * smoothstep(0.16, 0.26, r) * (1.0 - smoothstep(0.50, 0.62, r));
+          const boss = Math.max(0, 1.0 - r * r * 18.0) * 0.58;
+          rel = 0.26 + Math.max(ring, petals * 0.48 + boss);
+        } else {
+          // Stylized Carian-Ionian palmette / acanthus scroll
+          const sWave = Math.abs(cy - Math.sin(cx * Math.PI) * 0.24);
+          const scroll = Math.exp(-sWave * sWave * 36.0) * 0.38;
+          const fan = Math.max(0, Math.cos(Math.atan2(cy + 0.55, cx) * 7.0)) * (1.0 - smoothstep(0.32, 0.86, Math.hypot(cx, cy + 0.45))) * smoothstep(-0.6, 0.0, cy + 0.4);
+          rel = 0.26 + Math.max(scroll, fan * 0.52);
+        }
+      } else if (v < 0.87) {
+        // Lower astragal fillet
+        rel = 0.38 + Math.sin(((v - 0.82) / 0.05) * Math.PI) * 0.34;
+      } else {
+        rel = 0.82;
+      }
+
+      // Subtle recess cavity patina/AO (matte limestone, NO dark black lines)
+      const ao = 0.78 + 0.22 * clamp01(rel / 0.85);
+      const lum = ao * (0.94 + (cloud - 0.5) * 0.10 + grit * 0.025 - pore * 0.18 * wAmt);
+      const idx = (y * size + x) * 4;
+      aData[idx] = clampByte(218 * lum);
+      aData[idx + 1] = clampByte(210 * lum);
+      aData[idx + 2] = clampByte(192 * lum);
+      aData[idx + 3] = 255;
+
+      // Matte carved stone roughness (0.80..0.94)
+      const rv = clampByte(204 + (1.0 - rel) * 24 + pore * 20 + Math.abs(grit) * 18);
+      rData[idx] = rv;
+      rData[idx + 1] = rv;
+      rData[idx + 2] = rv;
+      rData[idx + 3] = 255;
+
+      const hb = clampByte(clamp01(rel + grit * 0.03 * sD - pore * 0.2) * 255);
+      hData[idx] = hb;
+      hData[idx + 1] = hb;
+      hData[idx + 2] = hb;
+      hData[idx + 3] = 255;
+    }
+  }
+
+  ctxA.putImageData(imgA, 0, 0);
+  ctxR.putImageData(imgR, 0, 0);
+  ctxH.putImageData(imgH, 0, 0);
+  return finalizePbrSet(cAlb, cRough, cH, 3.2 * sD, aniso);
+}

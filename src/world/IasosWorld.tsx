@@ -892,9 +892,12 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
                 <mesh position={[1.95, 1.5, -2.95]} castShadow material={mat(kit.limestoneWall, 'C')}>
                   <BeveledBox args={[0.9, 3.0, 1.2]} />
                 </mesh>
-                <mesh position={[0, 3.12, -0.1]} castShadow material={mat(kit.limestoneTrim, 'D')}>
-                  <BeveledBox args={[5.1, 0.24, 7.05]} />
-                </mesh>
+                {/* R4: Segmented dressed stone roof/cap blocks replacing monolithic woodgrain slab */}
+                {[-1.7, 0, 1.7].map((bx, bi) => (
+                  <mesh key={`zeus-cap-${ni}-${bi}`} position={[bx, 3.12, -0.1]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                    <BeveledBox args={[1.66, 0.24, 7.05]} bevel={0.04} />
+                  </mesh>
+                ))}
               </group>
             ))}
           </group>
@@ -954,9 +957,12 @@ export function IasosWorld({ onSunMeshReady, onFirstFrameReady, onShaderProgress
                   <mesh position={[2.42, 1.4, 0.1]} castShadow receiveShadow material={mat(kit.limestoneWall, 'D')}>
                     <BeveledBox args={[0.55, 2.8, 3.8]} bevel={0.08} />
                   </mesh>
-                  <mesh position={[0, 2.94, 0.1]} castShadow receiveShadow material={mat(kit.limestoneTrim, 'D')}>
-                    <BeveledBox args={[5.8, 0.30, 4.9]} bevel={0.09} />
-                  </mesh>
+                  {/* R4: Segmented dressed stone roof/cap blocks */}
+                  {[-1.92, 0, 1.92].map((bx, bi) => (
+                    <mesh key={`dem-cap-${bi}`} position={[bx, 2.94, 0.1]} castShadow receiveShadow material={mat(kit.dressedPaleStone, 'D')}>
+                      <BeveledBox args={[1.88, 0.30, 4.9]} bevel={0.05} />
+                    </mesh>
+                  ))}
                 </group>
                 {/* Exterior carved limestone votive altar */}
                 <group position={[0, 0.64, 2.4]}>

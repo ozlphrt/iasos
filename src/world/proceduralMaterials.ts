@@ -28,11 +28,13 @@ import {
   bakeCarianTheatreLimestone,
   bakeCarvedMarbleTrim,
   bakeCastOxidizedBronze,
+  bakeClassicalReliefAtlas,
   bakeDomesticLimePlaster,
   bakeFiredTerracottaClay,
   bakeFlutedMarbleColumn,
   bakeProconnesosMarblePaving,
   bakeRomanTegulaImbrexRoof,
+  bakeWorkedCarianStone,
   bakeWovenFlaxLinen,
   type MultilayerBakeOpts,
 } from './multilayerTextures.ts';
@@ -123,6 +125,7 @@ export interface MaterialKit {
   limestoneDark: THREE.MeshStandardMaterial;
   limestoneTrim: THREE.MeshStandardMaterial;
   dressedPaleStone: THREE.MeshStandardMaterial;
+  carvedReliefStone: THREE.MeshStandardMaterial;
   agoraMarblePaving: THREE.MeshStandardMaterial;
   agoraCenterEmblema: THREE.MeshStandardMaterial;
   agoraArcMarble: THREE.MeshStandardMaterial;
@@ -1345,11 +1348,13 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
           vec2 m = rawM * scl;
           float rIdx = floor(m.y / uPolyMetrics.y);
           float fy = fract(m.y / uPolyMetrics.y);
-          float stag = wbHash(vec2(rIdx * 2.13, seed * 0.11)) * 3.7;
-          float cIdx = floor((m.x + stag) / uPolyMetrics.x);
-          float fx = fract((m.x + stag) / uPolyMetrics.x);
-          float dxLo = fx * uPolyMetrics.x;
-          float dxHi = (1.0 - fx) * uPolyMetrics.x;
+          // R5: variable slab width per course (1.45..2.05 m range) eliminating uniform repeating grid
+          float courseW = mix(1.45, 2.05, wbHash(vec2(rIdx * 3.71, seed * 0.19)));
+          float stag = wbHash(vec2(rIdx * 2.13, seed * 0.11)) * 4.3;
+          float cIdx = floor((m.x + stag) / courseW);
+          float fx = fract((m.x + stag) / courseW);
+          float dxLo = fx * courseW;
+          float dxHi = (1.0 - fx) * courseW;
           float dyLo = fy * uPolyMetrics.y;
           float dyHi = (1.0 - fy) * uPolyMetrics.y;
           float dx = min(dxLo, dxHi);
@@ -1357,7 +1362,7 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
           gradEdge = dx < dy ? vec2(dxLo < dxHi ? -1.0 : 1.0, 0.0) : vec2(0.0, dyLo < dyHi ? -1.0 : 1.0);
           cellId = vec2(cIdx, rIdx);
           pHash = wbHash(cellId + vec2(seed * 0.07, seed * 0.13));
-          filterStoneJoint(m, vec2(dx, dy), 0.0165, 0.036, isJoint, bev);
+          filterStoneJoint(m, vec2(dx, dy), 0.015, 0.032, isJoint, bev);
         }
       `;
       shader.fragmentShader = shader.fragmentShader
@@ -1374,26 +1379,35 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
            float _pVeinA = 0.0;
            #ifdef USE_MAP
              evalPoly(_pM, max(0.35, uPatternScale), uNoiseSeed + 333.0, _pJ, _pCid, _pH, _pBev, _pG);
+             // R5: per-slab rotated mineral coordinates + organic brecciated veins (zero diagonal stripes / woodgrain!)
              vec2 _pR2 = wbHash22(_pCid + vec2(23.1, 7.7));
-             vec2 _pLoc = _pM * (0.9 + _pR2.x * 0.5) + _pR2 * 14.0;
-             float _pFold = wbFbm(_pLoc * 0.85);
-             _pVeinA = pow(clamp(wbRidged2(_pLoc * 1.15 + _pFold * 0.75) - 0.58, 0.0, 1.0) * 2.38, 1.5);
-             float _pVeinB = smoothstep(0.72, 0.90, wbFbm(_pLoc * 1.85 + vec2(4.1, -9.2)));
-             float _pWhite = clamp(_pVeinA * 0.85 + _pVeinB * 0.45, 0.0, 1.0);
-             vec3 _pOxide = mix(vec3(0.42, 0.21, 0.18), vec3(0.58, 0.33, 0.28), _pFold) * (0.88 + _pH * 0.24);
-             vec3 _pCalcite = vec3(0.84, 0.80, 0.74);
-             vec3 _pCol = mix(_pOxide, _pCalcite, _pWhite * clamp(0.6 + 0.4 * uContrast, 0.4, 1.15));
-             vec3 _pJoint = vec3(0.66, 0.60, 0.53);
-             _pCol = mix(_pCol, _pJoint, clamp((1.0 - _pBev) * 0.20 * wbSat(uWeathering, 0.62), 0.0, 0.30));
-             diffuseColor.rgb *= max(mix(_pCol, _pJoint, _pJ), vec3(0.0));
+             float _pAng = (_pR2.x - 0.5) * 3.14159 * 1.4;
+             float _pCa = cos(_pAng), _pSa = sin(_pAng);
+             vec2 _pRot = mat2(_pCa, -_pSa, _pSa, _pCa) * _pM;
+             vec2 _pLoc = _pRot * (0.72 + _pR2.y * 0.55) + _pR2 * 19.0;
+             vec2 _pWarp = vec2(wbFbm(_pLoc * 1.15), wbFbm(_pLoc * 1.15 + vec2(7.3, -4.1))) - 0.5;
+             float _pFold = wbFbm(_pLoc * 0.85 + _pWarp * 2.4);
+             float _pBreccia = wbFbm(_pLoc * 2.25 + _pWarp * 1.6);
+             _pVeinA = pow(clamp(wbRidged2(_pLoc * 1.35 + _pWarp * 2.8) - 0.68, 0.0, 1.0) * 3.1, 1.9);
+             float _pVeinB = smoothstep(0.68, 0.90, wbFbm(_pLoc * 2.60 + vec2(4.1, -9.2) - _pWarp * 1.8));
+             float _pInclu = smoothstep(0.72, 0.88, _pBreccia) * 0.60;
+             float _pWhite = clamp(_pVeinA * 0.62 + _pVeinB * 0.36 + _pInclu, 0.0, 0.88);
+             vec3 _pOxide = mix(vec3(0.35, 0.16, 0.14), vec3(0.52, 0.25, 0.21), _pFold) * (0.86 + _pH * 0.24);
+             vec3 _pCalcite = mix(vec3(0.82, 0.78, 0.72), vec3(0.70, 0.62, 0.56), _pR2.y * 0.45);
+             vec3 _pCol = mix(_pOxide, _pCalcite, _pWhite * clamp(0.52 + 0.36 * uContrast, 0.38, 1.0));
+             vec3 _pJoint = vec3(0.62, 0.57, 0.50);
+             _pCol = mix(_pCol, _pJoint, clamp((1.0 - _pBev) * 0.22 * wbSat(uWeathering, 0.62), 0.0, 0.30));
+             // Set marble color cleanly without multiplying over any travertine striping
+             diffuseColor.rgb = max(mix(_pCol, _pJoint, _pJ), vec3(0.0));
            #endif`
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `float roughnessFactor = roughness;
            {
-             roughnessFactor = mix(0.68, 0.38, clamp(_pVeinA, 0.0, 1.0));
-             roughnessFactor = mix(roughnessFactor, 0.90, max(_pJ, (1.0 - _pBev) * 0.4));
+             // R5: honed stone roughness (0.54..0.76), matte joints (0.92)
+             roughnessFactor = mix(0.74, 0.54, clamp(_pVeinA * 0.85, 0.0, 1.0));
+             roughnessFactor = mix(roughnessFactor, 0.92, max(_pJ, (1.0 - _pBev) * 0.45));
              roughnessFactor = clamp(roughnessFactor, ${minR.toFixed(3)}, 0.96);
            }`
         );
@@ -1414,10 +1428,12 @@ function enhanceArchitecturalMaterial<T extends THREE.MeshStandardMaterial>(
                vec3 _pnT = texture2D(uWorldNormalMap, _pnGuv).xyz * 2.0 - 1.0;
                _pnT.xy = wbTransformBlockNormal(_pnT.xy, _pnRnd);
                _pnT.xy = wbClampNxy(_pnT.xy * (uWorldNormalStrength * _pnDet * _pnInt * (1.0 - _pJ * 0.65)), 0.85);
-               // Analytical bevel + subtle calcite vein relief on polychrome marble veneer
+               // Analytical bevel + subtle rotated brecciated vein relief (eliminates unrotated diagonal streak)
                _pnT.xy += _pG * (1.0 - _pBev) * (1.0 - _pJ) * 0.65 * _pnInt;
                float _pvEps = 0.045;
-               vec2 _pLocN = _pM + _pCid * 0.73;
+               float _pvAng = (_pnRnd.x - 0.5) * 3.14159 * 1.4;
+               float _pvCa = cos(_pvAng), _pvSa = sin(_pvAng);
+               vec2 _pLocN = mat2(_pvCa, -_pvSa, _pvSa, _pvCa) * _pM + _pCid * 1.37;
                float _pvC = wbRidged2(_pLocN * 1.15);
                float _pvX = wbRidged2((_pLocN + vec2(_pvEps, 0.0)) * 1.15);
                float _pvY = wbRidged2((_pLocN + vec2(0.0, _pvEps)) * 1.15);
@@ -3612,7 +3628,11 @@ export function createMaterialKit(
   const bakeProp = (seed: number): MultilayerBakeOpts => ({ ...bakeBase, seed, size: propSize });
 
   // Real scanned CC0 PBR sets (ambientCG) + 3-scale multilayer procedural Carian materials
-  const travertine = loadPbr('Travertine009', 1, 1, track, aniso);
+  // R4: Replaced woodgrain Travertine009 with isotropic matte worked Carian limestone
+  const workedStone = bakeWorkedCarianStone(bakeMid(419 + seedOff));
+  track(workedStone.map); track(workedStone.roughnessMap); track(workedStone.normalMap);
+  const reliefAtlas = bakeClassicalReliefAtlas(bakeProp(487 + seedOff));
+  track(reliefAtlas.map); track(reliefAtlas.roughnessMap); track(reliefAtlas.normalMap);
   const flagstone = loadPbr('PavingStones138', 1, 1, track, aniso);
   const roof = bakeRomanTegulaImbrexRoof(bakeProp(707 + seedOff));
   const plaster = loadPbr('Plaster007', 1, 1, track, aniso);
@@ -3733,8 +3753,8 @@ export function createMaterialKit(
   };
   const kitObj: MaterialKit = {
     limestoneWall: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, roughnessMap: travertine.roughnessMap,
-      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.32,
+      map: workedStone.map, roughnessMap: workedStone.roughnessMap,
+      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.28,
     }), {
       key: 'ashlar-wall-demeter-v1',
       stoneWear: true,
@@ -3751,8 +3771,8 @@ export function createMaterialKit(
       giVolume: true,
     })),
     limestoneWallShaded: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, roughnessMap: travertine.roughnessMap,
-      roughness: 0.97, metalness: 0.0, envMapIntensity: 0.15,
+      map: workedStone.map, roughnessMap: workedStone.roughnessMap,
+      roughness: 0.97, metalness: 0.0, envMapIntensity: 0.14,
     }), {
       key: 'ashlar-wall-shaded-demeter-v1',
       stoneWear: true,
@@ -3797,33 +3817,41 @@ export function createMaterialKit(
       giVolume: true,
     })),
     limestoneTrim: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, color: '#c4b9a4', roughnessMap: travertine.roughnessMap,
-      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.34,
+      map: workedStone.map, color: '#ccc4b2', roughnessMap: workedStone.roughnessMap,
+      roughness: 0.98, metalness: 0.0, envMapIntensity: 0.26,
     }), {
-      key: 'travertine-trim-v9',
+      key: 'worked-limestone-trim-v10',
       stoneWear: true,
-      worldBox: { tileMeters: 1.8, normalMap: travertine.normalMap, normalStrength: 0.95, patinaStrength: 0.34, minRoughness: 0.72, normalFadeRange },
+      worldBox: { tileMeters: 1.85, normalMap: workedStone.normalMap, normalStrength: 0.88, patinaStrength: 0.26, minRoughness: 0.78, normalFadeRange },
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.75, strength: 0.56 },
-      basalDamp: bd(0.26),
-      sss: { color: [1.0, 0.92, 0.76], strength: 0.12 },
-      fresnelRim: { color: [1.0, 0.96, 0.86], strength: 0.04, power: 4.0 },
-      bakedGI: { bounceColor: [0.96, 0.84, 0.62], strength: 0.12 },
+      basalDamp: bd(0.24),
+      bakedGI: { bounceColor: [0.94, 0.84, 0.64], strength: 0.11 },
       giVolume: true,
     })),
     dressedPaleStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, roughnessMap: travertine.roughnessMap, color: '#bcb5a6',
-      roughness: 0.94, metalness: 0.0, envMapIntensity: 0.32,
+      map: workedStone.map, roughnessMap: workedStone.roughnessMap, color: '#c4bdb0',
+      roughness: 0.97, metalness: 0.0, envMapIntensity: 0.26,
     }), {
-      key: 'dressed-pale-stone-v2',
+      key: 'dressed-pale-stone-v3',
       stoneWear: true,
-      worldBox: { tileMeters: 2.2, normalMap: rock.normalMap, normalStrength: 1.05, patinaStrength: 0.42, minRoughness: 0.68, normalFadeRange },
+      worldBox: { tileMeters: 2.1, normalMap: workedStone.normalMap, normalStrength: 0.92, patinaStrength: 0.32, minRoughness: 0.78, normalFadeRange },
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.80, strength: 0.58 },
-      basalDamp: bd(0.28),
-      bakedGI: { bounceColor: [0.94, 0.82, 0.60], strength: 0.11 },
+      basalDamp: bd(0.26),
+      bakedGI: { bounceColor: [0.92, 0.82, 0.62], strength: 0.10 },
+      giVolume: true,
+    })),
+    carvedReliefStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
+      map: reliefAtlas.map, roughnessMap: reliefAtlas.roughnessMap,
+      normalMap: reliefAtlas.normalMap, normalScale: new THREE.Vector2(1.15, 1.15),
+      color: '#d4ccb9', roughness: 0.96, metalness: 0.0, envMapIntensity: 0.24,
+    }), {
+      key: 'carved-relief-stone-v1',
+      stoneWear: true,
+      detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.45, strength: 0.38 },
       giVolume: true,
     })),
     agoraMarblePaving: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, color: '#e2dacb', roughnessMap: travertine.roughnessMap,
+      map: workedStone.map, color: '#e2dacb', roughnessMap: workedStone.roughnessMap,
       roughness: 0.96, metalness: 0.0, envMapIntensity: 0.28,
     }), {
       key: 'marble-paving-demeter-v1',
@@ -3914,20 +3942,20 @@ export function createMaterialKit(
       vertexColors: true,
     }), { key: 'poly-arc-marble-v1', stoneWear: true, sss: { color: [0.95, 0.74, 0.64], strength: 0.03 }, giVolume: true })),
     polychromeAccentMarble: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, roughnessMap: travertine.roughnessMap,
-      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.82,
+      map: workedStone.map, roughnessMap: workedStone.roughnessMap,
+      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.42,
     }), {
-      key: 'poly-marble-proc-v1',
+      key: 'poly-marble-proc-v2',
       proceduralPolychrome: {
-        slabW: 1.65,
+        slabW: 1.75,
         slabH: 0.72,
-        stoneNormalStrength: 0.72,
-        normalMap: travertine.normalMap,
+        stoneNormalStrength: 0.62,
+        normalMap: workedStone.normalMap,
         normalFadeRange,
-        minRoughness: 0.36,
+        minRoughness: 0.54,
       },
-      detailNormal: { map: detailNormals.marbleMicro, tileMeters: 0.85, strength: 0.42 },
-      sss: { color: [0.95, 0.74, 0.64], strength: 0.04 },
+      detailNormal: { map: detailNormals.marbleMicro, tileMeters: 0.85, strength: 0.38 },
+      sss: { color: [0.92, 0.70, 0.60], strength: 0.02 },
       giVolume: true,
     })),
     plasterWarm: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
@@ -4259,8 +4287,8 @@ export function createMaterialKit(
       giVolume: true,
     })),
     quayStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, color: '#cfc9bc', roughnessMap: travertine.roughnessMap,
-      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.62,
+      map: workedStone.map, color: '#cfc9bc', roughnessMap: workedStone.roughnessMap,
+      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.46,
     }), {
       key: 'quay-stone-flagstone-v9',
       stoneWear: true,
@@ -4344,23 +4372,23 @@ export function createMaterialKit(
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.72, strength: 0.68 },
     })),
     masonryLimestone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, roughnessMap: travertine.roughnessMap, color: '#babdb9', vertexColors: true,
-      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.54,
+      map: workedStone.map, roughnessMap: workedStone.roughnessMap, color: '#babdb9', vertexColors: true,
+      roughness: 0.97, metalness: 0.0, envMapIntensity: 0.32,
     }), {
-      key: 'masonry-limestone-vc-v6',
+      key: 'masonry-limestone-vc-v7',
       stoneWear: true,
-      worldBox: { tileMeters: 2.0, normalMap: rock.normalMap, normalStrength: 1.05, patinaStrength: 0.56, minRoughness: 0.68, normalFadeRange },
+      worldBox: { tileMeters: 2.0, normalMap: workedStone.normalMap, normalStrength: 0.95, patinaStrength: 0.48, minRoughness: 0.76, normalFadeRange },
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.80, strength: 0.52 },
       basalDamp: bd(0.34),
       bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.12 },
     })),
     gateMasonryStone: trackMat(enhanceArchitecturalMaterial(new THREE.MeshStandardMaterial({
-      map: travertine.map, roughnessMap: travertine.roughnessMap, color: '#e6dfd0', vertexColors: true,
-      roughness: 0.94, metalness: 0.0, envMapIntensity: 0.42,
+      map: workedStone.map, roughnessMap: workedStone.roughnessMap, color: '#e2dacb', vertexColors: true,
+      roughness: 0.96, metalness: 0.0, envMapIntensity: 0.28,
     }), {
-      key: 'gate-masonry-stone-v1',
+      key: 'gate-masonry-stone-v2',
       stoneWear: true,
-      worldBox: { tileMeters: 2.2, normalMap: rock.normalMap, normalStrength: 0.85, patinaStrength: 0.18, minRoughness: 0.70, normalFadeRange },
+      worldBox: { tileMeters: 2.2, normalMap: workedStone.normalMap, normalStrength: 0.85, patinaStrength: 0.18, minRoughness: 0.78, normalFadeRange },
       detailNormal: { map: detailNormals.stoneMicro, tileMeters: 0.85, strength: 0.48 },
       basalDamp: bd(0.16),
       bakedGI: { bounceColor: [0.94, 0.80, 0.56], strength: 0.13 },

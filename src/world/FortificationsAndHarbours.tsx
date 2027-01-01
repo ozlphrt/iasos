@@ -745,6 +745,12 @@ function EastGateTowers({
 
       {/* Merged 3D chipped quoins, segmented coping courses & battered foundation stones */}
       <mesh geometry={eastGateMasonryGeo} castShadow receiveShadow material={mat(kit.gateMasonryStone, 'B')} />
+      {/* R7: Subtle interpretive carved classical lintel band crowning East Gate entry opening */}
+      {showD && (
+        <mesh position={[287.02, tyG + 2.98, 20.0]} castShadow receiveShadow material={mat(kit.carvedReliefStone, 'D')}>
+          <BeveledBox args={[0.24, 0.36, 3.35]} bevel={0.03} />
+        </mesh>
+      )}
     </group>
   );
 }
@@ -3431,6 +3437,10 @@ export function FortificationsAndHarbours({
               </mesh>
             ))}
             <mesh position={[0, 4.89, 0]} rotation={[0, Math.PI / 2, 0]} geometry={mausPedGeo} castShadow receiveShadow material={mat(kit.limestoneWall, 'C')} />
+            {/* R7: Subtle interpretive carved lintel band across Balık Pazarı Eastern Entry Portal */}
+            <mesh position={[0.78, 4.56, 0]} castShadow receiveShadow material={mat(kit.carvedReliefStone, 'D')}>
+              <BeveledBox args={[0.16, 0.34, 5.8]} bevel={0.02} />
+            </mesh>
           </group>
 
           {/* Flanking funerary altars along eastern processional axis */}
