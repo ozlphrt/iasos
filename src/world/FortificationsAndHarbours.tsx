@@ -477,7 +477,7 @@ function AncientHarbourMoleTower({
       {/* Channel-facing (local -X) recessed stone embrasures with timber frames, bronze guard bars & warm lantern backing */}
       {[-1.55, 1.55].map((ez, ei) => (
         <group key={`mt-emb-c-${ei}`} position={[-3.38, 5.9, ez]}>
-          <mesh position={[0.02, 0, 0]} material={kit.darkRecess}>
+          <mesh position={[0.02, 0, 0]} receiveShadow material={mat(kit.limestoneWallShaded, 'D')}>
             <boxGeometry args={[0.14, 1.24, 0.48]} />
           </mesh>
           {withLight && (
@@ -505,7 +505,7 @@ function AncientHarbourMoleTower({
       ))}
       {/* Seaward-facing (local +Z) recessed signal embrasure with timber frame & bronze bars */}
       <group position={[0, 5.9, 3.38]} rotation={[0, Math.PI / 2, 0]}>
-        <mesh position={[0.02, 0, 0]} material={kit.darkRecess}>
+        <mesh position={[0.02, 0, 0]} receiveShadow material={mat(kit.limestoneWallShaded, 'D')}>
           <boxGeometry args={[0.14, 1.32, 0.56]} />
         </mesh>
         {withLight && (
@@ -529,7 +529,7 @@ function AncientHarbourMoleTower({
       </group>
       {/* Opposite-side (local -Z) recessed watch embrasure */}
       <group position={[0, 5.9, -3.38]} rotation={[0, -Math.PI / 2, 0]}>
-        <mesh position={[0.02, 0, 0]} material={kit.darkRecess}>
+        <mesh position={[0.02, 0, 0]} receiveShadow material={mat(kit.limestoneWallShaded, 'D')}>
           <boxGeometry args={[0.14, 1.32, 0.56]} />
         </mesh>
         <mesh position={[-0.03, 0, -0.09]} material={kit.bronzeHardware}>
@@ -545,7 +545,7 @@ function AncientHarbourMoleTower({
           <boxGeometry args={[0.14, 2.3, 1.35]} />
         </mesh>
         {[-0.45, 0.0, 0.45].map((pz, pi) => (
-          <mesh key={`door-seam-${pi}`} position={[0.065, 0, pz]} material={kit.darkRecess}>
+          <mesh key={`door-seam-${pi}`} position={[0.065, 0, pz]} material={kit.timberDark}>
             <boxGeometry args={[0.02, 2.24, 0.03]} />
           </mesh>
         ))}
@@ -3270,7 +3270,7 @@ export function FortificationsAndHarbours({
                     <boxGeometry args={[0.10, 2.3, 2.4]} />
                   </mesh>
                   {[-0.8, -0.4, 0, 0.4, 0.8].map((pz, pi) => (
-                    <mesh key={`whd-seam-${pi}`} position={[-0.035, 0, pz]} material={kit.darkRecess}>
+                    <mesh key={`whd-seam-${pi}`} position={[-0.035, 0, pz]} material={kit.timberDark}>
                       <boxGeometry args={[0.02, 2.24, 0.03]} />
                     </mesh>
                   ))}
@@ -3496,7 +3496,7 @@ export function FortificationsAndHarbours({
           <mesh position={[1.14, 3.55, 0.47]} castShadow receiveShadow material={mat(kit.timberDark, 'C')}>
             <BeveledBox args={[0.16, 2.74, 0.88]} />
           </mesh>
-          <mesh position={[1.22, 3.55, 0]} material={kit.darkRecess}>
+          <mesh position={[1.22, 3.55, 0]} material={kit.timberDark}>
             <boxGeometry args={[0.04, 2.74, 0.04]} />
           </mesh>
           {[2.95, 3.65, 4.35].map((by) => (

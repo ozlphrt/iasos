@@ -519,28 +519,52 @@ function addOpeningFurniture(B: Builders, ctx: HouseCtx, f: FaceFrame, o: Openin
   const h = o.y1 - o.y0;
   const xc = (o.lx0 + o.lx1) / 2;
   const yc = (o.y0 + o.y1) / 2;
-  // dark interior panel just inside the reveal
+  // R10: Lightweight enclosed warm-umber interior room alcove shell (real 3D depth visible in daylight!)
+  const alcDepth = o.door ? 0.85 : 0.48;
+  const backD = -T - alcDepth;
+  const interiorShade: V3 = [0.40, 0.34, 0.28];
+  const floorShade: V3 = [0.34, 0.29, 0.23];
+  const ceilingShade: V3 = [0.28, 0.24, 0.19];
+  const nIn = f.N;
+  const uNeg: V3 = [-f.U[0], 0, -f.U[2]];
+  // Back wall facing outward
+  B.plaster.setColor(...interiorShade);
+  B.plaster.quad(frameAt(f, o.lx0, o.y0, backD), frameAt(f, o.lx1, o.y0, backD), frameAt(f, o.lx1, o.y1, backD), frameAt(f, o.lx0, o.y1, backD), nIn);
+  // Left & right reveals inside opening + alcove
+  B.plaster.quad(frameAt(f, o.lx0, o.y0, -0.02), frameAt(f, o.lx0, o.y0, backD), frameAt(f, o.lx0, o.y1, backD), frameAt(f, o.lx0, o.y1, -0.02), f.U);
+  B.plaster.quad(frameAt(f, o.lx1, o.y0, backD), frameAt(f, o.lx1, o.y0, -0.02), frameAt(f, o.lx1, o.y1, -0.02), frameAt(f, o.lx1, o.y1, backD), uNeg);
+  // Floor & ceiling inside alcove
+  B.plaster.setColor(...floorShade);
+  B.plaster.quad(frameAt(f, o.lx0, o.y0, backD), frameAt(f, o.lx1, o.y0, backD), frameAt(f, o.lx1, o.y0, -0.02), frameAt(f, o.lx0, o.y0, -0.02), FRAME_Y);
+  B.plaster.setColor(...ceilingShade);
+  B.plaster.quad(frameAt(f, o.lx0, o.y1, -0.02), frameAt(f, o.lx1, o.y1, -0.02), frameAt(f, o.lx1, o.y1, backD), frameAt(f, o.lx0, o.y1, backD), [0, -1, 0]);
+  // Nighttime oil-lamp glow backing pushed deep inside alcove (discarded in daylight by houseLitRecess shader)
   B.recess.setColor(...C_DARK);
   B.recess.quad(
-    frameAt(f, o.lx0, o.y0, -T + 0.03),
-    frameAt(f, o.lx1, o.y0, -T + 0.03),
-    frameAt(f, o.lx1, o.y1, -T + 0.03),
-    frameAt(f, o.lx0, o.y1, -T + 0.03),
+    frameAt(f, o.lx0, o.y0, backD + 0.04),
+    frameAt(f, o.lx1, o.y0, backD + 0.04),
+    frameAt(f, o.lx1, o.y1, backD + 0.04),
+    frameAt(f, o.lx0, o.y1, backD + 0.04),
     f.N
   );
   if (o.door) {
-    // Plank door leaf, recessed 0.2 m with slightly uneven plank heights
+    // R10: Angle door slightly ajar (~28°) inward on half the variants so recessed room depth reads immediately
+    const isAjar = ctx.spec.index % 2 === 0;
     const planks = 4;
     const pw = (w - 0.06) / planks;
     for (let i = 0; i < planks; i++) {
       const ph = h - 0.04 - rng() * 0.04 * ctx.irr;
+      const frac = (i + 0.5) / planks;
+      const doorShiftD = isAjar ? -0.22 - frac * w * 0.44 : -0.22;
+      const doorLx = isAjar ? o.lx0 + 0.03 + frac * (w - 0.06) * 0.88 : o.lx0 + 0.03 + pw * (i + 0.5);
       B.timber.setColor(...tint(C_TIMBER, rng, 0.14, 0.05));
-      frameBox(B.timber, f, o.lx0 + 0.03 + pw * (i + 0.5), o.y0 + ph / 2 + 0.01, -0.22, pw / 2 - 0.004, ph / 2, 0.035, rng, 0.003 * ctx.irr);
+      frameBox(B.timber, f, doorLx, o.y0 + ph / 2 + 0.01, doorShiftD, pw / 2 - 0.004, ph / 2, 0.035, rng, 0.003 * ctx.irr);
     }
-    // cross-battens
-    for (const by of [o.y0 + 0.35, o.y1 - 0.4]) {
-      B.timber.setColor(...tint(C_TIMBER_DARK, rng, 0.1));
-      frameBox(B.timber, f, xc, by, -0.17, w / 2 - 0.05, 0.05, 0.02, rng, 0.002);
+    if (!isAjar) {
+      for (const by of [o.y0 + 0.35, o.y1 - 0.4]) {
+        B.timber.setColor(...tint(C_TIMBER_DARK, rng, 0.1));
+        frameBox(B.timber, f, xc, by, -0.17, w / 2 - 0.05, 0.05, 0.02, rng, 0.002);
+      }
     }
     // timber jamb posts
     for (const sx of [-1, 1]) {
@@ -567,12 +591,10 @@ function addOpeningFurniture(B: Builders, ctx: HouseCtx, f: FaceFrame, o: Openin
       B.timber.setColor(...tint(C_TIMBER, rng, 0.08));
       frameBox(B.timber, f, o.lx0 + (w * i) / bars, yc, -0.14, 0.016, h / 2, 0.016, rng, 0.002);
     }
-    // Recessed horizontal timber cross-rail & warm cedar inner shutters (softens dark window voids)
-    B.timber.setColor(...tint(C_TIMBER_DARK, rng, 0.08));
-    frameBox(B.timber, f, xc, yc, -0.16, w / 2 - 0.02, 0.022, 0.022, rng, 0.002);
+    // R10: Hinged exterior shutters folded open flanking the window reveal (real visible opening!)
     B.timber.setColor(...tint(C_TIMBER, rng, 0.10));
-    frameBox(B.timber, f, o.lx0 + w * 0.22, yc, -0.22, w * 0.18, h * 0.46, 0.024, rng, 0.003);
-    frameBox(B.timber, f, o.lx1 - w * 0.22, yc, -0.22, w * 0.18, h * 0.46, 0.024, rng, 0.003);
+    frameBox(B.timber, f, o.lx0 - w * 0.20, yc, 0.04, w * 0.16, h * 0.46, 0.024, rng, 0.003);
+    frameBox(B.timber, f, o.lx1 + w * 0.20, yc, 0.04, w * 0.16, h * 0.46, 0.024, rng, 0.003);
   }
 }
 

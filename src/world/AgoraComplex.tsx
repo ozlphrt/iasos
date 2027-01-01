@@ -255,19 +255,36 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
     geo.computeBoundingSphere();
     return geo;
   }, [walls, baseY, m.outerMinZ, m.outerMaxZ, m.outerMinX, m.outerMaxX]);
-  const tabernaeRecessGeo = useMemo(
-    () =>
-      mergeBeveledBoxes(
-        [-56, -42, -10, 4].flatMap((dz) =>
-          [m.outerMinX + 0.77, m.outerMaxX - 0.77].map((wx) => ({
-            pos: [wx, baseY + 1.65, dz] as [number, number, number],
-            size: [0.04, 2.7, 1.8] as [number, number, number],
-          }))
-        ),
-        0.004
-      ),
-    [m.outerMinX, m.outerMaxX, baseY]
-  );
+  // R10: Real 3D recessed tabernae doorway reveals seated proud of back wall (never occluded by solid backWallsGeo!)
+  // Side jambs & soffit frame a 0.28 m deep shaded interior reveal with slightly ajar cedar shop doors behind bronze grille.
+  const tabernaeRecessGeo = useMemo(() => {
+    const parts: Array<{ pos: [number, number, number]; size: [number, number, number] }> = [];
+    for (const dz of [-56, -42, -10, 4]) {
+      for (const [wx, dir] of [[m.outerMinX + 0.77, -1], [m.outerMaxX - 0.77, 1]] as Array<[number, number]>) {
+        // Back wall seated flush just in front of solid backWallsInteriorGeo (never clipped)
+        parts.push({ pos: [wx - dir * 0.04, baseY + 1.65, dz], size: [0.04, 2.74, 1.84] });
+        // Deep side jamb reveals projecting slightly into stoa opening
+        parts.push({ pos: [wx - dir * 0.14, baseY + 1.65, dz - 0.90], size: [0.24, 2.74, 0.08] });
+        parts.push({ pos: [wx - dir * 0.14, baseY + 1.65, dz + 0.90], size: [0.24, 2.74, 0.08] });
+        // Interior lintel soffit & threshold step
+        parts.push({ pos: [wx - dir * 0.14, baseY + 3.00, dz], size: [0.24, 0.08, 1.84] });
+        parts.push({ pos: [wx - dir * 0.14, baseY + 0.32, dz], size: [0.28, 0.08, 1.88] });
+      }
+    }
+    return mergeBeveledBoxes(parts, 0.008);
+  }, [m.outerMinX, m.outerMaxX, baseY]);
+  // Slightly ajar paneled cedar shop doors visibly nested inside the tabernae reveals (batched 1 draw call)
+  const tabernaeDoorsGeo = useMemo(() => {
+    const parts: Array<{ pos: [number, number, number]; size: [number, number, number] }> = [];
+    for (const dz of [-56, -42, -10, 4]) {
+      for (const [wx, dir] of [[m.outerMinX + 0.77, -1], [m.outerMaxX - 0.77, 1]] as Array<[number, number]>) {
+        // Left door leaf closed inside reveal, right door leaf stepped deeper/narrower reading ajar
+        parts.push({ pos: [wx - dir * 0.10, baseY + 1.32, dz - 0.44], size: [0.06, 1.98, 0.80] });
+        parts.push({ pos: [wx - dir * 0.17, baseY + 1.32, dz + 0.56], size: [0.06, 1.98, 0.54] });
+      }
+    }
+    return mergeBeveledBoxes(parts, 0.008);
+  }, [m.outerMinX, m.outerMaxX, baseY]);
   const westDadoGeo = useMemo(
     () =>
       mergeBeveledBoxes(
@@ -366,6 +383,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       backWallsGeo?.dispose();
       backWallsInteriorGeo?.dispose();
       tabernaeRecessGeo?.dispose();
+      tabernaeDoorsGeo?.dispose();
       westDadoGeo?.dispose();
       westDadoReliefGeo.dispose();
       tabernaeTrimGeo?.dispose();
@@ -375,7 +393,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
       crepidomaTrimGeo?.dispose();
       fountainTrimGeo?.dispose();
     };
-  }, [backWallsGeo, backWallsInteriorGeo, tabernaeRecessGeo, westDadoGeo, tabernaeTrimGeo, entablatureTrimGeo, entablatureFriezeGeo, ceilingSoffitsGeo, crepidomaTrimGeo, fountainTrimGeo]);
+  }, [backWallsGeo, backWallsInteriorGeo, tabernaeRecessGeo, tabernaeDoorsGeo, westDadoGeo, tabernaeTrimGeo, entablatureTrimGeo, entablatureFriezeGeo, ceilingSoffitsGeo, crepidomaTrimGeo, fountainTrimGeo]);
   const plinthGeo = useMemo(() => createBeveledBoxGeometry(0.98, 0.24, 0.98, 0.03), []);
   const abacusGeo = useMemo(() => createBeveledBoxGeometry(0.88, 0.14, 0.88, 0.025), []);
   const nstBasePadGeo = useMemo(
@@ -838,7 +856,10 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
             <mesh geometry={tabernaeTrimGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
           )}
           {tabernaeRecessGeo && (
-            <mesh geometry={tabernaeRecessGeo} material={kit.darkRecess} />
+            <mesh geometry={tabernaeRecessGeo} receiveShadow material={mat(kit.limestoneWallShaded, 'C')} />
+          )}
+          {tabernaeDoorsGeo && (
+            <mesh geometry={tabernaeDoorsGeo} castShadow receiveShadow material={mat(kit.timberDark, 'C')} />
           )}
           {[-56, -42, -10, 4].map((dz) => (
             <group key={`tab-${dz}`}>
@@ -846,7 +867,7 @@ export function AgoraComplex({ kit, isRoman, isStrict, evidenceOverlay, qualityP
                 <group key={wi} position={[wx, baseY + 1.65, dz]}>
                   {/* #13 Alpha-masked Roman bronze transom lattice grille with matched cutout shadow */}
                   <mesh
-                    position={[wi === 0 ? 0.08 : -0.08, 1.02, 0]}
+                    position={[wi === 0 ? 0.22 : -0.22, 1.02, 0]}
                     rotation={[0, Math.PI / 2, 0]}
                     castShadow
                     material={kit.bronzeGrille}

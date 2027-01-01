@@ -109,17 +109,60 @@ export function SouthAgoraComplex({
       ]),
     []
   );
+  // R8: Hollow perimeter stone architrave beams over the colonnade + outer cornice fascia (opens underside to timber ceiling!)
   const architraveTrimGeo = useMemo(
     () =>
       mergeBeveledBoxes([
-        { pos: [0, 4.24, -23.3], size: [22.2, 0.36, 3.6] },
-        { pos: [0, 4.24, 23.3], size: [22.2, 0.36, 3.6] },
-        { pos: [-9.3, 4.24, 0], size: [3.6, 0.36, 42.9] },
-        { pos: [9.3, 4.24, 0], size: [3.6, 0.36, 42.9] },
+        // Inner architrave beams directly over the columns (colonnade at z = ±22.2, x = ±8.2)
+        { pos: [0, 4.24, -22.2], size: [17.0, 0.36, 0.62] },
+        { pos: [0, 4.24, 22.2], size: [17.0, 0.36, 0.62] },
+        { pos: [-8.2, 4.24, 0], size: [0.62, 0.36, 44.4] },
+        { pos: [8.2, 4.24, 0], size: [0.62, 0.36, 44.4] },
+        // Outer perimeter cornice fascia supporting shed roof backs
+        { pos: [0, 4.24, -24.85], size: [22.2, 0.36, 0.52] },
+        { pos: [0, 4.24, 24.85], size: [22.2, 0.36, 0.52] },
+        { pos: [-10.85, 4.24, 0], size: [0.52, 0.36, 49.4] },
+        { pos: [10.85, 4.24, 0], size: [0.52, 0.36, 49.4] },
+        // Temple entablature
         { pos: [0, 4.34, 0], size: [8.2, 0.32, 16.8] },
       ]),
     []
   );
+  // R8: Coffered Mediterranean cedar ceiling soffits tucked cleanly beneath all 4 portico shed roofs
+  const porticoSoffitGeo = useMemo(
+    () =>
+      mergeBeveledBoxes([
+        { pos: [0, 4.52, -23.5], size: [21.6, 0.08, 2.7] },
+        { pos: [0, 4.52, 23.5], size: [21.6, 0.08, 2.7] },
+        { pos: [-9.5, 4.52, 0], size: [2.7, 0.08, 44.4] },
+        { pos: [9.5, 4.52, 0], size: [2.7, 0.08, 44.4] },
+      ]),
+    []
+  );
+  // R8: Batched transverse rafters/tie-beams & longitudinal purlins across all 4 portico bays (1 draw call, castShadow=false)
+  const porticoTimberBeamsGeo = useMemo(() => {
+    const parts: Array<{ pos: [number, number, number]; size: [number, number, number] }> = [];
+    // N & S transverse tie-beams
+    for (let x = -9.0; x <= 9.01; x += 3.0) {
+      parts.push({ pos: [x, 4.38, -23.5], size: [0.18, 0.22, 2.85] });
+      parts.push({ pos: [x, 4.38, 23.5], size: [0.18, 0.22, 2.85] });
+    }
+    // E & W transverse tie-beams
+    for (let z = -21.0; z <= 21.01; z += 3.0) {
+      parts.push({ pos: [-9.5, 4.38, z], size: [2.85, 0.22, 0.18] });
+      parts.push({ pos: [9.5, 4.38, z], size: [2.85, 0.22, 0.18] });
+    }
+    // Longitudinal purlins
+    parts.push({ pos: [0, 4.44, -23.0], size: [21.4, 0.12, 0.14] });
+    parts.push({ pos: [0, 4.44, -24.1], size: [21.4, 0.12, 0.14] });
+    parts.push({ pos: [0, 4.44, 23.0], size: [21.4, 0.12, 0.14] });
+    parts.push({ pos: [0, 4.44, 24.1], size: [21.4, 0.12, 0.14] });
+    parts.push({ pos: [-9.0, 4.44, 0], size: [0.14, 0.12, 44.2] });
+    parts.push({ pos: [-10.1, 4.44, 0], size: [0.14, 0.12, 44.2] });
+    parts.push({ pos: [9.0, 4.44, 0], size: [0.14, 0.12, 44.2] });
+    parts.push({ pos: [10.1, 4.44, 0], size: [0.14, 0.12, 44.2] });
+    return mergeBeveledBoxes(parts, 0.012);
+  }, []);
   const cellaWallsGeo = useMemo(
     () =>
       mergeBeveledBoxes([
@@ -152,10 +195,12 @@ export function SouthAgoraComplex({
       colShaftGeo.dispose();
       stylobateTrimGeo?.dispose();
       architraveTrimGeo?.dispose();
+      porticoSoffitGeo?.dispose();
+      porticoTimberBeamsGeo?.dispose();
       cellaWallsGeo?.dispose();
       templeStairGeo?.dispose();
     };
-  }, [colShaftGeo, stylobateTrimGeo, architraveTrimGeo, cellaWallsGeo, templeStairGeo]);
+  }, [colShaftGeo, stylobateTrimGeo, architraveTrimGeo, porticoSoffitGeo, porticoTimberBeamsGeo, cellaWallsGeo, templeStairGeo]);
 
   const colPlinthRef = useRef<THREE.InstancedMesh>(null);
   const colShaftRef = useRef<THREE.InstancedMesh>(null);
@@ -208,9 +253,16 @@ export function SouthAgoraComplex({
           <instancedMesh ref={colShaftRef} args={[colShaftGeo, undefined, colPositions.length]} castShadow receiveShadow material={mat(kit.agoraMarbleColumn, 'C')} />
           <instancedMesh ref={colCapRef} args={[colCapGeo, undefined, colPositions.length]} castShadow material={mat(kit.columnMarbleTrim, 'C')} />
 
-          {/* Travertine architraves + temple entablature (batched into 1 draw call) */}
+          {/* Hollow perimeter architraves + temple entablature (batched into 1 draw call) */}
           {architraveTrimGeo && (
             <mesh geometry={architraveTrimGeo} castShadow material={mat(kit.limestoneTrim, 'C')} />
+          )}
+          {/* R8: Recessed coffered cedar ceiling soffits + batched rafters/tie-beams & purlins */}
+          {porticoSoffitGeo && (
+            <mesh geometry={porticoSoffitGeo} receiveShadow material={mat(kit.timberCeiling, 'D')} />
+          )}
+          {porticoTimberBeamsGeo && (
+            <mesh geometry={porticoTimberBeamsGeo} receiveShadow material={mat(kit.timberDark, 'D')} />
           )}
 
           {/* True inward-sloping terracotta shed portico roofs (createShedRoofGeometry puts tall back at +Z!) */}

@@ -4033,12 +4033,12 @@ export function createMaterialKit(
       giVolume: true,
     })),
     darkRecess: trackMat(enhanceAtmosphereOnly(new THREE.MeshStandardMaterial({
-      color: '#4e4338',
-      emissive: '#22170e',
-      emissiveIntensity: 0.35,
+      color: '#5a4e42',
+      emissive: '#1e150d',
+      emissiveIntensity: 0.22,
       roughness: 0.96,
       metalness: 0.0,
-      envMapIntensity: 0.42,
+      envMapIntensity: 0.34,
     }))),
     houseLitRecess: trackMat(new THREE.ShaderMaterial({
       uniforms: {
@@ -4075,10 +4075,8 @@ export function createMaterialKit(
         varying float vIsInstanced;
         void main() {
           float g = clamp(uHouseGlow, 0.0, 1.2);
-          if (g <= 0.01) {
-            gl_FragColor = vec4(0.06, 0.048, 0.04, 1.0);
-            return;
-          }
+          // R10: Discard in daylight so openings reveal real recessed 3D interior room shells instead of flat black stickers!
+          if (g <= 0.02) discard;
           float t = uHouseTime + vWorldPhase;
           float flicker = 0.92 + 0.05 * sin(t * 3.8) + 0.03 * sin(t * 8.3 + 1.4);
           float ySubtle = 0.45 + 0.55 * clamp(fract(vWorldY * 0.38), 0.0, 1.0);
